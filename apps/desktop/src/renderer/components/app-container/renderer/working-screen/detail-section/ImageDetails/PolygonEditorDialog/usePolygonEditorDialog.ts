@@ -23,7 +23,7 @@ export const usePolygonEditorDialog = ({ format, image, maxPointCount, onClose, 
   const theme = useTheme();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [state, dispatch] = useReducer(polygonEditorReducer, polygons[0], createInitialPolygonEditorState);
-  const { bitmap, points, saving, selectedPolygonIndex, zoom } = state;
+  const { bitmap, history, points, saving, selectedPolygonIndex, zoom } = state;
   const polygonCount = polygons.length;
   const canNavigatePolygons = polygonCount > 1;
   const pointCount = points.length;
@@ -31,6 +31,7 @@ export const usePolygonEditorDialog = ({ format, image, maxPointCount, onClose, 
   const canRemovePoints = pointCount > 3;
   const canSubmit = pointCount >= 3 && pointCount <= maxPointCount;
   const pointerStateRef = useRef<PointerState>(DEFAULT_POINTER_STATE);
+  const dragHistoryRecordedRef = useRef(false);
 
   useEffect(() => {
     if (!open) return;
@@ -68,6 +69,7 @@ export const usePolygonEditorDialog = ({ format, image, maxPointCount, onClose, 
     const { point, scale } = result;
     const index = getPointIndexAt(points, point, scale);
     event.currentTarget.setPointerCapture(event.pointerId);
+    dragHistoryRecordedRef.current = false;
     pointerStateRef.current = index >= 0
       ? { ...DEFAULT_POINTER_STATE, dragged: index }
       : { ...DEFAULT_POINTER_STATE, pendingInsertion: point };
@@ -77,6 +79,10 @@ export const usePolygonEditorDialog = ({ format, image, maxPointCount, onClose, 
     const index = pointerStateRef.current.dragged;
     const result = getPoint(event);
     if (index < 0 || !result) return;
+    if (!dragHistoryRecordedRef.current) {
+      dispatch({ type: 'history-pushed' });
+      dragHistoryRecordedRef.current = true;
+    }
     dispatch({ type: 'point-moved', payload: { index, point: result.point } });
   }, [getPoint]);
   
@@ -84,6 +90,7 @@ export const usePolygonEditorDialog = ({ format, image, maxPointCount, onClose, 
     const { pendingInsertion } = pointerStateRef.current;
     if (pendingInsertion && canAddPoints) dispatch({ type: 'point-inserted', payload: { point: pendingInsertion } });
     pointerStateRef.current = DEFAULT_POINTER_STATE;
+    dragHistoryRecordedRef.current = false;
   }, [canAddPoints]);
   
   const submit = useCallback(async () => {
@@ -91,6 +98,24 @@ export const usePolygonEditorDialog = ({ format, image, maxPointCount, onClose, 
     dispatch({ type: 'saving-changed', payload: { saving: true } });
     try { await onSubmit(selectedPolygonIndex, serializePoints(points)); } finally { dispatch({ type: 'saving-changed', payload: { saving: false } }); }
   }, [canSubmit, onSubmit, points, selectedPolygonIndex]);
+  const undo = useCallback(() => {
+    if (!saving && history.length) dispatch({ type: 'undo' });
+  }, [history.length, saving]);
+  useEffect(() => {
+    if (!open) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (!event.ctrlKey && !event.metaKey) return;
+      if (event.key.toLowerCase() === 'z') {
+        event.preventDefault();
+        undo();
+      } else if (event.key.toLowerCase() === 's') {
+        event.preventDefault();
+        if (canSubmit && !saving) void submit();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [canSubmit, open, saving, submit, undo]);
   const selectPolygon = useCallback((index: number) => dispatch({ type: 'polygon-selected', payload: { index, points: polygons[index] } }), [polygons]);
   const selectPreviousPolygon = useCallback(() => {
     if (!canNavigatePolygons) return;
@@ -132,6 +157,7 @@ export const usePolygonEditorDialog = ({ format, image, maxPointCount, onClose, 
     selectPreviousPolygon,
     setZoom,
     submit,
+    undo,
     zoom
   };
 };
