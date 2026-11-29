@@ -2,7 +2,7 @@ export type SliderControlId = 'alphaThreshold' | 'pointCount' | 'minimalDistance
 
 export type SliceControlId = 'sliceHorizontal' | 'sliceVertical';
 
-export type ToggleControlId = 'colorMargin' | 'slice9' | 'transparentPadding' | 'usePolygonsInsteadOfQuads';
+export type ToggleControlId = 'colorMargin' | 'enableMeshes' | 'slice9' | 'transparentPadding' | 'usePolygonsInsteadOfQuads';
 
 export type ControlType = 'sliceRange' | 'slider' | 'toggle';
 
@@ -11,6 +11,7 @@ export type ControlId = SliderControlId | SliceControlId | ToggleControlId;
 export type ControlValueById = {
   alphaThreshold: number;
   colorMargin: boolean;
+  enableMeshes: boolean;
   pointCount: number;
   minimalDistance: number;
   sliceHorizontal: [number, number];

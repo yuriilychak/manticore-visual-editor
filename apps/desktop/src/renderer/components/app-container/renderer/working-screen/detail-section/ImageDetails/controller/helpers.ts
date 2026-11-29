@@ -116,9 +116,9 @@ const createPolygonSettings = async (
   cropCanvas: HTMLCanvasElement,
   alphaCrop: ProjectImageCrop,
   source: { format: string; height: number; width: number },
-  { alphaThreshold, colorMargin, generatePolygons, maxPointCount, minimalDistance, slice9, transparentPadding }: Pick<ImageTransformOptions, 'alphaThreshold' | 'colorMargin' | 'generatePolygons' | 'maxPointCount' | 'minimalDistance' | 'slice9' | 'transparentPadding'>
+  { alphaThreshold, colorMargin, generatePolygons, maxPointCount, meshesEnabled, minimalDistance, slice9, transparentPadding }: Pick<ImageTransformOptions, 'alphaThreshold' | 'colorMargin' | 'generatePolygons' | 'maxPointCount' | 'meshesEnabled' | 'minimalDistance' | 'slice9' | 'transparentPadding'>
 ) => {
-  const settings: ProjectImagePolygonSettingsInput = { alphaThreshold, colorMargin, crop: alphaCrop, maxPointCount, minimalDistance, polygonsApplied: generatePolygons, slice9, source, transparentPadding };
+  const settings: ProjectImagePolygonSettingsInput = { alphaThreshold, colorMargin, crop: alphaCrop, maxPointCount, meshesEnabled, minimalDistance, polygonsApplied: generatePolygons, slice9, source, transparentPadding };
   if (!generatePolygons) return createQuadPolygonSettings(settings, source);
 
   const polygonBitmap = await createImageBitmap(cropCanvas);
@@ -168,6 +168,7 @@ type ImageTransformOptions = {
   format: string;
   generatePolygons: boolean;
   maxPointCount: number;
+  meshesEnabled: boolean;
   minimalDistance: number;
   slice9?: ProjectImageSlice9;
   transparentPadding: boolean;

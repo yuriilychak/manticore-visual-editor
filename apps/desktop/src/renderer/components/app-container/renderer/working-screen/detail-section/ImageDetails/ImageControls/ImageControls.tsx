@@ -31,6 +31,7 @@ const ImageControls: FC<ImageControlsProps> = ({ canGeneratePolygons, disabled, 
   const disabledControlById: Partial<Record<ControlId, boolean>> = {
     alphaThreshold: disabled,
     colorMargin: disabled || values.transparentPadding,
+    enableMeshes: disabled || values.slice9,
     minimalDistance: disabled,
     pointCount: disabled,
     slice9: disabled,

@@ -14,6 +14,7 @@ export type ImageDetailsState = {
   colorMargin: boolean;
   croppedHasTransparency: boolean;
   generatePolygons: boolean;
+  meshesEnabled: boolean;
   maxPointCount: number;
   metadataResult: MetadataResult | null;
   minimalDistance: number;

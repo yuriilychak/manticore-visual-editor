@@ -8,6 +8,7 @@ export const INITIAL_IMAGE_DETAILS_STATE: ImageDetailsState = {
   colorMargin: false,
   croppedHasTransparency: false,
   generatePolygons: false,
+  meshesEnabled: false,
   maxPointCount: 32,
   metadataResult: null,
   minimalDistance: 8,
@@ -38,7 +39,8 @@ export const imageDetailsReducer = (state: ImageDetailsState, action: ImageDetai
       }
       switch (id) {
         case 'colorMargin': return { ...state, colorMargin: value, transparentPadding: value ? false : state.transparentPadding };
-        case 'slice9': return { ...state, slice9: value ? EMPTY_SLICE9 : undefined };
+        case 'enableMeshes': return { ...state, meshesEnabled: value };
+        case 'slice9': return { ...state, meshesEnabled: value ? false : state.meshesEnabled, slice9: value ? EMPTY_SLICE9 : undefined };
         case 'transparentPadding': return { ...state, colorMargin: value ? false : state.colorMargin, transparentPadding: value };
         case 'usePolygonsInsteadOfQuads': return { ...state, generatePolygons: value };
         default: return state;
@@ -53,6 +55,7 @@ export const imageDetailsReducer = (state: ImageDetailsState, action: ImageDetai
         alphaThreshold: value.polygonSettings.alphaThreshold,
         colorMargin: value.polygonSettings.colorMargin,
         generatePolygons: value.hasTransparency && value.supportsTransparency && value.polygonSettings.polygonsApplied,
+        meshesEnabled: value.polygonSettings.meshesEnabled,
         maxPointCount: value.polygonSettings.maxPointCount,
         metadataResult: action.payload,
         minimalDistance: value.polygonSettings.minimalDistance,

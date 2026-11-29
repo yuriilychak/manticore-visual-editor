@@ -19,6 +19,7 @@ const useImageDetails = ({ id }: ProjectContent) => {
     croppedHasTransparency,
     generatePolygons,
     maxPointCount,
+    meshesEnabled,
     metadataResult,
     minimalDistance,
     polygonEditor,
@@ -31,6 +32,7 @@ const useImageDetails = ({ id }: ProjectContent) => {
   const controlValues: ControlValueById = {
     alphaThreshold,
     colorMargin,
+    enableMeshes: meshesEnabled,
     pointCount: maxPointCount,
     minimalDistance,
     slice9: Boolean(slice9),
@@ -44,6 +46,7 @@ const useImageDetails = ({ id }: ProjectContent) => {
     colorMargin !== metadata.polygonSettings.colorMargin ||
     generatePolygons !== metadata.polygonSettings.polygonsApplied ||
     maxPointCount !== metadata.polygonSettings.maxPointCount ||
+    meshesEnabled !== metadata.polygonSettings.meshesEnabled ||
     minimalDistance !== metadata.polygonSettings.minimalDistance
     || JSON.stringify(slice9) !== JSON.stringify(metadata.polygonSettings.slice9)
     || transparentPadding !== metadata.polygonSettings.transparentPadding
@@ -78,6 +81,7 @@ const useImageDetails = ({ id }: ProjectContent) => {
         format: metadata.format,
         generatePolygons,
         maxPointCount,
+        meshesEnabled,
         minimalDistance,
         slice9,
         transparentPadding
@@ -87,7 +91,7 @@ const useImageDetails = ({ id }: ProjectContent) => {
     } finally {
       dispatch({ type: 'applying-changed', payload: { applying: false } });
     }
-  }, [alphaThreshold, colorMargin, generatePolygons, id, maxPointCount, metadata, minimalDistance, projectPath, slice9, transparentPadding]);
+  }, [alphaThreshold, colorMargin, generatePolygons, id, maxPointCount, meshesEnabled, metadata, minimalDistance, projectPath, slice9, transparentPadding]);
   const openPolygonEditor = useCallback(async () => {
     const source = await window.manticore?.loadImageSource?.(projectPath, id);
     if (!source || !metadata?.polygonSettings.polygons.length) return;
@@ -148,6 +152,8 @@ const useImageDetails = ({ id }: ProjectContent) => {
       case 'modify':
         void openPolygonEditor();
         break;
+      case 'modifyMeshes':
+        break;
     }
   }, [applyPolygonSettings, openPolygonEditor]);
 
@@ -156,6 +162,7 @@ const useImageDetails = ({ id }: ProjectContent) => {
     canApplyPolygonSettings: Boolean(window.manticore?.applyImagePolygonSettings && window.manticore?.loadImageSource && hasConfigurationChanges && !applying),
     canGeneratePolygons,
     canModifyPolygons: Boolean(generatePolygons && metadata?.polygonSettings.polygons.length),
+    canModifyMeshes: meshesEnabled && !slice9,
     controlValues,
     generatePolygons,
     handleButtonClick,
