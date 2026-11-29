@@ -9,7 +9,8 @@ export const INITIAL_IMAGE_DETAILS_STATE: ImageDetailsState = {
   croppedHasTransparency: false,
   generatePolygons: false,
   meshesEnabled: false,
-  maxPointCount: 32,
+  maxPointCount: 256,
+  meshEditor: null,
   metadataResult: null,
   minimalDistance: 8,
   polygonEditor: null,
@@ -65,6 +66,10 @@ export const imageDetailsReducer = (state: ImageDetailsState, action: ImageDetai
     }
     case 'metadata-updated':
       return { ...state, metadataResult: action.payload, previewVersion: state.previewVersion + 1 };
+    case 'mesh-editor-closed':
+      return { ...state, meshEditor: null };
+    case 'mesh-editor-opened':
+      return { ...state, meshEditor: action.payload };
     case 'polygon-editor-closed':
       return { ...state, polygonEditor: null };
     case 'polygon-editor-opened':

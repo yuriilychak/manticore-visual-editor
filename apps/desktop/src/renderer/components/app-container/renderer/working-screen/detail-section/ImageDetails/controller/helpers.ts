@@ -1,4 +1,5 @@
-import { createQuadPolygonSettings, type ProjectImageCrop, type ProjectImagePolygonSettingsInput, type ProjectImageSlice9 } from '@manticore/project/image-polygon-settings';
+import { createQuadPolygonSettings, type ProjectImageCrop, type ProjectImagePolygonSettings, type ProjectImagePolygonSettingsInput, type ProjectImageSlice9 } from '@manticore/project/image-polygon-settings';
+import { DelaunayTriangulation } from 'delaunay-triangulation';
 import { type ImageConfig, ImagePolygonizer, PolygonData } from 'image-polygonizer';
 
 export const cropHasTransparency = async (source: ArrayBuffer, format: string, crop: ProjectImageCrop): Promise<boolean> => {
@@ -47,9 +48,17 @@ export const createTriangulatedPolygons = async (
 
   return polygons.map((points, index) => {
     const indices = indicesByPolygon[index];
-    const triangles = new Uint16Array(indices.length / 3);
-    for (let index = 0; index < indices.length; index += 3) triangles[index / 3] = (indices[index] << 10) | (indices[index + 1] << 5) | indices[index + 2];
-    return { points, triangles };
+    const triangles = Uint8Array.from(indices);
+    return { meshPoints: new Uint16Array(0), meshTriangles: new Uint8Array(0), points, triangles };
+  });
+};
+
+export const removeMeshPoints = async (settings: ProjectImagePolygonSettings) => {
+  const triangulation = await DelaunayTriangulation.create();
+  return settings.polygons.map(({ points }) => {
+    const boundary = Array.from({ length: points.length / 2 }, (_, index) => ({ x: points[index * 2], y: points[index * 2 + 1] }));
+    const triangles = Uint8Array.from(triangulation.triangulate(boundary, []));
+    return { meshPoints: new Uint16Array(0), meshTriangles: new Uint8Array(0), points, triangles };
   });
 };
 
@@ -126,7 +135,7 @@ const createPolygonSettings = async (
   try {
     await polygonizer.init();
     const polygonConfig: ImageConfig = {
-      config: { alphaThreshold: Math.max(1, alphaThreshold), maxPointCount, minimalDistance },
+      config: { alphaThreshold: Math.max(1, alphaThreshold), maxPointCount: Math.min(maxPointCount, 32), minimalDistance },
       hasPolygons: false,
       id: 'preview',
       label: 'preview',
@@ -149,11 +158,8 @@ const createPolygonSettings = async (
     settings.polygons = shiftedPolygons.flatMap((points, polygonIndex) => {
       const indices = triangleIndices[polygonIndex];
       if (!points?.length || !indices?.length) return [];
-      const triangles = new Uint16Array(indices.length / 3);
-      for (let index = 0; index < indices.length; index += 3) {
-        triangles[index / 3] = (indices[index] << 10) | (indices[index + 1] << 5) | indices[index + 2];
-      }
-      return [{ points: new Uint16Array(points), triangles }];
+      const triangles = Uint8Array.from(indices);
+      return [{ meshPoints: new Uint16Array(0), meshTriangles: new Uint8Array(0), points: new Uint16Array(points), triangles }];
     });
     return settings.polygons.length ? settings : createQuadPolygonSettings(settings, source);
   } finally {

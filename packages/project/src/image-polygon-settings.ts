@@ -1,4 +1,4 @@
-export type ProjectImagePolygon = { points: Uint16Array; triangles: Uint16Array };
+export type ProjectImagePolygon = { meshPoints: Uint16Array; meshTriangles: Uint8Array; points: Uint16Array; triangles: Uint8Array };
 export type ProjectImageCrop = { height: number; width: number; x: number; y: number };
 export type ProjectImageSource = { format: string; height: number; width: number };
 export type ProjectImageSlice9 = { bottom: number; left: number; right: number; top: number };
@@ -21,33 +21,30 @@ export type ProjectImagePolygonSettings = {
 export type ProjectImagePolygonSettingsInput = Omit<ProjectImagePolygonSettings, 'colorMargin' | 'meshesEnabled' | 'offset' | 'polygons' | 'transparentPadding'> & Partial<Pick<ProjectImagePolygonSettings, 'colorMargin' | 'meshesEnabled' | 'offset' | 'polygons' | 'transparentPadding'>>;
 
 type SerializedProjectImagePolygonSettings = Omit<ProjectImagePolygonSettings, 'polygons'> & {
-  polygons: { points: number[]; triangles: number[] }[];
+  polygons: { meshPoints?: number[]; meshTriangles?: number[]; points: number[]; triangles: number[] }[];
 };
 
 export const DEFAULT_IMAGE_POLYGON_SETTINGS: ProjectImagePolygonSettings = {
-  alphaThreshold: 1, colorMargin: false, maxPointCount: 32, meshesEnabled: false, minimalDistance: 8, offset: 0, polygons: [], polygonsApplied: false, transparentPadding: false,
+  alphaThreshold: 1, colorMargin: false, maxPointCount: 256, meshesEnabled: false, minimalDistance: 8, offset: 0, polygons: [], polygonsApplied: false, transparentPadding: false,
   crop: { height: 1, width: 1, x: 0, y: 0 }, source: { format: '', height: 1, width: 1 }
 };
 
-export function packTriangleIndices(first: number, second: number, third: number): number {
-  if (![first, second, third].every((index) => Number.isInteger(index) && index >= 0 && index < 32)) throw new Error('Triangle index is invalid.');
-  return (first << 10) | (second << 5) | third;
-}
-
 export function createQuadPolygonSettings(settings: Omit<ProjectImagePolygonSettingsInput, 'crop' | 'source'> & { crop?: ProjectImageCrop }, source: ProjectImageSource): ProjectImagePolygonSettings {
   const crop = settings.crop ?? { height: source.height, width: source.width, x: 0, y: 0 };
-  return { ...settings, colorMargin: settings.colorMargin ?? false, crop, meshesEnabled: settings.meshesEnabled ?? false, source, offset: settings.offset ?? 0, polygons: [{ points: new Uint16Array([crop.x, crop.y, crop.x + crop.width, crop.y, crop.x + crop.width, crop.y + crop.height, crop.x, crop.y + crop.height]), triangles: new Uint16Array([packTriangleIndices(0, 1, 2), packTriangleIndices(0, 2, 3)]) }], transparentPadding: settings.transparentPadding ?? false };
+  return { ...settings, colorMargin: settings.colorMargin ?? false, crop, meshesEnabled: settings.meshesEnabled ?? false, source, offset: settings.offset ?? 0, polygons: [{ meshPoints: new Uint16Array(0), meshTriangles: new Uint8Array(0), points: new Uint16Array([crop.x, crop.y, crop.x + crop.width, crop.y, crop.x + crop.width, crop.y + crop.height, crop.x, crop.y + crop.height]), triangles: new Uint8Array([0, 1, 2, 0, 2, 3]) }], transparentPadding: settings.transparentPadding ?? false };
 }
 
-const validatePolygon = ({ points, triangles }: ProjectImagePolygon) => {
-  const pointCount = points.length / 2;
-  if (!Number.isInteger(pointCount) || pointCount < 1 || pointCount > 32 || points.length !== pointCount * 2) throw new Error('Polygon point count is invalid.');
-  if (Array.from(triangles).some((triangle) => triangle > 0x7fff)) throw new Error('Triangle data is invalid.');
+const validatePolygon = ({ meshPoints, meshTriangles, points, triangles }: ProjectImagePolygon) => {
+  const pointCount = (points.length + meshPoints.length) / 2;
+  const boundaryPointCount = points.length / 2;
+  if (meshPoints.length % 2 || !Number.isInteger(pointCount) || boundaryPointCount < 3 || boundaryPointCount > 256 || pointCount > 256 || points.length % 2) throw new Error('Polygon point count is invalid.');
+  if (triangles.length % 3 || Array.from(triangles).some((index) => index >= boundaryPointCount)) throw new Error('Triangle data is invalid.');
+  if (meshTriangles.length % 3 || Array.from(meshTriangles).some((index) => index >= pointCount)) throw new Error('Mesh triangle data is invalid.');
 };
 
 const validateSettings = (settings: ProjectImagePolygonSettings) => {
   if (!Number.isInteger(settings.alphaThreshold) || settings.alphaThreshold < 0 || settings.alphaThreshold > 254) throw new Error('Alpha threshold is invalid.');
-  if (!Number.isInteger(settings.maxPointCount) || settings.maxPointCount < 5 || settings.maxPointCount > 32) throw new Error('Max point count is invalid.');
+  if (!Number.isInteger(settings.maxPointCount) || settings.maxPointCount < 5 || settings.maxPointCount > 256) throw new Error('Max point count is invalid.');
   if (!Number.isInteger(settings.minimalDistance) || settings.minimalDistance < 1 || settings.minimalDistance > 256) throw new Error('Minimal distance is invalid.');
   if (!Number.isInteger(settings.offset) || settings.offset < 0 || settings.offset > 255) throw new Error('Polygon offset is invalid.');
   if (typeof settings.colorMargin !== 'boolean' || typeof settings.meshesEnabled !== 'boolean' || typeof settings.transparentPadding !== 'boolean' || (settings.colorMargin && settings.transparentPadding)) throw new Error('Image padding settings are invalid.');
@@ -65,11 +62,29 @@ const toUint16Array = (value: unknown): Uint16Array => {
   return new Uint16Array(value);
 };
 
+const toUint8Array = (value: unknown): Uint8Array => {
+  if (!Array.isArray(value) || value.some((item) => !Number.isInteger(item) || item < 0 || item > 0xff)) throw new Error('Polygon data is invalid.');
+  return new Uint8Array(value);
+};
+
+const deserializeTriangleIndices = (value: unknown, pointCount: number): Uint8Array => {
+  if (!Array.isArray(value) || value.some((item) => !Number.isInteger(item) || item < 0 || item > 0x7fff)) throw new Error('Polygon data is invalid.');
+  if (value.length % 3 === 0 && value.every((item) => item < pointCount)) return new Uint8Array(value);
+  if (pointCount > 32) throw new Error('Triangle data is invalid.');
+  const triangles = new Uint8Array(value.length * 3);
+  value.forEach((triangle, index) => {
+    const indices = [(triangle >>> 10) & 31, (triangle >>> 5) & 31, triangle & 31];
+    if (indices.some((item) => item >= pointCount)) throw new Error('Triangle data is invalid.');
+    triangles.set(indices, index * 3);
+  });
+  return triangles;
+};
+
 export function serializeProjectImagePolygonSettings(settings: ProjectImagePolygonSettings): Uint8Array {
   validateSettings(settings);
   const serialized: SerializedProjectImagePolygonSettings = {
     ...settings,
-    polygons: settings.polygons.map(({ points, triangles }) => ({ points: Array.from(points), triangles: Array.from(triangles) }))
+    polygons: settings.polygons.map(({ meshPoints, meshTriangles, points, triangles }) => ({ meshPoints: Array.from(meshPoints), meshTriangles: Array.from(meshTriangles), points: Array.from(points), triangles: Array.from(triangles) }))
   };
   return new TextEncoder().encode(JSON.stringify(serialized));
 }
@@ -87,7 +102,10 @@ export function deserializeProjectImagePolygonSettings(data: Uint8Array): Projec
     meshesEnabled: serialized.meshesEnabled ?? false,
     slice9: typeof serialized.slice9 === 'object' ? serialized.slice9 : undefined,
     transparentPadding: serialized.transparentPadding ?? false,
-    polygons: serialized.polygons?.map(({ points, triangles }) => ({ points: toUint16Array(points), triangles: toUint16Array(triangles) }))
+    polygons: serialized.polygons?.map(({ meshPoints, meshTriangles, points, triangles }) => {
+      const polygonPoints = toUint16Array(points);
+      return { meshPoints: toUint16Array(meshPoints ?? []), meshTriangles: toUint8Array(meshTriangles ?? []), points: polygonPoints, triangles: deserializeTriangleIndices(triangles, polygonPoints.length / 2) };
+    })
   };
   validateSettings(settings);
   return settings;

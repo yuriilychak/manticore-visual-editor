@@ -16,6 +16,8 @@ export default defineConfig({
       'texture-compressor': fileURLToPath(new URL('../../packages/texture/texture-compressor/adapter/src/index.ts', import.meta.url)),
       'texture-atlas-clusterizer': fileURLToPath(new URL('../../packages/texture/texture-atlas-clusterizer/adapter/src/index.ts', import.meta.url)),
       'image-polygonizer': fileURLToPath(new URL('../../packages/texture/image-polygonizer/adapter/src/index.ts', import.meta.url)),
+      'ray-casting': fileURLToPath(new URL('../../packages/texture/ray-casting/adapter/src/index.ts', import.meta.url)),
+      'delaunay-triangulation': fileURLToPath(new URL('../../packages/texture/delaunay-triangulation/adapter/src/index.ts', import.meta.url)),
       'maxrects-packer/rectangles': fileURLToPath(new URL('../../packages/texture/maxrects-packer/adapter/src/rectangles.ts', import.meta.url)),
       'maxrects-packer': fileURLToPath(new URL('../../packages/texture/maxrects-packer/adapter/src/index.ts', import.meta.url))
     }

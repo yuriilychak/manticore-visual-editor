@@ -75,6 +75,8 @@
     "polygonEditorInstructions": "Drag a square to move it. Double-click a square to remove it. Click elsewhere to add a point to the nearest edge.",
     "polygonEditorZoom": "Zoom",
     "polygonEditorTitle": "Modify polygon",
+    "meshEditorTitle": "Modify mesh",
+    "meshEditorInstructions": "Click inside the shape to add an inner mesh point. Click outside or on its border to add a boundary point. Drag a square to move it. Double-click a square to remove it.",
     "previousPolygon": "Previous polygon",
     "nextPolygon": "Next polygon",
     "deletePolygon": "Delete polygon",

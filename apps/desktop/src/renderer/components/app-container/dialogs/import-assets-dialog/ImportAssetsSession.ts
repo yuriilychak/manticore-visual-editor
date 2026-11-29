@@ -52,7 +52,7 @@ export class ImportAssetsSession {
       polygonSettings: serializeProjectImagePolygonSettings(createQuadPolygonSettings({
         alphaThreshold: 1,
         crop: getAlphaCrop(image.src),
-        maxPointCount: 32,
+        maxPointCount: 256,
         minimalDistance: 8,
         polygonsApplied: false
       }, { format: image.type, height: image.src.height, width: image.src.width }))

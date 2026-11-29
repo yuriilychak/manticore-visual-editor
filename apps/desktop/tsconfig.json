@@ -22,6 +22,8 @@
       "texture-compressor": ["../../packages/texture/texture-compressor/adapter/src/index.ts"],
       "texture-atlas-clusterizer": ["../../packages/texture/texture-atlas-clusterizer/adapter/src/index.ts"],
       "image-polygonizer": ["../../packages/texture/image-polygonizer/adapter/src/index.ts"],
+      "ray-casting": ["../../packages/texture/ray-casting/adapter/src/index.ts"],
+      "delaunay-triangulation": ["../../packages/texture/delaunay-triangulation/adapter/src/index.ts"],
       "maxrects-packer": ["../../packages/texture/maxrects-packer/adapter/src/index.ts"],
       "maxrects-packer/rectangles": ["../../packages/texture/maxrects-packer/adapter/src/rectangles.ts"]
     }

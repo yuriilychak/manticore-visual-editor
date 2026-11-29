@@ -19,7 +19,7 @@ const MultipleImageDetails: FC<MultipleImageDetailsProps> = ({ imageIds }) => {
     <Box display="flex" flexDirection="column" gap={2} mt={2}>
       <ImagePreview disabled={applying} id={previewImageId} metadata={previewMetadata} refreshVersion={previewVersion} />
       <ImageControls canGeneratePolygons={canGeneratePolygons} disabled={applying} generatePolygons={generatePolygons} onChange={handleControlChange} sourceHeight={sourceHeight} sourceWidth={sourceWidth} values={controlValues} />
-      <ImageActions applying={applying} canApplyPolygonSettings={canApplyPolygonSettings} canModifyPolygons={false} onClick={applyPolygonSettings} />
+      <ImageActions applying={applying} canApplyPolygonSettings={canApplyPolygonSettings} canModifyMeshes={false} canModifyPolygons={false} onClick={applyPolygonSettings} />
       <MultipleImageProgressDialog open={applying} processedImageCount={processedImageCount} totalImageCount={imageIds.length} />
     </Box>
   );

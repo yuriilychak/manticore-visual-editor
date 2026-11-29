@@ -21,7 +21,7 @@ export const SLIDER_SX: SxProps<Theme> = {
 
 export const SLIDER_CONFIG_BY_ID: Record<SliderControlId, { max: number; min: number }> = {
   alphaThreshold: { max: 254, min: 0 },
-  pointCount: { max: 32, min: 5 },
+  pointCount: { max: 256, min: 5 },
   minimalDistance: { max: 255, min: 1 }
 };
 

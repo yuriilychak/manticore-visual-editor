@@ -75,6 +75,8 @@
     "polygonEditorInstructions": "Arrastra un cuadrado para moverlo. Haz doble clic en un cuadrado para eliminarlo. Haz clic en otro lugar para añadir un punto al borde más cercano.",
     "polygonEditorZoom": "Zoom",
     "polygonEditorTitle": "Modificar polígono",
+    "meshEditorTitle": "Modificar malla",
+    "meshEditorInstructions": "Haz clic dentro de la forma para añadir un punto interno de malla. Haz clic fuera o en el borde para añadir un punto de contorno. Arrastra un cuadrado para moverlo. Haz doble clic en un cuadrado para eliminarlo.",
     "previousPolygon": "Polígono anterior",
     "nextPolygon": "Siguiente polígono",
     "deletePolygon": "Eliminar polígono",

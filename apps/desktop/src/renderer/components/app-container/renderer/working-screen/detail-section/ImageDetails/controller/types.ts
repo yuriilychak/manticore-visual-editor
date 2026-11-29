@@ -5,6 +5,7 @@ import type { ControlId, ControlValue } from '../ImageControls/types';
 export type Slice9 = { bottom: number; left: number; right: number; top: number };
 
 export type PolygonEditorState = { source: ArrayBuffer };
+export type MeshEditorState = { source: ArrayBuffer };
 
 export type MetadataResult = { id: number; projectPath: string; value: ProjectImageMetadata };
 
@@ -16,6 +17,7 @@ export type ImageDetailsState = {
   generatePolygons: boolean;
   meshesEnabled: boolean;
   maxPointCount: number;
+  meshEditor: MeshEditorState | null;
   metadataResult: MetadataResult | null;
   minimalDistance: number;
   polygonEditor: PolygonEditorState | null;
@@ -30,5 +32,7 @@ export type ImageDetailsAction =
   | { type: 'cropped-transparency-loaded'; payload: { hasTransparency: boolean } }
   | { type: 'metadata-loaded'; payload: MetadataResult }
   | { type: 'metadata-updated'; payload: MetadataResult }
+  | { type: 'mesh-editor-closed' }
+  | { type: 'mesh-editor-opened'; payload: MeshEditorState }
   | { type: 'polygon-editor-closed' }
   | { type: 'polygon-editor-opened'; payload: PolygonEditorState };

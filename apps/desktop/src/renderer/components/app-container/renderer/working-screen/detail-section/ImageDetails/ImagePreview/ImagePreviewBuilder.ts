@@ -126,11 +126,16 @@ class ImagePreviewBuilder {
     const contentHeight = metadata.sourceHeight * contentScale;
     const contentX = imageX + (imageWidth - contentWidth) / 2;
     const contentY = imageY + (imageHeight - contentHeight) / 2;
-    for (const { points, triangles } of metadata.polygonSettings.polygons) {
-      const pointCount = points.length / 2;
-      const pointAt = (index: number) => [contentX + (points[index * 2] - metadata.polygonSettings.offset) * contentScale, contentY + (points[index * 2 + 1] - metadata.polygonSettings.offset) * contentScale] as const;
-      if (checkedByToggleId.polygon && pointCount) this.drawPolygon(pointCount, pointAt);
-      if (checkedByToggleId.triangles) this.drawTriangles(pointCount, pointAt, triangles);
+    for (const { meshPoints, meshTriangles, points, triangles } of metadata.polygonSettings.polygons) {
+      const polygonPointCount = points.length / 2;
+      const pointCount = polygonPointCount + meshPoints.length / 2;
+      const pointAt = (index: number) => {
+        const source = index < polygonPointCount ? points : meshPoints;
+        const sourceIndex = index < polygonPointCount ? index : index - polygonPointCount;
+        return [contentX + (source[sourceIndex * 2] - metadata.polygonSettings.offset) * contentScale, contentY + (source[sourceIndex * 2 + 1] - metadata.polygonSettings.offset) * contentScale] as const;
+      };
+      if (checkedByToggleId.polygon && polygonPointCount) this.drawPolygon(polygonPointCount, pointAt);
+      if (checkedByToggleId.triangles) this.drawMeshTriangles(pointCount, pointAt, meshTriangles.length ? meshTriangles : triangles);
     }
     return this;
   }
@@ -154,18 +159,18 @@ class ImagePreviewBuilder {
     for (const [x, y] of polygonPoints) context.fillRect(x - 3, y - 3, 6, 6);
   }
 
-  private drawTriangles(pointCount: number, pointAt: (index: number) => readonly [number, number], triangles: Uint16Array) {
+  private drawMeshTriangles(pointCount: number, pointAt: (index: number) => readonly [number, number], triangles: Uint8Array) {
     const { context, theme } = this.props;
-    for (const packedTriangle of triangles) {
-      const indices = [(packedTriangle >>> 10) & 0b1_1111, (packedTriangle >>> 5) & 0b1_1111, packedTriangle & 0b1_1111];
+    for (let offset = 0; offset < triangles.length; offset += 3) {
+      const indices = [triangles[offset], triangles[offset + 1], triangles[offset + 2]];
       if (indices.some((index) => index >= pointCount)) continue;
       const [firstX, firstY] = pointAt(indices[0]);
       context.beginPath();
       context.moveTo(firstX, firstY);
-      for (const index of indices.slice(1)) {
+      indices.slice(1).forEach((index) => {
         const [x, y] = pointAt(index);
         context.lineTo(x, y);
-      }
+      });
       context.closePath();
       context.fillStyle = theme.palette.error.main;
       context.globalAlpha = 0.4;

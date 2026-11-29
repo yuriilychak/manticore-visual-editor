@@ -33,7 +33,7 @@ test('draws a 16px checkerboard and a half-size preview in a full-width 132px fr
     croppedY: 2,
     format: 'png',
     hasTransparency: true,
-    polygonSettings: { alphaThreshold: 0, crop: { height: 60, width: 120, x: 4, y: 2 }, maxPointCount: 32, minimalDistance: 8, offset: 0, polygons: [{ points: new Uint16Array([4, 2, 124, 2, 124, 62, 4, 62]), triangles: new Uint16Array([34, 67]) }], polygonsApplied: false, source: { format: 'png', height: 64, width: 128 } },
+    polygonSettings: { alphaThreshold: 0, crop: { height: 60, width: 120, x: 4, y: 2 }, maxPointCount: 32, minimalDistance: 8, offset: 0, polygons: [{ meshPoints: new Uint16Array(0), meshTriangles: new Uint8Array(0), points: new Uint16Array([4, 2, 124, 2, 124, 62, 4, 62]), triangles: new Uint8Array([0, 1, 2, 0, 2, 3]) }], polygonsApplied: false, source: { format: 'png', height: 64, width: 128 } },
     sourceWidth: 128,
     sourceHeight: 64,
     supportsTransparency: true,

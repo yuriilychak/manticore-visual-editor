@@ -6,8 +6,20 @@ import { useProjectStructure } from '../../../../../ProjectStructureContext';
 
 import type { ControlProps, ControlValueById } from '../ImageControls/types';
 
-import { createImageUpdate, createTriangulatedPolygons, getPolygonCrop, getPolygonOffset, loadCroppedHasTransparency, toEditorPoints, toStoredPoints } from './helpers';
+import { createImageUpdate, createTriangulatedPolygons, getPolygonCrop, getPolygonOffset, loadCroppedHasTransparency, removeMeshPoints, toEditorPoints, toStoredPoints } from './helpers';
 import { imageDetailsReducer, INITIAL_IMAGE_DETAILS_STATE } from './reducer';
+
+const isStrictQuad = (points: Int16Array) => {
+  if (points.length !== 8) return false;
+  const vertices = Array.from({ length: 4 }, (_, index) => ({ x: points[index * 2], y: points[index * 2 + 1] }));
+  const corners = new Set(vertices.map(({ x, y }) => `${x}:${y}`));
+  const xs = [...new Set(vertices.map(({ x }) => x))];
+  const ys = [...new Set(vertices.map(({ y }) => y))];
+  return corners.size === 4 && xs.length === 2 && ys.length === 2 && vertices.every((vertex, index) => {
+    const next = vertices[(index + 1) % vertices.length];
+    return vertex.x === next.x || vertex.y === next.y;
+  });
+};
 
 const useImageDetails = ({ id }: ProjectContent) => {
   const { projectPath } = useProjectStructure();
@@ -19,6 +31,7 @@ const useImageDetails = ({ id }: ProjectContent) => {
     croppedHasTransparency,
     generatePolygons,
     maxPointCount,
+    meshEditor,
     meshesEnabled,
     metadataResult,
     minimalDistance,
@@ -70,10 +83,27 @@ const useImageDetails = ({ id }: ProjectContent) => {
   const applyPolygonSettings = useCallback(async () => {
     const apply = window.manticore?.applyImagePolygonSettings;
     const loadSource = window.manticore?.loadImageSource;
-    if (!apply || !loadSource || !metadata) return;
+    if (!apply || !metadata) return;
 
     dispatch({ type: 'applying-changed', payload: { applying: true } });
     try {
+      if (metadata.polygonSettings.meshesEnabled && !meshesEnabled) {
+        const polygons = await removeMeshPoints(metadata.polygonSettings);
+        const value = await apply(projectPath, id, {
+          ...metadata.polygonSettings,
+          alphaThreshold,
+          colorMargin,
+          maxPointCount,
+          meshesEnabled,
+          minimalDistance,
+          polygons,
+          slice9,
+          transparentPadding
+        });
+        dispatch({ type: 'metadata-updated', payload: { id, projectPath, value } });
+        return;
+      }
+      if (!loadSource) return;
       const source = await loadSource(projectPath, id);
       const settings = await createImageUpdate(source, {
         alphaThreshold,
@@ -96,6 +126,11 @@ const useImageDetails = ({ id }: ProjectContent) => {
     const source = await window.manticore?.loadImageSource?.(projectPath, id);
     if (!source || !metadata?.polygonSettings.polygons.length) return;
     dispatch({ type: 'polygon-editor-opened', payload: { source } });
+  }, [id, metadata, projectPath]);
+  const openMeshEditor = useCallback(async () => {
+    const source = await window.manticore?.loadImageSource?.(projectPath, id);
+    if (!source || !metadata?.polygonSettings.meshesEnabled || metadata.polygonSettings.slice9) return;
+    dispatch({ type: 'mesh-editor-opened', payload: { source } });
   }, [id, metadata, projectPath]);
   const savePolygonEditor = async (selectedPolygonIndex: number, points: Int16Array) => {
     if (!metadata || !window.manticore?.applyImagePolygonSettings) return;
@@ -133,7 +168,36 @@ const useImageDetails = ({ id }: ProjectContent) => {
       dispatch({ type: 'applying-changed', payload: { applying: false } });
     }
   };
+  const saveMeshEditor = async (selectedPolygonIndex: number, points: Int16Array, meshPoints: Int16Array, meshTriangles: Uint8Array) => {
+    if (!metadata || !window.manticore?.applyImagePolygonSettings) return;
+    dispatch({ type: 'applying-changed', payload: { applying: true } });
+    try {
+      const editorPolygons = metadata.polygonSettings.polygons.map(({ points: original }) => toEditorPoints(original, metadata.polygonSettings.offset));
+      const editorMeshPoints = metadata.polygonSettings.polygons.map(({ meshPoints: original }) => toEditorPoints(original, metadata.polygonSettings.offset));
+      editorPolygons[selectedPolygonIndex] = new Int16Array(points);
+      editorMeshPoints[selectedPolygonIndex] = new Int16Array(meshPoints);
+      const offset = getPolygonOffset([...editorPolygons, ...editorMeshPoints]);
+      const polygons = metadata.polygonSettings.polygons.map((polygon, index) => ({
+        meshPoints: toStoredPoints(editorMeshPoints[index], offset),
+        meshTriangles: index === selectedPolygonIndex ? meshTriangles : polygon.meshTriangles,
+        points: toStoredPoints(editorPolygons[index], offset),
+        triangles: polygon.triangles
+      }));
+      const value = await window.manticore.applyImagePolygonSettings(projectPath, id, {
+        ...metadata.polygonSettings,
+        crop: getPolygonCrop(editorPolygons, offset),
+        offset,
+        polygons,
+        polygonsApplied: metadata.polygonSettings.polygonsApplied || !isStrictQuad(editorPolygons[0])
+      });
+      dispatch({ type: 'metadata-updated', payload: { id, projectPath, value } });
+      dispatch({ type: 'mesh-editor-closed' });
+    } finally {
+      dispatch({ type: 'applying-changed', payload: { applying: false } });
+    }
+  };
   const closePolygonEditor = useCallback(() => dispatch({ type: 'polygon-editor-closed' }), []);
+  const closeMeshEditor = useCallback(() => dispatch({ type: 'mesh-editor-closed' }), []);
   const polygonEditorDialog = polygonEditor && metadata ? {
     format: metadata.format,
     image: polygonEditor.source,
@@ -144,6 +208,20 @@ const useImageDetails = ({ id }: ProjectContent) => {
     open: true,
     polygons: metadata.polygonSettings.polygons.map(({ points }) => toEditorPoints(points, metadata.polygonSettings.offset))
   } : null;
+  const meshEditorDialog = meshEditor && metadata ? {
+    format: metadata.format,
+    image: meshEditor.source,
+    maxPointCount: metadata.polygonSettings.maxPointCount,
+    meshes: metadata.polygonSettings.polygons.map(({ meshPoints, meshTriangles, points, triangles }) => ({
+      meshPoints: toEditorPoints(meshPoints, metadata.polygonSettings.offset),
+      meshTriangles,
+      points: toEditorPoints(points, metadata.polygonSettings.offset),
+      triangles
+    })),
+    onClose: closeMeshEditor,
+    onSubmit: saveMeshEditor,
+    open: true
+  } : null;
   const handleButtonClick = useCallback(({ currentTarget }: MouseEvent<HTMLButtonElement>) => {
     switch (currentTarget.id) {
       case 'apply':
@@ -153,21 +231,23 @@ const useImageDetails = ({ id }: ProjectContent) => {
         void openPolygonEditor();
         break;
       case 'modifyMeshes':
+        void openMeshEditor();
         break;
     }
-  }, [applyPolygonSettings, openPolygonEditor]);
+  }, [applyPolygonSettings, openMeshEditor, openPolygonEditor]);
 
   return {
     applying,
     canApplyPolygonSettings: Boolean(window.manticore?.applyImagePolygonSettings && window.manticore?.loadImageSource && hasConfigurationChanges && !applying),
     canGeneratePolygons,
-    canModifyPolygons: Boolean(generatePolygons && metadata?.polygonSettings.polygons.length),
-    canModifyMeshes: meshesEnabled && !slice9,
+    canModifyPolygons: Boolean(generatePolygons && !metadata?.polygonSettings.meshesEnabled && metadata?.polygonSettings.polygons.length),
+    canModifyMeshes: Boolean(metadata?.polygonSettings.meshesEnabled && !metadata.polygonSettings.slice9),
     controlValues,
     generatePolygons,
     handleButtonClick,
     handleControlChange,
     metadata,
+    meshEditorDialog,
     polygonEditorDialog,
     previewVersion,
     slice9

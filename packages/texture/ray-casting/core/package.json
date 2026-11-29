@@ -1,0 +1,10 @@
+{
+  "name": "ray-casting-algo",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "build": "bash build.sh",
+    "check": "cargo check",
+    "clean": "rm -rf pkg target"
+  }
+}

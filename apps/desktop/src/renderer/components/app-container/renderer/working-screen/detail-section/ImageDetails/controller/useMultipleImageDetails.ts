@@ -5,7 +5,7 @@ import { useProjectStructure } from '../../../../../ProjectStructureContext';
 
 import type { ControlProps, ControlValueById } from '../ImageControls/types';
 
-import { createImageUpdate, loadCroppedHasTransparency } from './helpers';
+import { createImageUpdate, loadCroppedHasTransparency, removeMeshPoints } from './helpers';
 import { imageDetailsReducer, INITIAL_IMAGE_DETAILS_STATE } from './reducer';
 
 const useMultipleImageDetails = (imageIds: readonly number[]) => {
@@ -18,10 +18,11 @@ const useMultipleImageDetails = (imageIds: readonly number[]) => {
   const [processedImageCount, setProcessedImageCount] = useState(0);
   const [sourceSize, setSourceSize] = useState({ height: 1, width: 1 });
   const previewImageId = imageIds.at(-1) ?? 0;
-  const { alphaThreshold, applying, colorMargin, generatePolygons, maxPointCount, minimalDistance, slice9, transparentPadding } = state;
+  const { alphaThreshold, applying, colorMargin, generatePolygons, maxPointCount, meshesEnabled, minimalDistance, slice9, transparentPadding } = state;
   const controlValues: ControlValueById = {
     alphaThreshold,
     colorMargin,
+    enableMeshes: meshesEnabled,
     pointCount: maxPointCount,
     minimalDistance,
     slice9: Boolean(slice9),
@@ -66,17 +67,30 @@ const useMultipleImageDetails = (imageIds: readonly number[]) => {
     try {
       const results = await Promise.allSettled(imageIds.map(async (id) => {
         try {
-          const [metadata, source] = await Promise.all([loadMetadata(projectPath, id), loadSource(projectPath, id)]);
-          const settings = await createImageUpdate(source, {
-            alphaThreshold,
-            colorMargin,
-            format: metadata.format,
-            generatePolygons,
-            maxPointCount,
-            minimalDistance,
-            slice9,
-            transparentPadding
-          });
+          const metadata = await loadMetadata(projectPath, id);
+          const settings = metadata.polygonSettings.meshesEnabled && !meshesEnabled
+            ? {
+              ...metadata.polygonSettings,
+              alphaThreshold,
+              colorMargin,
+              maxPointCount,
+              meshesEnabled,
+              minimalDistance,
+              polygons: await removeMeshPoints(metadata.polygonSettings),
+              slice9,
+              transparentPadding
+            }
+            : await createImageUpdate(await loadSource(projectPath, id), {
+              alphaThreshold,
+              colorMargin,
+              format: metadata.format,
+              generatePolygons,
+              maxPointCount,
+              meshesEnabled,
+              minimalDistance,
+              slice9,
+              transparentPadding
+            });
           const updatedMetadata = await apply(projectPath, id, settings);
           if (id === previewImageId) setPreviewMetadata(updatedMetadata);
         } finally {
@@ -90,7 +104,7 @@ const useMultipleImageDetails = (imageIds: readonly number[]) => {
     } finally {
       dispatch({ type: 'applying-changed', payload: { applying: false } });
     }
-  }, [alphaThreshold, colorMargin, generatePolygons, hasConfigurationChanges, imageIds, maxPointCount, minimalDistance, previewImageId, projectPath, slice9, transparentPadding]);
+  }, [alphaThreshold, colorMargin, generatePolygons, hasConfigurationChanges, imageIds, maxPointCount, meshesEnabled, minimalDistance, previewImageId, projectPath, slice9, transparentPadding]);
 
   return {
     applying,

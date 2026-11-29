@@ -83,11 +83,13 @@ async function migrateProjectImageAssets(projectPath: string, content: readonly 
     const assetPath = path.join(projectPath, 'src', 'assets', String(id).padStart(5, '0'));
     const settingsPath = path.join(assetPath, 'polygon-settings');
     try {
-      await readFile(settingsPath).then(deserializeProjectImagePolygonSettings);
+      const persisted = await readFile(settingsPath);
+      const migrated = serializeProjectImagePolygonSettings(deserializeProjectImagePolygonSettings(persisted));
+      if (persisted.length !== migrated.length || persisted.some((value, index) => value !== migrated[index])) await writeFile(settingsPath, migrated);
     } catch {
       const legacy = readLegacyImageAsset(await readFile(path.join(assetPath, 'asset')));
       const settings = createQuadPolygonSettings({
-        alphaThreshold: 1, crop: getLegacyCrop(legacy), maxPointCount: 32, minimalDistance: 8, polygonsApplied: false
+        alphaThreshold: 1, crop: getLegacyCrop(legacy), maxPointCount: 256, minimalDistance: 8, polygonsApplied: false
       }, { format: legacy.format, height: legacy.height, width: legacy.width });
       await writeFile(settingsPath, serializeProjectImagePolygonSettings(settings));
     }

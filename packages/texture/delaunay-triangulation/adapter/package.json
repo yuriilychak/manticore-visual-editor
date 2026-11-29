@@ -1,0 +1,14 @@
+{
+  "name": "delaunay-triangulation",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "scripts": {
+    "build": "npm --workspace delaunay-triangulation-algo run build",
+    "check": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3"
+  }
+}
