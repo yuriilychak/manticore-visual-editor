@@ -1,4 +1,4 @@
-import type { PointerState } from './types';
+import type { PointerState, PolygonActionId } from './types';
 
 export const CHECKER_SIZE = 16;
 export const DEFAULT_POINTER_STATE: PointerState = { dragged: -1, pendingInsertion: null };
@@ -10,4 +10,5 @@ export const POLYGON_EDITOR_ZOOM_DEFAULT = 1;
 export const POLYGON_EDITOR_ZOOM_MAX = 4;
 export const POLYGON_EDITOR_ZOOM_MIN = 0.25;
 export const POLYGON_EDITOR_ZOOM_STEP = 0.25;
+export const POLYGON_ACTION_ORDER: readonly PolygonActionId[] = ['previous', 'next', 'delete'];
 export const REFERENCE_POLYGON_COLOR = '#90a4ae';

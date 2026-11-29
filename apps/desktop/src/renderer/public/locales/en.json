@@ -89,6 +89,7 @@
     "atlasGenerationPreparing": "Preparing texture compressor…",
     "atlasGenerationLoadingImages": "Loading source images…",
     "atlasGenerationPacking": "Packing images into the atlas…",
+    "atlasGenerationPackingProgress": "Packing images into the atlas… {{completePlacements}}/{{requiredPlacements}} iterations",
     "atlasGenerationDrawingImages": "Drawing images…",
     "atlasGenerationDrawingPolygons": "Drawing packed polygons…",
     "atlasGenerationPadding": "Applying sprite edge padding…",
