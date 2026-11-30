@@ -52,7 +52,7 @@ const ProjectItem: FC<ProjectItemProps> = ({
   isContextMenuOpen,
   setContextMenu
 }) => {
-  const config = PROJECT_ITEM_CONFIG[contentType];
+  const config = PROJECT_ITEM_CONFIG[contentType as Exclude<AssetType, AssetType.None>];
   const resolvedDropTargetId = dropTargetId ?? id;
   const { icon: Icon } = config;
   const handleDragStart = (event: DragEvent<HTMLDivElement>) => {
@@ -65,14 +65,17 @@ const ProjectItem: FC<ProjectItemProps> = ({
     event.dataTransfer.setData(config.dragType, String(id));
   };
   const getDropTarget = (event: DragEvent<HTMLDivElement>) =>
-    Object.entries(config.dropTargets ?? {}).find(([dragType]) => Array.from(event.dataTransfer.types).includes(dragType));
+    Object.entries(config.dropTargets ?? {}).find(([dragType]) =>
+      Array.from(event.dataTransfer.types).includes(dragType)
+    );
   const getDraggedItem = (event: DragEvent<HTMLDivElement>) => {
     const dropTarget = getDropTarget(event);
     if (!dropTarget) return;
 
-    const [dragType, draggedContentType] = dropTarget;
+    const [dragType, draggedContentType] = dropTarget as [string, AssetType];
     const draggedId = Number(event.dataTransfer.getData(dragType));
-    if (!Number.isInteger(draggedId) || draggedId < 0 || (draggedContentType === contentType && draggedId === id)) return;
+    if (!Number.isInteger(draggedId) || draggedId < 0 || (draggedContentType === contentType && draggedId === id))
+      return;
 
     return { draggedContentType, draggedId };
   };
@@ -87,7 +90,9 @@ const ProjectItem: FC<ProjectItemProps> = ({
     if (!draggedItem) return;
 
     event.preventDefault();
-    void Promise.resolve(onAction('move', draggedItem.draggedContentType, draggedItem.draggedId, resolvedDropTargetId)).catch(() => undefined);
+    void Promise.resolve(
+      onAction('move', draggedItem.draggedContentType, draggedItem.draggedId, resolvedDropTargetId)
+    ).catch(() => undefined);
   };
   const handleClick = (event: MouseEvent<HTMLDivElement>) => {
     if (event.target instanceof Element && event.target.closest('button, input')) return;
@@ -97,9 +102,10 @@ const ProjectItem: FC<ProjectItemProps> = ({
   };
   const handleContextMenu = (event: MouseEvent<HTMLDivElement>) => {
     event.preventDefault();
-    setContextMenu(isContextMenuOpen 
-      ? DEFAULT_PROJECT_CONTEXT_MENU 
-      : { contentType, id, isOpen: true, left: event.clientX, top: event.clientY }
+    setContextMenu(
+      isContextMenuOpen
+        ? DEFAULT_PROJECT_CONTEXT_MENU
+        : { contentType, id, isOpen: true, left: event.clientX, top: event.clientY }
     );
   };
 

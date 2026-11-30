@@ -18,16 +18,29 @@ export const isAssetName = (value: unknown, allowEmpty = false): value is string
 const isTextureAtlasQuad = (value: unknown): value is ProjectTextureAtlasQuad => {
   if (typeof value !== 'object' || value === null) return false;
   const { height, items, outdated, width } = value as Record<string, unknown>;
-  return typeof outdated === 'boolean'
-    && isU16(width) && isU16(height) && width === height && width > 0 && (width & (width - 1)) === 0
-    && Array.isArray(items) && items.every((item) => {
+  return (
+    typeof outdated === 'boolean' &&
+    isU16(width) &&
+    isU16(height) &&
+    width === height &&
+    width > 0 &&
+    (width & (width - 1)) === 0 &&
+    Array.isArray(items) &&
+    items.every((item) => {
       if (typeof item !== 'object' || item === null) return false;
       const { id, localX, localY, polygonIndex, rotated, rotation, x, y } = item as Record<string, unknown>;
-      return isU16(id) && isU16(x) && isU16(y) && typeof rotated === 'boolean'
-        && (localX === undefined || isInteger(localX)) && (localY === undefined || isInteger(localY))
-        && (polygonIndex === undefined || isU16(polygonIndex))
-        && (rotation === undefined || rotation === 0 || rotation === 90 || rotation === 180 || rotation === 270);
-    });
+      return (
+        isU16(id) &&
+        isU16(x) &&
+        isU16(y) &&
+        typeof rotated === 'boolean' &&
+        (localX === undefined || isInteger(localX)) &&
+        (localY === undefined || isInteger(localY)) &&
+        (polygonIndex === undefined || isU16(polygonIndex)) &&
+        (rotation === undefined || rotation === 0 || rotation === 90 || rotation === 180 || rotation === 270)
+      );
+    })
+  );
 };
 
 export const isProjectContent = (value: unknown): value is ProjectContent => {
@@ -40,7 +53,10 @@ export const isProjectContent = (value: unknown): value is ProjectContent => {
     isU16(id) &&
     isAssetName(name, type === AssetType.ProjectFolder && parentId === 0) &&
     isU16(parentId) &&
-    typeof type === 'number' && Number.isInteger(type) && type >= AssetType.Project && type <= AssetType.Font &&
+    typeof type === 'number' &&
+    Number.isInteger(type) &&
+    type >= AssetType.Project &&
+    type <= AssetType.AtlasFolder &&
     isU16(version)
   );
 };

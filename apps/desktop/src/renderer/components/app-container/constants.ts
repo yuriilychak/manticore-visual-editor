@@ -66,7 +66,7 @@ export enum ProjectItemId {
   RootFolder = 1
 }
 
-export const FOLDER_TYPES = new Set([AssetType.ProjectFolder, AssetType.BundleFolder]);
+export const FOLDER_TYPES = new Set([AssetType.ProjectFolder, AssetType.BundleFolder, AssetType.AtlasFolder]);
 
 export const getDefaultImportAssetsDialog = (bundles: readonly ProjectContent[]): ImportAssetsDialogData => ({
   bundleId: ProjectItemId.Empty,
@@ -130,12 +130,21 @@ const FOLDER_AND_BUNDLE_DROP_TARGETS = {
 
 const BUNDLE_CONTENT_DROP_TARGETS = {
   [ProjectContentDragType.BundleFolder]: AssetType.BundleFolder,
+  [ProjectContentDragType.AtlasFolder]: AssetType.AtlasFolder,
   [ProjectContentDragType.Image]: AssetType.Image,
   [ProjectContentDragType.ProjectBundle]: AssetType.Bundle,
   [ProjectContentDragType.TextureAtlas]: AssetType.TextureAtlas
 };
 
 const ATLAS_DROP_TARGETS = {
+  [ProjectContentDragType.BundleFolder]: AssetType.BundleFolder,
+  [ProjectContentDragType.AtlasFolder]: AssetType.AtlasFolder,
+  [ProjectContentDragType.Image]: AssetType.Image
+};
+
+const ATLAS_FOLDER_DROP_TARGETS = {
+  [ProjectContentDragType.BundleFolder]: AssetType.BundleFolder,
+  [ProjectContentDragType.AtlasFolder]: AssetType.AtlasFolder,
   [ProjectContentDragType.Image]: AssetType.Image
 };
 
@@ -166,9 +175,31 @@ export const PROJECT_ITEM_CONFIG: Record<Exclude<AssetType, AssetType.None>, Pro
     expandable: true,
     icon: FolderIcon
   },
+  [AssetType.AtlasFolder]: {
+    actions: [
+      {
+        action: 'add-folder',
+        shortcut: ADD_FOLDER_SHORTCUT,
+        tooltipLocale: 'bundleFolder.add',
+        Icon: CreateNewFolderIcon
+      }
+    ],
+    dragType: ProjectContentDragType.AtlasFolder,
+    dropTargets: ATLAS_FOLDER_DROP_TARGETS,
+    expandable: true,
+    icon: FolderIcon
+  },
   [AssetType.Font]: { icon: FontDownloadIcon },
   [AssetType.Image]: { dragType: ProjectContentDragType.Image, icon: ImageIcon },
   [AssetType.TextureAtlas]: {
+    actions: [
+      {
+        action: 'add-folder',
+        shortcut: ADD_FOLDER_SHORTCUT,
+        tooltipLocale: 'bundleFolder.add',
+        Icon: CreateNewFolderIcon
+      }
+    ],
     dragType: ProjectContentDragType.TextureAtlas,
     dropTargets: ATLAS_DROP_TARGETS,
     expandable: true,

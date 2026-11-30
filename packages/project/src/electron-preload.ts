@@ -5,36 +5,70 @@ import type { ProjectImagePolygonSettingsInput } from './image-polygon-settings'
 import type { ProjectTextureAtlasFiles, ProjectTextureAtlasQuad } from './types';
 
 export const createProjectBridge = (ipcRenderer: IpcRenderer) => ({
-  canCreateProject: (options: { name: string; parentPath: string }) => ipcRenderer.invoke('project:can-create', options),
+  canCreateProject: (options: { name: string; parentPath: string }) =>
+    ipcRenderer.invoke('project:can-create', options),
   createProject: (options: { name: string; parentPath: string }) => ipcRenderer.invoke('project:create', options),
-  createProjectBundle: (projectPath: string, parentId: number, name: string) => ipcRenderer.invoke('project:create-bundle', projectPath, parentId, name),
-  createProjectBundleFolder: (projectPath: string, parentId: number, name: string) => ipcRenderer.invoke('project:create-bundle-folder', projectPath, parentId, name),
-  createProjectFolder: (projectPath: string, parentId: number, name: string) => ipcRenderer.invoke('project:create-folder', projectPath, parentId, name),
-  createProjectTextureAtlas: (projectPath: string, parentId: number, name: string) => ipcRenderer.invoke('project:create-texture-atlas', projectPath, parentId, name),
-  deleteProjectContent: (projectPath: string, ids: number[]) => ipcRenderer.invoke('project:delete-content', projectPath, ids),
-  duplicateProjectContent: (projectPath: string, ids: number[], targetParentId?: number) => ipcRenderer.invoke('project:duplicate-content', projectPath, ids, targetParentId),
-  importAssets: (projectPath: string, bundleId: number, assets: Array<{ filePath: string; polygonSettings?: Uint8Array }>, jobId: string) => ipcRenderer.invoke('project:import-assets', projectPath, bundleId, assets, jobId),
-  applyImagePolygonSettings: (projectPath: string, id: number, settings: ProjectImagePolygonSettingsInput) => ipcRenderer.invoke('project:apply-image-polygon-settings', projectPath, id, settings),
+  createProjectBundle: (projectPath: string, parentId: number, name: string) =>
+    ipcRenderer.invoke('project:create-bundle', projectPath, parentId, name),
+  createProjectAtlasFolder: (projectPath: string, parentId: number, name: string) =>
+    ipcRenderer.invoke('project:create-atlas-folder', projectPath, parentId, name),
+  createProjectBundleFolder: (projectPath: string, parentId: number, name: string) =>
+    ipcRenderer.invoke('project:create-bundle-folder', projectPath, parentId, name),
+  createProjectFolder: (projectPath: string, parentId: number, name: string) =>
+    ipcRenderer.invoke('project:create-folder', projectPath, parentId, name),
+  createProjectTextureAtlas: (projectPath: string, parentId: number, name: string) =>
+    ipcRenderer.invoke('project:create-texture-atlas', projectPath, parentId, name),
+  deleteProjectContent: (projectPath: string, ids: number[]) =>
+    ipcRenderer.invoke('project:delete-content', projectPath, ids),
+  duplicateProjectContent: (projectPath: string, ids: number[], targetParentId?: number) =>
+    ipcRenderer.invoke('project:duplicate-content', projectPath, ids, targetParentId),
+  importAssets: (
+    projectPath: string,
+    bundleId: number,
+    assets: Array<{ filePath: string; polygonSettings?: Uint8Array }>,
+    jobId: string
+  ) => ipcRenderer.invoke('project:import-assets', projectPath, bundleId, assets, jobId),
+  applyImagePolygonSettings: (projectPath: string, id: number, settings: ProjectImagePolygonSettingsInput) =>
+    ipcRenderer.invoke('project:apply-image-polygon-settings', projectPath, id, settings),
   loadImportImages: (filePaths: string[]) => ipcRenderer.invoke('project:load-import-images', filePaths),
-  loadImageSource: (projectPath: string, id: number) => ipcRenderer.invoke('project:load-image-source', projectPath, id),
-  loadImageMetadata: (projectPath: string, id: number) => ipcRenderer.invoke('project:load-image-metadata', projectPath, id),
-  loadTextureAtlas: (projectPath: string, id: number) => ipcRenderer.invoke('project:load-texture-atlas', projectPath, id),
-  moveProjectBundle: (projectPath: string, id: number, parentId: number) => ipcRenderer.invoke('project:move-bundle', projectPath, id, parentId),
-  moveProjectContent: (projectPath: string, id: number, parentId: number) => ipcRenderer.invoke('project:move-content', projectPath, id, parentId),
-  moveProjectFolder: (projectPath: string, id: number, parentId: number) => ipcRenderer.invoke('project:move-folder', projectPath, id, parentId),
-  onImportAssetsProgress: (listener: (jobId: string, result: { asset: ProjectContent | null; error: string | null; filePath: string }) => void) => {
-    const handleProgress = (_event: Electron.IpcRendererEvent, jobId: string, result: { asset: ProjectContent | null; error: string | null; filePath: string }) => listener(jobId, result);
+  loadImageSource: (projectPath: string, id: number) =>
+    ipcRenderer.invoke('project:load-image-source', projectPath, id),
+  loadImageMetadata: (projectPath: string, id: number) =>
+    ipcRenderer.invoke('project:load-image-metadata', projectPath, id),
+  loadTextureAtlas: (projectPath: string, id: number) =>
+    ipcRenderer.invoke('project:load-texture-atlas', projectPath, id),
+  moveProjectBundle: (projectPath: string, id: number, parentId: number) =>
+    ipcRenderer.invoke('project:move-bundle', projectPath, id, parentId),
+  moveProjectContent: (projectPath: string, id: number, parentId: number) =>
+    ipcRenderer.invoke('project:move-content', projectPath, id, parentId),
+  moveProjectFolder: (projectPath: string, id: number, parentId: number) =>
+    ipcRenderer.invoke('project:move-folder', projectPath, id, parentId),
+  onImportAssetsProgress: (
+    listener: (jobId: string, result: { asset: ProjectContent | null; error: string | null; filePath: string }) => void
+  ) => {
+    const handleProgress = (
+      _event: Electron.IpcRendererEvent,
+      jobId: string,
+      result: { asset: ProjectContent | null; error: string | null; filePath: string }
+    ) => listener(jobId, result);
     ipcRenderer.on('project:import-assets-progress', handleProgress);
     return () => ipcRenderer.removeListener('project:import-assets-progress', handleProgress);
   },
   openProject: () => ipcRenderer.invoke('project:open'),
   renameProject: (projectPath: string, name: string) => ipcRenderer.invoke('project:rename', projectPath, name),
-  renameProjectBundle: (projectPath: string, id: number, name: string) => ipcRenderer.invoke('project:rename-bundle', projectPath, id, name),
-  renameProjectBundleFolder: (projectPath: string, id: number, name: string) => ipcRenderer.invoke('project:rename-bundle-folder', projectPath, id, name),
-  renameProjectFolder: (projectPath: string, id: number, name: string) => ipcRenderer.invoke('project:rename-folder', projectPath, id, name),
-  renameProjectTextureAtlas: (projectPath: string, id: number, name: string) => ipcRenderer.invoke('project:rename-texture-atlas', projectPath, id, name),
+  renameProjectBundle: (projectPath: string, id: number, name: string) =>
+    ipcRenderer.invoke('project:rename-bundle', projectPath, id, name),
+  renameProjectAtlasFolder: (projectPath: string, id: number, name: string) =>
+    ipcRenderer.invoke('project:rename-atlas-folder', projectPath, id, name),
+  renameProjectBundleFolder: (projectPath: string, id: number, name: string) =>
+    ipcRenderer.invoke('project:rename-bundle-folder', projectPath, id, name),
+  renameProjectFolder: (projectPath: string, id: number, name: string) =>
+    ipcRenderer.invoke('project:rename-folder', projectPath, id, name),
+  renameProjectTextureAtlas: (projectPath: string, id: number, name: string) =>
+    ipcRenderer.invoke('project:rename-texture-atlas', projectPath, id, name),
   restoreLastOpenedProject: () => ipcRenderer.invoke('project:restore-last-opened'),
-  saveTextureAtlas: (projectPath: string, id: number, files: ProjectTextureAtlasFiles, quad: ProjectTextureAtlasQuad) => ipcRenderer.invoke('project:save-texture-atlas', projectPath, id, files, quad),
+  saveTextureAtlas: (projectPath: string, id: number, files: ProjectTextureAtlasFiles, quad: ProjectTextureAtlasQuad) =>
+    ipcRenderer.invoke('project:save-texture-atlas', projectPath, id, files, quad),
   selectImportFiles: () => ipcRenderer.invoke('project:select-import-files'),
   selectProjectLocation: () => ipcRenderer.invoke('project:select-location')
 });

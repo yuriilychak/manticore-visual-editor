@@ -21,28 +21,58 @@ declare global {
       createProjectFolder: (projectPath: string, parentId: number, name: string) => Promise<ProjectContent>;
       createProjectBundle: (projectPath: string, parentId: number, name: string) => Promise<ProjectContent>;
       createProjectBundleFolder?: (projectPath: string, parentId: number, name: string) => Promise<ProjectContent>;
+      createProjectAtlasFolder?: (projectPath: string, parentId: number, name: string) => Promise<ProjectContent>;
       openProject: () => Promise<ProjectInfo>;
-      loadImportImages?: (filePaths: string[]) => Promise<Array<{ content: ArrayBuffer; name: string; path: string; type: string }>>;
+      loadImportImages?: (
+        filePaths: string[]
+      ) => Promise<Array<{ content: ArrayBuffer; name: string; path: string; type: string }>>;
       loadImageSource?: (projectPath: string, id: number) => Promise<ArrayBuffer>;
       loadImageMetadata?: (projectPath: string, id: number) => Promise<ProjectImageMetadata>;
-      loadTextureAtlas?: (projectPath: string, id: number) => Promise<{ image: ArrayBuffer; inputImage?: ArrayBuffer; quad: ProjectTextureAtlasQuad }>;
-      applyImagePolygonSettings?: (projectPath: string, id: number, settings: ProjectImagePolygonSettingsInput) => Promise<ProjectImageMetadata>;
-      saveTextureAtlas?: (projectPath: string, id: number, files: ProjectTextureAtlasFiles, quad: ProjectTextureAtlasQuad) => Promise<ProjectContent>;
+      loadTextureAtlas?: (
+        projectPath: string,
+        id: number
+      ) => Promise<{ image: ArrayBuffer; inputImage?: ArrayBuffer; quad: ProjectTextureAtlasQuad }>;
+      applyImagePolygonSettings?: (
+        projectPath: string,
+        id: number,
+        settings: ProjectImagePolygonSettingsInput
+      ) => Promise<ProjectImageMetadata>;
+      saveTextureAtlas?: (
+        projectPath: string,
+        id: number,
+        files: ProjectTextureAtlasFiles,
+        quad: ProjectTextureAtlasQuad
+      ) => Promise<ProjectContent>;
       selectImportFiles?: () => Promise<string[]>;
-      importAssets?: (projectPath: string, bundleId: number, assets: Array<{ filePath: string; polygonSettings?: Uint8Array }>, jobId: string) => Promise<Array<{ asset: ProjectContent | null; error: string | null; filePath: string }>>;
-      onImportAssetsProgress?: (listener: (jobId: string, result: { asset: ProjectContent | null; error: string | null; filePath: string }) => void) => () => void;
+      importAssets?: (
+        projectPath: string,
+        bundleId: number,
+        assets: Array<{ filePath: string; polygonSettings?: Uint8Array }>,
+        jobId: string
+      ) => Promise<Array<{ asset: ProjectContent | null; error: string | null; filePath: string }>>;
+      onImportAssetsProgress?: (
+        listener: (
+          jobId: string,
+          result: { asset: ProjectContent | null; error: string | null; filePath: string }
+        ) => void
+      ) => () => void;
       moveProjectFolder?: (projectPath: string, id: number, parentId: number) => Promise<ProjectContent>;
       moveProjectBundle?: (projectPath: string, id: number, parentId: number) => Promise<ProjectContent>;
       moveProjectContent?: (projectPath: string, id: number, parentId: number) => Promise<ProjectContent>;
       renameProject?: (projectPath: string, name: string) => Promise<string>;
       renameProjectBundle?: (projectPath: string, id: number, name: string) => Promise<ProjectContent>;
       renameProjectBundleFolder?: (projectPath: string, id: number, name: string) => Promise<ProjectContent>;
+      renameProjectAtlasFolder?: (projectPath: string, id: number, name: string) => Promise<ProjectContent>;
       renameProjectFolder?: (projectPath: string, id: number, name: string) => Promise<ProjectContent>;
       renameProjectTextureAtlas?: (projectPath: string, id: number, name: string) => Promise<ProjectContent>;
       restoreLastOpenedProject: () => Promise<RestoredProject>;
       createProjectTextureAtlas?: (projectPath: string, parentId: number, name: string) => Promise<ProjectContent>;
       deleteProjectContent?: (projectPath: string, ids: number[]) => Promise<number[]>;
-      duplicateProjectContent?: (projectPath: string, ids: number[], targetParentId?: number) => Promise<ProjectContent[]>;
+      duplicateProjectContent?: (
+        projectPath: string,
+        ids: number[],
+        targetParentId?: number
+      ) => Promise<ProjectContent[]>;
       createProject: (options: NewProjectOptions) => Promise<ProjectInfo>;
       canCreateProject: (options: NewProjectOptions) => Promise<ProjectCreationValidation>;
       platform: string;

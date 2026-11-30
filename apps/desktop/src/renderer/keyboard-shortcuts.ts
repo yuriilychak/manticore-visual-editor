@@ -11,7 +11,8 @@ export const KEYBOARD_SHORTCUTS = {
       AssetType.Project,
       AssetType.ProjectFolder,
       AssetType.Bundle,
-      AssetType.BundleFolder
+      AssetType.BundleFolder,
+      AssetType.AtlasFolder
     ],
     labels: {
       darwin: '⌘+N',
@@ -26,6 +27,7 @@ export const KEYBOARD_SHORTCUTS = {
       AssetType.ProjectFolder,
       AssetType.Bundle,
       AssetType.BundleFolder,
+      AssetType.AtlasFolder,
       AssetType.Font,
       AssetType.Image,
       AssetType.TextureAtlas
@@ -44,6 +46,7 @@ export const KEYBOARD_SHORTCUTS = {
       AssetType.ProjectFolder,
       AssetType.Bundle,
       AssetType.BundleFolder,
+      AssetType.AtlasFolder,
       AssetType.TextureAtlas
     ],
     labels: {
@@ -59,6 +62,7 @@ export const KEYBOARD_SHORTCUTS = {
       AssetType.ProjectFolder,
       AssetType.Bundle,
       AssetType.BundleFolder,
+      AssetType.AtlasFolder,
       AssetType.Font,
       AssetType.Image,
       AssetType.TextureAtlas
@@ -77,6 +81,7 @@ export const KEYBOARD_SHORTCUTS = {
       AssetType.ProjectFolder,
       AssetType.Bundle,
       AssetType.BundleFolder,
+      AssetType.AtlasFolder,
       AssetType.Font,
       AssetType.Image,
       AssetType.TextureAtlas
@@ -106,12 +111,13 @@ class KeyboardShortcuts {
   private readonly handleKeyDown = (event: KeyboardEvent) => {
     if (event.target instanceof Element && event.target.closest('input, textarea, [contenteditable="true"]')) return;
 
-    const shortcutId = (Object.keys(KEYBOARD_SHORTCUTS) as KeyboardShortcutId[])
-      .find((id) => this.isPressed(event, id));
+    const shortcutId = (Object.keys(KEYBOARD_SHORTCUTS) as KeyboardShortcutId[]).find((id) =>
+      this.isPressed(event, id)
+    );
     if (!shortcutId) return;
 
     event.preventDefault();
-    this.listeners.forEach(listener => listener(shortcutId));
+    this.listeners.forEach((listener) => listener(shortcutId));
   };
 
   subscribe(listener: KeyboardShortcutListener) {
@@ -128,12 +134,17 @@ class KeyboardShortcuts {
     const platform = (window.manticore?.platform ?? 'linux') as keyof ShortcutLabels;
     const shortcut = KEYBOARD_SHORTCUTS[shortcutId];
     const key = shortcut.labels[platform].split('+').at(-1);
-    const isModifierPressed = shortcut.modifier === 'primary'
-      ? platform === 'darwin' ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey
-      : !event.metaKey && !event.ctrlKey;
+    const isModifierPressed =
+      shortcut.modifier === 'primary'
+        ? platform === 'darwin'
+          ? event.metaKey && !event.ctrlKey
+          : event.ctrlKey && !event.metaKey
+        : !event.metaKey && !event.ctrlKey;
     if (!key) return false;
 
-    return event.key.toLocaleLowerCase() === key.toLocaleLowerCase() && !event.altKey && !event.shiftKey && isModifierPressed;
+    return (
+      event.key.toLocaleLowerCase() === key.toLocaleLowerCase() && !event.altKey && !event.shiftKey && isModifierPressed
+    );
   }
 
   getAction(shortcutId: KeyboardShortcutId, contentType: AssetType) {

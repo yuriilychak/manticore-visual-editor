@@ -6,6 +6,7 @@ export {
   applyProjectImagePolygonSettings,
   createProject,
   createProjectBundle,
+  createProjectAtlasFolder,
   createProjectBundleFolder,
   createProjectFolder,
   createProjectTextureAtlas,
@@ -21,13 +22,25 @@ export {
   moveProjectFolder,
   renameProject,
   renameProjectBundle,
+  renameProjectAtlasFolder,
   renameProjectBundleFolder,
   renameProjectFolder,
   renameProjectTextureAtlas,
   saveProjectTextureAtlas
 } from './project';
 export type { ImportProjectAsset, ImportProjectAssetResult } from './project';
-export type { ProjectConfig, ProjectContent, ProjectInfo, ProjectTextureAtlasFiles, ProjectTextureAtlasQuad, ProjectTextureAtlasQuadItem } from './types';
+export type {
+  ProjectConfig,
+  ProjectContent,
+  ProjectInfo,
+  ProjectTextureAtlasFiles,
+  ProjectTextureAtlasQuad,
+  ProjectTextureAtlasQuadItem
+} from './types';
 export type { ProjectImageMetadata } from './image-metadata';
-export type { ProjectImageCrop, ProjectImagePolygonSettings, ProjectImagePolygonSettingsInput } from './image-polygon-settings';
+export type {
+  ProjectImageCrop,
+  ProjectImagePolygonSettings,
+  ProjectImagePolygonSettingsInput
+} from './image-polygon-settings';
 export { createQuadPolygonSettings, serializeProjectImagePolygonSettings } from './image-polygon-settings';

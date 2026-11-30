@@ -3,13 +3,20 @@ import { access, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promise
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
+import { AssetType } from '../asset-type';
 import { createQuadPolygonSettings, serializeProjectImagePolygonSettings } from '../image-polygon-settings';
 import { createProject, deleteProjectContent, duplicateProjectContent, importProjectAssets } from '../project';
 import { ProjectConfigProxy } from '../project-config-proxy';
 
 describe('ProjectConfigProxy', () => {
   let projectPath = '';
-  const imageSettings = () => serializeProjectImagePolygonSettings(createQuadPolygonSettings({ alphaThreshold: 0, maxPointCount: 32, minimalDistance: 8, polygonsApplied: false }, { format: 'png', height: 1, width: 1 }));
+  const imageSettings = () =>
+    serializeProjectImagePolygonSettings(
+      createQuadPolygonSettings(
+        { alphaThreshold: 0, maxPointCount: 32, minimalDistance: 8, polygonsApplied: false },
+        { format: 'png', height: 1, width: 1 }
+      )
+    );
 
   afterEach(async () => {
     if (projectPath) await rm(projectPath, { force: true, recursive: true });
@@ -22,16 +29,22 @@ describe('ProjectConfigProxy', () => {
     await createProject(destination, 'Example');
 
     await expect(access(path.join(destination, 'src', 'assets'))).resolves.toBeUndefined();
-    await expect(readFile(path.join(destination, 'src', '00002', 'config.json'))).rejects.toMatchObject({ code: 'ENOENT' });
+    await expect(readFile(path.join(destination, 'src', '00002', 'config.json'))).rejects.toMatchObject({
+      code: 'ENOENT'
+    });
     await expect(readFile(path.join(destination, 'src', 'config.json'), 'utf8')).resolves.toBe(
-      `${JSON.stringify({
-        content: [
-          { id: 1, name: '', parentId: 0, type: 1, version: 0 },
-          { id: 2, name: 'default_bundle', parentId: 1, type: 2, version: 0 }
-        ],
-        name: 'Example',
-        version: 0
-      }, null, 2)}\n`
+      `${JSON.stringify(
+        {
+          content: [
+            { id: 1, name: '', parentId: 0, type: 1, version: 0 },
+            { id: 2, name: 'default_bundle', parentId: 1, type: 2, version: 0 }
+          ],
+          name: 'Example',
+          version: 0
+        },
+        null,
+        2
+      )}\n`
     );
   });
 
@@ -43,22 +56,36 @@ describe('ProjectConfigProxy', () => {
     const atlasPath = path.join(destination, 'src', 'assets', '00003');
     await mkdir(atlasPath, { recursive: true });
     await writeFile(path.join(atlasPath, 'quad.json'), '{"invalid":true}');
-    await writeFile(configPath, JSON.stringify({
-      content: [
-        { id: 1, name: '', parentId: 0, type: 1, version: 0 },
-        { id: 2, name: 'default_bundle', parentId: 1, type: 2, version: 0 },
-        {
-          id: 3, name: 'Atlas', parentId: 2, type: 5, version: 0,
-          quad: { height: 1024, items: [{ id: 4, rotated: false, x: -1, y: 0 }], outdated: false, width: 1024 }
-        },
-        { id: 4, name: 'hero', parentId: 3, type: 4, version: 0 }
-      ],
-      name: 'Example', version: 0
-    }));
+    await writeFile(
+      configPath,
+      JSON.stringify({
+        content: [
+          { id: 1, name: '', parentId: 0, type: 1, version: 0 },
+          { id: 2, name: 'default_bundle', parentId: 1, type: 2, version: 0 },
+          {
+            id: 3,
+            name: 'Atlas',
+            parentId: 2,
+            type: 5,
+            version: 0,
+            quad: { height: 1024, items: [{ id: 4, rotated: false, x: -1, y: 0 }], outdated: false, width: 1024 }
+          },
+          { id: 4, name: 'hero', parentId: 3, type: 4, version: 0 }
+        ],
+        name: 'Example',
+        version: 0
+      })
+    );
 
     const loaded = await ProjectConfigProxy.load(destination);
 
-    expect(loaded.content.find(({ id }) => id === 3)).toEqual({ id: 3, name: 'Atlas', parentId: 2, type: 5, version: 0 });
+    expect(loaded.content.find(({ id }) => id === 3)).toEqual({
+      id: 3,
+      name: 'Atlas',
+      parentId: 2,
+      type: 5,
+      version: 0
+    });
     await expect(access(path.join(atlasPath, 'quad.json'))).rejects.toMatchObject({ code: 'ENOENT' });
     const saved = JSON.parse(await readFile(configPath, 'utf8')) as { content: Array<{ id: number; quad?: unknown }> };
     expect(saved.content.find(({ id }) => id === 3)).not.toHaveProperty('quad');
@@ -67,15 +94,19 @@ describe('ProjectConfigProxy', () => {
   test('stores multiple polygon placements for one atlas image', async () => {
     projectPath = await mkdtemp(path.join(tmpdir(), 'manticore-project-'));
     await mkdir(path.join(projectPath, 'src', 'assets', '00003'), { recursive: true });
-    await writeFile(path.join(projectPath, 'src', 'config.json'), JSON.stringify({
-      content: [
-        { id: 1, name: '', parentId: 0, type: 1, version: 0 },
-        { id: 2, name: 'Bundle', parentId: 1, type: 2, version: 0 },
-        { id: 3, name: 'Atlas', parentId: 2, type: 5, version: 0 },
-        { id: 4, name: 'Sprite', parentId: 3, type: 4, version: 0 }
-      ],
-      name: 'Project', version: 0
-    }));
+    await writeFile(
+      path.join(projectPath, 'src', 'config.json'),
+      JSON.stringify({
+        content: [
+          { id: 1, name: '', parentId: 0, type: 1, version: 0 },
+          { id: 2, name: 'Bundle', parentId: 1, type: 2, version: 0 },
+          { id: 3, name: 'Atlas', parentId: 2, type: 5, version: 0 },
+          { id: 4, name: 'Sprite', parentId: 3, type: 4, version: 0 }
+        ],
+        name: 'Project',
+        version: 0
+      })
+    );
     const quad = {
       height: 64,
       items: [
@@ -89,7 +120,9 @@ describe('ProjectConfigProxy', () => {
     await (await ProjectConfigProxy.load(projectPath)).setTextureAtlasQuad(3, quad);
 
     await expect(ProjectConfigProxy.load(projectPath)).resolves.toBeInstanceOf(ProjectConfigProxy);
-    await expect(readFile(path.join(projectPath, 'src', 'assets', '00003', 'quad.json'), 'utf8')).resolves.toBe(`${JSON.stringify(quad, null, 2)}\n`);
+    await expect(readFile(path.join(projectPath, 'src', 'assets', '00003', 'quad.json'), 'utf8')).resolves.toBe(
+      `${JSON.stringify(quad, null, 2)}\n`
+    );
   });
 
   test('imports image and font assets with unique names and polygon settings', async () => {
@@ -101,19 +134,33 @@ describe('ProjectConfigProxy', () => {
     await writeFile(fontPath, new Uint8Array([4, 5, 6]));
     await createProject(destination, 'Example');
 
-    await expect(importProjectAssets(destination, 2, [
-      { filePath: imagePath, polygonSettings: imageSettings() },
-      { filePath: fontPath }
-    ])).resolves.toEqual([
+    await expect(
+      importProjectAssets(destination, 2, [
+        { filePath: imagePath, polygonSettings: imageSettings() },
+        { filePath: fontPath }
+      ])
+    ).resolves.toEqual([
       { asset: { id: 3, name: 'hero', parentId: 2, type: 4, version: 0 }, error: null, filePath: imagePath },
       { asset: { id: 4, name: 'hero (1)', parentId: 2, type: 6, version: 0 }, error: null, filePath: fontPath }
     ]);
-    await expect(readFile(path.join(destination, 'src', 'assets', '00003', 'source'))).resolves.toEqual(Buffer.from([1, 2, 3]));
-    await expect(readFile(path.join(destination, 'src', 'assets', '00003', 'polygon-settings'))).resolves.toEqual(Buffer.from(imageSettings()));
-    await expect(access(path.join(destination, 'src', 'assets', '00003', 'asset'))).rejects.toMatchObject({ code: 'ENOENT' });
-    await expect(access(path.join(destination, 'src', 'assets', '00003', 'preview'))).rejects.toMatchObject({ code: 'ENOENT' });
-    await expect(readFile(path.join(destination, 'src', 'assets', '00004', 'source'))).resolves.toEqual(Buffer.from([4, 5, 6]));
-    const config = JSON.parse(await readFile(path.join(destination, 'src', 'config.json'), 'utf8')) as { content: Array<{ data: unknown; id: number }> };
+    await expect(readFile(path.join(destination, 'src', 'assets', '00003', 'source'))).resolves.toEqual(
+      Buffer.from([1, 2, 3])
+    );
+    await expect(readFile(path.join(destination, 'src', 'assets', '00003', 'polygon-settings'))).resolves.toEqual(
+      Buffer.from(imageSettings())
+    );
+    await expect(access(path.join(destination, 'src', 'assets', '00003', 'asset'))).rejects.toMatchObject({
+      code: 'ENOENT'
+    });
+    await expect(access(path.join(destination, 'src', 'assets', '00003', 'preview'))).rejects.toMatchObject({
+      code: 'ENOENT'
+    });
+    await expect(readFile(path.join(destination, 'src', 'assets', '00004', 'source'))).resolves.toEqual(
+      Buffer.from([4, 5, 6])
+    );
+    const config = JSON.parse(await readFile(path.join(destination, 'src', 'config.json'), 'utf8')) as {
+      content: Array<{ data: unknown; id: number }>;
+    };
     expect(config.content.find(({ id }) => id === 3)).not.toHaveProperty('data');
   });
 
@@ -129,8 +176,12 @@ describe('ProjectConfigProxy', () => {
       { id: 4, name: 'default_bundle (1)', parentId: 1, type: 2, version: 0 },
       { id: 5, name: 'hero', parentId: 4, type: 4, version: 0 }
     ]);
-    await expect(readFile(path.join(destination, 'src', 'assets', '00005', 'source'))).resolves.toEqual(Buffer.from([1, 2, 3]));
-    await expect(readFile(path.join(destination, 'src', 'assets', '00005', 'polygon-settings'))).resolves.toEqual(Buffer.from(imageSettings()));
+    await expect(readFile(path.join(destination, 'src', 'assets', '00005', 'source'))).resolves.toEqual(
+      Buffer.from([1, 2, 3])
+    );
+    await expect(readFile(path.join(destination, 'src', 'assets', '00005', 'polygon-settings'))).resolves.toEqual(
+      Buffer.from(imageSettings())
+    );
   });
 
   test('duplicates nested folders, atlases, and images that were moved after creation', async () => {
@@ -151,8 +202,12 @@ describe('ProjectConfigProxy', () => {
       { id: 8, name: 'Atlas', parentId: 7, type: 5, version: 0 },
       { id: 9, name: 'hero', parentId: 8, type: 4, version: 0 }
     ]);
-    await expect(readFile(path.join(destination, 'src', 'assets', '00009', 'source'))).resolves.toEqual(Buffer.from([1, 2, 3]));
-    await expect(readFile(path.join(destination, 'src', 'assets', '00009', 'polygon-settings'))).resolves.toEqual(Buffer.from(imageSettings()));
+    await expect(readFile(path.join(destination, 'src', 'assets', '00009', 'source'))).resolves.toEqual(
+      Buffer.from([1, 2, 3])
+    );
+    await expect(readFile(path.join(destination, 'src', 'assets', '00009', 'polygon-settings'))).resolves.toEqual(
+      Buffer.from(imageSettings())
+    );
   });
 
   test('plans unique names and IDs before creating asset files', async () => {
@@ -164,15 +219,25 @@ describe('ProjectConfigProxy', () => {
     await writeFile(duplicateImagePath, new Uint8Array([2]));
     await createProject(destination, 'Example');
 
-    await expect(importProjectAssets(destination, 2, [
-      { filePath: imagePath, polygonSettings: imageSettings() },
-      { filePath: duplicateImagePath, polygonSettings: imageSettings() }
-    ])).resolves.toEqual([
+    await expect(
+      importProjectAssets(destination, 2, [
+        { filePath: imagePath, polygonSettings: imageSettings() },
+        { filePath: duplicateImagePath, polygonSettings: imageSettings() }
+      ])
+    ).resolves.toEqual([
       { asset: { id: 3, name: 'hero', parentId: 2, type: 4, version: 0 }, error: null, filePath: imagePath },
-      { asset: { id: 4, name: 'hero (1)', parentId: 2, type: 4, version: 0 }, error: null, filePath: duplicateImagePath }
+      {
+        asset: { id: 4, name: 'hero (1)', parentId: 2, type: 4, version: 0 },
+        error: null,
+        filePath: duplicateImagePath
+      }
     ]);
-    await expect(readFile(path.join(destination, 'src', 'assets', '00003', 'source'))).resolves.toEqual(Buffer.from([1]));
-    await expect(readFile(path.join(destination, 'src', 'assets', '00004', 'source'))).resolves.toEqual(Buffer.from([2]));
+    await expect(readFile(path.join(destination, 'src', 'assets', '00003', 'source'))).resolves.toEqual(
+      Buffer.from([1])
+    );
+    await expect(readFile(path.join(destination, 'src', 'assets', '00004', 'source'))).resolves.toEqual(
+      Buffer.from([2])
+    );
   });
 
   test('deletes a content subtree and its asset directories', async () => {
@@ -256,7 +321,12 @@ describe('ProjectConfigProxy', () => {
 
     await expect(projectConfig.renameBundle(2, 'Assets')).rejects.toThrow('A sibling with this name already exists.');
     await expect(projectConfig.renameBundle(2, 'Main bundle')).resolves.toEqual({
-      data: null, id: 2, name: 'Main bundle', parentId: 1, type: 2, version: 0
+      data: null,
+      id: 2,
+      name: 'Main bundle',
+      parentId: 1,
+      type: 2,
+      version: 0
     });
 
     const savedConfig = JSON.parse(await readFile(path.join(projectPath, 'src', 'config.json'), 'utf8')) as {
@@ -282,7 +352,12 @@ describe('ProjectConfigProxy', () => {
     );
 
     await expect((await ProjectConfigProxy.load(projectPath)).moveBundle(2, 3)).resolves.toEqual({
-      data: null, id: 2, name: 'default_bundle', parentId: 3, type: 2, version: 0
+      data: null,
+      id: 2,
+      name: 'default_bundle',
+      parentId: 3,
+      type: 2,
+      version: 0
     });
   });
 
@@ -331,7 +406,12 @@ describe('ProjectConfigProxy', () => {
     );
 
     await expect((await ProjectConfigProxy.load(projectPath)).addBundle('Sprites', 2)).resolves.toEqual({
-      data: null, id: 3, name: 'Sprites', parentId: 2, type: 2, version: 0
+      data: null,
+      id: 3,
+      name: 'Sprites',
+      parentId: 2,
+      type: 2,
+      version: 0
     });
     await expect((await ProjectConfigProxy.load(projectPath)).addBundle('Sprites', 2)).rejects.toThrow(
       'A sibling with this name already exists.'
@@ -355,10 +435,20 @@ describe('ProjectConfigProxy', () => {
     const projectConfig = await ProjectConfigProxy.load(projectPath);
 
     await expect(projectConfig.addBundleFolder('Sprites', 2)).resolves.toEqual({
-      data: null, id: 3, name: 'Sprites', parentId: 2, type: 3, version: 0
+      data: null,
+      id: 3,
+      name: 'Sprites',
+      parentId: 2,
+      type: 3,
+      version: 0
     });
     await expect(projectConfig.addTextureAtlas('Characters', 3)).resolves.toEqual({
-      data: null, id: 4, name: 'Characters', parentId: 3, type: 5, version: 0
+      data: null,
+      id: 4,
+      name: 'Characters',
+      parentId: 3,
+      type: 5,
+      version: 0
     });
   });
 
@@ -390,6 +480,44 @@ describe('ProjectConfigProxy', () => {
     await expect(projectConfig.moveContent(5, 4)).rejects.toThrow('Content cannot be moved into itself.');
   });
 
+  test('nests atlas folders and converts image-only bundle folders at atlas boundaries', async () => {
+    projectPath = await mkdtemp(path.join(tmpdir(), 'manticore-project-'));
+    await mkdir(path.join(projectPath, 'src'));
+    await writeFile(
+      path.join(projectPath, 'src', 'config.json'),
+      JSON.stringify({
+        content: [
+          { data: null, id: 1, name: '', parentId: 0, type: AssetType.ProjectFolder, version: 0 },
+          { data: null, id: 2, name: 'Main', parentId: 1, type: AssetType.Bundle, version: 0 },
+          { data: null, id: 3, name: 'Atlas', parentId: 2, type: AssetType.TextureAtlas, version: 0 },
+          { data: null, id: 4, name: 'Sprites', parentId: 2, type: AssetType.BundleFolder, version: 0 },
+          { data: null, id: 5, name: 'Nested', parentId: 4, type: AssetType.BundleFolder, version: 0 },
+          { data: null, id: 6, name: 'Hero', parentId: 5, type: AssetType.Image, version: 0 }
+        ],
+        name: 'Project',
+        version: 0
+      })
+    );
+    const projectConfig = await ProjectConfigProxy.load(projectPath);
+
+    await expect(projectConfig.moveContent(4, 3)).resolves.toMatchObject({
+      id: 4,
+      parentId: 3,
+      type: AssetType.AtlasFolder
+    });
+    expect(projectConfig.content.find((item) => item.id === 5)).toMatchObject({ type: AssetType.AtlasFolder });
+    await expect(projectConfig.addAtlasFolder('Variants', 4)).resolves.toMatchObject({
+      parentId: 4,
+      type: AssetType.AtlasFolder
+    });
+    await expect(projectConfig.moveContent(4, 2)).resolves.toMatchObject({
+      id: 4,
+      parentId: 2,
+      type: AssetType.BundleFolder
+    });
+    expect(projectConfig.content.find((item) => item.id === 5)).toMatchObject({ type: AssetType.BundleFolder });
+  });
+
   test('renames bundle folders and texture atlases while enforcing sibling names', async () => {
     projectPath = await mkdtemp(path.join(tmpdir(), 'manticore-project-'));
     await mkdir(path.join(projectPath, 'src'));
@@ -411,6 +539,9 @@ describe('ProjectConfigProxy', () => {
 
     await expect(projectConfig.renameBundleFolder(3, 'Images')).resolves.toMatchObject({ id: 3, name: 'Images' });
     await expect(projectConfig.renameTextureAtlas(4, 'UI')).rejects.toThrow('A sibling with this name already exists.');
-    await expect(projectConfig.renameTextureAtlas(4, 'Characters HD')).resolves.toMatchObject({ id: 4, name: 'Characters HD' });
+    await expect(projectConfig.renameTextureAtlas(4, 'Characters HD')).resolves.toMatchObject({
+      id: 4,
+      name: 'Characters HD'
+    });
   });
 });

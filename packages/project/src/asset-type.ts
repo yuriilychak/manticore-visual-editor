@@ -6,5 +6,7 @@ export enum AssetType {
   BundleFolder = 3,
   Image = 4,
   TextureAtlas = 5,
-  Font = 6
+  Font = 6,
+  /** A folder whose contents belong to a texture atlas. */
+  AtlasFolder = 7
 }

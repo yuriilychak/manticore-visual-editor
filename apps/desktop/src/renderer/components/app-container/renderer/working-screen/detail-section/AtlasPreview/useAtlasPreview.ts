@@ -17,42 +17,100 @@ export const useAtlasPreview = (atlasIds: readonly number[]) => {
   const [preview, setPreview] = useState<Preview>(null);
   const [generationProgress, setGenerationProgress] = useState<AtlasGenerationProgress | null>(null);
   const previewAtlasId = atlasIds.at(-1) ?? 0;
-  const generatableAtlases = useMemo(() => atlasIds.map((atlasId) => ({
-    atlasId,
-    imageIds: (childrenIdsByParentId[atlasId] ?? []).filter((id) => contentById[id]?.type === AssetType.Image)
-  })).filter(({ imageIds }) => imageIds.length), [atlasIds, childrenIdsByParentId, contentById]);
-  const replacePreview = useCallback((nextPreview: Preview) => setPreview((current) => {
-    if (current?.url) URL.revokeObjectURL(current.url);
-    return nextPreview;
-  }), []);
+  const generatableAtlases = useMemo(
+    () =>
+      atlasIds
+        .map((atlasId) => {
+          const imageIds: number[] = [];
+          const pending = [atlasId];
+          while (pending.length) {
+            for (const childId of childrenIdsByParentId[pending.pop()!] ?? []) {
+              if (contentById[childId]?.type === AssetType.Image) imageIds.push(childId);
+              else pending.push(childId);
+            }
+          }
+          return { atlasId, imageIds };
+        })
+        .filter(({ imageIds }) => imageIds.length),
+    [atlasIds, childrenIdsByParentId, contentById]
+  );
+  const replacePreview = useCallback(
+    (nextPreview: Preview) =>
+      setPreview((current) => {
+        if (current?.url) URL.revokeObjectURL(current.url);
+        return nextPreview;
+      }),
+    []
+  );
 
-  useEffect(() => () => { if (preview?.url) URL.revokeObjectURL(preview.url); }, [preview]);
+  useEffect(
+    () => () => {
+      if (preview?.url) URL.revokeObjectURL(preview.url);
+    },
+    [preview]
+  );
   useEffect(() => {
     if (!window.manticore?.loadTextureAtlas || !previewAtlasId) return;
-    void window.manticore.loadTextureAtlas(projectPath, previewAtlasId)
-      .then(({ image, quad }) => replacePreview({ atlasId: previewAtlasId, quad, url: URL.createObjectURL(new Blob([image], { type: 'image/png' })) }))
+    void window.manticore
+      .loadTextureAtlas(projectPath, previewAtlasId)
+      .then(({ image, quad }) =>
+        replacePreview({
+          atlasId: previewAtlasId,
+          quad,
+          url: URL.createObjectURL(new Blob([image], { type: 'image/png' }))
+        })
+      )
       .catch(() => replacePreview(null));
   }, [previewAtlasId, projectPath, replacePreview]);
 
-  const updateProgress = useCallback((atlasIndex: number, progress: number, localeKey: string, values?: Record<string, number>) => {
-    setGenerationProgress({ atlas: atlasIndex + 1, progress: (atlasIndex + progress) / generatableAtlases.length * 100, status: t(localeKey, values), total: generatableAtlases.length });
-  }, [generatableAtlases.length, t]);
+  const updateProgress = useCallback(
+    (atlasIndex: number, progress: number, localeKey: string, values?: Record<string, number>) => {
+      setGenerationProgress({
+        atlas: atlasIndex + 1,
+        progress: ((atlasIndex + progress) / generatableAtlases.length) * 100,
+        status: t(localeKey, values),
+        total: generatableAtlases.length
+      });
+    },
+    [generatableAtlases.length, t]
+  );
 
-  const generateAtlas = useCallback(async (atlasId: number, atlasIndex: number, imageIds: readonly number[]) => {
-    const { png, quad } = await new AtlasPreviewBuilder({ atlasId, atlasIndex, imageIds, projectPath, updateProgress }).build();
-    if (atlasId === previewAtlasId) replacePreview({ atlasId, quad, url: png.url });
-    else URL.revokeObjectURL(png.url);
-  }, [previewAtlasId, projectPath, replacePreview, updateProgress]);
+  const generateAtlas = useCallback(
+    async (atlasId: number, atlasIndex: number, imageIds: readonly number[]) => {
+      const { png, quad } = await new AtlasPreviewBuilder({
+        atlasId,
+        atlasIndex,
+        imageIds,
+        projectPath,
+        updateProgress
+      }).build();
+      if (atlasId === previewAtlasId) replacePreview({ atlasId, quad, url: png.url });
+      else URL.revokeObjectURL(png.url);
+    },
+    [previewAtlasId, projectPath, replacePreview, updateProgress]
+  );
 
   const generate = useCallback(async () => {
-    setApplying(true); setError('');
+    setApplying(true);
+    setError('');
     setGenerationProgress({ atlas: 0, progress: 0, status: '', total: generatableAtlases.length });
     try {
-      for (const [index, { atlasId, imageIds }] of generatableAtlases.entries()) await generateAtlas(atlasId, index, imageIds);
+      for (const [index, { atlasId, imageIds }] of generatableAtlases.entries())
+        await generateAtlas(atlasId, index, imageIds);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Could not generate texture atlas.');
+    } finally {
+      setApplying(false);
+      setGenerationProgress(null);
     }
-    catch (reason) { setError(reason instanceof Error ? reason.message : 'Could not generate texture atlas.'); }
-    finally { setApplying(false); setGenerationProgress(null); }
   }, [generatableAtlases, generateAtlas]);
 
-  return { applying, error, generate, generationProgress, generatableAtlases, preview: preview?.atlasId === previewAtlasId ? preview : null };
+  return {
+    applying,
+    error,
+    generate,
+    generationProgress,
+    generatableAtlases,
+    preview: preview?.atlasId === previewAtlasId ? preview : null
+  };
 };

@@ -3,23 +3,36 @@ import { AssetType } from '../../../../types';
 import { ContentAction } from '../common';
 import { NotificationError } from '../constants';
 import { notifyUnavailableDesktopApi } from '../helpers';
-import type { CreateContentResult, NewContentContext, NewContentField, NewContentValidation, NewContentValues } from '../types';
+import type {
+  CreateContentResult,
+  NewContentContext,
+  NewContentField,
+  NewContentValidation,
+  NewContentValues
+} from '../types';
 
-import type { ContentStrategy, ContentStrategyResult } from './types';
+import type { ContentStrategy, ContentStrategyAssetType, ContentStrategyResult } from './types';
 
 export abstract class ContentStrategyBase implements ContentStrategy {
   abstract readonly fields: readonly NewContentField[];
 
-  abstract create(values: NewContentValues, projectPath: string, context: NewContentContext): Promise<CreateContentResult | void>;
-  abstract handle(contentAction: ContentAction, projectPath: string): void | ContentStrategyResult | Promise<void | ContentStrategyResult | undefined>;
+  abstract create(
+    values: NewContentValues,
+    projectPath: string,
+    context: NewContentContext
+  ): Promise<CreateContentResult | void>;
+  abstract handle(
+    contentAction: ContentAction,
+    projectPath: string
+  ): void | ContentStrategyResult | Promise<void | ContentStrategyResult | undefined>;
   abstract validate(values: NewContentValues, siblingNames: readonly string[]): Promise<NewContentValidation>;
 
-  readonly #contentType: AssetType;
-  constructor(contentType: AssetType) {
+  readonly #contentType: ContentStrategyAssetType;
+  constructor(contentType: ContentStrategyAssetType) {
     this.#contentType = contentType;
   }
 
-  get contentType() {
+  get contentType(): ContentStrategyAssetType {
     return this.#contentType;
   }
 
@@ -31,10 +44,11 @@ export abstract class ContentStrategyBase implements ContentStrategy {
     }
 
     try {
-      return new ContentAction(id, 'delete-completed', { deletedIds: await window.manticore.deleteProjectContent(projectPath, ids) });
+      return new ContentAction(id, 'delete-completed', {
+        deletedIds: await window.manticore.deleteProjectContent(projectPath, ids)
+      });
     } catch {
       return new ContentAction(id, 'delete-completed', { error: NotificationError.DeleteContent });
     }
   }
-
 }

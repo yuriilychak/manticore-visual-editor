@@ -23,7 +23,8 @@ export type NotificationData = {
 };
 export type Notification = NotificationData & { id: string };
 export type ApplicationActionHandler = (action: ApplicationAction) => void;
-export type CreateContentResult = ContentAction<'content-created', ProjectContent> | ContentAction<'project-opened', ProjectInfo>;
+export type CreateContentResult =
+  ContentAction<'content-created', ProjectContent> | ContentAction<'project-opened', ProjectInfo>;
 
 export type VisibleProjectItem = {
   depth: number;
@@ -34,6 +35,7 @@ export enum ProjectContentDragType {
   ProjectFolder = 'application/x-manticore-project-folder',
   ProjectBundle = 'application/x-manticore-project-bundle',
   BundleFolder = 'application/x-manticore-bundle-folder',
+  AtlasFolder = 'application/x-manticore-atlas-folder',
   TextureAtlas = 'application/x-manticore-texture-atlas',
   Image = 'application/x-manticore-image'
 }
@@ -57,8 +59,12 @@ export type ActionButtonConfig = {
 };
 
 export interface NewContentStrategy {
-  contentType: AssetType;
-  create: (values: NewContentValues, projectPath: string, context: NewContentContext) => Promise<CreateContentResult | void>;
+  contentType: Exclude<AssetType, AssetType.None>;
+  create: (
+    values: NewContentValues,
+    projectPath: string,
+    context: NewContentContext
+  ) => Promise<CreateContentResult | void>;
   fields: readonly NewContentField[];
   validate: (values: NewContentValues, siblingNames: readonly string[]) => Promise<NewContentValidation>;
 }
@@ -89,17 +95,17 @@ type EmptyAction<TType extends string> = ReducerAction<TType>;
 export type AppContainerAction =
   | EmptyAction<'create-project' | 'paste-started' | 'paste-finished'>
   | PayloadAction<
-    | 'content-created'
-    | 'project-opened'
-    | 'select'
-    | 'selection-cleared'
-    | 'selection-updated'
-    | 'copy-selection'
-    | 'open-delete-modal'
-    | 'close-modal'
-    | 'expanded-item-toggled',
-    WorkingScreenActionPayload
-  >
+      | 'content-created'
+      | 'project-opened'
+      | 'select'
+      | 'selection-cleared'
+      | 'selection-updated'
+      | 'copy-selection'
+      | 'open-delete-modal'
+      | 'close-modal'
+      | 'expanded-item-toggled',
+      WorkingScreenActionPayload
+    >
   | PayloadAction<'content-updated', ProjectContent>
   | PayloadAction<'delete-completed', { deletedIds?: readonly number[]; error?: NotificationError }>
   | PayloadAction<'import-assets-completed', readonly ImportAssetResult[]>

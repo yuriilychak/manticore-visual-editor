@@ -3,13 +3,31 @@ import path from 'node:path';
 
 import { AssetType } from './asset-type';
 
-import { DEFAULT_BUNDLE_ID, DEFAULT_BUNDLE_NAME, DEFAULT_FOLDER_ID, INITIAL_PROJECT_VERSION, MAX_U16 } from './constants';
+import {
+  DEFAULT_BUNDLE_ID,
+  DEFAULT_BUNDLE_NAME,
+  DEFAULT_FOLDER_ID,
+  INITIAL_PROJECT_VERSION,
+  MAX_U16
+} from './constants';
 import { createProjectContent, isAssetName } from './content';
 import { readProjectImageMetadata, type ProjectImageMetadata } from './image-metadata';
-import { createQuadPolygonSettings, deserializeProjectImagePolygonSettings, serializeProjectImagePolygonSettings, type ProjectImagePolygonSettings, type ProjectImagePolygonSettingsInput } from './image-polygon-settings';
+import {
+  createQuadPolygonSettings,
+  deserializeProjectImagePolygonSettings,
+  serializeProjectImagePolygonSettings,
+  type ProjectImagePolygonSettings,
+  type ProjectImagePolygonSettingsInput
+} from './image-polygon-settings';
 import { deleteImportAssetFiles, materializeImportAssetFiles } from './import-asset-file-pool';
 import { ProjectConfigProxy } from './project-config-proxy';
-import type { ProjectConfig, ProjectContent, ProjectInfo, ProjectTextureAtlasFiles, ProjectTextureAtlasQuad } from './types';
+import type {
+  ProjectConfig,
+  ProjectContent,
+  ProjectInfo,
+  ProjectTextureAtlasFiles,
+  ProjectTextureAtlasQuad
+} from './types';
 
 function toProjectInfo(projectPath: string, config: ProjectConfig): ProjectInfo {
   return { content: config.content, name: config.name, path: projectPath, version: config.version };
@@ -69,38 +87,63 @@ const readLegacyImageAsset = (data: Uint8Array): LegacyImageAsset => {
 };
 
 const getLegacyCrop = ({ height, pixels, width }: LegacyImageAsset) => {
-  let minX = width, minY = height, maxX = -1, maxY = -1;
-  for (let y = 0; y < height; ++y) for (let x = 0; x < width; ++x) {
-    if (pixels[(y * width + x) * 4 + 3] <= 1) continue;
-    minX = Math.min(minX, x); minY = Math.min(minY, y); maxX = Math.max(maxX, x); maxY = Math.max(maxY, y);
-  }
-  return maxX < 0 ? { height, width, x: 0, y: 0 } : { height: maxY - minY + 1, width: maxX - minX + 1, x: minX, y: minY };
+  let minX = width,
+    minY = height,
+    maxX = -1,
+    maxY = -1;
+  for (let y = 0; y < height; ++y)
+    for (let x = 0; x < width; ++x) {
+      if (pixels[(y * width + x) * 4 + 3] <= 1) continue;
+      minX = Math.min(minX, x);
+      minY = Math.min(minY, y);
+      maxX = Math.max(maxX, x);
+      maxY = Math.max(maxY, y);
+    }
+  return maxX < 0
+    ? { height, width, x: 0, y: 0 }
+    : { height: maxY - minY + 1, width: maxX - minX + 1, x: minX, y: minY };
 };
 
 /** Convert legacy persisted RGBA/preview payloads to the settings-only layout. */
 async function migrateProjectImageAssets(projectPath: string, content: readonly ProjectContent[]): Promise<void> {
-  await Promise.all(content.filter(({ type }) => type === AssetType.Image).map(async ({ id }) => {
-    const assetPath = path.join(projectPath, 'src', 'assets', String(id).padStart(5, '0'));
-    const settingsPath = path.join(assetPath, 'polygon-settings');
-    try {
-      const persisted = await readFile(settingsPath);
-      const migrated = serializeProjectImagePolygonSettings(deserializeProjectImagePolygonSettings(persisted));
-      if (persisted.length !== migrated.length || persisted.some((value, index) => value !== migrated[index])) await writeFile(settingsPath, migrated);
-    } catch {
-      const legacy = readLegacyImageAsset(await readFile(path.join(assetPath, 'asset')));
-      const settings = createQuadPolygonSettings({
-        alphaThreshold: 1, crop: getLegacyCrop(legacy), maxPointCount: 256, minimalDistance: 8, polygonsApplied: false
-      }, { format: legacy.format, height: legacy.height, width: legacy.width });
-      await writeFile(settingsPath, serializeProjectImagePolygonSettings(settings));
-    }
-    await Promise.all([rm(path.join(assetPath, 'asset'), { force: true }), rm(path.join(assetPath, 'preview'), { force: true })]);
-  }));
+  await Promise.all(
+    content
+      .filter(({ type }) => type === AssetType.Image)
+      .map(async ({ id }) => {
+        const assetPath = path.join(projectPath, 'src', 'assets', String(id).padStart(5, '0'));
+        const settingsPath = path.join(assetPath, 'polygon-settings');
+        try {
+          const persisted = await readFile(settingsPath);
+          const migrated = serializeProjectImagePolygonSettings(deserializeProjectImagePolygonSettings(persisted));
+          if (persisted.length !== migrated.length || persisted.some((value, index) => value !== migrated[index]))
+            await writeFile(settingsPath, migrated);
+        } catch {
+          const legacy = readLegacyImageAsset(await readFile(path.join(assetPath, 'asset')));
+          const settings = createQuadPolygonSettings(
+            {
+              alphaThreshold: 1,
+              crop: getLegacyCrop(legacy),
+              maxPointCount: 256,
+              minimalDistance: 8,
+              polygonsApplied: false
+            },
+            { format: legacy.format, height: legacy.height, width: legacy.width }
+          );
+          await writeFile(settingsPath, serializeProjectImagePolygonSettings(settings));
+        }
+        await Promise.all([
+          rm(path.join(assetPath, 'asset'), { force: true }),
+          rm(path.join(assetPath, 'preview'), { force: true })
+        ]);
+      })
+  );
 }
 
 export async function loadProjectImageSource(projectPath: string, id: number): Promise<ArrayBuffer> {
   if (!Number.isInteger(id) || id < 0 || id > MAX_U16) throw new Error('Image ID is invalid.');
   const config = await ProjectConfigProxy.load(projectPath);
-  if (!config.content.some((item) => item.id === id && item.type === AssetType.Image)) throw new Error('Image is not in the project.');
+  if (!config.content.some((item) => item.id === id && item.type === AssetType.Image))
+    throw new Error('Image is not in the project.');
   const content = await readFile(path.join(projectPath, 'src', 'assets', String(id).padStart(5, '0'), 'source'));
   return content.buffer.slice(content.byteOffset, content.byteOffset + content.byteLength);
 }
@@ -108,7 +151,8 @@ export async function loadProjectImageSource(projectPath: string, id: number): P
 export async function loadProjectImageMetadata(projectPath: string, id: number): Promise<ProjectImageMetadata> {
   if (!Number.isInteger(id) || id < 0 || id > MAX_U16) throw new Error('Image ID is invalid.');
   const config = await ProjectConfigProxy.load(projectPath);
-  if (!config.content.some((item) => item.id === id && item.type === AssetType.Image)) throw new Error('Image is not in the project.');
+  if (!config.content.some((item) => item.id === id && item.type === AssetType.Image))
+    throw new Error('Image is not in the project.');
 
   const assetPath = path.join(projectPath, 'src', 'assets', String(id).padStart(5, '0'));
   const [sourceStats, settings] = await Promise.all([
@@ -118,13 +162,25 @@ export async function loadProjectImageMetadata(projectPath: string, id: number):
   return readProjectImageMetadata(sourceStats.size, settings);
 }
 
-export async function applyProjectImagePolygonSettings(projectPath: string, id: number, settings: ProjectImagePolygonSettingsInput): Promise<ProjectImageMetadata> {
+export async function applyProjectImagePolygonSettings(
+  projectPath: string,
+  id: number,
+  settings: ProjectImagePolygonSettingsInput
+): Promise<ProjectImageMetadata> {
   if (!Number.isInteger(id) || id < 0 || id > MAX_U16) throw new Error('Image ID is invalid.');
   const config = await ProjectConfigProxy.load(projectPath);
-  if (!config.content.some((item) => item.id === id && item.type === AssetType.Image)) throw new Error('Image is not in the project.');
+  if (!config.content.some((item) => item.id === id && item.type === AssetType.Image))
+    throw new Error('Image is not in the project.');
 
   const assetPath = path.join(projectPath, 'src', 'assets', String(id).padStart(5, '0'));
-  const updatedSettings: ProjectImagePolygonSettings = { ...settings, colorMargin: settings.colorMargin ?? false, meshesEnabled: settings.meshesEnabled ?? false, offset: settings.offset ?? 0, polygons: settings.polygons ?? [], transparentPadding: settings.transparentPadding ?? false };
+  const updatedSettings: ProjectImagePolygonSettings = {
+    ...settings,
+    colorMargin: settings.colorMargin ?? false,
+    meshesEnabled: settings.meshesEnabled ?? false,
+    offset: settings.offset ?? 0,
+    polygons: settings.polygons ?? [],
+    transparentPadding: settings.transparentPadding ?? false
+  };
   const [sourceStats] = await Promise.all([
     stat(path.join(assetPath, 'source')),
     writeFile(path.join(assetPath, 'polygon-settings'), serializeProjectImagePolygonSettings(updatedSettings)),
@@ -133,9 +189,13 @@ export async function applyProjectImagePolygonSettings(projectPath: string, id: 
   return readProjectImageMetadata(sourceStats.size, updatedSettings);
 }
 
-const getTextureAtlasAssetPath = (projectPath: string, id: number) => path.join(projectPath, 'src', 'assets', String(id).padStart(5, '0'));
+const getTextureAtlasAssetPath = (projectPath: string, id: number) =>
+  path.join(projectPath, 'src', 'assets', String(id).padStart(5, '0'));
 
-export async function loadProjectTextureAtlas(projectPath: string, id: number): Promise<{ image: ArrayBuffer; inputImage?: ArrayBuffer; quad: ProjectTextureAtlasQuad }> {
+export async function loadProjectTextureAtlas(
+  projectPath: string,
+  id: number
+): Promise<{ image: ArrayBuffer; inputImage?: ArrayBuffer; quad: ProjectTextureAtlasQuad }> {
   const config = await ProjectConfigProxy.load(projectPath);
   const atlas = config.content.find((item) => item.id === id && item.type === AssetType.TextureAtlas);
   if (!atlas?.quad) throw new Error('Texture atlas has not been generated.');
@@ -149,12 +209,19 @@ export async function loadProjectTextureAtlas(projectPath: string, id: number): 
   if (JSON.stringify(quad) !== JSON.stringify(atlas.quad)) throw new Error('Texture atlas metadata is invalid.');
   return {
     image: image.buffer.slice(image.byteOffset, image.byteOffset + image.byteLength),
-    ...(inputImage ? { inputImage: inputImage.buffer.slice(inputImage.byteOffset, inputImage.byteOffset + inputImage.byteLength) } : {}),
+    ...(inputImage
+      ? { inputImage: inputImage.buffer.slice(inputImage.byteOffset, inputImage.byteOffset + inputImage.byteLength) }
+      : {}),
     quad
   };
 }
 
-export async function saveProjectTextureAtlas(projectPath: string, id: number, files: ProjectTextureAtlasFiles, quad: ProjectTextureAtlasQuad): Promise<ProjectContent> {
+export async function saveProjectTextureAtlas(
+  projectPath: string,
+  id: number,
+  files: ProjectTextureAtlasFiles,
+  quad: ProjectTextureAtlasQuad
+): Promise<ProjectContent> {
   const config = await ProjectConfigProxy.load(projectPath);
   const assetPath = getTextureAtlasAssetPath(projectPath, id);
   await mkdir(assetPath, { recursive: true });
@@ -165,7 +232,7 @@ export async function saveProjectTextureAtlas(projectPath: string, id: number, f
     writeFile(path.join(assetPath, 'atlas.etc2.png'), Buffer.from(files.etc2Preview)),
     writeFile(path.join(assetPath, 'atlas.dxt5.png'), Buffer.from(files.dxt5Preview)),
     rm(path.join(assetPath, 'atlas.polygon-input.png'), { force: true }),
-    rm(path.join(assetPath, 'atlas.maxrects.svg'), { force: true }),
+    rm(path.join(assetPath, 'atlas.maxrects.svg'), { force: true })
   ]);
   return config.setTextureAtlasQuad(id, quad);
 }
@@ -178,7 +245,11 @@ export async function renameProjectBundle(projectPath: string, id: number, name:
   return (await ProjectConfigProxy.load(projectPath)).renameBundle(id, name);
 }
 
-export async function createProjectBundle(projectPath: string, parentId: number, name: string): Promise<ProjectContent> {
+export async function createProjectBundle(
+  projectPath: string,
+  parentId: number,
+  name: string
+): Promise<ProjectContent> {
   return (await ProjectConfigProxy.load(projectPath)).addBundle(name, parentId);
 }
 
@@ -190,7 +261,11 @@ export async function moveProjectContent(projectPath: string, id: number, parent
   return (await ProjectConfigProxy.load(projectPath)).moveContent(id, parentId);
 }
 
-export async function duplicateProjectContent(projectPath: string, ids: readonly number[], targetParentId?: number): Promise<ProjectContent[]> {
+export async function duplicateProjectContent(
+  projectPath: string,
+  ids: readonly number[],
+  targetParentId?: number
+): Promise<ProjectContent[]> {
   const config = await ProjectConfigProxy.load(projectPath);
   const sourceIds = new Set(ids);
   const selectedContent = config.content.filter(({ id }) => sourceIds.has(id));
@@ -207,26 +282,50 @@ export async function duplicateProjectContent(projectPath: string, ids: readonly
   if (sourceAssets.length !== copiedAssets.length) throw new Error('Could not duplicate asset content.');
 
   try {
-    const results = await Promise.allSettled(sourceAssets.map((source, index) => cp(
-      path.join(projectPath, 'src', 'assets', String(source.id).padStart(5, '0')),
-      path.join(projectPath, 'src', 'assets', String(copiedAssets[index]!.id).padStart(5, '0')),
-      { errorOnExist: true, force: false, recursive: true }
-    )));
+    const results = await Promise.allSettled(
+      sourceAssets.map((source, index) =>
+        cp(
+          path.join(projectPath, 'src', 'assets', String(source.id).padStart(5, '0')),
+          path.join(projectPath, 'src', 'assets', String(copiedAssets[index]!.id).padStart(5, '0')),
+          { errorOnExist: true, force: false, recursive: true }
+        )
+      )
+    );
     const failedCopy = results.find((result): result is PromiseRejectedResult => result.status === 'rejected');
     if (failedCopy) throw failedCopy.reason;
     await config.save();
     return copied;
   } catch (error) {
-    await Promise.all(copiedAssets.map(({ id }) => rm(path.join(projectPath, 'src', 'assets', String(id).padStart(5, '0')), { force: true, recursive: true })));
+    await Promise.all(
+      copiedAssets.map(({ id }) =>
+        rm(path.join(projectPath, 'src', 'assets', String(id).padStart(5, '0')), { force: true, recursive: true })
+      )
+    );
     throw error;
   }
 }
 
-export async function createProjectBundleFolder(projectPath: string, parentId: number, name: string): Promise<ProjectContent> {
+export async function createProjectBundleFolder(
+  projectPath: string,
+  parentId: number,
+  name: string
+): Promise<ProjectContent> {
   return (await ProjectConfigProxy.load(projectPath)).addBundleFolder(name, parentId);
 }
 
-export async function createProjectTextureAtlas(projectPath: string, parentId: number, name: string): Promise<ProjectContent> {
+export async function createProjectAtlasFolder(
+  projectPath: string,
+  parentId: number,
+  name: string
+): Promise<ProjectContent> {
+  return (await ProjectConfigProxy.load(projectPath)).addAtlasFolder(name, parentId);
+}
+
+export async function createProjectTextureAtlas(
+  projectPath: string,
+  parentId: number,
+  name: string
+): Promise<ProjectContent> {
   return (await ProjectConfigProxy.load(projectPath)).addTextureAtlas(name, parentId);
 }
 
@@ -251,9 +350,15 @@ const getUniqueAssetName = (name: string, existingNames: ReadonlySet<string>): s
   }
 };
 
-export async function importProjectAssets(projectPath: string, bundleId: number, assets: readonly ImportProjectAsset[], onResult: (result: ImportProjectAssetResult) => void = () => undefined): Promise<ImportProjectAssetResult[]> {
+export async function importProjectAssets(
+  projectPath: string,
+  bundleId: number,
+  assets: readonly ImportProjectAsset[],
+  onResult: (result: ImportProjectAssetResult) => void = () => undefined
+): Promise<ImportProjectAssetResult[]> {
   const config = await ProjectConfigProxy.load(projectPath);
-  if (!config.content.some((item) => item.id === bundleId && item.type === AssetType.Bundle)) throw new Error('Bundle not found.');
+  if (!config.content.some((item) => item.id === bundleId && item.type === AssetType.Bundle))
+    throw new Error('Bundle not found.');
 
   const existingNames = new Set(config.content.filter((item) => item.parentId === bundleId).map((item) => item.name));
   const plans = new Map<number, PlannedProjectAsset>();
@@ -270,9 +375,14 @@ export async function importProjectAssets(projectPath: string, bundleId: number,
       const fileName = path.basename(filePath);
       const baseName = path.basename(fileName, extension);
       const assetName = baseName.slice(0, 32);
-      if (!assetType || !fileName || fileName !== path.basename(fileName) || !isAssetName(assetName)) throw new Error('Asset type is not supported.');
+      if (!assetType || !fileName || fileName !== path.basename(fileName) || !isAssetName(assetName))
+        throw new Error('Asset type is not supported.');
       const imageSettings = isImage ? polygonSettings : undefined;
-      if (isImage && (!imageSettings || !imageSettings.every((item) => Number.isInteger(item) && item >= 0 && item <= 0xff))) throw new Error('Image polygon settings are missing or invalid.');
+      if (
+        isImage &&
+        (!imageSettings || !imageSettings.every((item) => Number.isInteger(item) && item >= 0 && item <= 0xff))
+      )
+        throw new Error('Image polygon settings are missing or invalid.');
       if (imageSettings) deserializeProjectImagePolygonSettings(new Uint8Array(imageSettings));
       if (nextContentId > MAX_U16) throw new Error('The maximum number of assets has been reached.');
 
@@ -311,7 +421,10 @@ export async function importProjectAssets(projectPath: string, bundleId: number,
       results.push(result);
       onResult(result);
     } catch (error) {
-      await rm(path.join(projectPath, 'src', 'assets', String(plan.id).padStart(5, '0')), { force: true, recursive: true });
+      await rm(path.join(projectPath, 'src', 'assets', String(plan.id).padStart(5, '0')), {
+        force: true,
+        recursive: true
+      });
       const result = { asset: null, error: error instanceof Error ? error.message : 'Import failed.', filePath };
       results.push(result);
       onResult(result);
@@ -325,9 +438,13 @@ export async function deleteProjectContent(projectPath: string, ids: readonly nu
   const config = await ProjectConfigProxy.load(projectPath);
   const deletedIds = new Set(ids);
   const targets = config.content.filter((item) => deletedIds.has(item.id));
-  if (!targets.length || targets.length !== deletedIds.size || targets.some((item) =>
-    item.type === AssetType.Project || (item.type === AssetType.ProjectFolder && item.parentId === 0)
-  )) {
+  if (
+    !targets.length ||
+    targets.length !== deletedIds.size ||
+    targets.some(
+      (item) => item.type === AssetType.Project || (item.type === AssetType.ProjectFolder && item.parentId === 0)
+    )
+  ) {
     throw new Error('Content not found.');
   }
 
@@ -340,7 +457,11 @@ export async function deleteProjectContent(projectPath: string, ids: readonly nu
   }
 
   const assetPaths = config.content
-    .filter((item) => deletedIds.has(item.id) && (item.type === AssetType.Image || item.type === AssetType.Font || item.type === AssetType.TextureAtlas))
+    .filter(
+      (item) =>
+        deletedIds.has(item.id) &&
+        (item.type === AssetType.Image || item.type === AssetType.Font || item.type === AssetType.TextureAtlas)
+    )
     .map((item) => path.join(projectPath, 'src', 'assets', String(item.id).padStart(5, '0')));
   await deleteImportAssetFiles(assetPaths);
   await config.deleteContent(deletedIds);
@@ -348,15 +469,31 @@ export async function deleteProjectContent(projectPath: string, ids: readonly nu
   return [...deletedIds];
 }
 
-export async function renameProjectBundleFolder(projectPath: string, id: number, name: string): Promise<ProjectContent> {
+export async function renameProjectBundleFolder(
+  projectPath: string,
+  id: number,
+  name: string
+): Promise<ProjectContent> {
   return (await ProjectConfigProxy.load(projectPath)).renameBundleFolder(id, name);
 }
 
-export async function renameProjectTextureAtlas(projectPath: string, id: number, name: string): Promise<ProjectContent> {
+export async function renameProjectAtlasFolder(projectPath: string, id: number, name: string): Promise<ProjectContent> {
+  return (await ProjectConfigProxy.load(projectPath)).renameAtlasFolder(id, name);
+}
+
+export async function renameProjectTextureAtlas(
+  projectPath: string,
+  id: number,
+  name: string
+): Promise<ProjectContent> {
   return (await ProjectConfigProxy.load(projectPath)).renameTextureAtlas(id, name);
 }
 
-export async function createProjectFolder(projectPath: string, parentId: number, name: string): Promise<ProjectContent> {
+export async function createProjectFolder(
+  projectPath: string,
+  parentId: number,
+  name: string
+): Promise<ProjectContent> {
   return (await ProjectConfigProxy.load(projectPath)).addFolder(name, parentId);
 }
 

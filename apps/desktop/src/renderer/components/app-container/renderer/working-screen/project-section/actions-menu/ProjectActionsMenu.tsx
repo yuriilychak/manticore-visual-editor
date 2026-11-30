@@ -15,8 +15,18 @@ import { PROJECT_ITEM_CONFIG } from '../constants';
 
 import ProjectActionsMenuItem from './ProjectActionsMenuItem';
 
-const COPY_ACTION: ActionButtonConfig = { action: 'copy', shortcut: COPY_SHORTCUT, tooltipLocale: 'common.copy', Icon: ContentCopyRounded };
-const PASTE_ACTION: ActionButtonConfig = { action: 'paste', shortcut: PASTE_SHORTCUT, tooltipLocale: 'common.paste', Icon: ContentPasteRounded };
+const COPY_ACTION: ActionButtonConfig = {
+  action: 'copy',
+  shortcut: COPY_SHORTCUT,
+  tooltipLocale: 'common.copy',
+  Icon: ContentCopyRounded
+};
+const PASTE_ACTION: ActionButtonConfig = {
+  action: 'paste',
+  shortcut: PASTE_SHORTCUT,
+  tooltipLocale: 'common.paste',
+  Icon: ContentPasteRounded
+};
 
 type ProjectActionsMenuProps = {
   contextMenuPosition: { left: number; top: number };
@@ -37,22 +47,28 @@ const ProjectActionsMenu: FC<ProjectActionsMenuProps> = ({
   onAction,
   onClose
 }) => {
-  const viewActions = contentType === AssetType.Project
-    ? RENAMEABLE_ITEM_ACTIONS.viewProject
-    : RENAMEABLE_ITEM_ACTIONS.viewContent;
+  const config = PROJECT_ITEM_CONFIG[contentType as Exclude<AssetType, AssetType.None>];
+  const viewActions =
+    contentType === AssetType.Project ? RENAMEABLE_ITEM_ACTIONS.viewProject : RENAMEABLE_ITEM_ACTIONS.viewContent;
   const clipboardActions = [
     ...(contentType === AssetType.Project ? [] : [COPY_ACTION]),
-    ...(PROJECT_ITEM_CONFIG[contentType].dropTargets ? [PASTE_ACTION] : [])
+    ...(config.dropTargets ? [PASTE_ACTION] : [])
   ];
-  const menuActions = PROJECT_ITEM_CONFIG[contentType].actions ?? [];
-  const handleMenuAction = useCallback((action: string) => {
-    onClose();
-    onAction(action, contentType, id);
-  }, [contentType, id, onAction, onClose]);
-  const handleClose = useCallback((event: { stopPropagation?: () => void }) => {
-    event.stopPropagation?.();
-    onClose();
-  }, [onClose]);
+  const menuActions = config.actions ?? [];
+  const handleMenuAction = useCallback(
+    (action: string) => {
+      onClose();
+      onAction(action, contentType, id);
+    },
+    [contentType, id, onAction, onClose]
+  );
+  const handleClose = useCallback(
+    (event: { stopPropagation?: () => void }) => {
+      event.stopPropagation?.();
+      onClose();
+    },
+    [onClose]
+  );
 
   return (
     <Menu
