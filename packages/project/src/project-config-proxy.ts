@@ -16,8 +16,18 @@ export class ProjectConfigProxy {
       version?: unknown;
     };
     const repairedAtlasIds: number[] = [];
+    let migratedLegacyFolders = false;
     const rawContent = Array.isArray(config.content)
       ? config.content.map((item) => {
+          if (
+            typeof item === 'object' &&
+            item !== null &&
+            ((item as { type?: unknown }).type === AssetType.BundleFolder ||
+              (item as { type?: unknown }).type === AssetType.AtlasFolder)
+          ) {
+            migratedLegacyFolders = true;
+            return { ...(item as Record<string, unknown>), type: AssetType.Folder };
+          }
           if (isProjectContent(item)) return item;
           if (
             typeof item !== 'object' ||
@@ -44,7 +54,7 @@ export class ProjectConfigProxy {
     ) {
       throw new Error('Project configuration is invalid.');
     }
-    if (repairedAtlasIds.length) {
+    if (repairedAtlasIds.length || migratedLegacyFolders) {
       await writeFile(configPath, `${JSON.stringify({ ...config, content: rawContent }, null, 2)}\n`, 'utf8');
       await Promise.all(
         repairedAtlasIds.map((id) =>
@@ -87,7 +97,10 @@ export class ProjectConfigProxy {
   async addFolder(name: string, parentId: number): Promise<ProjectContent> {
     if (
       !isAssetName(name) ||
-      !this.config.content.some((item) => item.id === parentId && item.type === AssetType.ProjectFolder)
+      !this.config.content.some(
+        (item) =>
+          item.id === parentId && [AssetType.Folder, AssetType.Bundle, AssetType.TextureAtlas].includes(item.type)
+      )
     ) {
       throw new Error('Folder is invalid.');
     }
@@ -97,7 +110,7 @@ export class ProjectConfigProxy {
     const id = Math.max(0, ...this.config.content.map((item) => item.id)) + 1;
     if (id > MAX_U16) throw new Error('The maximum number of assets has been reached.');
 
-    const folder = createProjectContent(id, name, parentId, AssetType.ProjectFolder);
+    const folder = createProjectContent(id, name, parentId, AssetType.Folder);
     this.config.content.push(folder);
     await this.save();
     return folder;
@@ -106,7 +119,7 @@ export class ProjectConfigProxy {
   async addBundle(name: string, parentId: number): Promise<ProjectContent> {
     if (
       !isAssetName(name) ||
-      !this.config.content.some((item) => item.id === parentId && item.type === AssetType.ProjectFolder)
+      !this.config.content.some((item) => item.id === parentId && item.type === AssetType.Folder)
     ) {
       throw new Error('Bundle is invalid.');
     }
@@ -123,15 +136,15 @@ export class ProjectConfigProxy {
   }
 
   async addBundleFolder(name: string, parentId: number): Promise<ProjectContent> {
-    return this.addBundleContent(name, parentId, AssetType.BundleFolder);
+    return this.addFolder(name, parentId);
   }
 
   async addTextureAtlas(name: string, parentId: number): Promise<ProjectContent> {
-    return this.addBundleContent(name, parentId, AssetType.TextureAtlas);
+    return this.addContainerContent(name, parentId, AssetType.TextureAtlas);
   }
 
   async addAtlasFolder(name: string, parentId: number): Promise<ProjectContent> {
-    return this.addAtlasContent(name, parentId, AssetType.AtlasFolder);
+    return this.addFolder(name, parentId);
   }
 
   async setTextureAtlasQuad(id: number, quad: ProjectTextureAtlasQuad): Promise<ProjectContent> {
@@ -236,7 +249,7 @@ export class ProjectConfigProxy {
   }
 
   async renameBundleFolder(id: number, name: string): Promise<ProjectContent> {
-    return this.renameBundleContent(id, name, AssetType.BundleFolder, 'Bundle folder');
+    return this.renameFolder(id, name);
   }
 
   async renameTextureAtlas(id: number, name: string): Promise<ProjectContent> {
@@ -244,31 +257,24 @@ export class ProjectConfigProxy {
   }
 
   async renameAtlasFolder(id: number, name: string): Promise<ProjectContent> {
-    return this.renameBundleContent(id, name, AssetType.AtlasFolder, 'Atlas folder');
+    return this.renameFolder(id, name);
   }
 
   async moveFolder(id: number, parentId: number): Promise<ProjectContent> {
-    const folder = this.config.content.find((item) => item.id === id && item.type === AssetType.ProjectFolder);
-    if (
-      !folder ||
-      folder.parentId === 0 ||
-      !this.config.content.some((item) => item.id === parentId && item.type === AssetType.ProjectFolder)
-    ) {
+    const folder = this.config.content.find((item) => item.id === id && item.type === AssetType.Folder);
+    if (!folder || folder.parentId === 0) {
       throw new Error('Folder not found.');
     }
     for (let ancestorId = parentId; ancestorId !== 0;) {
       if (ancestorId === id) throw new Error('A folder cannot be moved into itself.');
       ancestorId = this.config.content.find((item) => item.id === ancestorId)?.parentId ?? 0;
     }
-    const moved = { ...folder, name: this.getAvailableMovedName(id, parentId, folder.name), parentId };
-    this.config.content[this.config.content.indexOf(folder)] = moved;
-    await this.save();
-    return moved;
+    return this.moveContent(id, parentId);
   }
 
   async moveBundle(id: number, parentId: number): Promise<ProjectContent> {
     const bundle = this.config.content.find((item) => item.id === id && item.type === AssetType.Bundle);
-    if (!bundle || !this.config.content.some((item) => item.id === parentId && item.type === AssetType.ProjectFolder)) {
+    if (!bundle || !this.config.content.some((item) => item.id === parentId && item.type === AssetType.Folder)) {
       throw new Error('Bundle or target folder not found.');
     }
     const moved = { ...bundle, name: this.getAvailableMovedName(id, parentId, bundle.name), parentId };
@@ -281,21 +287,10 @@ export class ProjectConfigProxy {
     const content = this.config.content.find((item) => item.id === id);
     const parent = this.config.content.find((item) => item.id === parentId);
     const allowedParentTypes: Partial<Record<AssetType, readonly AssetType[]>> = {
-      [AssetType.Bundle]: [AssetType.Bundle, AssetType.BundleFolder],
-      [AssetType.BundleFolder]: [
-        AssetType.Bundle,
-        AssetType.BundleFolder,
-        AssetType.TextureAtlas,
-        AssetType.AtlasFolder
-      ],
-      [AssetType.AtlasFolder]: [
-        AssetType.Bundle,
-        AssetType.BundleFolder,
-        AssetType.TextureAtlas,
-        AssetType.AtlasFolder
-      ],
-      [AssetType.Image]: [AssetType.Bundle, AssetType.BundleFolder, AssetType.TextureAtlas, AssetType.AtlasFolder],
-      [AssetType.TextureAtlas]: [AssetType.Bundle, AssetType.BundleFolder]
+      [AssetType.Bundle]: [AssetType.Folder],
+      [AssetType.Folder]: [AssetType.Bundle, AssetType.Folder, AssetType.TextureAtlas],
+      [AssetType.Image]: [AssetType.Bundle, AssetType.Folder, AssetType.TextureAtlas],
+      [AssetType.TextureAtlas]: [AssetType.Bundle, AssetType.Folder]
     };
     if (!content || !parent || !allowedParentTypes[content.type]?.includes(parent.type)) {
       throw new Error('Content or target is invalid.');
@@ -306,21 +301,29 @@ export class ProjectConfigProxy {
     }
     const sourceAtlasId = this.getAncestorAtlasId(content.parentId);
     const targetAtlasId = this.getAncestorAtlasId(parentId);
-    if (content.type === AssetType.BundleFolder && targetAtlasId && !this.hasOnlyAtlasCompatibleContents(id)) {
+    const targetBundleId = this.getAncestorBundleId(parentId);
+    if (content.type === AssetType.Folder && targetAtlasId && !this.hasOnlyAtlasCompatibleContents(id)) {
       throw new Error('Only folders containing images and folders can be moved into a texture atlas.');
     }
-    const type =
-      content.type === AssetType.BundleFolder && targetAtlasId
-        ? AssetType.AtlasFolder
-        : content.type === AssetType.AtlasFolder && !targetAtlasId
-          ? AssetType.BundleFolder
-          : content.type;
-    const moved = { ...content, name: this.getAvailableMovedName(id, parentId, content.name), parentId, type };
+    if (
+      content.type === AssetType.Folder &&
+      !targetAtlasId &&
+      !targetBundleId &&
+      !this.hasOnlyProjectCompatibleContents(id)
+    ) {
+      throw new Error('Only folders and bundles can be moved into the project hierarchy.');
+    }
+    if (
+      (content.type === AssetType.Image ||
+        content.type === AssetType.Font ||
+        content.type === AssetType.TextureAtlas) &&
+      !targetAtlasId &&
+      !targetBundleId
+    ) {
+      throw new Error('Assets can only be moved into a bundle or texture atlas.');
+    }
+    const moved = { ...content, name: this.getAvailableMovedName(id, parentId, content.name), parentId };
     this.config.content[this.config.content.indexOf(content)] = moved;
-    if (content.type === AssetType.BundleFolder && type === AssetType.AtlasFolder)
-      this.convertDescendantFolderTypes(id, AssetType.BundleFolder, AssetType.AtlasFolder);
-    if (content.type === AssetType.AtlasFolder && type === AssetType.BundleFolder)
-      this.convertDescendantFolderTypes(id, AssetType.AtlasFolder, AssetType.BundleFolder);
     await this.invalidateAtlases([sourceAtlasId, targetAtlasId]);
     await this.save();
     return moved;
@@ -349,13 +352,11 @@ export class ProjectConfigProxy {
     }
     const sourceById = new Map(sourceContent.map((item) => [item.id, item]));
     const allowedParentTypes: Partial<Record<AssetType, readonly AssetType[]>> = {
-      [AssetType.ProjectFolder]: [AssetType.ProjectFolder],
-      [AssetType.Bundle]: [AssetType.ProjectFolder],
-      [AssetType.BundleFolder]: [AssetType.Bundle, AssetType.BundleFolder],
-      [AssetType.AtlasFolder]: [AssetType.TextureAtlas, AssetType.AtlasFolder],
-      [AssetType.TextureAtlas]: [AssetType.Bundle, AssetType.BundleFolder],
-      [AssetType.Image]: [AssetType.Bundle, AssetType.BundleFolder, AssetType.TextureAtlas, AssetType.AtlasFolder],
-      [AssetType.Font]: [AssetType.Bundle, AssetType.BundleFolder]
+      [AssetType.Folder]: [AssetType.Folder, AssetType.Bundle, AssetType.TextureAtlas],
+      [AssetType.Bundle]: [AssetType.Folder],
+      [AssetType.TextureAtlas]: [AssetType.Bundle, AssetType.Folder],
+      [AssetType.Image]: [AssetType.Bundle, AssetType.Folder, AssetType.TextureAtlas],
+      [AssetType.Font]: [AssetType.Bundle, AssetType.Folder]
     };
     const existingNamesByParentId = new Map<number, Set<string>>();
     const getNames = (parentId: number) =>
@@ -404,15 +405,15 @@ export class ProjectConfigProxy {
     return projectName;
   }
 
-  private async addBundleContent(
+  private async addContainerContent(
     name: string,
     parentId: number,
-    type: AssetType.BundleFolder | AssetType.TextureAtlas
+    type: AssetType.TextureAtlas
   ): Promise<ProjectContent> {
     if (
       !isAssetName(name) ||
       !this.config.content.some(
-        (item) => item.id === parentId && (item.type === AssetType.Bundle || item.type === AssetType.BundleFolder)
+        (item) => item.id === parentId && (item.type === AssetType.Bundle || item.type === AssetType.Folder)
       )
     ) {
       throw new Error('Bundle content is invalid.');
@@ -423,24 +424,6 @@ export class ProjectConfigProxy {
     const id = Math.max(0, ...this.config.content.map((item) => item.id)) + 1;
     if (id > MAX_U16) throw new Error('The maximum number of assets has been reached.');
 
-    const content = createProjectContent(id, name, parentId, type);
-    this.config.content.push(content);
-    await this.save();
-    return content;
-  }
-
-  private async addAtlasContent(name: string, parentId: number, type: AssetType.AtlasFolder): Promise<ProjectContent> {
-    if (
-      !isAssetName(name) ||
-      !this.config.content.some(
-        (item) => item.id === parentId && (item.type === AssetType.TextureAtlas || item.type === AssetType.AtlasFolder)
-      )
-    ) {
-      throw new Error('Atlas content is invalid.');
-    }
-    if (this.config.content.some((item) => item.parentId === parentId && item.name === name))
-      throw new Error('A sibling with this name already exists.');
-    const id = this.getNextContentId();
     const content = createProjectContent(id, name, parentId, type);
     this.config.content.push(content);
     await this.save();
@@ -470,32 +453,38 @@ export class ProjectConfigProxy {
     return undefined;
   }
 
+  private getAncestorBundleId(id: number): number | undefined {
+    for (let currentId = id; currentId !== 0;) {
+      const current = this.config.content.find((item) => item.id === currentId);
+      if (!current) return undefined;
+      if (current.type === AssetType.Bundle) return current.id;
+      currentId = current.parentId;
+    }
+    return undefined;
+  }
+
   private hasOnlyAtlasCompatibleContents(id: number): boolean {
     const pending = [id];
     while (pending.length) {
       const currentId = pending.pop()!;
       for (const item of this.config.content.filter((candidate) => candidate.parentId === currentId)) {
-        if (item.type !== AssetType.Image && item.type !== AssetType.BundleFolder) return false;
-        if (item.type === AssetType.BundleFolder) pending.push(item.id);
+        if (item.type !== AssetType.Image && item.type !== AssetType.Folder) return false;
+        if (item.type === AssetType.Folder) pending.push(item.id);
       }
     }
     return true;
   }
 
-  private convertDescendantFolderTypes(
-    id: number,
-    from: AssetType.BundleFolder | AssetType.AtlasFolder,
-    to: AssetType.BundleFolder | AssetType.AtlasFolder
-  ): void {
-    for (const item of this.config.content) {
-      for (let parentId = item.parentId; parentId !== 0;) {
-        if (parentId === id) {
-          if (item.type === from) item.type = to;
-          break;
-        }
-        parentId = this.config.content.find((parent) => parent.id === parentId)?.parentId ?? 0;
+  private hasOnlyProjectCompatibleContents(id: number): boolean {
+    const pending = [id];
+    while (pending.length) {
+      const currentId = pending.pop()!;
+      for (const item of this.config.content.filter((candidate) => candidate.parentId === currentId)) {
+        if (item.type !== AssetType.Folder && item.type !== AssetType.Bundle) return false;
+        if (item.type === AssetType.Folder) pending.push(item.id);
       }
     }
+    return true;
   }
 
   private async invalidateAtlases(ids: readonly (number | undefined)[]): Promise<void> {

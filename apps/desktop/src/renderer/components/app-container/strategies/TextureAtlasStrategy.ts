@@ -33,7 +33,7 @@ export class TextureAtlasStrategy extends ContentStrategyBase {
   async handle({ action, data, id }: ContentAction, projectPath: string) {
     if (action === 'delete') return this.deleteContent(id, projectPath, data);
     if (action === 'add-folder')
-      return new ContentAction(id, 'open-new-content', new OpenNewContent(AssetType.AtlasFolder, { parentId: id }));
+      return new ContentAction(id, 'open-new-content', new OpenNewContent(AssetType.Folder, { parentId: id }));
 
     if (!projectPath) return notifyUnavailableDesktopApi();
     switch (action) {

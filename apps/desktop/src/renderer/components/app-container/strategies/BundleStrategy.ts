@@ -1,6 +1,13 @@
 import { AssetType } from '../../../../types';
 
-import { ContentAction, type ImportAssetResult, ImportAssets, NewContentValidation, OpenImportAssets, OpenNewContent } from '../common';
+import {
+  ContentAction,
+  type ImportAssetResult,
+  ImportAssets,
+  NewContentValidation,
+  OpenImportAssets,
+  OpenNewContent
+} from '../common';
 import { NotificationError, ProjectItemId } from '../constants';
 import { notifyUnavailableDesktopApi } from '../helpers';
 import type { NewContentContext, NewContentField, NewContentValues } from '../types';
@@ -15,10 +22,18 @@ export class BundleStrategy extends ContentStrategyBase {
     super(AssetType.Bundle);
   }
 
-  async create({ name = '' }: NewContentValues, projectPath: string, { parentId = ProjectItemId.Project }: NewContentContext) {
+  async create(
+    { name = '' }: NewContentValues,
+    projectPath: string,
+    { parentId = ProjectItemId.Project }: NewContentContext
+  ) {
     if (!projectPath || !window.manticore?.createProjectBundle) return notifyUnavailableDesktopApi();
 
-    const content = await window.manticore.createProjectBundle(projectPath, typeof parentId === 'number' ? parentId : ProjectItemId.Project, name.trim());
+    const content = await window.manticore.createProjectBundle(
+      projectPath,
+      typeof parentId === 'number' ? parentId : ProjectItemId.Project,
+      name.trim()
+    );
     return new ContentAction(content.id, 'content-created', content);
   }
 
@@ -27,7 +42,7 @@ export class BundleStrategy extends ContentStrategyBase {
 
     switch (action) {
       case 'add-folder':
-        return new ContentAction(id, 'open-new-content', new OpenNewContent(AssetType.BundleFolder, { parentId: id }));
+        return new ContentAction(id, 'open-new-content', new OpenNewContent(AssetType.Folder, { parentId: id }));
       case 'add-atlas':
         return new ContentAction(id, 'open-new-content', new OpenNewContent(AssetType.TextureAtlas, { parentId: id }));
       case 'import':
@@ -48,7 +63,11 @@ export class BundleStrategy extends ContentStrategyBase {
         if (!window.manticore?.renameProjectBundle) return notifyUnavailableDesktopApi();
 
         try {
-          return new ContentAction(id, 'content-updated', await window.manticore.renameProjectBundle(projectPath, id, data));
+          return new ContentAction(
+            id,
+            'content-updated',
+            await window.manticore.renameProjectBundle(projectPath, id, data)
+          );
         } catch {
           return createErrorResult(id, NotificationError.RenameBundle);
         }
@@ -58,7 +77,11 @@ export class BundleStrategy extends ContentStrategyBase {
         if (!window.manticore?.moveProjectBundle) return notifyUnavailableDesktopApi();
 
         try {
-          return new ContentAction(id, 'content-updated', await window.manticore.moveProjectBundle(projectPath, id, data));
+          return new ContentAction(
+            id,
+            'content-updated',
+            await window.manticore.moveProjectBundle(projectPath, id, data)
+          );
         } catch {
           return createErrorResult(id, NotificationError.MoveBundle);
         }

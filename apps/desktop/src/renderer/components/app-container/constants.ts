@@ -66,7 +66,7 @@ export enum ProjectItemId {
   RootFolder = 1
 }
 
-export const FOLDER_TYPES = new Set([AssetType.ProjectFolder, AssetType.BundleFolder, AssetType.AtlasFolder]);
+export const FOLDER_TYPES = new Set([AssetType.Folder]);
 
 export const getDefaultImportAssetsDialog = (bundles: readonly ProjectContent[]): ImportAssetsDialogData => ({
   bundleId: ProjectItemId.Empty,
@@ -129,6 +129,7 @@ const FOLDER_AND_BUNDLE_DROP_TARGETS = {
 };
 
 const BUNDLE_CONTENT_DROP_TARGETS = {
+  [ProjectContentDragType.ProjectFolder]: AssetType.Folder,
   [ProjectContentDragType.BundleFolder]: AssetType.BundleFolder,
   [ProjectContentDragType.AtlasFolder]: AssetType.AtlasFolder,
   [ProjectContentDragType.Image]: AssetType.Image,
@@ -137,12 +138,14 @@ const BUNDLE_CONTENT_DROP_TARGETS = {
 };
 
 const ATLAS_DROP_TARGETS = {
+  [ProjectContentDragType.ProjectFolder]: AssetType.Folder,
   [ProjectContentDragType.BundleFolder]: AssetType.BundleFolder,
   [ProjectContentDragType.AtlasFolder]: AssetType.AtlasFolder,
   [ProjectContentDragType.Image]: AssetType.Image
 };
 
 const ATLAS_FOLDER_DROP_TARGETS = {
+  [ProjectContentDragType.ProjectFolder]: AssetType.Folder,
   [ProjectContentDragType.BundleFolder]: AssetType.BundleFolder,
   [ProjectContentDragType.AtlasFolder]: AssetType.AtlasFolder,
   [ProjectContentDragType.Image]: AssetType.Image

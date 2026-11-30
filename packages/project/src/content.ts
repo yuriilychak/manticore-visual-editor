@@ -51,12 +51,21 @@ export const isProjectContent = (value: unknown): value is ProjectContent => {
     (data === undefined || data === null || (type === AssetType.Image && isLegacyAssetData(data))) &&
     (quad === undefined || (type === AssetType.TextureAtlas && isTextureAtlasQuad(quad))) &&
     isU16(id) &&
-    isAssetName(name, type === AssetType.ProjectFolder && parentId === 0) &&
+    isAssetName(name, type === AssetType.Folder && parentId === 0) &&
     isU16(parentId) &&
     typeof type === 'number' &&
     Number.isInteger(type) &&
     type >= AssetType.Project &&
-    type <= AssetType.AtlasFolder &&
+    [
+      AssetType.Project,
+      AssetType.Folder,
+      AssetType.Bundle,
+      AssetType.BundleFolder,
+      AssetType.Image,
+      AssetType.TextureAtlas,
+      AssetType.Font,
+      AssetType.AtlasFolder
+    ].includes(type) &&
     isU16(version)
   );
 };

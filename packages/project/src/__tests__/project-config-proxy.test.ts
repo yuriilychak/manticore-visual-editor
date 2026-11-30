@@ -192,13 +192,13 @@ describe('ProjectConfigProxy', () => {
     await createProject(destination, 'Example');
     await importProjectAssets(destination, 2, [{ filePath: imagePath, polygonSettings: imageSettings() }]);
     const config = await ProjectConfigProxy.load(destination);
-    await config.addBundleFolder('Characters', 2);
+    await config.addFolder('Characters', 2);
     await config.addTextureAtlas('Atlas', 4);
     await (await ProjectConfigProxy.load(destination)).moveContent(3, 5);
 
     await expect(duplicateProjectContent(destination, [2])).resolves.toEqual([
       { id: 6, name: 'default_bundle (1)', parentId: 1, type: 2, version: 0 },
-      { id: 7, name: 'Characters', parentId: 6, type: 3, version: 0 },
+      { id: 7, name: 'Characters', parentId: 6, type: AssetType.Folder, version: 0 },
       { id: 8, name: 'Atlas', parentId: 7, type: 5, version: 0 },
       { id: 9, name: 'hero', parentId: 8, type: 4, version: 0 }
     ]);
@@ -434,12 +434,12 @@ describe('ProjectConfigProxy', () => {
     );
     const projectConfig = await ProjectConfigProxy.load(projectPath);
 
-    await expect(projectConfig.addBundleFolder('Sprites', 2)).resolves.toEqual({
+    await expect(projectConfig.addFolder('Sprites', 2)).resolves.toEqual({
       data: null,
       id: 3,
       name: 'Sprites',
       parentId: 2,
-      type: 3,
+      type: AssetType.Folder,
       version: 0
     });
     await expect(projectConfig.addTextureAtlas('Characters', 3)).resolves.toEqual({
@@ -500,22 +500,29 @@ describe('ProjectConfigProxy', () => {
     );
     const projectConfig = await ProjectConfigProxy.load(projectPath);
 
+    expect(JSON.parse(await readFile(path.join(projectPath, 'src', 'config.json'), 'utf8')).content).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: 4, type: AssetType.Folder }),
+        expect.objectContaining({ id: 5, type: AssetType.Folder })
+      ])
+    );
+
     await expect(projectConfig.moveContent(4, 3)).resolves.toMatchObject({
       id: 4,
       parentId: 3,
-      type: AssetType.AtlasFolder
+      type: AssetType.Folder
     });
-    expect(projectConfig.content.find((item) => item.id === 5)).toMatchObject({ type: AssetType.AtlasFolder });
-    await expect(projectConfig.addAtlasFolder('Variants', 4)).resolves.toMatchObject({
+    expect(projectConfig.content.find((item) => item.id === 5)).toMatchObject({ type: AssetType.Folder });
+    await expect(projectConfig.addFolder('Variants', 4)).resolves.toMatchObject({
       parentId: 4,
-      type: AssetType.AtlasFolder
+      type: AssetType.Folder
     });
     await expect(projectConfig.moveContent(4, 2)).resolves.toMatchObject({
       id: 4,
       parentId: 2,
-      type: AssetType.BundleFolder
+      type: AssetType.Folder
     });
-    expect(projectConfig.content.find((item) => item.id === 5)).toMatchObject({ type: AssetType.BundleFolder });
+    expect(projectConfig.content.find((item) => item.id === 5)).toMatchObject({ type: AssetType.Folder });
   });
 
   test('renames bundle folders and texture atlases while enforcing sibling names', async () => {

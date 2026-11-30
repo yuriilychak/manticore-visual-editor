@@ -7,13 +7,7 @@ type ShortcutModifier = 'none' | 'primary';
 export const KEYBOARD_SHORTCUTS = {
   'add-folder': {
     action: 'add-folder',
-    allowedContentTypes: [
-      AssetType.Project,
-      AssetType.ProjectFolder,
-      AssetType.Bundle,
-      AssetType.BundleFolder,
-      AssetType.AtlasFolder
-    ],
+    allowedContentTypes: [AssetType.Project, AssetType.Folder, AssetType.Bundle],
     labels: {
       darwin: '⌘+N',
       linux: 'Ctrl+N',
@@ -23,15 +17,7 @@ export const KEYBOARD_SHORTCUTS = {
   },
   copy: {
     action: 'copy',
-    allowedContentTypes: [
-      AssetType.ProjectFolder,
-      AssetType.Bundle,
-      AssetType.BundleFolder,
-      AssetType.AtlasFolder,
-      AssetType.Font,
-      AssetType.Image,
-      AssetType.TextureAtlas
-    ],
+    allowedContentTypes: [AssetType.Folder, AssetType.Bundle, AssetType.Font, AssetType.Image, AssetType.TextureAtlas],
     labels: {
       darwin: '⌘+C',
       linux: 'Ctrl+C',
@@ -41,14 +27,7 @@ export const KEYBOARD_SHORTCUTS = {
   },
   paste: {
     action: 'paste',
-    allowedContentTypes: [
-      AssetType.Project,
-      AssetType.ProjectFolder,
-      AssetType.Bundle,
-      AssetType.BundleFolder,
-      AssetType.AtlasFolder,
-      AssetType.TextureAtlas
-    ],
+    allowedContentTypes: [AssetType.Project, AssetType.Folder, AssetType.Bundle, AssetType.TextureAtlas],
     labels: {
       darwin: '⌘+V',
       linux: 'Ctrl+V',
@@ -58,15 +37,7 @@ export const KEYBOARD_SHORTCUTS = {
   },
   delete: {
     action: 'open-delete-modal',
-    allowedContentTypes: [
-      AssetType.ProjectFolder,
-      AssetType.Bundle,
-      AssetType.BundleFolder,
-      AssetType.AtlasFolder,
-      AssetType.Font,
-      AssetType.Image,
-      AssetType.TextureAtlas
-    ],
+    allowedContentTypes: [AssetType.Folder, AssetType.Bundle, AssetType.Font, AssetType.Image, AssetType.TextureAtlas],
     labels: {
       darwin: 'Delete',
       linux: 'Delete',
@@ -78,10 +49,8 @@ export const KEYBOARD_SHORTCUTS = {
     action: 'rename',
     allowedContentTypes: [
       AssetType.Project,
-      AssetType.ProjectFolder,
+      AssetType.Folder,
       AssetType.Bundle,
-      AssetType.BundleFolder,
-      AssetType.AtlasFolder,
       AssetType.Font,
       AssetType.Image,
       AssetType.TextureAtlas

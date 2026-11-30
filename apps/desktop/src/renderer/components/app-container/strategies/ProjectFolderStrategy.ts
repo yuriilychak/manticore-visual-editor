@@ -12,13 +12,21 @@ export class ProjectFolderStrategy extends ContentStrategyBase {
   readonly fields: readonly NewContentField[] = [{ key: 'name' }];
 
   constructor() {
-    super(AssetType.ProjectFolder);
+    super(AssetType.Folder);
   }
 
-  async create({ name = '' }: NewContentValues, projectPath: string, { parentId = ProjectItemId.Project }: NewContentContext) {
+  async create(
+    { name = '' }: NewContentValues,
+    projectPath: string,
+    { parentId = ProjectItemId.Project }: NewContentContext
+  ) {
     if (!projectPath || !window.manticore?.createProjectFolder) return notifyUnavailableDesktopApi();
 
-    const content = await window.manticore.createProjectFolder(projectPath, typeof parentId === 'number' ? parentId : ProjectItemId.Project, name.trim());
+    const content = await window.manticore.createProjectFolder(
+      projectPath,
+      typeof parentId === 'number' ? parentId : ProjectItemId.Project,
+      name.trim()
+    );
     return new ContentAction(content.id, 'content-created', content);
   }
 
@@ -27,7 +35,7 @@ export class ProjectFolderStrategy extends ContentStrategyBase {
 
     switch (action) {
       case 'add-folder':
-        return new ContentAction(id, 'open-new-content', new OpenNewContent(AssetType.ProjectFolder, { parentId: id }));
+        return new ContentAction(id, 'open-new-content', new OpenNewContent(AssetType.Folder, { parentId: id }));
       case 'add-bundle':
         return new ContentAction(id, 'open-new-content', new OpenNewContent(AssetType.Bundle, { parentId: id }));
       case 'move': {
@@ -35,7 +43,11 @@ export class ProjectFolderStrategy extends ContentStrategyBase {
         if (!projectPath || !window.manticore?.moveProjectFolder) return notifyUnavailableDesktopApi();
 
         try {
-          return new ContentAction(id, 'content-updated', await window.manticore.moveProjectFolder(projectPath, id, data));
+          return new ContentAction(
+            id,
+            'content-updated',
+            await window.manticore.moveProjectFolder(projectPath, id, data)
+          );
         } catch {
           return createErrorResult(id, NotificationError.MoveFolder);
         }
@@ -45,7 +57,11 @@ export class ProjectFolderStrategy extends ContentStrategyBase {
         if (!projectPath || !window.manticore?.renameProjectFolder) return notifyUnavailableDesktopApi();
 
         try {
-          return new ContentAction(id, 'content-updated', await window.manticore.renameProjectFolder(projectPath, id, data));
+          return new ContentAction(
+            id,
+            'content-updated',
+            await window.manticore.renameProjectFolder(projectPath, id, data)
+          );
         } catch {
           return createErrorResult(id, NotificationError.RenameFolder);
         }
