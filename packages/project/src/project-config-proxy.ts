@@ -324,7 +324,9 @@ export class ProjectConfigProxy {
     }
     const moved = { ...content, name: this.getAvailableMovedName(id, parentId, content.name), parentId };
     this.config.content[this.config.content.indexOf(content)] = moved;
-    await this.invalidateAtlases([sourceAtlasId, targetAtlasId]);
+    // Rearranging existing content within one atlas changes only its folder
+    // structure, not the image set used to build the atlas.
+    if (sourceAtlasId !== targetAtlasId) await this.invalidateAtlases([sourceAtlasId, targetAtlasId]);
     await this.save();
     return moved;
   }

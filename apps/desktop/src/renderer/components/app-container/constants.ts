@@ -160,7 +160,9 @@ export const PROJECT_ITEM_CONFIG: Record<Exclude<AssetType, AssetType.None>, Pro
   [AssetType.ProjectFolder]: {
     actions: ADD_CONTENT_ACTIONS,
     dragType: ProjectContentDragType.ProjectFolder,
-    dropTargets: FOLDER_AND_BUNDLE_DROP_TARGETS,
+    // A unified folder may be in the project tree, a bundle, or an atlas.
+    // The project layer validates the destination hierarchy on drop.
+    dropTargets: BUNDLE_CONTENT_DROP_TARGETS,
     expandable: true,
     icon: FolderIcon
   },

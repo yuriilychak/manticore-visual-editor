@@ -29,4 +29,6 @@ export type ModalPropsMap = {
 };
 
 export type ModalType = keyof ModalPropsMap;
-export type ModalComponent<Type extends ModalType> = ComponentType<{ onAction: ProjectActionHandler; projectPath?: string } & ModalPropsMap[Type]>;
+export type ModalComponent<Type extends ModalType> = ComponentType<
+  { onAction: ProjectActionHandler; projectPath?: string } & ModalPropsMap[Type]
+>;
