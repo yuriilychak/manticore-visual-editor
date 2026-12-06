@@ -13,6 +13,7 @@ const AtlasPreview: FC<AtlasPreviewProps> = ({ atlasIds }) => {
   const { t } = useTranslation();
   const [spritesheetsOpen, setSpritesheetsOpen] = useState(false);
   const { applying, error, generate, generationProgress, generatableAtlases, preview } = useAtlasPreview(atlasIds);
+  const atlasId = atlasIds.length === 1 ? atlasIds[0] : undefined;
 
   return (
     <Box
@@ -26,7 +27,9 @@ const AtlasPreview: FC<AtlasPreviewProps> = ({ atlasIds }) => {
       role="region"
     >
       <AtlasGenerationProgressDialog open={applying} progress={generationProgress} total={generatableAtlases.length} />
-      <ConfigureSpritesheetsDialog atlasIds={atlasIds} onClose={() => setSpritesheetsOpen(false)} open={spritesheetsOpen} />
+      {spritesheetsOpen && atlasId !== undefined && (
+        <ConfigureSpritesheetsDialog atlasId={atlasId} onClose={() => setSpritesheetsOpen(false)} open={spritesheetsOpen} />
+      )}
       <Box alignItems="center" display="flex">
         <Typography component="h3" variant="body2">
           {t('details.atlasPreview')}
@@ -54,15 +57,17 @@ const AtlasPreview: FC<AtlasPreviewProps> = ({ atlasIds }) => {
         </Typography>
       )}
       <Box display="flex" gap={1} mt="auto">
-        <Button
-          color="secondary"
-          disabled={!generatableAtlases.length}
-          onClick={() => setSpritesheetsOpen(true)}
-          size="small"
-          variant="outlined"
-        >
-          {t('details.spritesheets')}
-        </Button>
+        {atlasId !== undefined && (
+          <Button
+            color="secondary"
+            disabled={!generatableAtlases.length}
+            onClick={() => setSpritesheetsOpen(true)}
+            size="small"
+            variant="outlined"
+          >
+            {t('details.spritesheets')}
+          </Button>
+        )}
         <Button
           disabled={applying || !generatableAtlases.length}
           loading={applying}
