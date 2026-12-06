@@ -64,7 +64,8 @@
     "restoreProjectError": "The previously opened project could not be restored.",
     "renameName": "Name",
     "rename": "Rename",
-    "saveRename": "Save project name"
+    "saveRename": "Save project name",
+    "save": "Save"
   },
   "details": {
     "title": "Details",

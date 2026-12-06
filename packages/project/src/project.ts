@@ -25,6 +25,7 @@ import type {
   ProjectConfig,
   ProjectContent,
   ProjectInfo,
+  ProjectSpritesheets,
   ProjectTextureAtlasFiles,
   ProjectTextureAtlasQuad
 } from './types';
@@ -191,6 +192,21 @@ export async function applyProjectImagePolygonSettings(
 
 const getTextureAtlasAssetPath = (projectPath: string, id: number) =>
   path.join(projectPath, 'src', 'assets', String(id).padStart(5, '0'));
+
+const getSpritesheetsFilePath = (projectPath: string) => path.join(projectPath, 'src', 'spritesheets.json');
+
+export async function loadProjectSpritesheets(projectPath: string): Promise<ProjectSpritesheets> {
+  try {
+    return JSON.parse(await readFile(getSpritesheetsFilePath(projectPath), 'utf8')) as ProjectSpritesheets;
+  } catch (error: unknown) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { characters: {} };
+    throw error;
+  }
+}
+
+export async function saveProjectSpritesheets(projectPath: string, spritesheets: ProjectSpritesheets): Promise<void> {
+  await writeFile(getSpritesheetsFilePath(projectPath), `${JSON.stringify(spritesheets, null, 2)}\n`, 'utf8');
+}
 
 export async function loadProjectTextureAtlas(
   projectPath: string,

@@ -2,7 +2,7 @@ import type { IpcRenderer } from 'electron';
 
 import type { ProjectContent } from './types';
 import type { ProjectImagePolygonSettingsInput } from './image-polygon-settings';
-import type { ProjectTextureAtlasFiles, ProjectTextureAtlasQuad } from './types';
+import type { ProjectSpritesheets, ProjectTextureAtlasFiles, ProjectTextureAtlasQuad } from './types';
 
 export const createProjectBridge = (ipcRenderer: IpcRenderer) => ({
   canCreateProject: (options: { name: string; parentPath: string }) =>
@@ -35,6 +35,7 @@ export const createProjectBridge = (ipcRenderer: IpcRenderer) => ({
     ipcRenderer.invoke('project:load-image-source', projectPath, id),
   loadImageMetadata: (projectPath: string, id: number) =>
     ipcRenderer.invoke('project:load-image-metadata', projectPath, id),
+  loadSpritesheets: (projectPath: string) => ipcRenderer.invoke('project:load-spritesheets', projectPath),
   loadTextureAtlas: (projectPath: string, id: number) =>
     ipcRenderer.invoke('project:load-texture-atlas', projectPath, id),
   moveProjectBundle: (projectPath: string, id: number, parentId: number) =>
@@ -69,6 +70,8 @@ export const createProjectBridge = (ipcRenderer: IpcRenderer) => ({
   restoreLastOpenedProject: () => ipcRenderer.invoke('project:restore-last-opened'),
   saveTextureAtlas: (projectPath: string, id: number, files: ProjectTextureAtlasFiles, quad: ProjectTextureAtlasQuad) =>
     ipcRenderer.invoke('project:save-texture-atlas', projectPath, id, files, quad),
+  saveSpritesheets: (projectPath: string, spritesheets: ProjectSpritesheets) =>
+    ipcRenderer.invoke('project:save-spritesheets', projectPath, spritesheets),
   selectImportFiles: () => ipcRenderer.invoke('project:select-import-files'),
   selectProjectLocation: () => ipcRenderer.invoke('project:select-location')
 });

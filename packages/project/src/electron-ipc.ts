@@ -18,6 +18,7 @@ import {
   isAssetName,
   loadProjectImageMetadata,
   loadProjectImageSource,
+  loadProjectSpritesheets,
   loadProjectTextureAtlas,
   moveProjectBundle,
   moveProjectContent,
@@ -28,11 +29,12 @@ import {
   renameProjectBundleFolder,
   renameProjectFolder,
   renameProjectTextureAtlas,
-  saveProjectTextureAtlas
+  saveProjectTextureAtlas,
+  saveProjectSpritesheets
 } from './index';
 import type { ImportProjectAsset, ProjectInfo } from './index';
 import type { ProjectImagePolygonSettingsInput } from './image-polygon-settings';
-import type { ProjectTextureAtlasFiles, ProjectTextureAtlasQuad } from './types';
+import type { ProjectSpritesheets, ProjectTextureAtlasFiles, ProjectTextureAtlasQuad } from './types';
 
 type RegisterProjectIpcOptions = {
   dialog: {
@@ -141,10 +143,14 @@ export const registerProjectIpcHandlers = ({
   ipcMain.handle('project:load-texture-atlas', (_event, projectPath: string, id: number) =>
     loadProjectTextureAtlas(projectPath, id)
   );
+  ipcMain.handle('project:load-spritesheets', (_event, projectPath: string) => loadProjectSpritesheets(projectPath));
   ipcMain.handle(
     'project:save-texture-atlas',
     (_event, projectPath: string, id: number, files: ProjectTextureAtlasFiles, quad: ProjectTextureAtlasQuad) =>
       saveProjectTextureAtlas(projectPath, id, files, quad)
+  );
+  ipcMain.handle('project:save-spritesheets', (_event, projectPath: string, spritesheets: ProjectSpritesheets) =>
+    saveProjectSpritesheets(projectPath, spritesheets)
   );
   ipcMain.handle(
     'project:import-assets',

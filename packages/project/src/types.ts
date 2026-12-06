@@ -15,8 +15,36 @@ export type ProjectTextureAtlasQuadItem = {
   x: number;
   y: number;
 };
-export type ProjectTextureAtlasQuad = { height: number; items: ProjectTextureAtlasQuadItem[]; outdated: boolean; width: number };
-export type ProjectTextureAtlasFiles = { dxt5: ArrayBuffer; dxt5Preview: ArrayBuffer; etc2: ArrayBuffer; etc2Preview: ArrayBuffer; png: ArrayBuffer };
+export type ProjectTextureAtlasQuad = {
+  height: number;
+  items: ProjectTextureAtlasQuadItem[];
+  outdated: boolean;
+  width: number;
+};
+export type ProjectTextureAtlasFiles = {
+  dxt5: ArrayBuffer;
+  dxt5Preview: ArrayBuffer;
+  etc2: ArrayBuffer;
+  etc2Preview: ArrayBuffer;
+  png: ArrayBuffer;
+};
+
+export type ProjectSpritesheetFrame = { id: number; offsetX: number; offsetY: number; spriteId: number };
+export type ProjectSpritesheetAnimation = {
+  fps: number;
+  frames: ProjectSpritesheetFrame[];
+  id: number;
+  offsetX: number;
+  offsetY: number;
+};
+export type ProjectSpritesheetSkin = { animations: Record<string, ProjectSpritesheetAnimation>; id: number };
+export type ProjectSpritesheetCharacter = {
+  height: number;
+  id: number;
+  skins: Record<string, ProjectSpritesheetSkin>;
+  width: number;
+};
+export type ProjectSpritesheets = { characters: Record<string, ProjectSpritesheetCharacter> };
 
 export type ProjectInfo = {
   content?: ProjectContent[];

@@ -1,6 +1,6 @@
 import type { ImportProjectAsset, ProjectInfo } from '@manticore/project';
 import type { ProjectImagePolygonSettingsInput } from '@manticore/project';
-import type { ProjectTextureAtlasFiles, ProjectTextureAtlasQuad } from '@manticore/project';
+import type { ProjectSpritesheets, ProjectTextureAtlasFiles, ProjectTextureAtlasQuad } from '@manticore/project';
 import {
   applyProjectImagePolygonSettings,
   createProject,
@@ -16,6 +16,7 @@ import {
   isAssetName,
   loadProjectImageMetadata,
   loadProjectImageSource,
+  loadProjectSpritesheets,
   loadProjectTextureAtlas,
   moveProjectBundle,
   moveProjectContent,
@@ -26,7 +27,8 @@ import {
   renameProjectBundleFolder,
   renameProjectFolder,
   renameProjectTextureAtlas,
-  saveProjectTextureAtlas
+  saveProjectTextureAtlas,
+  saveProjectSpritesheets
 } from '@manticore/project';
 import { app, BrowserWindow, dialog, ipcMain, type OpenDialogOptions } from 'electron';
 import { readFile, stat, unlink, writeFile } from 'node:fs/promises';
@@ -218,10 +220,14 @@ ipcMain.handle(
 ipcMain.handle('project:load-texture-atlas', (_event, projectPath: string, id: number) =>
   loadProjectTextureAtlas(projectPath, id)
 );
+ipcMain.handle('project:load-spritesheets', (_event, projectPath: string) => loadProjectSpritesheets(projectPath));
 ipcMain.handle(
   'project:save-texture-atlas',
   (_event, projectPath: string, id: number, files: ProjectTextureAtlasFiles, quad: ProjectTextureAtlasQuad) =>
     saveProjectTextureAtlas(projectPath, id, files, quad)
+);
+ipcMain.handle('project:save-spritesheets', (_event, projectPath: string, spritesheets: ProjectSpritesheets) =>
+  saveProjectSpritesheets(projectPath, spritesheets)
 );
 ipcMain.handle(
   'project:import-assets',

@@ -3,6 +3,7 @@ import type { ProjectImagePolygonSettingsInput } from '@manticore/project';
 import type { ProjectContent } from '@manticore/project/types';
 import type { ProjectTextureAtlasQuad } from '@manticore/project/types';
 import type { ProjectTextureAtlasFiles } from '@manticore/project/types';
+import type { ProjectSpritesheets } from '@manticore/project/types';
 
 import type {
   NewProjectOptions,
@@ -28,6 +29,7 @@ declare global {
       ) => Promise<Array<{ content: ArrayBuffer; name: string; path: string; type: string }>>;
       loadImageSource?: (projectPath: string, id: number) => Promise<ArrayBuffer>;
       loadImageMetadata?: (projectPath: string, id: number) => Promise<ProjectImageMetadata>;
+      loadSpritesheets?: (projectPath: string) => Promise<ProjectSpritesheets>;
       loadTextureAtlas?: (
         projectPath: string,
         id: number
@@ -43,6 +45,7 @@ declare global {
         files: ProjectTextureAtlasFiles,
         quad: ProjectTextureAtlasQuad
       ) => Promise<ProjectContent>;
+      saveSpritesheets?: (projectPath: string, spritesheets: ProjectSpritesheets) => Promise<void>;
       selectImportFiles?: () => Promise<string[]>;
       importAssets?: (
         projectPath: string,

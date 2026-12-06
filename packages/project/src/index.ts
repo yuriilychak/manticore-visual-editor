@@ -16,6 +16,7 @@ export {
   importProjectAssets,
   loadProjectImageMetadata,
   loadProjectImageSource,
+  loadProjectSpritesheets,
   loadProjectTextureAtlas,
   moveProjectBundle,
   moveProjectContent,
@@ -26,13 +27,19 @@ export {
   renameProjectBundleFolder,
   renameProjectFolder,
   renameProjectTextureAtlas,
-  saveProjectTextureAtlas
+  saveProjectTextureAtlas,
+  saveProjectSpritesheets
 } from './project';
 export type { ImportProjectAsset, ImportProjectAssetResult } from './project';
 export type {
   ProjectConfig,
   ProjectContent,
   ProjectInfo,
+  ProjectSpritesheets,
+  ProjectSpritesheetAnimation,
+  ProjectSpritesheetCharacter,
+  ProjectSpritesheetFrame,
+  ProjectSpritesheetSkin,
   ProjectTextureAtlasFiles,
   ProjectTextureAtlasQuad,
   ProjectTextureAtlasQuadItem
