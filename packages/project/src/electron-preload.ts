@@ -2,6 +2,7 @@ import type { IpcRenderer } from 'electron';
 
 import type { ProjectContent } from './types';
 import type { ProjectImagePolygonSettingsInput } from './image-polygon-settings';
+import type { ProjectImageInfo } from './image-info';
 import type { ProjectSpritesheets, ProjectTextureAtlasFiles, ProjectTextureAtlasQuad } from './types';
 
 export const createProjectBridge = (ipcRenderer: IpcRenderer) => ({
@@ -30,6 +31,8 @@ export const createProjectBridge = (ipcRenderer: IpcRenderer) => ({
   ) => ipcRenderer.invoke('project:import-assets', projectPath, bundleId, assets, jobId),
   applyImagePolygonSettings: (projectPath: string, id: number, settings: ProjectImagePolygonSettingsInput) =>
     ipcRenderer.invoke('project:apply-image-polygon-settings', projectPath, id, settings),
+  saveImageInfo: (projectPath: string, id: number, imageInfo: ProjectImageInfo) =>
+    ipcRenderer.invoke('project:save-image-info', projectPath, id, imageInfo),
   loadImportImages: (filePaths: string[]) => ipcRenderer.invoke('project:load-import-images', filePaths),
   loadImageSource: (projectPath: string, id: number) =>
     ipcRenderer.invoke('project:load-image-source', projectPath, id),

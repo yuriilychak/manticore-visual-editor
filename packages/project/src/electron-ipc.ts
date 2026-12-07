@@ -18,6 +18,7 @@ import {
   isAssetName,
   loadProjectImageMetadata,
   loadProjectImageSource,
+  saveProjectImageInfo,
   loadProjectSpritesheets,
   loadProjectTextureAtlas,
   moveProjectBundle,
@@ -34,6 +35,7 @@ import {
 } from './index';
 import type { ImportProjectAsset, ProjectInfo } from './index';
 import type { ProjectImagePolygonSettingsInput } from './image-polygon-settings';
+import type { ProjectImageInfo } from './image-info';
 import type { ProjectSpritesheets, ProjectTextureAtlasFiles, ProjectTextureAtlasQuad } from './types';
 
 type RegisterProjectIpcOptions = {
@@ -139,6 +141,9 @@ export const registerProjectIpcHandlers = ({
     'project:apply-image-polygon-settings',
     (_event, projectPath: string, id: number, settings: ProjectImagePolygonSettingsInput) =>
       applyProjectImagePolygonSettings(projectPath, id, settings)
+  );
+  ipcMain.handle('project:save-image-info', (_event, projectPath: string, id: number, imageInfo: ProjectImageInfo) =>
+    saveProjectImageInfo(projectPath, id, imageInfo)
   );
   ipcMain.handle('project:load-texture-atlas', (_event, projectPath: string, id: number) =>
     loadProjectTextureAtlas(projectPath, id)

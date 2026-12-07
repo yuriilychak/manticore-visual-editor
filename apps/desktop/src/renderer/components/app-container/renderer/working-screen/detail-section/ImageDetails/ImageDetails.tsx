@@ -8,8 +8,8 @@ import ImageActions from './ImageActions';
 import { ImageControls } from './ImageControls';
 import { ImageMetadata } from './ImageMetadata';
 import { ImagePreview } from './ImagePreview';
-import { PolygonEditorDialog } from './PolygonEditorDialog';
 import { MeshEditorDialog } from './MeshEditorDialog';
+import { PolygonEditorDialog } from './PolygonEditorDialog';
 
 type ImageDetailsProps = {
   item: ProjectContent;
@@ -17,14 +17,51 @@ type ImageDetailsProps = {
 
 const ImageDetails: FC<ImageDetailsProps> = ({ item }) => {
   const { id } = item;
-  const { applying, canApplyPolygonSettings, canGeneratePolygons, canModifyMeshes, canModifyPolygons, controlValues, generatePolygons, handleButtonClick, handleControlChange, metadata, meshEditorDialog, polygonEditorDialog, previewVersion, slice9 } = useImageDetails(item);
+  const {
+    applying,
+    canApplyPolygonSettings,
+    canGeneratePolygons,
+    canModifyMeshes,
+    canModifyPolygons,
+    controlValues,
+    generatePolygons,
+    handleButtonClick,
+    handleControlChange,
+    handleSpriteSizeChange,
+    metadata,
+    meshEditorDialog,
+    polygonEditorDialog,
+    previewVersion,
+    slice9
+  } = useImageDetails(item);
 
   return (
     <Box display="flex" flexDirection="column" gap={2} mt={2}>
-      <ImagePreview disabled={applying} id={id} metadata={metadata} refreshVersion={previewVersion} slice9={slice9} />
+      <ImagePreview
+        disabled={applying}
+        id={id}
+        metadata={metadata}
+        onSpriteSizeChange={handleSpriteSizeChange}
+        refreshVersion={previewVersion}
+        slice9={slice9}
+      />
       {metadata && <ImageMetadata metadata={metadata} />}
-      <ImageControls canGeneratePolygons={canGeneratePolygons} disabled={applying} generatePolygons={generatePolygons} onChange={handleControlChange} sourceHeight={metadata?.croppedHeight ?? 1} sourceWidth={metadata?.croppedWidth ?? 1} values={controlValues} />
-      <ImageActions applying={applying} canApplyPolygonSettings={canApplyPolygonSettings} canModifyMeshes={canModifyMeshes} canModifyPolygons={canModifyPolygons} onClick={handleButtonClick} />
+      <ImageControls
+        canGeneratePolygons={canGeneratePolygons}
+        disabled={applying}
+        generatePolygons={generatePolygons}
+        onChange={handleControlChange}
+        sourceHeight={metadata?.croppedHeight ?? 1}
+        sourceWidth={metadata?.croppedWidth ?? 1}
+        values={controlValues}
+      />
+      <ImageActions
+        applying={applying}
+        canApplyPolygonSettings={canApplyPolygonSettings}
+        canModifyMeshes={canModifyMeshes}
+        canModifyPolygons={canModifyPolygons}
+        onClick={handleButtonClick}
+      />
       {polygonEditorDialog && <PolygonEditorDialog {...polygonEditorDialog} />}
       {meshEditorDialog && <MeshEditorDialog {...meshEditorDialog} />}
     </Box>

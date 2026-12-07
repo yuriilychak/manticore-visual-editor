@@ -1,4 +1,4 @@
-import type { ProjectImageMetadata } from '@manticore/project';
+import type { ProjectImageInfo, ProjectImageMetadata } from '@manticore/project';
 import { useCallback, useEffect, useReducer, useState } from 'react';
 
 import { useProjectStructure } from '../../../../../ProjectStructureContext';
@@ -12,13 +12,27 @@ const useMultipleImageDetails = (imageIds: readonly number[]) => {
   const { projectPath } = useProjectStructure();
   const [state, dispatch] = useReducer(imageDetailsReducer, INITIAL_IMAGE_DETAILS_STATE);
   const [canGeneratePolygons, setCanGeneratePolygons] = useState(false);
-  const [hasConfigurationChanges, setHasConfigurationChanges] = useState(false);
+  const [hasPolygonConfigurationChanges, setHasPolygonConfigurationChanges] = useState(false);
+  const [pendingImageInfo, setPendingImageInfo] = useState<ProjectImageInfo | null>(null);
   const [previewMetadata, setPreviewMetadata] = useState<ProjectImageMetadata | null>(null);
   const [previewVersion, setPreviewVersion] = useState(0);
   const [processedImageCount, setProcessedImageCount] = useState(0);
   const [sourceSize, setSourceSize] = useState({ height: 1, width: 1 });
   const previewImageId = imageIds.at(-1) ?? 0;
-  const { alphaThreshold, applying, colorMargin, generatePolygons, maxPointCount, meshesEnabled, minimalDistance, slice9, transparentPadding } = state;
+  const displayedPreviewMetadata =
+    previewMetadata && pendingImageInfo ? { ...previewMetadata, imageInfo: pendingImageInfo } : previewMetadata;
+  const hasConfigurationChanges = hasPolygonConfigurationChanges || Boolean(pendingImageInfo);
+  const {
+    alphaThreshold,
+    applying,
+    colorMargin,
+    generatePolygons,
+    maxPointCount,
+    meshesEnabled,
+    minimalDistance,
+    slice9,
+    transparentPadding
+  } = state;
   const controlValues: ControlValueById = {
     alphaThreshold,
     colorMargin,
@@ -33,89 +47,146 @@ const useMultipleImageDetails = (imageIds: readonly number[]) => {
   };
   const handleControlChange = useCallback<ControlProps['onChange']>((id, value) => {
     dispatch({ type: 'control-changed', payload: { id, value } });
-    setHasConfigurationChanges(true);
+    setHasPolygonConfigurationChanges(true);
   }, []);
+  const handleSpriteSizeChange = useCallback((imageInfo: ProjectImageInfo) => setPendingImageInfo(imageInfo), []);
 
   useEffect(() => {
     const request = { active: true };
-    void Promise.all(imageIds.map(async (id) => {
-      const metadata = await window.manticore?.loadImageMetadata?.(projectPath, id);
-      if (!metadata) return null;
-      const hasTransparency = await loadCroppedHasTransparency(projectPath, id, metadata.format, metadata.polygonSettings.crop, request);
-      return { canGeneratePolygons: metadata.supportsTransparency && hasTransparency, height: metadata.croppedHeight, metadata, width: metadata.croppedWidth };
-    }))
+    void Promise.all(
+      imageIds.map(async (id) => {
+        const metadata = await window.manticore?.loadImageMetadata?.(projectPath, id);
+        if (!metadata) return null;
+        const hasTransparency = await loadCroppedHasTransparency(
+          projectPath,
+          id,
+          metadata.format,
+          metadata.polygonSettings.crop,
+          request
+        );
+        return {
+          canGeneratePolygons: metadata.supportsTransparency && hasTransparency,
+          height: metadata.croppedHeight,
+          metadata,
+          width: metadata.croppedWidth
+        };
+      })
+    )
       .then((values) => {
         if (!request.active || values.some((value) => !value)) return;
         const metadata = values.filter((value): value is NonNullable<typeof value> => Boolean(value));
         setCanGeneratePolygons(metadata.every(({ canGeneratePolygons }) => canGeneratePolygons));
         setPreviewMetadata(metadata.at(-1)?.metadata ?? null);
-        setSourceSize({ height: Math.min(...metadata.map(({ height }) => height)), width: Math.min(...metadata.map(({ width }) => width)) });
+        setSourceSize({
+          height: Math.min(...metadata.map(({ height }) => height)),
+          width: Math.min(...metadata.map(({ width }) => width))
+        });
       })
       .catch(() => undefined);
 
-    return () => { request.active = false; };
+    return () => {
+      request.active = false;
+    };
   }, [imageIds, projectPath]);
 
   const applyPolygonSettings = useCallback(async () => {
     const apply = window.manticore?.applyImagePolygonSettings;
     const loadSource = window.manticore?.loadImageSource;
     const loadMetadata = window.manticore?.loadImageMetadata;
-    if (!apply || !loadSource || !loadMetadata || !hasConfigurationChanges) return;
+    const saveImageInfo = window.manticore?.saveImageInfo;
+    if (
+      !loadMetadata ||
+      !hasConfigurationChanges ||
+      (hasPolygonConfigurationChanges && (!apply || !loadSource)) ||
+      (pendingImageInfo && !saveImageInfo)
+    )
+      return;
 
     dispatch({ type: 'applying-changed', payload: { applying: true } });
     setProcessedImageCount(0);
     try {
-      const results = await Promise.allSettled(imageIds.map(async (id) => {
-        try {
-          const metadata = await loadMetadata(projectPath, id);
-          const settings = metadata.polygonSettings.meshesEnabled && !meshesEnabled
-            ? {
-              ...metadata.polygonSettings,
-              alphaThreshold,
-              colorMargin,
-              maxPointCount,
-              meshesEnabled,
-              minimalDistance,
-              polygons: await removeMeshPoints(metadata.polygonSettings),
-              slice9,
-              transparentPadding
-            }
-            : await createImageUpdate(await loadSource(projectPath, id), {
-              alphaThreshold,
-              colorMargin,
-              format: metadata.format,
-              generatePolygons,
-              maxPointCount,
-              meshesEnabled,
-              minimalDistance,
-              slice9,
-              transparentPadding
-            });
-          const updatedMetadata = await apply(projectPath, id, settings);
-          if (id === previewImageId) setPreviewMetadata(updatedMetadata);
-        } finally {
-          setProcessedImageCount((count) => count + 1);
-        }
-      }));
+      const results = await Promise.allSettled(
+        imageIds.map(async (id) => {
+          try {
+            const metadata = await loadMetadata(projectPath, id);
+            let updatedMetadata = metadata;
+            const settings =
+              hasPolygonConfigurationChanges && metadata.polygonSettings.meshesEnabled && !meshesEnabled
+                ? {
+                    ...metadata.polygonSettings,
+                    alphaThreshold,
+                    colorMargin,
+                    maxPointCount,
+                    meshesEnabled,
+                    minimalDistance,
+                    polygons: await removeMeshPoints(metadata.polygonSettings),
+                    slice9,
+                    transparentPadding
+                  }
+                : hasPolygonConfigurationChanges
+                  ? await createImageUpdate(await loadSource!(projectPath, id), {
+                      alphaThreshold,
+                      colorMargin,
+                      format: metadata.format,
+                      generatePolygons,
+                      maxPointCount,
+                      meshesEnabled,
+                      minimalDistance,
+                      slice9,
+                      transparentPadding
+                    })
+                  : null;
+            if (settings) updatedMetadata = await apply!(projectPath, id, settings);
+            if (pendingImageInfo) updatedMetadata = await saveImageInfo!(projectPath, id, pendingImageInfo);
+            if (id === previewImageId) setPreviewMetadata(updatedMetadata);
+          } finally {
+            setProcessedImageCount((count) => count + 1);
+          }
+        })
+      );
       const failedResult = results.find((result) => result.status === 'rejected');
       if (failedResult?.status === 'rejected') throw failedResult.reason;
-      setHasConfigurationChanges(false);
+      setHasPolygonConfigurationChanges(false);
+      setPendingImageInfo(null);
       setPreviewVersion((version) => version + 1);
     } finally {
       dispatch({ type: 'applying-changed', payload: { applying: false } });
     }
-  }, [alphaThreshold, colorMargin, generatePolygons, hasConfigurationChanges, imageIds, maxPointCount, meshesEnabled, minimalDistance, previewImageId, projectPath, slice9, transparentPadding]);
+  }, [
+    alphaThreshold,
+    colorMargin,
+    generatePolygons,
+    hasConfigurationChanges,
+    hasPolygonConfigurationChanges,
+    imageIds,
+    maxPointCount,
+    meshesEnabled,
+    minimalDistance,
+    pendingImageInfo,
+    previewImageId,
+    projectPath,
+    slice9,
+    transparentPadding
+  ]);
 
   return {
     applying,
-    canApplyPolygonSettings: Boolean(window.manticore?.applyImagePolygonSettings && window.manticore?.loadImageMetadata && window.manticore?.loadImageSource && hasConfigurationChanges && !applying),
+    canApplyPolygonSettings: Boolean(
+      window.manticore?.loadImageMetadata &&
+      hasConfigurationChanges &&
+      (!hasPolygonConfigurationChanges ||
+        (window.manticore?.applyImagePolygonSettings && window.manticore?.loadImageSource)) &&
+      (!pendingImageInfo || window.manticore?.saveImageInfo) &&
+      !applying
+    ),
     canGeneratePolygons,
     controlValues,
     handleControlChange,
+    handleSpriteSizeChange,
     applyPolygonSettings,
     generatePolygons,
     previewImageId,
-    previewMetadata,
+    previewMetadata: displayedPreviewMetadata,
     previewVersion,
     processedImageCount,
     sourceHeight: sourceSize.height,

@@ -16,6 +16,7 @@ export {
   importProjectAssets,
   loadProjectImageMetadata,
   loadProjectImageSource,
+  saveProjectImageInfo,
   loadProjectSpritesheets,
   loadProjectTextureAtlas,
   moveProjectBundle,
@@ -45,6 +46,7 @@ export type {
   ProjectTextureAtlasQuadItem
 } from './types';
 export type { ProjectImageMetadata } from './image-metadata';
+export type { ProjectImageInfo, ProjectImageSpriteSize, ProjectImageSpriteSizeMode } from './image-info';
 export type {
   ProjectImageCrop,
   ProjectImagePolygonSettings,

@@ -1,4 +1,5 @@
 import type { ProjectImageMetadata } from '@manticore/project';
+import type { ProjectImageInfo } from '@manticore/project';
 import type { ProjectImagePolygonSettingsInput } from '@manticore/project';
 import type { ProjectContent } from '@manticore/project/types';
 import type { ProjectTextureAtlasQuad } from '@manticore/project/types';
@@ -39,6 +40,7 @@ declare global {
         id: number,
         settings: ProjectImagePolygonSettingsInput
       ) => Promise<ProjectImageMetadata>;
+      saveImageInfo?: (projectPath: string, id: number, imageInfo: ProjectImageInfo) => Promise<ProjectImageMetadata>;
       saveTextureAtlas?: (
         projectPath: string,
         id: number,

@@ -12,6 +12,7 @@ import {
 } from './constants';
 import { createProjectContent, isAssetName } from './content';
 import { readProjectImageMetadata, type ProjectImageMetadata } from './image-metadata';
+import { DEFAULT_PROJECT_IMAGE_INFO, type ProjectImageInfo, validateProjectImageInfo } from './image-info';
 import {
   createQuadPolygonSettings,
   deserializeProjectImagePolygonSettings,
@@ -156,11 +157,39 @@ export async function loadProjectImageMetadata(projectPath: string, id: number):
     throw new Error('Image is not in the project.');
 
   const assetPath = path.join(projectPath, 'src', 'assets', String(id).padStart(5, '0'));
-  const [sourceStats, settings] = await Promise.all([
+  const [sourceStats, settings, imageInfo] = await Promise.all([
     stat(path.join(assetPath, 'source')),
-    readFile(path.join(assetPath, 'polygon-settings')).then(deserializeProjectImagePolygonSettings)
+    readFile(path.join(assetPath, 'polygon-settings')).then(deserializeProjectImagePolygonSettings),
+    readProjectImageInfo(assetPath)
   ]);
-  return readProjectImageMetadata(sourceStats.size, settings);
+  return readProjectImageMetadata(sourceStats.size, settings, imageInfo);
+}
+
+async function readProjectImageInfo(assetPath: string): Promise<ProjectImageInfo> {
+  try {
+    const info = JSON.parse(await readFile(path.join(assetPath, 'image-info.json'), 'utf8')) as ProjectImageInfo;
+    validateProjectImageInfo(info);
+    return info;
+  } catch (error: unknown) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return DEFAULT_PROJECT_IMAGE_INFO;
+    throw error;
+  }
+}
+
+export async function saveProjectImageInfo(
+  projectPath: string,
+  id: number,
+  imageInfo: ProjectImageInfo
+): Promise<ProjectImageMetadata> {
+  if (!Number.isInteger(id) || id < 0 || id > MAX_U16) throw new Error('Image ID is invalid.');
+  validateProjectImageInfo(imageInfo);
+  const config = await ProjectConfigProxy.load(projectPath);
+  if (!config.content.some((item) => item.id === id && item.type === AssetType.Image))
+    throw new Error('Image is not in the project.');
+
+  const assetPath = path.join(projectPath, 'src', 'assets', String(id).padStart(5, '0'));
+  await writeFile(path.join(assetPath, 'image-info.json'), `${JSON.stringify(imageInfo)}\n`, 'utf8');
+  return loadProjectImageMetadata(projectPath, id);
 }
 
 export async function applyProjectImagePolygonSettings(
@@ -187,7 +216,8 @@ export async function applyProjectImagePolygonSettings(
     writeFile(path.join(assetPath, 'polygon-settings'), serializeProjectImagePolygonSettings(updatedSettings)),
     config.markTextureAtlasOutdatedByImage(id)
   ]);
-  return readProjectImageMetadata(sourceStats.size, updatedSettings);
+  const imageInfo = await readProjectImageInfo(assetPath);
+  return readProjectImageMetadata(sourceStats.size, updatedSettings, imageInfo);
 }
 
 const getTextureAtlasAssetPath = (projectPath: string, id: number) =>
