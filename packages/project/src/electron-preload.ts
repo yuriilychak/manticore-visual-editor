@@ -34,8 +34,15 @@ export const createProjectBridge = (ipcRenderer: IpcRenderer) => ({
   saveImageInfo: (projectPath: string, id: number, imageInfo: ProjectImageInfo) =>
     ipcRenderer.invoke('project:save-image-info', projectPath, id, imageInfo),
   loadImportImages: (filePaths: string[]) => ipcRenderer.invoke('project:load-import-images', filePaths),
+  loadImportFontPreviews: (filePaths: string[]) => ipcRenderer.invoke('project:load-import-font-previews', filePaths),
   loadImageSource: (projectPath: string, id: number) =>
     ipcRenderer.invoke('project:load-image-source', projectPath, id),
+  loadFontDetails: (projectPath: string, id: number) =>
+    ipcRenderer.invoke('project:load-font-details', projectPath, id),
+  hasAssetFolder: (projectPath: string, id: number) =>
+    ipcRenderer.invoke('project:has-asset-folder', projectPath, id),
+  openAssetFolder: (projectPath: string, id: number) =>
+    ipcRenderer.invoke('project:open-asset-folder', projectPath, id),
   loadImageMetadata: (projectPath: string, id: number) =>
     ipcRenderer.invoke('project:load-image-metadata', projectPath, id),
   loadSpritesheets: (projectPath: string) => ipcRenderer.invoke('project:load-spritesheets', projectPath),

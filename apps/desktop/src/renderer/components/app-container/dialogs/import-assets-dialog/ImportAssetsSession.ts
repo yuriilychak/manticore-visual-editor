@@ -2,6 +2,7 @@ import { createQuadPolygonSettings, serializeProjectImagePolygonSettings } from 
 import { type ImageConfig, ImagePolygonizer } from 'image-polygonizer';
 
 type LoadedImage = { content: BlobPart; name: string; path: string; type: string };
+type LoadedFontPreview = { content: BlobPart; path: string };
 
 const getAlphaCrop = (bitmap: ImageBitmap) => {
   const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
@@ -40,6 +41,17 @@ export class ImportAssetsSession {
       previewUrls[path] = previewUrl;
     });
 
+    return previewUrls;
+  }
+
+  importFontPreviews(loadedPreviews: readonly LoadedFontPreview[]) {
+    const previewUrls: Record<string, string> = {};
+    loadedPreviews.forEach(({ content, path }) => {
+      this.remove(path);
+      const previewUrl = URL.createObjectURL(new Blob([content], { type: 'image/png' }));
+      this.#previewUrls.set(path, previewUrl);
+      previewUrls[path] = previewUrl;
+    });
     return previewUrls;
   }
 

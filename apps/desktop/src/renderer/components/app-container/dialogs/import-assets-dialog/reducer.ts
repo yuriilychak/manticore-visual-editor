@@ -2,11 +2,11 @@ import type { ImportDialogAction, ImportDialogState } from './types';
 
 export const createInitialState = (selectedBundleId: number): ImportDialogState => ({
   filePaths: [],
-  imagePreviewUrls: {},
+  previewUrls: {},
   importProgress: { completed: 0, total: 0 },
   isSelectingFiles: false,
   isSubmitting: false,
-  processingImagePaths: new Set(),
+  processingPreviewPaths: new Set(),
   query: '',
   selectedBundleId
 });
@@ -16,29 +16,29 @@ export const importDialogReducer = (state: ImportDialogState, action: ImportDial
   case 'files-added':
     return { ...state, filePaths: Array.from(new Set([...state.filePaths, ...action.payload.filePaths])) };
   case 'file-removed': {
-    const imagePreviewUrls = { ...state.imagePreviewUrls };
-    const processingImagePaths = new Set(state.processingImagePaths);
-    delete imagePreviewUrls[action.payload.filePath];
-    processingImagePaths.delete(action.payload.filePath);
+    const previewUrls = { ...state.previewUrls };
+    const processingPreviewPaths = new Set(state.processingPreviewPaths);
+    delete previewUrls[action.payload.filePath];
+    processingPreviewPaths.delete(action.payload.filePath);
     return {
       ...state,
       filePaths: state.filePaths.filter((filePath) => filePath !== action.payload.filePath),
-      imagePreviewUrls,
-      processingImagePaths
+      previewUrls,
+      processingPreviewPaths
     };
   }
-  case 'images-processing-started': {
-    const processingImagePaths = new Set(state.processingImagePaths);
-    action.payload.filePaths.forEach((filePath) => processingImagePaths.add(filePath));
-    return { ...state, processingImagePaths };
+  case 'previews-processing-started': {
+    const processingPreviewPaths = new Set(state.processingPreviewPaths);
+    action.payload.filePaths.forEach((filePath) => processingPreviewPaths.add(filePath));
+    return { ...state, processingPreviewPaths };
   }
-  case 'images-processing-finished': {
-    const processingImagePaths = new Set(state.processingImagePaths);
-    action.payload.filePaths.forEach((filePath) => processingImagePaths.delete(filePath));
-    return { ...state, processingImagePaths };
+  case 'previews-processing-finished': {
+    const processingPreviewPaths = new Set(state.processingPreviewPaths);
+    action.payload.filePaths.forEach((filePath) => processingPreviewPaths.delete(filePath));
+    return { ...state, processingPreviewPaths };
   }
   case 'previews-added':
-    return { ...state, imagePreviewUrls: { ...state.imagePreviewUrls, ...action.payload.previewUrls } };
+    return { ...state, previewUrls: { ...state.previewUrls, ...action.payload.previewUrls } };
   case 'query-changed':
     return { ...state, query: action.payload.query };
   case 'selection-started':

@@ -6,11 +6,11 @@ export type ImportAssetsDialogData = ModalPropsMap['import-asset'];
 
 export type ImportDialogState = {
   filePaths: readonly string[];
-  imagePreviewUrls: Readonly<Record<string, string>>;
+  previewUrls: Readonly<Record<string, string>>;
   importProgress: { completed: number; total: number };
   isSelectingFiles: boolean;
   isSubmitting: boolean;
-  processingImagePaths: ReadonlySet<string>;
+  processingPreviewPaths: ReadonlySet<string>;
   query: string;
   selectedBundleId: number;
 };
@@ -18,8 +18,8 @@ export type ImportDialogState = {
 export type ImportDialogAction =
   | Required<ReducerAction<'files-added', { filePaths: readonly string[] }>>
   | Required<ReducerAction<'file-removed', { filePath: string }>>
-  | Required<ReducerAction<'images-processing-finished', { filePaths: readonly string[] }>>
-  | Required<ReducerAction<'images-processing-started', { filePaths: readonly string[] }>>
+  | Required<ReducerAction<'previews-processing-finished', { filePaths: readonly string[] }>>
+  | Required<ReducerAction<'previews-processing-started', { filePaths: readonly string[] }>>
   | Required<ReducerAction<'previews-added', { previewUrls: Readonly<Record<string, string>> }>>
   | Required<ReducerAction<'query-changed', { query: string }>>
   | ReducerAction<'selection-finished'>

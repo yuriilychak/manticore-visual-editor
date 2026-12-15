@@ -6,7 +6,7 @@ import path from 'node:path';
 import { createCanvas, loadImage } from '@napi-rs/canvas';
 
 import { AssetType } from '../../asset-type';
-import { createProject, getProjectInfo, importProjectAssets } from '../../project';
+import { createProject, getProjectAssetFolderPath, getProjectInfo, importProjectAssets, loadProjectFontDetails } from '../../project';
 import { materializeImportAssetFiles } from '../import-asset-file-pool';
 
 test('imports a font with a transparent white preview and Unicode coverage', async () => {
@@ -22,6 +22,8 @@ test('imports a font with a transparent white preview and Unicode coverage', asy
     expect(result.asset?.type).toBe(AssetType.Font);
 
     const assetPath = path.join(projectPath, 'src', 'assets', '00003');
+    await expect(getProjectAssetFolderPath(projectPath, 3)).resolves.toBe(assetPath);
+    await expect(getProjectAssetFolderPath(projectPath, 2)).resolves.toBeNull();
     expect(await readFile(path.join(assetPath, 'source'))).toEqual(await readFile(fontPath));
     await expect(access(path.join(assetPath, 'polygon-settings'))).rejects.toMatchObject({ code: 'ENOENT' });
     const preview = await readFile(path.join(assetPath, 'preview.png'));
@@ -45,6 +47,9 @@ test('imports a font with a transparent white preview and Unicode coverage', asy
     expect(info.familyName).toBe('Noto Sans Lycian');
     expect(info.codePointRanges.some(([start, end]: number[]) => start <= 0x10280 && end >= 0x10280)).toBe(true);
     expect(info.unicodeBlocks.find((block: { name: string }) => block.name === 'Lycian').glyphCount).toBeGreaterThan(0);
+    const details = await loadProjectFontDetails(projectPath, 3);
+    expect(details.info).toEqual(info);
+    expect(Buffer.from(details.preview)).toEqual(preview);
     expect(
       (await getProjectInfo(projectPath)).content?.some((item) => item.id === 3 && item.type === AssetType.Font)
     ).toBe(true);

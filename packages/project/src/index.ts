@@ -13,7 +13,9 @@ export {
   deleteProjectContent,
   duplicateProjectContent,
   getProjectInfo,
+  getProjectAssetFolderPath,
   importProjectAssets,
+  loadProjectFontDetails,
   loadProjectImageMetadata,
   loadProjectImageSource,
   saveProjectImageInfo,
@@ -46,6 +48,7 @@ export type {
   ProjectTextureAtlasQuadItem
 } from './types';
 export type { ProjectImageMetadata } from './image-metadata';
+export type { ProjectFontDetails, ProjectFontInfo } from './font-info';
 export type { ProjectImageInfo, ProjectImageSpriteSize, ProjectImageSpriteSizeMode } from './image-info';
 export type {
   ProjectImageCrop,
@@ -53,3 +56,4 @@ export type {
   ProjectImagePolygonSettingsInput
 } from './image-polygon-settings';
 export { createQuadPolygonSettings, serializeProjectImagePolygonSettings } from './image-polygon-settings';
+export { createFontPreview } from './import-asset-file-pool/font-preview';

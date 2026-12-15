@@ -1,6 +1,6 @@
-import { describe, expect, jest, test } from '@jest/globals';
+import { afterEach, describe, expect, jest, test } from '@jest/globals';
 import type { ProjectContent } from '@manticore/project/types';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 
 import { AssetType, type ProjectActionHandler } from '../../../../../../../types';
 import { ProjectStructureContext } from '../../../../ProjectStructureContext';
@@ -12,6 +12,10 @@ jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) =>
 jest.mock('../ImageDetails', () => ({ ImageDetails: ({ item }: { item: ProjectContent }) => <canvas aria-label="details.imagePreview" data-image-id={item.id} /> }));
 jest.mock('../ImageDetails/MultipleImageDetails', () => ({ __esModule: true, default: ({ imageIds }: { imageIds: readonly number[] }) => <output aria-label="multiple-image-details">{imageIds.join(',')}</output> }));
 jest.mock('../AtlasPreview', () => ({ AtlasPreview: ({ atlasIds }: { atlasIds: readonly number[] }) => <output aria-label="details.atlasPreview">{atlasIds.join(',')}</output> }));
+
+afterEach(() => {
+  Object.defineProperty(window, 'manticore', { configurable: true, value: undefined });
+});
 
 const content: ProjectContent[] = [
   { id: 2, name: 'Assets', parentId: 0, type: AssetType.ProjectFolder, version: 0 },
@@ -50,6 +54,23 @@ const renderDetailSection = (selection: number[]) => render(
 );
 
 describe('DetailSection', () => {
+  test('opens an existing asset folder from the selected item ID', async () => {
+    const hasAssetFolder = jest.fn<(projectPath: string, id: number) => Promise<boolean>>().mockResolvedValue(true);
+    const openAssetFolder = jest.fn<(projectPath: string, id: number) => Promise<void>>().mockResolvedValue();
+    Object.defineProperty(window, 'manticore', { configurable: true, value: { hasAssetFolder, openAssetFolder } });
+
+    renderDetailSection([5]);
+    fireEvent.click(await screen.findByRole('button', { name: 'details.openAssetFolder' }));
+    expect(hasAssetFolder).toHaveBeenCalledWith('/test', 5);
+    expect(openAssetFolder).toHaveBeenCalledWith('/test', 5);
+  });
+
+  test('keeps the ID as text when the selected item has no asset folder', () => {
+    renderDetailSection([3]);
+    expect(screen.getByText('#3')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'details.openAssetFolder' })).not.toBeInTheDocument();
+  });
+
   test('shows a folder name, type icon, and counts from nested content', () => {
     renderDetailSection([2]);
 

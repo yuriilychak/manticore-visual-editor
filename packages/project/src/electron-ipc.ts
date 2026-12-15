@@ -15,6 +15,7 @@ import {
   duplicateProjectContent,
   getProjectInfo,
   importProjectAssets,
+  loadProjectFontDetails,
   isAssetName,
   loadProjectImageMetadata,
   loadProjectImageSource,
@@ -36,6 +37,7 @@ import {
 import type { ImportProjectAsset, ProjectInfo } from './index';
 import type { ProjectImagePolygonSettingsInput } from './image-polygon-settings';
 import type { ProjectImageInfo } from './image-info';
+import { createFontPreview } from './import-asset-file-pool/font-preview';
 import type { ProjectSpritesheets, ProjectTextureAtlasFiles, ProjectTextureAtlasQuad } from './types';
 
 type RegisterProjectIpcOptions = {
@@ -131,8 +133,23 @@ export const registerProjectIpcHandlers = ({
       })
     )
   );
+  ipcMain.handle('project:load-import-font-previews', async (_event, filePaths: string[]) => {
+    const previews = await Promise.allSettled(
+      filePaths.map(async (filePath) => {
+        const content = await createFontPreview(filePath);
+        return {
+          content: content.buffer.slice(content.byteOffset, content.byteOffset + content.byteLength),
+          path: filePath
+        };
+      })
+    );
+    return previews.flatMap((result) => (result.status === 'fulfilled' ? [result.value] : []));
+  });
   ipcMain.handle('project:load-image-source', (_event, projectPath: string, id: number) =>
     loadProjectImageSource(projectPath, id)
+  );
+  ipcMain.handle('project:load-font-details', (_event, projectPath: string, id: number) =>
+    loadProjectFontDetails(projectPath, id)
   );
   ipcMain.handle('project:load-image-metadata', (_event, projectPath: string, id: number) =>
     loadProjectImageMetadata(projectPath, id)

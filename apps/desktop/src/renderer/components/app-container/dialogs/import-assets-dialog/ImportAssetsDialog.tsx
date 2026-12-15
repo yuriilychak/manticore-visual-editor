@@ -32,7 +32,7 @@ import type { ModalComponent } from '../../modal-types';
 
 import { EmptyImportAssetsRow, ImportAssetRow } from './cells';
 import { IMAGE_PROCESSING_BATCH_SIZE, TABLE_GRID_COLUMNS, TABLE_MIN_WIDTH, TABLE_OVERSCAN } from './constants';
-import { estimateTableRowSize, getFileName, getVisibleFilePaths, isImage } from './helpers';
+import { estimateTableRowSize, getFileName, getVisibleFilePaths, isFont, isImage } from './helpers';
 import { ImportAssetsSession } from './ImportAssetsSession';
 import { createInitialState, importDialogReducer } from './reducer';
 
@@ -41,11 +41,11 @@ const ImportAssetsDialog: ModalComponent<'import-asset'> = ({ bundleId, bundles,
   const [state, dispatch] = useReducer(importDialogReducer, bundleId, createInitialState);
   const {
     filePaths,
-    imagePreviewUrls,
+    previewUrls,
     importProgress,
     isSelectingFiles,
     isSubmitting,
-    processingImagePaths,
+    processingPreviewPaths,
     query,
     selectedBundleId
   } = state;
@@ -83,21 +83,41 @@ const ImportAssetsDialog: ModalComponent<'import-asset'> = ({ bundleId, bundles,
     dispatch({ type: 'files-added', payload: { filePaths: selectedFilePaths } });
 
     const imagePaths = newFilePaths.filter(isImage);
-    if (!imagePaths.length || !window.manticore?.loadImportImages) return;
-
-    dispatch({ type: 'images-processing-started', payload: { filePaths: imagePaths } });
-    try {
-      for (let start = 0; start < imagePaths.length; start += IMAGE_PROCESSING_BATCH_SIZE) {
-        const batchPaths = imagePaths.slice(start, start + IMAGE_PROCESSING_BATCH_SIZE);
-        const loadedImages = await window.manticore.loadImportImages(batchPaths);
-        const previewUrls = await importSession.importImages(loadedImages);
-        dispatch({ type: 'previews-added', payload: { previewUrls } });
+    const fontPaths = newFilePaths.filter(isFont);
+    const processImages = async () => {
+      if (!imagePaths.length || !window.manticore?.loadImportImages) return;
+      dispatch({ type: 'previews-processing-started', payload: { filePaths: imagePaths } });
+      try {
+        for (let start = 0; start < imagePaths.length; start += IMAGE_PROCESSING_BATCH_SIZE) {
+          const loaded = await window.manticore.loadImportImages(
+            imagePaths.slice(start, start + IMAGE_PROCESSING_BATCH_SIZE)
+          );
+          const previewUrls = await importSession.importImages(loaded);
+          dispatch({ type: 'previews-added', payload: { previewUrls } });
+        }
+      } catch {
+        // Images retain their file URL fallback.
+      } finally {
+        dispatch({ type: 'previews-processing-finished', payload: { filePaths: imagePaths } });
       }
-    } catch {
-      // The original file URL remains available as a fallback preview.
-    } finally {
-      dispatch({ type: 'images-processing-finished', payload: { filePaths: imagePaths } });
-    }
+    };
+    const processFonts = async () => {
+      if (!fontPaths.length || !window.manticore?.loadImportFontPreviews) return;
+      dispatch({ type: 'previews-processing-started', payload: { filePaths: fontPaths } });
+      try {
+        for (let start = 0; start < fontPaths.length; start += IMAGE_PROCESSING_BATCH_SIZE) {
+          const loaded = await window.manticore.loadImportFontPreviews(
+            fontPaths.slice(start, start + IMAGE_PROCESSING_BATCH_SIZE)
+          );
+          dispatch({ type: 'previews-added', payload: { previewUrls: importSession.importFontPreviews(loaded) } });
+        }
+      } catch {
+        // Invalid fonts can still be imported and report their error during import.
+      } finally {
+        dispatch({ type: 'previews-processing-finished', payload: { filePaths: fontPaths } });
+      }
+    };
+    await Promise.all([processImages(), processFonts()]);
   };
   const handleRemoveFile = useCallback(
     (filePath: string) => {
@@ -216,10 +236,10 @@ const ImportAssetsDialog: ModalComponent<'import-asset'> = ({ bundleId, bundles,
                       <ImportAssetRow
                         disabled={isSubmitting}
                         filePath={filePath}
-                        isProcessing={processingImagePaths.has(filePath)}
+                        isProcessing={processingPreviewPaths.has(filePath)}
                         key={filePath}
                         onRemove={handleRemoveFile}
-                        previewUrl={imagePreviewUrls[filePath]}
+                        previewUrl={previewUrls[filePath]}
                         start={virtualItem.start}
                       />
                     );
@@ -237,7 +257,7 @@ const ImportAssetsDialog: ModalComponent<'import-asset'> = ({ bundleId, bundles,
           {t('common.cancel')}
         </Button>
         <Button
-          disabled={!filePaths.length || isSubmitting || processingImagePaths.size > 0}
+          disabled={!filePaths.length || isSubmitting || processingPreviewPaths.size > 0}
           onClick={() => void handleSubmit()}
           startIcon={isSubmitting ? <CircularProgress color="inherit" size={16} /> : undefined}
           variant="contained"

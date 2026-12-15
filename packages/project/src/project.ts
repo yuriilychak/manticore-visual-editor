@@ -11,6 +11,7 @@ import {
   MAX_U16
 } from './constants';
 import { createProjectContent, isAssetName } from './content';
+import type { ProjectFontDetails, ProjectFontInfo } from './font-info';
 import { readProjectImageMetadata, type ProjectImageMetadata } from './image-metadata';
 import { DEFAULT_PROJECT_IMAGE_INFO, type ProjectImageInfo, validateProjectImageInfo } from './image-info';
 import {
@@ -148,6 +149,38 @@ export async function loadProjectImageSource(projectPath: string, id: number): P
     throw new Error('Image is not in the project.');
   const content = await readFile(path.join(projectPath, 'src', 'assets', String(id).padStart(5, '0'), 'source'));
   return content.buffer.slice(content.byteOffset, content.byteOffset + content.byteLength);
+}
+
+export async function loadProjectFontDetails(projectPath: string, id: number): Promise<ProjectFontDetails> {
+  if (!Number.isInteger(id) || id < 0 || id > MAX_U16) throw new Error('Font ID is invalid.');
+  const config = await ProjectConfigProxy.load(projectPath);
+  if (!config.content.some((item) => item.id === id && item.type === AssetType.Font))
+    throw new Error('Font is not in the project.');
+
+  const assetPath = path.join(projectPath, 'src', 'assets', String(id).padStart(5, '0'));
+  const [info, preview] = await Promise.all([
+    readFile(path.join(assetPath, 'font-info.json'), 'utf8'),
+    readFile(path.join(assetPath, 'preview.png'))
+  ]);
+  return {
+    info: JSON.parse(info) as ProjectFontInfo,
+    preview: preview.buffer.slice(preview.byteOffset, preview.byteOffset + preview.byteLength)
+  };
+}
+
+export async function getProjectAssetFolderPath(projectPath: string, id: number): Promise<string | null> {
+  if (!Number.isInteger(id) || id < 0 || id > MAX_U16) return null;
+  const config = await ProjectConfigProxy.load(projectPath);
+  const item = config.content.find((content) => content.id === id);
+  if (!item || ![AssetType.Image, AssetType.Font, AssetType.TextureAtlas].includes(item.type)) return null;
+
+  const folderPath = path.join(projectPath, 'src', 'assets', String(id).padStart(5, '0'));
+  try {
+    return (await stat(folderPath)).isDirectory() ? folderPath : null;
+  } catch (error: unknown) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
+    throw error;
+  }
 }
 
 export async function loadProjectImageMetadata(projectPath: string, id: number): Promise<ProjectImageMetadata> {

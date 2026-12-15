@@ -1,8 +1,8 @@
 import type { ProjectContent } from '@manticore/project/types';
-import { type FC, memo, useMemo } from 'react';
+import { type FC, memo, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { Box, Typography } from '@mui/material';
+import { Box, Link, Typography } from '@mui/material';
 
 import { AssetType } from '../../../../../../types';
 import { PROJECT_ITEM_CONFIG } from '../../../constants';
@@ -10,6 +10,7 @@ import { useProjectStructure } from '../../../ProjectStructureContext';
 
 import { AtlasPreview } from './AtlasPreview';
 import { FolderBundleDetails } from './FolderBundleDetails';
+import FontDetails from './FontDetails/FontDetails';
 import { getSelectedAtlasIds, getSelectedImageIds } from './helpers';
 import { ImageDetails } from './ImageDetails';
 import MultipleImageDetails from './ImageDetails/MultipleImageDetails';
@@ -18,13 +19,27 @@ const DETAILS_COMPONENT_BY_TYPE: Partial<Record<AssetType, FC<{ item: ProjectCon
   [AssetType.ProjectFolder]: FolderBundleDetails,
   [AssetType.Bundle]: FolderBundleDetails,
   [AssetType.BundleFolder]: FolderBundleDetails,
-  [AssetType.Image]: ImageDetails
+  [AssetType.Image]: ImageDetails,
+  [AssetType.Font]: FontDetails
 };
 
 const DetailSection: FC = () => {
   const { t } = useTranslation();
-  const { childrenIdsByParentId, contentById, selection } = useProjectStructure();
+  const { childrenIdsByParentId, contentById, projectPath, selection } = useProjectStructure();
   const selectedItem = selection.length === 1 ? contentById[selection[0]] : undefined;
+  const [availableFolderKey, setAvailableFolderKey] = useState('');
+  const folderKey = selectedItem ? `${projectPath}:${selectedItem.id}` : '';
+  const canHaveAssetFolder = selectedItem && [AssetType.Image, AssetType.Font, AssetType.TextureAtlas].includes(selectedItem.type);
+  const hasAssetFolder = Boolean(canHaveAssetFolder && availableFolderKey === folderKey && window.manticore?.openAssetFolder);
+
+  useEffect(() => {
+    if (!canHaveAssetFolder || !selectedItem || !window.manticore?.hasAssetFolder) return;
+    let active = true;
+    void window.manticore.hasAssetFolder(projectPath, selectedItem.id)
+      .then((available) => { if (active && available) setAvailableFolderKey(folderKey); })
+      .catch(() => undefined);
+    return () => { active = false; };
+  }, [canHaveAssetFolder, folderKey, projectPath, selectedItem]);
   const selectedImageIds = useMemo(
     () => getSelectedImageIds(childrenIdsByParentId, contentById, selection),
     [childrenIdsByParentId, contentById, selection]
@@ -41,7 +56,16 @@ const DetailSection: FC = () => {
         <Typography component="h2" minWidth={0} noWrap title={title} variant="subtitle1">
           {title}
         </Typography>
-        {selectedItem && <Typography color="text.secondary" variant="caption">#{selectedItem.id}</Typography>}
+        {selectedItem && (hasAssetFolder
+          ? <Link
+              aria-label={t('details.openAssetFolder', { id: selectedItem.id })}
+              color="text.secondary"
+              component="button"
+              onClick={() => void window.manticore?.openAssetFolder?.(projectPath, selectedItem.id).catch(() => undefined)}
+              type="button"
+              variant="caption"
+            >#{selectedItem.id}</Link>
+          : <Typography color="text.secondary" variant="caption">#{selectedItem.id}</Typography>)}
       </Box>
       {DetailsComponent && selectedItem && <DetailsComponent item={selectedItem} />}
       {Boolean(selectedAtlasIds.length) && <AtlasPreview atlasIds={selectedAtlasIds} />}

@@ -5,7 +5,7 @@ import { builtinModules } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const EXTERNAL = ['electron', ...builtinModules, ...builtinModules.map((name) => `node:${name}`)];
+const EXTERNAL = ['electron', '@napi-rs/canvas', 'fontkit', ...builtinModules, ...builtinModules.map((name) => `node:${name}`)];
 const WORKSPACE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
 export default {

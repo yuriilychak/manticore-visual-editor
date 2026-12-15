@@ -3,6 +3,7 @@ import type { ProjectImageInfo, ProjectImagePolygonSettingsInput } from '@mantic
 import type { ProjectSpritesheets, ProjectTextureAtlasFiles, ProjectTextureAtlasQuad } from '@manticore/project';
 import {
   applyProjectImagePolygonSettings,
+  createFontPreview,
   createProject,
   createProjectAtlasFolder,
   createProjectBundle,
@@ -11,9 +12,11 @@ import {
   createProjectTextureAtlas,
   deleteProjectContent,
   duplicateProjectContent,
+  getProjectAssetFolderPath,
   getProjectInfo,
   importProjectAssets,
   isAssetName,
+  loadProjectFontDetails,
   loadProjectImageMetadata,
   loadProjectImageSource,
   loadProjectSpritesheets,
@@ -30,7 +33,7 @@ import {
   saveProjectImageInfo,
   saveProjectSpritesheets,
   saveProjectTextureAtlas} from '@manticore/project';
-import { app, BrowserWindow, dialog, ipcMain, type OpenDialogOptions } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, type OpenDialogOptions, shell } from 'electron';
 import { readFile, stat, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
@@ -206,9 +209,33 @@ ipcMain.handle('project:load-import-images', async (_event, filePaths: string[])
     })
   )
 );
+ipcMain.handle('project:load-import-font-previews', async (_event, filePaths: string[]) => {
+  const previews = await Promise.allSettled(
+    filePaths.map(async (filePath) => {
+      const content = await createFontPreview(filePath);
+      return {
+        content: content.buffer.slice(content.byteOffset, content.byteOffset + content.byteLength),
+        path: filePath
+      };
+    })
+  );
+  return previews.flatMap((result) => (result.status === 'fulfilled' ? [result.value] : []));
+});
 ipcMain.handle('project:load-image-source', (_event, projectPath: string, id: number) =>
   loadProjectImageSource(projectPath, id)
 );
+ipcMain.handle('project:load-font-details', (_event, projectPath: string, id: number) =>
+  loadProjectFontDetails(projectPath, id)
+);
+ipcMain.handle('project:has-asset-folder', async (_event, projectPath: string, id: number) =>
+  Boolean(await getProjectAssetFolderPath(projectPath, id))
+);
+ipcMain.handle('project:open-asset-folder', async (_event, projectPath: string, id: number) => {
+  const folderPath = await getProjectAssetFolderPath(projectPath, id);
+  if (!folderPath) throw new Error('Asset folder is unavailable.');
+  const error = await shell.openPath(folderPath);
+  if (error) throw new Error(error);
+});
 ipcMain.handle('project:load-image-metadata', (_event, projectPath: string, id: number) =>
   loadProjectImageMetadata(projectPath, id)
 );

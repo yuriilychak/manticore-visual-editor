@@ -1,4 +1,5 @@
 import type { ProjectImageMetadata } from '@manticore/project';
+import type { ProjectFontDetails } from '@manticore/project';
 import type { ProjectImageInfo } from '@manticore/project';
 import type { ProjectImagePolygonSettingsInput } from '@manticore/project';
 import type { ProjectContent } from '@manticore/project/types';
@@ -28,7 +29,11 @@ declare global {
       loadImportImages?: (
         filePaths: string[]
       ) => Promise<Array<{ content: ArrayBuffer; name: string; path: string; type: string }>>;
+      loadImportFontPreviews?: (filePaths: string[]) => Promise<Array<{ content: ArrayBuffer; path: string }>>;
       loadImageSource?: (projectPath: string, id: number) => Promise<ArrayBuffer>;
+      loadFontDetails?: (projectPath: string, id: number) => Promise<ProjectFontDetails>;
+      hasAssetFolder?: (projectPath: string, id: number) => Promise<boolean>;
+      openAssetFolder?: (projectPath: string, id: number) => Promise<void>;
       loadImageMetadata?: (projectPath: string, id: number) => Promise<ProjectImageMetadata>;
       loadSpritesheets?: (projectPath: string) => Promise<ProjectSpritesheets>;
       loadTextureAtlas?: (
