@@ -168,11 +168,44 @@ export async function loadProjectFontDetails(projectPath: string, id: number): P
   };
 }
 
+export async function loadProjectFontSource(projectPath: string, id: number): Promise<ArrayBuffer> {
+  if (!Number.isInteger(id) || id < 0 || id > MAX_U16) throw new Error('Font ID is invalid.');
+  const config = await ProjectConfigProxy.load(projectPath);
+  if (!config.content.some((item) => item.id === id && item.type === AssetType.Font))
+    throw new Error('Font is not in the project.');
+  const content = await readFile(path.join(projectPath, 'src', 'assets', String(id).padStart(5, '0'), 'source'));
+  return content.buffer.slice(content.byteOffset, content.byteOffset + content.byteLength);
+}
+
+export async function loadProjectBitmapFontData(projectPath: string, id: number): Promise<ArrayBuffer | null> {
+  if (!Number.isInteger(id) || id < 0 || id > MAX_U16) throw new Error('Bitmap font ID is invalid.');
+  const config = await ProjectConfigProxy.load(projectPath);
+  if (!config.content.some((item) => item.id === id && item.type === AssetType.BitmapFont))
+    throw new Error('Bitmap font is not in the project.');
+  try {
+    const content = await readFile(path.join(projectPath, 'src', 'assets', String(id).padStart(5, '0'), 'project.sbf'));
+    return content.buffer.slice(content.byteOffset, content.byteOffset + content.byteLength);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
+    throw error;
+  }
+}
+
+export async function saveProjectBitmapFontData(projectPath: string, id: number, data: Uint8Array): Promise<void> {
+  if (!Number.isInteger(id) || id < 0 || id > MAX_U16) throw new Error('Bitmap font ID is invalid.');
+  const config = await ProjectConfigProxy.load(projectPath);
+  if (!config.content.some((item) => item.id === id && item.type === AssetType.BitmapFont))
+    throw new Error('Bitmap font is not in the project.');
+  const assetPath = path.join(projectPath, 'src', 'assets', String(id).padStart(5, '0'));
+  await mkdir(assetPath, { recursive: true });
+  await writeFile(path.join(assetPath, 'project.sbf'), data);
+}
+
 export async function getProjectAssetFolderPath(projectPath: string, id: number): Promise<string | null> {
   if (!Number.isInteger(id) || id < 0 || id > MAX_U16) return null;
   const config = await ProjectConfigProxy.load(projectPath);
   const item = config.content.find((content) => content.id === id);
-  if (!item || ![AssetType.Image, AssetType.Font, AssetType.TextureAtlas].includes(item.type)) return null;
+  if (!item || ![AssetType.Image, AssetType.Font, AssetType.TextureAtlas, AssetType.BitmapFont].includes(item.type)) return null;
 
   const folderPath = path.join(projectPath, 'src', 'assets', String(id).padStart(5, '0'));
   try {
@@ -552,7 +585,7 @@ export async function deleteProjectContent(projectPath: string, ids: readonly nu
     .filter(
       (item) =>
         deletedIds.has(item.id) &&
-        (item.type === AssetType.Image || item.type === AssetType.Font || item.type === AssetType.TextureAtlas)
+        (item.type === AssetType.Image || item.type === AssetType.Font || item.type === AssetType.TextureAtlas || item.type === AssetType.BitmapFont)
     )
     .map((item) => path.join(projectPath, 'src', 'assets', String(item.id).padStart(5, '0')));
   await deleteImportAssetFiles(assetPaths);

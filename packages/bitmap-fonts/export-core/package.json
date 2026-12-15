@@ -1,0 +1,16 @@
+{
+  "name": "@snowb/export-core",
+  "version": "1.3.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@snowb/font-core": "1.3.0",
+    "@snowb/model": "1.3.0"
+  }
+}

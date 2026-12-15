@@ -32,6 +32,9 @@ declare global {
       loadImportFontPreviews?: (filePaths: string[]) => Promise<Array<{ content: ArrayBuffer; path: string }>>;
       loadImageSource?: (projectPath: string, id: number) => Promise<ArrayBuffer>;
       loadFontDetails?: (projectPath: string, id: number) => Promise<ProjectFontDetails>;
+      loadFontSource?: (projectPath: string, id: number) => Promise<ArrayBuffer>;
+      loadBitmapFontData?: (projectPath: string, id: number) => Promise<ArrayBuffer | null>;
+      saveBitmapFontData?: (projectPath: string, id: number, data: Uint8Array) => Promise<void>;
       hasAssetFolder?: (projectPath: string, id: number) => Promise<boolean>;
       openAssetFolder?: (projectPath: string, id: number) => Promise<void>;
       loadImageMetadata?: (projectPath: string, id: number) => Promise<ProjectImageMetadata>;

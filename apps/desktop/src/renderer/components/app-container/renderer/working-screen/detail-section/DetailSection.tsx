@@ -31,7 +31,7 @@ const DetailSection: FC = () => {
   const selectedItem = selection.length === 1 ? contentById[selection[0]] : undefined;
   const [availableFolderKey, setAvailableFolderKey] = useState('');
   const folderKey = selectedItem ? `${projectPath}:${selectedItem.id}` : '';
-  const canHaveAssetFolder = selectedItem && [AssetType.Image, AssetType.Font, AssetType.TextureAtlas].includes(selectedItem.type);
+  const canHaveAssetFolder = selectedItem && [AssetType.Image, AssetType.Font, AssetType.TextureAtlas, AssetType.BitmapFont].includes(selectedItem.type);
   const hasAssetFolder = Boolean(canHaveAssetFolder && availableFolderKey === folderKey && window.manticore?.openAssetFolder);
 
   useEffect(() => {

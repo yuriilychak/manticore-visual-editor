@@ -17,10 +17,13 @@ import {
   getProjectInfo,
   importProjectAssets,
   loadProjectFontDetails,
+  loadProjectFontSource,
+  loadProjectBitmapFontData,
   isAssetName,
   loadProjectImageMetadata,
   loadProjectImageSource,
   saveProjectImageInfo,
+  saveProjectBitmapFontData,
   loadProjectSpritesheets,
   loadProjectTextureAtlas,
   moveProjectBundle,
@@ -152,6 +155,15 @@ export const registerProjectIpcHandlers = ({
   );
   ipcMain.handle('project:load-font-details', (_event, projectPath: string, id: number) =>
     loadProjectFontDetails(projectPath, id)
+  );
+  ipcMain.handle('project:load-font-source', (_event, projectPath: string, id: number) =>
+    loadProjectFontSource(projectPath, id)
+  );
+  ipcMain.handle('project:load-bitmap-font-data', (_event, projectPath: string, id: number) =>
+    loadProjectBitmapFontData(projectPath, id)
+  );
+  ipcMain.handle('project:save-bitmap-font-data', (_event, projectPath: string, id: number, data: Uint8Array) =>
+    saveProjectBitmapFontData(projectPath, id, data)
   );
   ipcMain.handle('project:load-image-metadata', (_event, projectPath: string, id: number) =>
     loadProjectImageMetadata(projectPath, id)

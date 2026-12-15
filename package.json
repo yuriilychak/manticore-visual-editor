@@ -7,7 +7,8 @@
     "packages/texture/atlas-packer",
     "packages/project",
     "packages/texture/*/adapter",
-    "packages/texture/*/core"
+    "packages/texture/*/core",
+    "packages/bitmap-fonts/*"
   ],
   "scripts": {
     "dev": "turbo run dev --concurrency=1",
