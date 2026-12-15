@@ -45,6 +45,8 @@ export class BundleStrategy extends ContentStrategyBase {
         return new ContentAction(id, 'open-new-content', new OpenNewContent(AssetType.Folder, { parentId: id }));
       case 'add-atlas':
         return new ContentAction(id, 'open-new-content', new OpenNewContent(AssetType.TextureAtlas, { parentId: id }));
+      case 'add-bitmap-font':
+        return new ContentAction(id, 'open-new-content', new OpenNewContent(AssetType.BitmapFont, { parentId: id }));
       case 'import':
         return new ContentAction(id, 'open-import-assets', new OpenImportAssets(id));
       case 'import-asset':

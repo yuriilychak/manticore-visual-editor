@@ -11,7 +11,8 @@ import type { FileType } from './types';
 const FILE_TYPE_LABEL_KEYS: Record<FileType, string> = {
   [AssetType.Image]: 'details.images',
   [AssetType.TextureAtlas]: 'details.textureAtlases',
-  [AssetType.Font]: 'details.fonts'
+  [AssetType.Font]: 'details.fonts',
+  [AssetType.BitmapFont]: 'details.bitmapFonts'
 };
 
 type FileTypeCountProps = {

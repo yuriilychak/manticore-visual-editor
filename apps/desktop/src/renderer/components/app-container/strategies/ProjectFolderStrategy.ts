@@ -38,6 +38,10 @@ export class ProjectFolderStrategy extends ContentStrategyBase {
         return new ContentAction(id, 'open-new-content', new OpenNewContent(AssetType.Folder, { parentId: id }));
       case 'add-bundle':
         return new ContentAction(id, 'open-new-content', new OpenNewContent(AssetType.Bundle, { parentId: id }));
+      case 'add-atlas':
+        return new ContentAction(id, 'open-new-content', new OpenNewContent(AssetType.TextureAtlas, { parentId: id }));
+      case 'add-bitmap-font':
+        return new ContentAction(id, 'open-new-content', new OpenNewContent(AssetType.BitmapFont, { parentId: id }));
       case 'move': {
         if (typeof data !== 'number') return;
         if (!projectPath || !window.manticore?.moveProjectFolder) return notifyUnavailableDesktopApi();

@@ -17,7 +17,7 @@ export const KEYBOARD_SHORTCUTS = {
   },
   copy: {
     action: 'copy',
-    allowedContentTypes: [AssetType.Folder, AssetType.Bundle, AssetType.Font, AssetType.Image, AssetType.TextureAtlas],
+    allowedContentTypes: [AssetType.Folder, AssetType.Bundle, AssetType.Font, AssetType.Image, AssetType.TextureAtlas, AssetType.BitmapFont],
     labels: {
       darwin: '⌘+C',
       linux: 'Ctrl+C',
@@ -27,7 +27,7 @@ export const KEYBOARD_SHORTCUTS = {
   },
   paste: {
     action: 'paste',
-    allowedContentTypes: [AssetType.Project, AssetType.Folder, AssetType.Bundle, AssetType.TextureAtlas],
+    allowedContentTypes: [AssetType.Project, AssetType.Folder, AssetType.Bundle, AssetType.TextureAtlas, AssetType.BitmapFont],
     labels: {
       darwin: '⌘+V',
       linux: 'Ctrl+V',
@@ -37,7 +37,7 @@ export const KEYBOARD_SHORTCUTS = {
   },
   delete: {
     action: 'open-delete-modal',
-    allowedContentTypes: [AssetType.Folder, AssetType.Bundle, AssetType.Font, AssetType.Image, AssetType.TextureAtlas],
+    allowedContentTypes: [AssetType.Folder, AssetType.Bundle, AssetType.Font, AssetType.Image, AssetType.TextureAtlas, AssetType.BitmapFont],
     labels: {
       darwin: 'Delete',
       linux: 'Delete',
@@ -53,7 +53,8 @@ export const KEYBOARD_SHORTCUTS = {
       AssetType.Bundle,
       AssetType.Font,
       AssetType.Image,
-      AssetType.TextureAtlas
+      AssetType.TextureAtlas,
+      AssetType.BitmapFont
     ],
     labels: {
       darwin: 'Enter',

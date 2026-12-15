@@ -6,6 +6,7 @@ import {
   createFontPreview,
   createProject,
   createProjectAtlasFolder,
+  createProjectBitmapFont,
   createProjectBundle,
   createProjectBundleFolder,
   createProjectFolder,
@@ -26,6 +27,7 @@ import {
   moveProjectFolder,
   renameProject,
   renameProjectAtlasFolder,
+  renameProjectBitmapFont,
   renameProjectBundle,
   renameProjectBundleFolder,
   renameProjectFolder,
@@ -288,6 +290,9 @@ ipcMain.handle('project:create-bundle-folder', (_event, projectPath: string, par
 ipcMain.handle('project:create-texture-atlas', (_event, projectPath: string, parentId: number, name: string) =>
   createProjectTextureAtlas(projectPath, parentId, name)
 );
+ipcMain.handle('project:create-bitmap-font', (_event, projectPath: string, parentId: number, name: string) =>
+  createProjectBitmapFont(projectPath, parentId, name)
+);
 ipcMain.handle('project:rename-bundle-folder', (_event, projectPath: string, id: number, name: string) =>
   renameProjectBundleFolder(projectPath, id, name)
 );
@@ -296,6 +301,9 @@ ipcMain.handle('project:rename-atlas-folder', (_event, projectPath: string, id: 
 );
 ipcMain.handle('project:rename-texture-atlas', (_event, projectPath: string, id: number, name: string) =>
   renameProjectTextureAtlas(projectPath, id, name)
+);
+ipcMain.handle('project:rename-bitmap-font', (_event, projectPath: string, id: number, name: string) =>
+  renameProjectBitmapFont(projectPath, id, name)
 );
 ipcMain.handle('project:move-bundle', (_event, projectPath: string, id: number, parentId: number) =>
   moveProjectBundle(projectPath, id, parentId)

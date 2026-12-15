@@ -9,6 +9,7 @@ import { PROJECT_ITEM_CONFIG } from '../../../constants';
 import { useProjectStructure } from '../../../ProjectStructureContext';
 
 import { AtlasPreview } from './AtlasPreview';
+import BitmapFontDetails from './BitmapFontDetails/BitmapFontDetails';
 import { FolderBundleDetails } from './FolderBundleDetails';
 import FontDetails from './FontDetails/FontDetails';
 import { getSelectedAtlasIds, getSelectedImageIds } from './helpers';
@@ -20,7 +21,8 @@ const DETAILS_COMPONENT_BY_TYPE: Partial<Record<AssetType, FC<{ item: ProjectCon
   [AssetType.Bundle]: FolderBundleDetails,
   [AssetType.BundleFolder]: FolderBundleDetails,
   [AssetType.Image]: ImageDetails,
-  [AssetType.Font]: FontDetails
+  [AssetType.Font]: FontDetails,
+  [AssetType.BitmapFont]: BitmapFontDetails
 };
 
 const DetailSection: FC = () => {

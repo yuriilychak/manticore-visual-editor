@@ -450,6 +450,33 @@ describe('ProjectConfigProxy', () => {
     });
   });
 
+  test('creates bitmap fonts in bundles and bundle folders and accepts only fonts', async () => {
+    projectPath = await mkdtemp(path.join(tmpdir(), 'manticore-bitmap-font-'));
+    const destination = path.join(projectPath, 'Example');
+    await createProject(destination, 'Example');
+    const config = await ProjectConfigProxy.load(destination);
+    const projectFolder = await config.addFolder('Outside', 1);
+    const bundleFolder = await config.addFolder('Fonts', 2);
+    const atlas = await config.addTextureAtlas('Atlas', 2);
+    const bitmapFont = await config.addBitmapFont('UI bitmap', bundleFolder.id);
+    const font = await config.addAsset('Typeface', 2, AssetType.Font);
+    const image = await config.addAsset('Sprite', 2, AssetType.Image);
+
+    expect(bitmapFont.type).toBe(AssetType.BitmapFont);
+    await expect(config.addBitmapFont('Invalid', projectFolder.id)).rejects.toThrow();
+    await expect(config.addBitmapFont('Invalid', atlas.id)).rejects.toThrow();
+    await expect(config.moveContent(font.id, bitmapFont.id)).resolves.toMatchObject({ parentId: bitmapFont.id });
+    await expect(config.moveContent(image.id, bitmapFont.id)).rejects.toThrow();
+    await expect(config.moveContent(atlas.id, bitmapFont.id)).rejects.toThrow();
+    await expect(config.moveContent(font.id, atlas.id)).rejects.toThrow();
+    await expect(config.renameBitmapFont(bitmapFont.id, 'UI glyphs')).resolves.toMatchObject({ name: 'UI glyphs' });
+    await expect(config.duplicateContent([bitmapFont.id], 2, false)).resolves.toEqual(expect.arrayContaining([
+      expect.objectContaining({ type: AssetType.BitmapFont, parentId: 2 }),
+      expect.objectContaining({ type: AssetType.Font })
+    ]));
+    await expect(ProjectConfigProxy.load(destination)).resolves.toBeInstanceOf(ProjectConfigProxy);
+  });
+
   test('moves bundle content to compatible bundle, bundle-folder, and atlas targets', async () => {
     projectPath = await mkdtemp(path.join(tmpdir(), 'manticore-project-'));
     await mkdir(path.join(projectPath, 'src'));

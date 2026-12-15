@@ -11,5 +11,6 @@ export enum AssetType {
   TextureAtlas = 5,
   Font = 6,
   /** @deprecated Legacy manifest value; migrated to Folder when loaded. */
-  AtlasFolder = 7
+  AtlasFolder = 7,
+  BitmapFont = 8
 }

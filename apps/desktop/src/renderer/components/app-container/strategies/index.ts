@@ -1,5 +1,6 @@
 import { AssetType } from '../../../../types';
 
+import { BitmapFontStrategy } from './BitmapFontStrategy';
 import { BundleStrategy } from './BundleStrategy';
 import { FontStrategy } from './FontStrategy';
 import { ImageStrategy } from './ImageStrategy';
@@ -14,7 +15,8 @@ export const CONTENT_STRATEGIES: ReadonlyMap<AssetType, ContentStrategy> = new M
   [AssetType.Font, new FontStrategy()],
   [AssetType.Project, new ProjectStrategy()],
   [AssetType.Folder, new ProjectFolderStrategy()],
-  [AssetType.TextureAtlas, new TextureAtlasStrategy()]
+  [AssetType.TextureAtlas, new TextureAtlasStrategy()],
+  [AssetType.BitmapFont, new BitmapFontStrategy()]
 ]);
 
 export type { ContentStrategy, ContentStrategyResult, OpenNewContentData, OpenNewContentResult } from './types';

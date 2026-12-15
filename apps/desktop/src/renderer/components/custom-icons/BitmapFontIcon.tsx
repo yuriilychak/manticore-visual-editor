@@ -1,7 +1,7 @@
 import { createSvgIcon } from '@mui/material/utils';
 
 const BitmapFontIcon = createSvgIcon(
-  <path d="M0 0v24h24V0Zm9 5h6v2h2v2h2v10h-4v-4H9v4H5V9h2V7h2Zm2 2v2H9v4h6V9h-2V7Z" />,
+  <path d="m1 1v22h22v-22zm8 4h6v2h2v2h2v10h-4v-4h-6v4h-4v-10h2v-2h2zm2 2v2h-2v4h6v-4h-2v-2z" />,
   'BitmapFont'
 );
 

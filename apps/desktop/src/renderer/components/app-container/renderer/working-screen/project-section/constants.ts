@@ -2,7 +2,7 @@ import type { SxProps, Theme } from '@mui/material/styles';
 
 import { ITEM_HEIGHT } from '../renameable-item/constants';
 
-export { PROJECT_ITEM_CONFIG } from '../../../constants';
+export { getProjectItemConfig, PROJECT_ITEM_CONFIG } from '../../../constants';
 
 export const DISABLED_ACTIONS: Record<string, boolean> = {};
 

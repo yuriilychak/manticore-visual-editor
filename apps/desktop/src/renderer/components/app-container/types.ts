@@ -37,7 +37,9 @@ export enum ProjectContentDragType {
   BundleFolder = 'application/x-manticore-bundle-folder',
   AtlasFolder = 'application/x-manticore-atlas-folder',
   TextureAtlas = 'application/x-manticore-texture-atlas',
-  Image = 'application/x-manticore-image'
+  Image = 'application/x-manticore-image',
+  Font = 'application/x-manticore-font',
+  BitmapFont = 'application/x-manticore-bitmap-font'
 }
 
 export interface NewContentValidation {

@@ -10,6 +10,7 @@ export {
   createProjectBundleFolder,
   createProjectFolder,
   createProjectTextureAtlas,
+  createProjectBitmapFont,
   deleteProjectContent,
   duplicateProjectContent,
   getProjectInfo,
@@ -30,6 +31,7 @@ export {
   renameProjectBundleFolder,
   renameProjectFolder,
   renameProjectTextureAtlas,
+  renameProjectBitmapFont,
   saveProjectTextureAtlas,
   saveProjectSpritesheets
 } from './project';

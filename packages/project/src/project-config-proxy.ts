@@ -143,6 +143,10 @@ export class ProjectConfigProxy {
     return this.addContainerContent(name, parentId, AssetType.TextureAtlas);
   }
 
+  async addBitmapFont(name: string, parentId: number): Promise<ProjectContent> {
+    return this.addContainerContent(name, parentId, AssetType.BitmapFont);
+  }
+
   async addAtlasFolder(name: string, parentId: number): Promise<ProjectContent> {
     return this.addFolder(name, parentId);
   }
@@ -256,6 +260,10 @@ export class ProjectConfigProxy {
     return this.renameBundleContent(id, name, AssetType.TextureAtlas, 'Texture atlas');
   }
 
+  async renameBitmapFont(id: number, name: string): Promise<ProjectContent> {
+    return this.renameBundleContent(id, name, AssetType.BitmapFont, 'Bitmap font');
+  }
+
   async renameAtlasFolder(id: number, name: string): Promise<ProjectContent> {
     return this.renameFolder(id, name);
   }
@@ -290,7 +298,9 @@ export class ProjectConfigProxy {
       [AssetType.Bundle]: [AssetType.Folder],
       [AssetType.Folder]: [AssetType.Bundle, AssetType.Folder, AssetType.TextureAtlas],
       [AssetType.Image]: [AssetType.Bundle, AssetType.Folder, AssetType.TextureAtlas],
-      [AssetType.TextureAtlas]: [AssetType.Bundle, AssetType.Folder]
+      [AssetType.Font]: [AssetType.Bundle, AssetType.Folder, AssetType.BitmapFont],
+      [AssetType.TextureAtlas]: [AssetType.Bundle, AssetType.Folder],
+      [AssetType.BitmapFont]: [AssetType.Bundle, AssetType.Folder]
     };
     if (!content || !parent || !allowedParentTypes[content.type]?.includes(parent.type)) {
       throw new Error('Content or target is invalid.');
@@ -301,7 +311,14 @@ export class ProjectConfigProxy {
     }
     const sourceAtlasId = this.getAncestorAtlasId(content.parentId);
     const targetAtlasId = this.getAncestorAtlasId(parentId);
+    const targetBitmapFontId = this.getAncestorBitmapFontId(parentId);
     const targetBundleId = this.getAncestorBundleId(parentId);
+    if (targetBitmapFontId && content.type !== AssetType.Font) {
+      throw new Error('Only fonts can be moved into a bitmap font.');
+    }
+    if (targetAtlasId && content.type === AssetType.Font) {
+      throw new Error('Fonts cannot be moved into a texture atlas.');
+    }
     if (content.type === AssetType.Folder && targetAtlasId && !this.hasOnlyAtlasCompatibleContents(id)) {
       throw new Error('Only folders containing images and folders can be moved into a texture atlas.');
     }
@@ -316,12 +333,15 @@ export class ProjectConfigProxy {
     if (
       (content.type === AssetType.Image ||
         content.type === AssetType.Font ||
-        content.type === AssetType.TextureAtlas) &&
+        content.type === AssetType.TextureAtlas ||
+        content.type === AssetType.BitmapFont) &&
       !targetAtlasId &&
       !targetBundleId
     ) {
       throw new Error('Assets can only be moved into a bundle or texture atlas.');
     }
+    if ((content.type === AssetType.BitmapFont || content.type === AssetType.TextureAtlas) && targetAtlasId)
+      throw new Error('Asset containers cannot be moved into a texture atlas.');
     const moved = { ...content, name: this.getAvailableMovedName(id, parentId, content.name), parentId };
     this.config.content[this.config.content.indexOf(content)] = moved;
     // Rearranging existing content within one atlas changes only its folder
@@ -358,7 +378,8 @@ export class ProjectConfigProxy {
       [AssetType.Bundle]: [AssetType.Folder],
       [AssetType.TextureAtlas]: [AssetType.Bundle, AssetType.Folder],
       [AssetType.Image]: [AssetType.Bundle, AssetType.Folder, AssetType.TextureAtlas],
-      [AssetType.Font]: [AssetType.Bundle, AssetType.Folder]
+      [AssetType.Font]: [AssetType.Bundle, AssetType.Folder, AssetType.BitmapFont],
+      [AssetType.BitmapFont]: [AssetType.Bundle, AssetType.Folder]
     };
     const existingNamesByParentId = new Map<number, Set<string>>();
     const getNames = (parentId: number) =>
@@ -367,6 +388,17 @@ export class ProjectConfigProxy {
     const idBySourceId = new Map<number, number>();
     let nextId = this.getNextContentId();
     const copied: ProjectContent[] = [];
+    const getContainerType = (id: number): AssetType | undefined => {
+      for (let currentId = id; currentId !== 0;) {
+        const item = copied.find((candidate) => candidate.id === currentId) ??
+          this.config.content.find((candidate) => candidate.id === currentId);
+        if (!item) return undefined;
+        if (item.type === AssetType.TextureAtlas || item.type === AssetType.BitmapFont || item.type === AssetType.Bundle)
+          return item.type;
+        currentId = item.parentId;
+      }
+      return undefined;
+    };
 
     for (const source of sourceContent) {
       const parentId = sourceById.has(source.parentId)
@@ -375,6 +407,16 @@ export class ProjectConfigProxy {
       const parent =
         this.config.content.find((item) => item.id === parentId) ?? copied.find((item) => item.id === parentId);
       if (!parent || !allowedParentTypes[source.type]?.includes(parent.type))
+        throw new Error('Content or target is invalid.');
+      const containerType = getContainerType(parentId);
+      if ((containerType === AssetType.TextureAtlas && source.type !== AssetType.Image && source.type !== AssetType.Folder) ||
+          (containerType === AssetType.BitmapFont && source.type !== AssetType.Font) ||
+          (source.type === AssetType.Folder && containerType === AssetType.TextureAtlas &&
+            !this.hasOnlyAtlasCompatibleContents(source.id)) ||
+          ((source.type === AssetType.Image || source.type === AssetType.Font ||
+            source.type === AssetType.TextureAtlas || source.type === AssetType.BitmapFont) &&
+            containerType !== AssetType.Bundle && containerType !== AssetType.TextureAtlas &&
+            containerType !== AssetType.BitmapFont))
         throw new Error('Content or target is invalid.');
 
       const names = getNames(parentId);
@@ -410,13 +452,16 @@ export class ProjectConfigProxy {
   private async addContainerContent(
     name: string,
     parentId: number,
-    type: AssetType.TextureAtlas
+    type: AssetType.TextureAtlas | AssetType.BitmapFont
   ): Promise<ProjectContent> {
     if (
       !isAssetName(name) ||
       !this.config.content.some(
         (item) => item.id === parentId && (item.type === AssetType.Bundle || item.type === AssetType.Folder)
-      )
+      ) ||
+      !this.getAncestorBundleId(parentId) ||
+      this.getAncestorAtlasId(parentId) ||
+      this.getAncestorBitmapFontId(parentId)
     ) {
       throw new Error('Bundle content is invalid.');
     }
@@ -450,6 +495,16 @@ export class ProjectConfigProxy {
       const current = this.config.content.find((item) => item.id === currentId);
       if (!current) return undefined;
       if (current.type === AssetType.TextureAtlas) return current.id;
+      currentId = current.parentId;
+    }
+    return undefined;
+  }
+
+  private getAncestorBitmapFontId(id: number): number | undefined {
+    for (let currentId = id; currentId !== 0;) {
+      const current = this.config.content.find((item) => item.id === currentId);
+      if (!current) return undefined;
+      if (current.type === AssetType.BitmapFont) return current.id;
       currentId = current.parentId;
     }
     return undefined;
@@ -496,6 +551,7 @@ export class ProjectConfigProxy {
       if (!atlas?.quad) continue;
       this.config.content[this.config.content.indexOf(atlas)] = (() => {
         const { quad: _quad, ...withoutQuad } = atlas;
+        void _quad;
         return withoutQuad;
       })();
       await rm(path.join(path.dirname(this.configPath), 'assets', String(id).padStart(5, '0'), 'quad.json'), {
@@ -520,7 +576,7 @@ export class ProjectConfigProxy {
   private async renameBundleContent(
     id: number,
     name: string,
-    type: AssetType.BundleFolder | AssetType.TextureAtlas | AssetType.AtlasFolder,
+    type: AssetType.BundleFolder | AssetType.TextureAtlas | AssetType.AtlasFolder | AssetType.BitmapFont,
     label: string
   ): Promise<ProjectContent> {
     if (!isAssetName(name)) throw new Error(`${label} name must be 1 to 32 printable ASCII characters.`);

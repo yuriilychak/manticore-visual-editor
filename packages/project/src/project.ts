@@ -408,6 +408,14 @@ export async function createProjectTextureAtlas(
   return (await ProjectConfigProxy.load(projectPath)).addTextureAtlas(name, parentId);
 }
 
+export async function createProjectBitmapFont(
+  projectPath: string,
+  parentId: number,
+  name: string
+): Promise<ProjectContent> {
+  return (await ProjectConfigProxy.load(projectPath)).addBitmapFont(name, parentId);
+}
+
 const IMAGE_EXTENSIONS = new Set(['.avif', '.bmp', '.gif', '.jpeg', '.jpg', '.png', '.svg', '.webp']);
 const FONT_EXTENSIONS = new Set(['.eot', '.otf', '.ttf', '.woff', '.woff2']);
 
@@ -571,6 +579,14 @@ export async function renameProjectTextureAtlas(
   name: string
 ): Promise<ProjectContent> {
   return (await ProjectConfigProxy.load(projectPath)).renameTextureAtlas(id, name);
+}
+
+export async function renameProjectBitmapFont(
+  projectPath: string,
+  id: number,
+  name: string
+): Promise<ProjectContent> {
+  return (await ProjectConfigProxy.load(projectPath)).renameBitmapFont(id, name);
 }
 
 export async function createProjectFolder(

@@ -4,7 +4,7 @@ import { AssetType } from '../../../types';
 
 import type { ProjectInfo } from '../../types';
 
-import { FOLDER_TYPES, NOTIFICATION_LOCALE_KEYS, NotificationError, PROJECT_ITEM_CONFIG, ProjectItemId } from './constants';
+import { FOLDER_TYPES, getProjectItemConfig, NOTIFICATION_LOCALE_KEYS, NotificationError, PROJECT_ITEM_CONFIG, ProjectItemId } from './constants';
 import type { ModalPropsMap } from './modal-types';
 import type { AppContainerState, NewContentContext, Notification, NotificationData, VisibleProjectItem } from './types';
 
@@ -174,7 +174,10 @@ export const canMoveSelection = (
   parentId: number
 ) => {
   const parentType = parentId === ProjectItemId.RootFolder ? AssetType.ProjectFolder : contentById[parentId]?.type;
-  const acceptedTypes = parentType === undefined ? [] : Object.values(PROJECT_ITEM_CONFIG[parentType].dropTargets ?? {});
+  const parent = contentById[parentId];
+  const acceptedTypes = parentType === undefined ? [] : Object.values(
+    parent ? getProjectItemConfig(parent, contentById).dropTargets ?? {} : PROJECT_ITEM_CONFIG[parentType].dropTargets ?? {}
+  );
 
   return ids.every((id) => {
     const item = contentById[id];

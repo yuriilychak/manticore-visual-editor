@@ -75,8 +75,10 @@ declare global {
       renameProjectAtlasFolder?: (projectPath: string, id: number, name: string) => Promise<ProjectContent>;
       renameProjectFolder?: (projectPath: string, id: number, name: string) => Promise<ProjectContent>;
       renameProjectTextureAtlas?: (projectPath: string, id: number, name: string) => Promise<ProjectContent>;
+      renameProjectBitmapFont?: (projectPath: string, id: number, name: string) => Promise<ProjectContent>;
       restoreLastOpenedProject: () => Promise<RestoredProject>;
       createProjectTextureAtlas?: (projectPath: string, parentId: number, name: string) => Promise<ProjectContent>;
+      createProjectBitmapFont?: (projectPath: string, parentId: number, name: string) => Promise<ProjectContent>;
       deleteProjectContent?: (projectPath: string, ids: number[]) => Promise<number[]>;
       duplicateProjectContent?: (
         projectPath: string,

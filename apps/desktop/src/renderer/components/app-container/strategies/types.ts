@@ -8,7 +8,7 @@ import type { NotificationData } from '../types';
 import type { NewContentStrategy } from '../types';
 
 export type OpenNewContentData = OpenNewContent<
-  AssetType.Bundle | AssetType.BundleFolder | AssetType.AtlasFolder | AssetType.ProjectFolder | AssetType.TextureAtlas,
+  AssetType.Bundle | AssetType.BundleFolder | AssetType.AtlasFolder | AssetType.ProjectFolder | AssetType.TextureAtlas | AssetType.BitmapFont,
   { parentId: number }
 >;
 
@@ -48,4 +48,5 @@ export type ContentStrategyAssetType =
   | AssetType.Font
   | AssetType.Project
   | AssetType.ProjectFolder
-  | AssetType.TextureAtlas;
+  | AssetType.TextureAtlas
+  | AssetType.BitmapFont;

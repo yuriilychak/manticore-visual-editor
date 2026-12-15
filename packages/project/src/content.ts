@@ -64,7 +64,8 @@ export const isProjectContent = (value: unknown): value is ProjectContent => {
       AssetType.Image,
       AssetType.TextureAtlas,
       AssetType.Font,
-      AssetType.AtlasFolder
+      AssetType.AtlasFolder,
+      AssetType.BitmapFont
     ].includes(type) &&
     isU16(version)
   );

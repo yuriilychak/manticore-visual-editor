@@ -11,7 +11,8 @@ export const ASSET_TYPE_LOCALE_KEY: Record<Exclude<AssetType, AssetType.None>, s
   [AssetType.AtlasFolder]: 'bundleFolder',
   [AssetType.Font]: 'font',
   [AssetType.Image]: 'image',
-  [AssetType.TextureAtlas]: 'textureAtlas'
+  [AssetType.TextureAtlas]: 'textureAtlas',
+  [AssetType.BitmapFont]: 'bitmapFont'
 };
 
 export type ProjectActionHandler = (

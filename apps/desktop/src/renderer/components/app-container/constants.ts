@@ -12,7 +12,7 @@ import { AssetType } from '../../../types';
 import { ADD_FOLDER_SHORTCUT } from '../../keyboard-shortcuts';
 import type { ApplicationAction, WindowControls } from '../../types';
 
-import { AtlasAddIcon, AtlasIcon, BundleAddIcon, BundleIcon, ImportIcon } from '../custom-icons';
+import { AtlasAddIcon, AtlasIcon, BitmapFontAddIcon, BitmapFontIcon, BundleAddIcon, BundleIcon, ImportIcon } from '../custom-icons';
 
 import type { DeleteContentDialogData } from './dialogs/delete-content-dialog';
 import type { ImportAssetsDialogData } from './dialogs/import-assets-dialog';
@@ -34,6 +34,7 @@ export enum NotificationError {
   RenameFolder,
   RenameProject,
   RenameTextureAtlas,
+  RenameBitmapFont,
   RestoreProject
 }
 
@@ -110,6 +111,7 @@ const BUNDLE_CONTENT_ACTIONS: ActionButtonConfig[] = [
     Icon: CreateNewFolderIcon
   },
   { action: 'add-atlas', tooltipLocale: 'textureAtlas.add', Icon: AtlasAddIcon },
+  { action: 'add-bitmap-font', tooltipLocale: 'bitmapFont.add', Icon: BitmapFontAddIcon },
   { action: 'import', tooltipLocale: 'common.import', Icon: ImportIcon }
 ];
 
@@ -120,7 +122,8 @@ const BUNDLE_FOLDER_CONTENT_ACTIONS: ActionButtonConfig[] = [
     tooltipLocale: 'bundleFolder.add',
     Icon: CreateNewFolderIcon
   },
-  { action: 'add-atlas', tooltipLocale: 'textureAtlas.add', Icon: AtlasAddIcon }
+  { action: 'add-atlas', tooltipLocale: 'textureAtlas.add', Icon: AtlasAddIcon },
+  { action: 'add-bitmap-font', tooltipLocale: 'bitmapFont.add', Icon: BitmapFontAddIcon }
 ];
 
 const FOLDER_AND_BUNDLE_DROP_TARGETS = {
@@ -133,8 +136,10 @@ const BUNDLE_CONTENT_DROP_TARGETS = {
   [ProjectContentDragType.BundleFolder]: AssetType.BundleFolder,
   [ProjectContentDragType.AtlasFolder]: AssetType.AtlasFolder,
   [ProjectContentDragType.Image]: AssetType.Image,
+  [ProjectContentDragType.Font]: AssetType.Font,
   [ProjectContentDragType.ProjectBundle]: AssetType.Bundle,
-  [ProjectContentDragType.TextureAtlas]: AssetType.TextureAtlas
+  [ProjectContentDragType.TextureAtlas]: AssetType.TextureAtlas,
+  [ProjectContentDragType.BitmapFont]: AssetType.BitmapFont
 };
 
 const ATLAS_DROP_TARGETS = {
@@ -149,6 +154,10 @@ const ATLAS_FOLDER_DROP_TARGETS = {
   [ProjectContentDragType.BundleFolder]: AssetType.BundleFolder,
   [ProjectContentDragType.AtlasFolder]: AssetType.AtlasFolder,
   [ProjectContentDragType.Image]: AssetType.Image
+};
+
+const BITMAP_FONT_DROP_TARGETS = {
+  [ProjectContentDragType.Font]: AssetType.Font
 };
 
 export const PROJECT_ITEM_CONFIG: Record<Exclude<AssetType, AssetType.None>, ProjectItemConfig> = {
@@ -194,7 +203,7 @@ export const PROJECT_ITEM_CONFIG: Record<Exclude<AssetType, AssetType.None>, Pro
     expandable: true,
     icon: FolderIcon
   },
-  [AssetType.Font]: { icon: FontDownloadIcon },
+  [AssetType.Font]: { dragType: ProjectContentDragType.Font, icon: FontDownloadIcon },
   [AssetType.Image]: { dragType: ProjectContentDragType.Image, icon: ImageIcon },
   [AssetType.TextureAtlas]: {
     actions: [
@@ -209,7 +218,31 @@ export const PROJECT_ITEM_CONFIG: Record<Exclude<AssetType, AssetType.None>, Pro
     dropTargets: ATLAS_DROP_TARGETS,
     expandable: true,
     icon: AtlasIcon
+  },
+  [AssetType.BitmapFont]: {
+    dragType: ProjectContentDragType.BitmapFont,
+    dropTargets: BITMAP_FONT_DROP_TARGETS,
+    expandable: true,
+    icon: BitmapFontIcon
   }
+};
+
+export const getProjectItemConfig = (
+  item: ProjectContent,
+  contentById: Readonly<Record<number, ProjectContent>>
+): ProjectItemConfig => {
+  const config = PROJECT_ITEM_CONFIG[item.type];
+  if (item.type !== AssetType.Folder) return config;
+  for (let parentId = item.parentId; parentId !== 0;) {
+    const parent = contentById[parentId];
+    if (!parent) break;
+    if (parent.type === AssetType.TextureAtlas)
+      return { ...config, actions: PROJECT_ITEM_CONFIG[AssetType.TextureAtlas].actions, dropTargets: ATLAS_FOLDER_DROP_TARGETS };
+    if (parent.type === AssetType.Bundle)
+      return { ...config, actions: BUNDLE_FOLDER_CONTENT_ACTIONS, dropTargets: BUNDLE_CONTENT_DROP_TARGETS };
+    parentId = parent.parentId;
+  }
+  return { ...config, dropTargets: FOLDER_AND_BUNDLE_DROP_TARGETS };
 };
 
 export const NOTIFICATION_LOCALE_KEYS: Readonly<Record<NotificationError, string>> = {
@@ -226,6 +259,7 @@ export const NOTIFICATION_LOCALE_KEYS: Readonly<Record<NotificationError, string
   [NotificationError.RenameFolder]: 'common.renameFolderError',
   [NotificationError.RenameProject]: 'common.renameProjectError',
   [NotificationError.RenameTextureAtlas]: 'common.renameTextureAtlasError',
+  [NotificationError.RenameBitmapFont]: 'common.renameBitmapFontError',
   [NotificationError.RestoreProject]: 'common.restoreProjectError'
 };
 

@@ -19,6 +19,8 @@ export const createProjectBridge = (ipcRenderer: IpcRenderer) => ({
     ipcRenderer.invoke('project:create-folder', projectPath, parentId, name),
   createProjectTextureAtlas: (projectPath: string, parentId: number, name: string) =>
     ipcRenderer.invoke('project:create-texture-atlas', projectPath, parentId, name),
+  createProjectBitmapFont: (projectPath: string, parentId: number, name: string) =>
+    ipcRenderer.invoke('project:create-bitmap-font', projectPath, parentId, name),
   deleteProjectContent: (projectPath: string, ids: number[]) =>
     ipcRenderer.invoke('project:delete-content', projectPath, ids),
   duplicateProjectContent: (projectPath: string, ids: number[], targetParentId?: number) =>
@@ -77,6 +79,8 @@ export const createProjectBridge = (ipcRenderer: IpcRenderer) => ({
     ipcRenderer.invoke('project:rename-folder', projectPath, id, name),
   renameProjectTextureAtlas: (projectPath: string, id: number, name: string) =>
     ipcRenderer.invoke('project:rename-texture-atlas', projectPath, id, name),
+  renameProjectBitmapFont: (projectPath: string, id: number, name: string) =>
+    ipcRenderer.invoke('project:rename-bitmap-font', projectPath, id, name),
   restoreLastOpenedProject: () => ipcRenderer.invoke('project:restore-last-opened'),
   saveTextureAtlas: (projectPath: string, id: number, files: ProjectTextureAtlasFiles, quad: ProjectTextureAtlasQuad) =>
     ipcRenderer.invoke('project:save-texture-atlas', projectPath, id, files, quad),

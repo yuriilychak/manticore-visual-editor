@@ -7,11 +7,11 @@ import { Divider, Menu } from '@mui/material';
 import { AssetType } from '../../../../../../../types';
 import { COPY_SHORTCUT, PASTE_SHORTCUT } from '../../../../../../keyboard-shortcuts';
 import { MENUBAR_STYLES } from '../../../../app-shell/title-bar/menubar/constants';
+import { getProjectItemConfig, PROJECT_ITEM_CONFIG } from '../../../../constants';
+import { useProjectStructure } from '../../../../ProjectStructureContext';
 import type { ActionButtonConfig } from '../../../../types';
 
 import { RENAMEABLE_ITEM_ACTIONS, RENAMEABLE_ITEM_STYLES } from '../../renameable-item/constants';
-
-import { PROJECT_ITEM_CONFIG } from '../constants';
 
 import ProjectActionsMenuItem from './ProjectActionsMenuItem';
 
@@ -47,7 +47,8 @@ const ProjectActionsMenu: FC<ProjectActionsMenuProps> = ({
   onAction,
   onClose
 }) => {
-  const config = PROJECT_ITEM_CONFIG[contentType as Exclude<AssetType, AssetType.None>];
+  const { contentById } = useProjectStructure();
+  const config = contentById[id] ? getProjectItemConfig(contentById[id], contentById) : PROJECT_ITEM_CONFIG[contentType as Exclude<AssetType, AssetType.None>];
   const viewActions =
     contentType === AssetType.Project ? RENAMEABLE_ITEM_ACTIONS.viewProject : RENAMEABLE_ITEM_ACTIONS.viewContent;
   const clipboardActions = [

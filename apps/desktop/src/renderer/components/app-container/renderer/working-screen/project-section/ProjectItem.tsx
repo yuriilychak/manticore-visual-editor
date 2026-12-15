@@ -3,10 +3,11 @@ import { type Dispatch, type DragEvent, type FC, type MouseEvent, type SetStateA
 import { Box } from '@mui/material';
 
 import { AssetType, type ProjectActionHandler } from '../../../../../../types';
+import { useProjectStructure } from '../../../ProjectStructureContext';
 
 import { RenameableItem } from '../renameable-item';
 
-import { PROJECT_ITEM_CONFIG, PROJECT_ITEM_STYLES } from './constants';
+import { getProjectItemConfig, PROJECT_ITEM_CONFIG, PROJECT_ITEM_STYLES } from './constants';
 
 export type ProjectContextMenu = {
   contentType: AssetType;
@@ -52,7 +53,10 @@ const ProjectItem: FC<ProjectItemProps> = ({
   isContextMenuOpen,
   setContextMenu
 }) => {
-  const config = PROJECT_ITEM_CONFIG[contentType as Exclude<AssetType, AssetType.None>];
+  const { contentById } = useProjectStructure();
+  const config = contentById[id]
+    ? getProjectItemConfig(contentById[id], contentById)
+    : PROJECT_ITEM_CONFIG[contentType as Exclude<AssetType, AssetType.None>];
   const resolvedDropTargetId = dropTargetId ?? id;
   const { icon: Icon } = config;
   const handleDragStart = (event: DragEvent<HTMLDivElement>) => {
