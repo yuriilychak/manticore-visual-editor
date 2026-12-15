@@ -443,6 +443,7 @@ export async function importProjectAssets(
   const fileErrors = await materializeImportAssetFiles(
     Array.from(plans, ([index, plan]) => ({
       assetPath: path.join(projectPath, 'src', 'assets', String(plan.id).padStart(5, '0')),
+      assetType: plan.assetType,
       filePath: assets[index].filePath,
       imageSettings: plan.imageSettings,
       index
@@ -471,7 +472,11 @@ export async function importProjectAssets(
         force: true,
         recursive: true
       });
-      const result = { asset: null, error: error instanceof Error ? error.message : 'Import failed.', filePath };
+      const result = {
+        asset: null,
+        error: error instanceof Error ? error.message || 'Import failed.' : 'Import failed.',
+        filePath
+      };
       results.push(result);
       onResult(result);
     }

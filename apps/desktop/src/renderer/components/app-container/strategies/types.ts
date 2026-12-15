@@ -45,6 +45,7 @@ export type ContentStrategyAssetType =
   | AssetType.BundleFolder
   | AssetType.AtlasFolder
   | AssetType.Image
+  | AssetType.Font
   | AssetType.Project
   | AssetType.ProjectFolder
   | AssetType.TextureAtlas;

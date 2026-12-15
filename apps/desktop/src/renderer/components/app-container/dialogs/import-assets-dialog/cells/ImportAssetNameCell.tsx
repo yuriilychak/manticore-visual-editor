@@ -6,4 +6,8 @@ type ImportAssetNameCellProps = {
   filePath: string;
 };
 
-export const ImportAssetNameCell = ({ filePath }: ImportAssetNameCellProps) => <TableCell>{getAssetName(filePath)}</TableCell>;
+export const ImportAssetNameCell = ({ filePath }: ImportAssetNameCellProps) => (
+  <TableCell sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+    {getAssetName(filePath)}
+  </TableCell>
+);

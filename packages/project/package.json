@@ -20,9 +20,27 @@
     },
     "./image-polygon-settings": {
       "import": "./src/image-polygon-settings.ts"
+    },
+    "./asset-worker": {
+      "require": "./dist/asset-worker.cjs"
     }
   },
   "scripts": {
-    "check": "tsc --noEmit"
+    "build:worker": "esbuild src/import-asset-file-pool/asset-worker.ts --bundle --platform=node --format=cjs --target=node20 --packages=external --outfile=dist/asset-worker.cjs",
+    "check": "tsc --noEmit",
+    "dev:worker": "npm run build:worker -- --watch",
+    "pretest": "npm run build:worker",
+    "test": "jest --config jest.config.mjs --runInBand"
+  },
+  "dependencies": {
+    "@napi-rs/canvas": "^1.2.1",
+    "fontkit": "^3.1.1"
+  },
+  "devDependencies": {
+    "@jest/globals": "^30.2.0",
+    "@types/jest": "^30.0.0",
+    "esbuild": "^0.28.2",
+    "jest": "^30.2.0",
+    "ts-jest": "^29.4.5"
   }
 }

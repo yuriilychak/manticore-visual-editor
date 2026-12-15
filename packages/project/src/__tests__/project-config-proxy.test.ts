@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from '@jest/globals';
-import { access, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { access, copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -28,7 +28,7 @@ describe('ProjectConfigProxy', () => {
 
     await createProject(destination, 'Example');
 
-    await expect(access(path.join(destination, 'src', 'assets'))).resolves.toBeUndefined();
+    await expect(access(path.join(destination, 'src', 'assets'))).rejects.toMatchObject({ code: 'ENOENT' });
     await expect(readFile(path.join(destination, 'src', '00002', 'config.json'))).rejects.toMatchObject({
       code: 'ENOENT'
     });
@@ -131,7 +131,10 @@ describe('ProjectConfigProxy', () => {
     const imagePath = path.join(projectPath, 'hero.png');
     const fontPath = path.join(projectPath, 'hero.ttf');
     await writeFile(imagePath, new Uint8Array([1, 2, 3]));
-    await writeFile(fontPath, new Uint8Array([4, 5, 6]));
+    await copyFile(
+      path.join(__dirname, '..', 'import-asset-file-pool', '__tests__', 'fixtures', 'NotoSansLycian-Regular.ttf'),
+      fontPath
+    );
     await createProject(destination, 'Example');
 
     await expect(
@@ -156,7 +159,7 @@ describe('ProjectConfigProxy', () => {
       code: 'ENOENT'
     });
     await expect(readFile(path.join(destination, 'src', 'assets', '00004', 'source'))).resolves.toEqual(
-      Buffer.from([4, 5, 6])
+      await readFile(fontPath)
     );
     const config = JSON.parse(await readFile(path.join(destination, 'src', 'config.json'), 'utf8')) as {
       content: Array<{ data: unknown; id: number }>;
@@ -289,16 +292,16 @@ describe('ProjectConfigProxy', () => {
 
     const movedFolder = await projectConfig.moveFolder(2, 4);
 
-    expect(movedFolder).toEqual({ data: null, id: 2, name: 'Assets', parentId: 4, type: 1, version: 0 });
+    expect(movedFolder).toEqual({ id: 2, name: 'Assets', parentId: 4, type: 1, version: 0 });
     const savedConfig = JSON.parse(await readFile(path.join(projectPath, 'src', 'config.json'), 'utf8')) as {
       content: { id: number; parentId: number }[];
     };
 
     expect(savedConfig.content).toEqual([
-      { data: null, id: 1, name: '', parentId: 0, type: 1, version: 0 },
-      { data: null, id: 2, name: 'Assets', parentId: 4, type: 1, version: 0 },
-      { data: null, id: 3, name: 'Images', parentId: 2, type: 1, version: 0 },
-      { data: null, id: 4, name: 'Resources', parentId: 1, type: 1, version: 0 }
+      { id: 1, name: '', parentId: 0, type: 1, version: 0 },
+      { id: 2, name: 'Assets', parentId: 4, type: 1, version: 0 },
+      { id: 3, name: 'Images', parentId: 2, type: 1, version: 0 },
+      { id: 4, name: 'Resources', parentId: 1, type: 1, version: 0 }
     ]);
   });
 
@@ -321,7 +324,6 @@ describe('ProjectConfigProxy', () => {
 
     await expect(projectConfig.renameBundle(2, 'Assets')).rejects.toThrow('A sibling with this name already exists.');
     await expect(projectConfig.renameBundle(2, 'Main bundle')).resolves.toEqual({
-      data: null,
       id: 2,
       name: 'Main bundle',
       parentId: 1,
@@ -352,7 +354,6 @@ describe('ProjectConfigProxy', () => {
     );
 
     await expect((await ProjectConfigProxy.load(projectPath)).moveBundle(2, 3)).resolves.toEqual({
-      data: null,
       id: 2,
       name: 'default_bundle',
       parentId: 3,
@@ -406,7 +407,6 @@ describe('ProjectConfigProxy', () => {
     );
 
     await expect((await ProjectConfigProxy.load(projectPath)).addBundle('Sprites', 2)).resolves.toEqual({
-      data: null,
       id: 3,
       name: 'Sprites',
       parentId: 2,
@@ -435,7 +435,6 @@ describe('ProjectConfigProxy', () => {
     const projectConfig = await ProjectConfigProxy.load(projectPath);
 
     await expect(projectConfig.addFolder('Sprites', 2)).resolves.toEqual({
-      data: null,
       id: 3,
       name: 'Sprites',
       parentId: 2,
@@ -443,7 +442,6 @@ describe('ProjectConfigProxy', () => {
       version: 0
     });
     await expect(projectConfig.addTextureAtlas('Characters', 3)).resolves.toEqual({
-      data: null,
       id: 4,
       name: 'Characters',
       parentId: 3,
