@@ -4,7 +4,7 @@ const type = 'JSON'
 const exts = ['json']
 
 const getContent: FontToContent = (bmfont) => {
-  const { info, common, distanceField, pages, chars, kernings } = bmfont
+  const { info, common, pages, chars, kernings } = bmfont
 
   const result: Record<string, unknown> = {
     info: {
@@ -21,13 +21,6 @@ const getContent: FontToContent = (bmfont) => {
       spacing: info.spacing,
       outline: info.outline ?? 0,
     },
-  }
-
-  if (distanceField) {
-    result.distanceField = {
-      fieldType: distanceField.fieldType,
-      distanceRange: distanceField.distanceRange,
-    }
   }
 
   result.common = {
@@ -73,7 +66,6 @@ const outputConfig: Output = {
   type,
   exts,
   getContent,
-  supportsDistanceField: true,
 }
 
 export default outputConfig

@@ -112,7 +112,7 @@ function calculateBufferSize(
 }
 
 const getContent: FontToContent = (bmfont) => {
-  const { info, common, distanceField, pages, chars, kernings } = bmfont
+  const { info, common, pages, chars, kernings } = bmfont
 
   // Pre-encode strings once for reuse in size calculation and writing
   const fontNameBytes = new TextEncoder().encode(info.face || '')
@@ -135,10 +135,7 @@ const getContent: FontToContent = (bmfont) => {
   const infoBlockSize = 14 + fontNameBytes.length + 1 // fixed fields + font name + null terminator
   writer.writeBlockHeader(1, infoBlockSize)
 
-  // BMFont convention: negative fontSize indicates SDF/distance field font
-  // (used by libGDX, Hiero, msdf-atlas-gen)
-  const fontSize = distanceField ? -(info.size || 16) : info.size || 16
-  writer.writeInt16(fontSize)
+  writer.writeInt16(info.size || 16)
 
   // Build bit field (smooth, unicode, italic, bold, fixedHeight)
   let bitField = 0
@@ -252,7 +249,6 @@ const outputConfig: Output = {
   type,
   exts,
   getContent,
-  supportsDistanceField: true,
 }
 
 export default outputConfig

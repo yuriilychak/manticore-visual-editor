@@ -24,7 +24,7 @@ export async function parseFont(fontData: Buffer, extension: string): Promise<Fo
       throw new Error('EOT font data is invalid.');
     fontData = fontData.subarray(fontData.length - fontDataSize);
   }
-  const parsed = fontkit.create(fontData);
+  const parsed = fontkit.create(fontData) as unknown as Font | { fonts: Font[] };
   const font = 'fonts' in parsed ? parsed.fonts[0] : parsed;
   if (!font) throw new Error('Font contains no faces.');
   return font;

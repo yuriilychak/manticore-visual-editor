@@ -1,5 +1,3 @@
-export * from './atlasProcessor.js'
-export * from './sdfGenerator.js'
 export * from './packing.js'
 export * from './concurrency.js'
 export {
@@ -7,4 +5,4 @@ export {
   trimTransparentPixelsFromRegion,
 } from './trimTransparentPixels.js'
 export type { TrimImageInfo } from './trimTransparentPixels.js'
-export type { AtlasGlyphRect, AtlasPage, DistanceFieldType } from '@snowb/model'
+export type { AtlasGlyphRect, AtlasPage } from '@snowb/model'

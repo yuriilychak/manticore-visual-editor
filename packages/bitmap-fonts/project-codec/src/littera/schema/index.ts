@@ -1,46 +1,7 @@
-import Ajv, { JTDSchemaType } from 'ajv/dist/jtd'
+import type { ValidateFunction } from 'ajv'
 
-import background, { type BackgroundData } from './background.js'
-import bevel, { type BevelData } from './bevel.js'
-import fill, { type FillData } from './fill.js'
-import font, { type FontData } from './font.js'
-import glow, { type GlowData } from './glow.js'
-import glyphs, { type GlyphsData } from './glyphs.js'
-import settings, { type SettingsData } from './settings.js'
-import shadow, { type ShadowData } from './shadow.js'
-import stroke, { type StrokeData } from './stroke.js'
-
-const ajv = new Ajv()
-
-export interface LitteraData {
-  glow: GlowData
-  fill: FillData
-  settings: SettingsData
-  shadow: ShadowData
-  stroke: StrokeData
-  background: BackgroundData
-  bevel: BevelData
-  glyphs: GlyphsData
-  font: FontData
-  fallbackfont?: string
-}
-
-const schema: JTDSchemaType<LitteraData> = {
-  properties: {
-    glow,
-    fill,
-    settings,
-    shadow,
-    stroke,
-    background,
-    bevel,
-    glyphs,
-    font,
-  },
-  optionalProperties: {
-    fallbackfont: { type: 'string' },
-  },
-}
+import type { LitteraData } from './schema.js'
+import compiledValidate from './validator.js'
 
 export * from './glow.js'
 export * from './fill.js'
@@ -52,6 +13,8 @@ export * from './bevel.js'
 export * from './glyphs.js'
 export * from './font.js'
 
-export const validate = ajv.compile(schema)
+export type { LitteraData } from './schema.js'
+
+export const validate = compiledValidate as ValidateFunction<LitteraData>
 
 export default validate

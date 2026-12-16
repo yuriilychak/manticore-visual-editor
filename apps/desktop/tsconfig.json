@@ -13,6 +13,7 @@
     "types": ["node", "vite/client"],
     "baseUrl": ".",
     "paths": {
+      "src/*": ["src/renderer/components/app-container/renderer/working-screen/detail-section/BitmapFontDetails/editor/*"],
       "@manticore/project": ["../../packages/project/src/index.ts"],
       "@manticore/project/types": ["../../packages/project/src/types.ts"],
       "@manticore/project/constants": ["../../packages/project/src/constants.ts"],
@@ -29,5 +30,5 @@
     }
   },
   "include": ["src", "vite.config.ts", "rollup.config.mjs"],
-  "exclude": ["src/**/__tests__/**"]
+  "exclude": ["src/**/__tests__/**", "src/**/editor/**/*.test.ts", "src/**/editor/**/*.test.tsx", "src/**/editor/service-worker.ts"]
 }

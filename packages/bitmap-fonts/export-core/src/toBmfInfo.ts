@@ -3,7 +3,6 @@ import {
   BMFont,
   BMFontChars,
   BMFontCommon,
-  BMFontDistanceField,
   BMFontInfo,
   BMFontKernings,
   BMFontMetadata,
@@ -11,45 +10,11 @@ import {
   ExportProjectData,
 } from './type.js'
 
-/**
- * Determine BMFont channel flags based on SDF mode and channel format.
- * Values: glyph=0, outline=1, glyph+outline=2, zero=3, one=4
- */
-function getSdfChannelFlags(
-  distanceField?: BMFontDistanceField,
-  sdfChannel?: string,
-): { alphaChnl: number; redChnl: number; greenChnl: number; blueChnl: number } {
-  if (distanceField) {
-    if (distanceField.fieldType === 'mtsdf') {
-      // MTSDF: all 4 channels carry glyph/distance data
-      return { alphaChnl: 0, redChnl: 0, greenChnl: 0, blueChnl: 0 }
-    }
-    if (distanceField.fieldType === 'psdf') {
-      // PSDF: single-channel distance in RGB, A=one (opaque)
-      return { alphaChnl: 4, redChnl: 0, greenChnl: 0, blueChnl: 0 }
-    }
-    if (distanceField.fieldType === 'msdf') {
-      // MSDF: RGB carry per-channel distance, A=one (opaque)
-      return { alphaChnl: 4, redChnl: 0, greenChnl: 0, blueChnl: 0 }
-    }
-    // SDF channel modes
-    if (sdfChannel === 'alpha' || sdfChannel === 'alpha-inv') {
-      // Distance in Alpha channel: RGB=one(4), A=glyph(0)
-      return { alphaChnl: 0, redChnl: 4, greenChnl: 4, blueChnl: 4 }
-    }
-    // Distance in RGB channels (rgb / rgb-inv): RGB=glyph(0), A=one(4)
-    return { alphaChnl: 4, redChnl: 0, greenChnl: 0, blueChnl: 0 }
-  }
-  // Normal mode: A=glyph(0), RGB=one(4)
-  return { alphaChnl: 0, redChnl: 4, greenChnl: 4, blueChnl: 4 }
-}
-
 // http://www.angelcode.com/products/bmfont/doc/file_format.html
 export default function toBmfInfo(
   projectData: ExportProjectData,
   fontFamily = '',
   outputFileName?: string,
-  distanceField?: BMFontDistanceField,
 ): BMFont {
   const {
     name,
@@ -129,7 +94,10 @@ export default function toBmfInfo(
     xFpBits: fractionalBits,
     // Channel info: glyph=0, outline=1, glyph+outline=2, zero=3, one=4
     // Set based on where distance/glyph data is stored
-    ...getSdfChannelFlags(distanceField, projectData.sdfChannel),
+    alphaChnl: 0,
+    redChnl: 4,
+    greenChnl: 4,
+    blueChnl: 4,
   }
 
   const finalFileName = outputFileName || name
@@ -276,7 +244,6 @@ export default function toBmfInfo(
     metadata,
     info,
     common,
-    distanceField,
     pages,
     chars,
     kernings,

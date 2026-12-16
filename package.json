@@ -8,7 +8,13 @@
     "packages/project",
     "packages/texture/*/adapter",
     "packages/texture/*/core",
-    "packages/bitmap-fonts/*"
+    "packages/bitmap-fonts/atlas-core",
+    "packages/bitmap-fonts/browser-core",
+    "packages/bitmap-fonts/export-core",
+    "packages/bitmap-fonts/font-core",
+    "packages/bitmap-fonts/font-renderer",
+    "packages/bitmap-fonts/model",
+    "packages/bitmap-fonts/project-codec"
   ],
   "scripts": {
     "dev": "turbo run dev --concurrency=1",

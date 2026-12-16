@@ -102,17 +102,11 @@ export interface BMFontMetadata {
   spacing: number
 }
 
-export interface BMFontDistanceField {
-  fieldType: 'sdf' | 'psdf' | 'msdf' | 'mtsdf'
-  distanceRange: number
-}
-
 export interface BMFont {
   version?: number
   metadata?: BMFontMetadata
   info: BMFontInfo
   common: BMFontCommon
-  distanceField?: BMFontDistanceField
   pages: BMFontPage[]
   chars: BMFontChars
   kernings: BMFontKernings
@@ -166,7 +160,6 @@ export interface Output {
   supportsBlur?: boolean
   supportsTextures?: boolean
   supportsExtended?: boolean
-  supportsDistanceField?: boolean
 }
 
 export interface ConfigItem extends Omit<Output, 'exts'> {
@@ -203,9 +196,6 @@ export interface ExportProjectData {
   globalAdjustMetric: MetricData
   glyphList: ExportGlyphData[]
   xFractional: number
-  renderMode: 'default' | 'sdf' | 'psdf' | 'msdf' | 'mtsdf'
-  distanceRange: number
-  sdfChannel: 'rgb' | 'rgb-inv' | 'alpha' | 'alpha-inv'
   ui: {
     width: number
     height: number

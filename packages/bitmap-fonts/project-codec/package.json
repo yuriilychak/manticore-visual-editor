@@ -7,9 +7,14 @@
     ".": "./src/index.ts"
   },
   "scripts": {
+    "generate:validator": "node scripts/generate-littera-validator.mjs",
+    "test:csp": "node --disallow-code-generation-from-strings scripts/test-littera-validator.mjs",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "ajv": "^8.18.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
   }
 }
