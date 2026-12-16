@@ -221,9 +221,9 @@ const getContent: FontToContent = (bmfont) => {
     writer.writeUint16(char.y ?? 0) // y position
     writer.writeUint16(char.width ?? 0) // width
     writer.writeUint16(char.height ?? 0) // height
-    writer.writeInt16(char.xoffset ?? 0) // x offset
-    writer.writeInt16(char.yoffset ?? 0) // y offset
-    writer.writeInt16(char.xadvance ?? 0) // x advance
+    writer.writeInt16(Math.round(char.xoffset ?? 0)) // x offset
+    writer.writeInt16(Math.round(char.yoffset ?? 0)) // y offset
+    writer.writeInt16(Math.round(char.xadvance ?? 0)) // x advance
     writer.writeUint8(char.page ?? 0) // page
     writer.writeUint8(char.chnl ?? 15) // channel (15 = all channels)
   })
@@ -236,7 +236,7 @@ const getContent: FontToContent = (bmfont) => {
     kernings.list.forEach((kerning: BMFontKerning) => {
       writer.writeUint32(kerning.first ?? 0) // first character ID (4 bytes in version 3)
       writer.writeUint32(kerning.second ?? 0) // second character ID (4 bytes in version 3)
-      writer.writeInt16(kerning.amount ?? 0) // kerning amount
+      writer.writeInt16(Math.round(kerning.amount ?? 0)) // kerning amount
     })
   }
 

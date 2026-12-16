@@ -12,25 +12,26 @@ import useWheel from 'src/app/hooks/useWheel'
 import { darkBgPixel, lightBgPixel } from 'src/app/theme/bgPixel'
 import { MAX_ATLAS_SIZE } from 'src/store/legend/atlasLimits'
 import {
-  setIsDarkBg,
   setTransform,
   useIsDarkBg,
   useIsPacking,
-  usePackCanvases,
-  usePackDimensions,
   usePackFailed,
-  useUiDimensions,
   useUiTransform,
 } from 'src/store/legend'
+import type { CombinedFontPreview } from '../MainView/useCombinedFontPreview'
+import ControllerBar from '../ControllerBar'
 
-const PackCanvas: FunctionComponent = () => {
+const PackCanvas: FunctionComponent<{ font: CombinedFontPreview | null }> = ({ font }) => {
   const isDarkBg = useIsDarkBg()
   const isPacking = useIsPacking()
   const packFailed = usePackFailed()
   const { scale, offsetX, offsetY } = useUiTransform()
-  const { width: gridWidth, height: gridHeight } = useUiDimensions()
-  const { packWidth, packHeight, page: pageCount } = usePackDimensions()
-  const packCanvases = usePackCanvases()
+  const packWidth = font?.atlas.width ?? 0
+  const packHeight = font?.atlas.height ?? 0
+  const gridWidth = packWidth
+  const gridHeight = packHeight
+  const pageCount = 1
+  const packCanvases = font ? [font.atlas] : []
   const canvasRefs = useRef<HTMLCanvasElement[]>([])
   const domRef = useRef<HTMLDivElement>(null)
   const [refsReady, setRefsReady] = useState(false)
@@ -122,7 +123,7 @@ const PackCanvas: FunctionComponent = () => {
       }
     }
   }, [
-    packCanvases,
+    font,
     isPacking,
     packFailed,
     packWidth,
@@ -141,6 +142,7 @@ const PackCanvas: FunctionComponent = () => {
         height: '100%',
         overflow: 'hidden',
         flex: 1,
+        minHeight: 0,
       }}
       style={{
         cursor:
@@ -148,26 +150,6 @@ const PackCanvas: FunctionComponent = () => {
       }}
       onMouseDown={handleMouseDown}
     >
-      <Box
-        title='Toggle background'
-        sx={{
-          position: 'absolute',
-          top: 8,
-          right: 8,
-          zIndex: 10,
-          width: 24,
-          height: 24,
-          borderRadius: '50%',
-          border: '2px solid rgba(133, 133, 133, 0.7)',
-          cursor: 'pointer',
-          backgroundColor: isDarkBg ? '#272727' : '#ececec',
-          transition: 'background-color 0.2s',
-        }}
-        onClick={(e) => {
-          e.stopPropagation()
-          setIsDarkBg(!isDarkBg)
-        }}
-      />
       <Box
         sx={{
           position: 'absolute',
@@ -216,6 +198,7 @@ const PackCanvas: FunctionComponent = () => {
             )
           })}
       </Box>
+      <ControllerBar />
     </Box>
   )
 }

@@ -5,6 +5,7 @@
  * For glyph-specific state, use glyphStore.ts instead.
  */
 import { batch, observable } from '@legendapp/state'
+import type { GlyphGroup } from './glyphGroups'
 
 // ============================================================================
 // Constants
@@ -27,6 +28,7 @@ let packLastExecuteTime = 0
  * Project state
  */
 export const projectStore$ = observable({
+  glyphGroups: [] as GlyphGroup[],
   // Current project info
   current: {
     id: 0,
@@ -80,6 +82,10 @@ export function setProjectText(text: string): void {
  */
 export function getProjectText(): string {
   return projectStore$.current.text.get()
+}
+
+export function setGlyphGroups(groups: GlyphGroup[]): void {
+  projectStore$.glyphGroups.set(groups)
 }
 
 // ============================================================================
@@ -158,6 +164,7 @@ export function resetProjectStore(): void {
     projectStore$.current.id.set(0)
     projectStore$.current.name.set('Unnamed')
     projectStore$.current.text.set(DEFAULT_PROJECT_TEXT)
+    projectStore$.glyphGroups.set([])
     projectStore$.initialization.isInitializing.set(false)
   })
 }

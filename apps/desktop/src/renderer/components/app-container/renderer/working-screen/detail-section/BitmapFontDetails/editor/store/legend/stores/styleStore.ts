@@ -56,6 +56,8 @@ export type { VariationAxis, VariationInstance } from 'src/types/variableFont'
 export interface FontResource {
   font: ArrayBuffer
   family: string
+  sourceName?: string
+  sourceIndex?: number
   opentype: AdaptedFont
   variationAxes?: VariationAxis[]
   variationInstances?: VariationInstance[]
@@ -89,7 +91,7 @@ export interface StyleData {
 export interface StyleStoreState {
   style: StyleData
   globalAdjustMetric: MetricData
-  xFractional: number
+  outputFont: { size: number; lineHeight: number; sizeRange: [number, number] }
 }
 
 // ============================================================================
@@ -134,6 +136,7 @@ function createDefaultStroke(): StrokeData {
   return {
     ...createDefaultFill(),
     width: 1,
+    scaleWithFont: false,
     lineCap: 'round',
     lineJoin: 'round',
     strokeType: 0,
@@ -146,6 +149,7 @@ function createDefaultShadow(): ShadowData {
     blur: 1,
     offsetX: 1,
     offsetY: 1,
+    scaleWithFont: false,
   }
 }
 
@@ -193,7 +197,7 @@ function createDefaultStyle(): StyleData {
 export const styleStore$ = observable<StyleStoreState>({
   style: createDefaultStyle(),
   globalAdjustMetric: createDefaultMetric(),
-  xFractional: 0,
+  outputFont: { size: 72, lineHeight: 90, sizeRange: [72, 72] },
 })
 
 // Track whether lineHeight has been manually set by the user.
@@ -306,20 +310,26 @@ export function updateBaselines(): void {
 /**
  * Add a font
  */
-export async function addFont(fontBuffer: ArrayBuffer): Promise<void> {
+export async function addFont(
+  fontBuffer: ArrayBuffer,
+  source?: { name: string; index: number },
+): Promise<void> {
   const opentype: AdaptedFont = createAdaptedFont(fontBuffer)
 
   const { names } = opentype
-  const family =
+  const parsedFamily =
     names.fullName?.[Object.keys(names.fullName ?? {})[0]] ||
     names.postScriptName?.[Object.keys(names.postScriptName ?? {})[0]] ||
     names.fontFamily?.[Object.keys(names.fontFamily ?? {})[0]]
 
-  if (!family) {
+  if (!parsedFamily) {
     throw new Error('Font has no identifiable name.')
   }
 
   const fonts = styleStore$.style.font.fonts.get()
+  // Attached assets may contain the same internal family name. Give each face
+  // a distinct CSS family so both remain available to the selector and renderer.
+  const family = source ? `${parsedFamily} [asset ${source.index}]` : parsedFamily
   const hasFont = fonts.some((fontResource) => fontResource.family === family)
 
   if (hasFont) {
@@ -361,6 +371,8 @@ export async function addFont(fontBuffer: ArrayBuffer): Promise<void> {
     {
       font: opaqueObject(fontBuffer),
       family,
+      sourceName: source?.name,
+      sourceIndex: source?.index,
       opentype: opaqueObject(opentype),
       variationAxes,
       variationInstances,
@@ -375,46 +387,53 @@ export async function addFont(fontBuffer: ArrayBuffer): Promise<void> {
   updateBaselines()
 }
 
-/**
- * Remove a font
- */
-export function removeFont(fontResource: FontResource): void {
+export function selectMainFont(family: string): void {
   const fonts = styleStore$.style.font.fonts.get()
-  const idx = fonts.findIndex((f) => f.family === fontResource.family)
+  const selectedIndex = fonts.findIndex((font) => font.family === family)
+  if (selectedIndex <= 0) return
 
-  if (idx === -1) {
-    return
+  const selected = fonts[selectedIndex]
+  const fallbacks = fonts
+    .filter((_, index) => index !== selectedIndex)
+    .sort((a, b) => (a.sourceIndex ?? Infinity) - (b.sourceIndex ?? Infinity))
+  styleStore$.style.font.fonts.set([
+    selected,
+    ...fallbacks,
+  ])
+
+  const defaults: Record<string, number> = {}
+  for (const axis of selected.variationAxes ?? []) {
+    defaults[axis.tag] = axis.defaultValue
   }
-
-  const remaining = fonts.filter((_, i) => i !== idx)
-  styleStore$.style.font.fonts.set(remaining)
-
-  if (remaining.length === 0) {
-    // Clear variationSettings when all fonts are removed
-    styleStore$.style.font.variationSettings.set({})
-  } else if (idx === 0) {
-    // Primary font removed — rebuild variation settings from new primary
-    const newPrimary = remaining[0]
-    const newDefaults: Record<string, number> = {}
-    if (newPrimary.variationAxes) {
-      for (const axis of newPrimary.variationAxes) {
-        newDefaults[axis.tag] = axis.defaultValue
-      }
-    }
-    styleStore$.style.font.variationSettings.set(newDefaults)
-  }
-
-  if (idx === 0) {
-    updateBaselines()
-  }
+  styleStore$.style.font.variationSettings.set(defaults)
+  updateBaselines()
 }
 
 /**
  * Set font size
  */
 export function setFontSize(size: number): void {
-  styleStore$.style.font.size.set(size)
+  styleStore$.style.font.size.set(Math.max(1, Math.min(255, Math.round(size))))
   updateBaselines()
+}
+
+export function setOutputFontSize(size: number): void {
+  const next = Math.max(1, Math.min(255, Math.round(size)))
+  batch(() => {
+    styleStore$.outputFont.size.set(next)
+    styleStore$.outputFont.sizeRange.set([next, next])
+  })
+}
+
+export function setOutputLineHeight(lineHeight: number): void {
+  styleStore$.outputFont.lineHeight.set(Math.max(1, Math.round(lineHeight)))
+}
+
+export function setFontSizeRange(range: [number, number]): void {
+  const size = styleStore$.outputFont.size.get()
+  const min = Math.max(1, Math.min(size, Math.round(range[0])))
+  const max = Math.max(size, Math.min(255, Math.round(range[1])))
+  styleStore$.outputFont.sizeRange.set([min, max])
 }
 
 /**
@@ -473,6 +492,10 @@ export function setStrokeWidth(width: number): void {
   styleStore$.style.stroke.width.set(width)
 }
 
+export function setStrokeScaleWithFont(enabled: boolean): void {
+  styleStore$.style.stroke.scaleWithFont.set(enabled)
+}
+
 export function setStrokeLineCap(lineCap: CanvasLineCap): void {
   styleStore$.style.stroke.lineCap.set(lineCap)
 }
@@ -522,6 +545,10 @@ export function setShadowBlur(blur: number): void {
   styleStore$.style.shadow.blur.set(blur)
 }
 
+export function setShadowScaleWithFont(enabled: boolean): void {
+  styleStore$.style.shadow.scaleWithFont.set(enabled)
+}
+
 /**
  * Set shadow offset X
  */
@@ -560,6 +587,10 @@ export function setInnerShadowColor(color: string): void {
 
 export function setInnerShadowBlur(blur: number): void {
   styleStore$.style.innerShadow.blur.set(blur)
+}
+
+export function setInnerShadowScaleWithFont(enabled: boolean): void {
+  styleStore$.style.innerShadow.scaleWithFont.set(enabled)
 }
 
 export function setInnerShadowOffsetX(offsetX: number): void {
@@ -604,18 +635,6 @@ export function setGlobalXOffset(xOffset: number): void {
  */
 export function setGlobalYOffset(yOffset: number): void {
   styleStore$.globalAdjustMetric.yOffset.set(yOffset)
-}
-
-// ============================================================================
-// Fractional Precision Actions
-// ============================================================================
-
-/**
- * Set xFractional bits for BMFont export (0-7)
- */
-export function setXFractional(value: number): void {
-  const intValue = Math.round(value)
-  styleStore$.xFractional.set(Math.max(0, Math.min(7, intValue)))
 }
 
 // ============================================================================
@@ -689,9 +708,10 @@ export function initializeStyleStore(data: Partial<StyleStoreState>): void {
       })
     }
 
-    if (data.xFractional !== undefined) {
-      styleStore$.xFractional.set(data.xFractional)
+    if (data.outputFont) {
+      styleStore$.outputFont.set({ ...styleStore$.outputFont.get(), ...data.outputFont })
     }
+
   })
 
   // Load pattern texture image if buffer exists
@@ -717,7 +737,7 @@ export function resetStyleStore(): void {
   batch(() => {
     styleStore$.style.set(createDefaultStyle())
     styleStore$.globalAdjustMetric.set(createDefaultMetric())
-    styleStore$.xFractional.set(0)
+    styleStore$.outputFont.set({ size: 72, lineHeight: 90, sizeRange: [72, 72] })
   })
 }
 

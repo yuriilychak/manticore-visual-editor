@@ -82,6 +82,18 @@ test('passes child fonts and saved settings to the editor and saves updates', as
   await waitFor(() => expect(screen.getByTestId('bitmap-font-app')).toHaveAttribute('data-font-count', '1'));
   expect(screen.getByTestId('bitmap-font-app')).toHaveAttribute('data-byte-length', '2');
   fireEvent.click(screen.getByRole('button', { name: 'common.close' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  expect(saveBitmapFontData).not.toHaveBeenCalled();
+
+  fireEvent.click(screen.getByRole('button', { name: 'common.edit' }));
+  await screen.findByTestId('bitmap-font-app');
+  fireEvent.click(screen.getByRole('button', { name: 'common.cancel' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  expect(saveBitmapFontData).not.toHaveBeenCalled();
+
+  fireEvent.click(screen.getByRole('button', { name: 'common.edit' }));
+  await screen.findByTestId('bitmap-font-app');
+  fireEvent.click(screen.getByRole('button', { name: 'common.save' }));
   await waitFor(() => expect(saveBitmapFontData).toHaveBeenCalledWith('/project', 3, new Uint8Array([5, 6])));
   expect(loadFontSource).toHaveBeenCalledWith('/project', 4);
   expect(loadBitmapFontData).toHaveBeenCalledWith('/project', 3);

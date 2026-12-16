@@ -3,7 +3,7 @@ import { type FC, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import CloseIcon from '@mui/icons-material/Close';
-import { Box, Button, Dialog, DialogContent, DialogTitle, IconButton, Typography } from '@mui/material';
+import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Typography } from '@mui/material';
 
 import { useProjectStructure } from '../../../../ProjectStructureContext';
 
@@ -15,6 +15,8 @@ const BitmapFontDetails: FC<{ item: ProjectContent }> = ({ item }) => {
   const { childrenIdsByParentId, contentById, projectPath } = useProjectStructure();
   const [editorOpen, setEditorOpen] = useState(false);
   const [editorProject, setEditorProject] = useState<EmbeddedBitmapFontProject | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const appRef = useRef<BitmapFontAppHandle>(null);
 
   useEffect(() => {
@@ -24,7 +26,7 @@ const BitmapFontDetails: FC<{ item: ProjectContent }> = ({ item }) => {
       const loadFontSource = window.manticore?.loadFontSource;
       const fontIds = (childrenIdsByParentId[item.id] ?? []).filter((id) => contentById[id]?.type === AssetType.Font);
       const results = loadFontSource
-        ? await Promise.allSettled(fontIds.map(async (id) => ({ name: contentById[id].name, buffer: await loadFontSource(projectPath, id) })))
+        ? await Promise.allSettled(fontIds.map(async (id) => ({ id, name: contentById[id].name, buffer: await loadFontSource(projectPath, id) })))
         : [];
       const fonts = results.flatMap((result) => result.status === 'fulfilled' ? [result.value] : []);
       const data = await window.manticore?.loadBitmapFontData?.(projectPath, item.id).catch(() => null) ?? null;
@@ -35,15 +37,28 @@ const BitmapFontDetails: FC<{ item: ProjectContent }> = ({ item }) => {
   }, [childrenIdsByParentId, contentById, editorOpen, item.id, item.name, projectPath]);
 
   const saveEditor = useCallback(async (data: Uint8Array) => {
-    await window.manticore?.saveBitmapFontData?.(projectPath, item.id, data);
+    if (!window.manticore?.saveBitmapFontData) throw new Error('Bitmap font saving is unavailable.');
+    await window.manticore.saveBitmapFontData(projectPath, item.id, data);
   }, [item.id, projectPath]);
 
-  const closeEditor = async () => {
+  const closeEditor = () => {
+    if (saving) return;
+    setEditorOpen(false);
+    setSaveError(null);
+  };
+
+  const saveAndCloseEditor = async () => {
+    if (saving || !appRef.current) return;
+    setSaving(true);
+    setSaveError(null);
     try {
-      await appRef.current?.save();
+      await appRef.current.save();
       setEditorOpen(false);
     } catch (error) {
       console.error(error);
+      setSaveError(error instanceof Error ? error.message : 'Could not save bitmap font settings.');
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -70,16 +85,21 @@ const BitmapFontDetails: FC<{ item: ProjectContent }> = ({ item }) => {
         </Box>
       </Box>
       <FolderBundleDetails item={item} />
-      <Dialog fullScreen onClose={() => { void closeEditor(); }} open={editorOpen}>
+      <Dialog fullScreen onClose={closeEditor} open={editorOpen}>
         <DialogTitle sx={{ alignItems: 'center', display: 'flex', justifyContent: 'space-between' }}>
           {item.name}
-          <IconButton aria-label={t('common.close')} onClick={() => { void closeEditor(); }}><CloseIcon /></IconButton>
+          <IconButton aria-label={t('common.close')} disabled={saving} onClick={closeEditor}><CloseIcon /></IconButton>
         </DialogTitle>
         <DialogContent sx={{ display: 'flex', overflow: 'hidden', p: '0 !important' }}>
           {editorOpen && editorProject && (
             <BitmapFontApp embeddedProject={editorProject} onSave={saveEditor} ref={appRef} />
           )}
         </DialogContent>
+        <DialogActions sx={{ borderTop: 1, borderColor: 'divider', px: 3, py: 1.5 }}>
+          {saveError && <Alert severity="error" sx={{ flex: 1, mr: 2 }}>{saveError}</Alert>}
+          <Button disabled={saving} onClick={closeEditor}>{t('common.cancel')}</Button>
+          <Button disabled={saving || !editorProject} onClick={() => { void saveAndCloseEditor(); }} variant="contained">{t('common.save')}</Button>
+        </DialogActions>
       </Dialog>
     </Box>
   );

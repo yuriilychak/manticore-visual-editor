@@ -4,11 +4,13 @@ import type { ExportGlyphData, ExportProjectData } from '@snowb/export-core'
 import { MAX_ATLAS_SIZE } from '../atlasLimits'
 import { DEBUG_CONFIG } from '../config'
 import { getGlyphList, glyphStore$, resetGlyphStore } from '../glyphStore'
+import { CHARSET_PRESETS, createGlyphGroup } from '../glyphGroups'
 import {
   DEFAULT_PROJECT_TEXT,
   clearPackTimer,
   projectStore$,
   setCurrentProject,
+  setGlyphGroups,
   setInitializing,
   setProjectName as setProjectStoreName,
 } from '../projectStore'
@@ -42,6 +44,7 @@ export interface ProjectInitData {
   id?: number
   name?: string
   text?: string
+  deferPack?: boolean
 }
 
 let cleanupFunctions: Array<() => void> = []
@@ -63,14 +66,17 @@ export async function initializeProject(
     // Set project info
     const id = projectData.id || Date.now()
     const name = projectData.name || 'Unnamed'
-    const text = projectData.text || DEFAULT_PROJECT_TEXT
+    const text = projectData.text ?? CHARSET_PRESETS.Latin
 
     setCurrentProject({ id, name, text })
+    setGlyphGroups([createGlyphGroup('Latin', text)])
     addProject({ id, name })
 
     // Initialize glyphs
     initializeGlyphsFromText(text)
     ensureSpaceGlyph()
+
+    if (projectData.deferPack) return
 
     // Use requestIdleCallback for non-blocking initialization
     // Note: setupAutoRunListeners() is deferred until after the initial pack
@@ -126,6 +132,7 @@ export async function initializeProjectFromData(data: {
       name: data.name,
       text: data.text,
     })
+    setGlyphGroups([createGlyphGroup('Latin', data.text)])
 
     // Initialize glyphs from text
     initializeGlyphsFromText(data.text)
@@ -382,8 +389,15 @@ export function getExportProjectData(): ExportProjectData {
   const packCanvases = glyphStore$.packing.packCanvases.get()
 
   const glyphListRaw = getGlyphList(text)
+  const groups = projectStore$.glyphGroups.get()
+  const spaceIsAssigned = groups.some((group) => group.text.includes(' '))
+  const outputLineHeight = styleStore$.outputFont.lineHeight.get()
   const glyphList: ExportGlyphData[] = glyphListRaw.map((glyph) => ({
     letter: glyph.letter,
+    groupYOffset: (() => {
+      const group = groups.find((item) => item.text.includes(glyph.letter)) ?? groups[0]
+      return group ? (outputLineHeight - group.size * group.lineHeight) / 2 : 0
+    })(),
     x: glyph.x,
     y: glyph.y,
     page: glyph.page,
@@ -412,7 +426,17 @@ export function getExportProjectData(): ExportProjectData {
     layout,
     globalAdjustMetric,
     glyphList,
-    xFractional: styleStore$.xFractional.get(),
+    outputFont: {
+      size: styleStore$.outputFont.size.get(),
+      lineHeight: styleStore$.outputFont.lineHeight.get(),
+      sizeRange: styleStore$.outputFont.sizeRange.get(),
+    },
+    glyphFonts: groups.map((group, index) => ({
+      text: `${index === 0 && !spaceIsAssigned ? ' ' : ''}${group.text}`,
+      size: group.size,
+      opentype: style.font.fonts.find((font) => font.sourceIndex === group.fontSourceIndex)?.opentype
+        ?? style.font.fonts[0]?.opentype ?? null,
+    })),
     ui: {
       width: ui.width,
       height: ui.height,

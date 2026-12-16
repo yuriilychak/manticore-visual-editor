@@ -7,6 +7,7 @@ import ColorInput from 'src/app/components/ColorInput'
 import UnitField from 'src/app/components/UnitField'
 import {
   setInnerShadowBlur,
+  setInnerShadowScaleWithFont,
   setInnerShadowColor,
   setInnerShadowOffsetX,
   setInnerShadowOffsetY,
@@ -76,6 +77,12 @@ const InnerShadowConfig: FunctionComponent = () => {
               <ColorInput color={innerShadow?.color || ''} onChange={setInnerShadowColor} />
             </Box>
           </Tooltip>
+          <FormControlLabel
+            control={<Switch size='small' checked={innerShadow.scaleWithFont} onChange={(event) => setInnerShadowScaleWithFont(event.target.checked)} />}
+            label='Scale'
+            title='Scale inner shadow blur and offsets with font size'
+            sx={{ m: 0, flex: '0 0 auto', '& .MuiFormControlLabel-label': { fontSize: '0.75rem' } }}
+          />
         </Box>
       </Box>
     </RightBarSection>

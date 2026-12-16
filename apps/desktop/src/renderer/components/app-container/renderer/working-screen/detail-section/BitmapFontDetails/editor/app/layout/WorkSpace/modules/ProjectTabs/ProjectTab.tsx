@@ -66,7 +66,7 @@ const ProjectTab: FunctionComponent<ProjectTabProps> = (props) => {
     e: React.MouseEvent<HTMLDivElement, MouseEvent>,
   ): void => {
     e.stopPropagation()
-    if (editorRef.current) {
+    if (onRename && editorRef.current) {
       setEditor(true)
     }
   }
@@ -140,7 +140,7 @@ const ProjectTab: FunctionComponent<ProjectTabProps> = (props) => {
       }}
       onClick={handleSelect}
       onDoubleClick={handleDoubleClick}
-      title='Double click rename'
+      title={onRename ? 'Double click rename' : name}
     >
       <Box
         aria-hidden

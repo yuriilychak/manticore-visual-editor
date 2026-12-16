@@ -10,6 +10,8 @@ import {
   ExportProjectData,
 } from './type.js'
 
+const roundToHundredth = (value: number): number => Math.round(value * 100) / 100
+
 // http://www.angelcode.com/products/bmfont/doc/file_format.html
 export default function toBmfInfo(
   projectData: ExportProjectData,
@@ -22,16 +24,11 @@ export default function toBmfInfo(
     layout,
     globalAdjustMetric,
     glyphList,
-    xFractional,
     ui: { width, height },
   } = projectData
-  const fractionalBits = Math.max(0, Math.min(7, Math.round(xFractional || 0)))
-  const fractionalScale = 1 << fractionalBits
   const { opentype, size } = style.font
-  let fontScale = 1
-  if (opentype) {
-    fontScale = size / opentype.unitsPerEm
-  }
+  const outputSize = projectData.outputFont?.size ?? size
+  const outputLineHeight = projectData.outputFont?.lineHeight ?? Math.round(size * style.font.lineHeight)
 
   // Derive bold/italic from variationSettings or font OS/2 table
   let bold = 0
@@ -55,7 +52,7 @@ export default function toBmfInfo(
 
   const info: BMFontInfo = {
     face: fontFamily || style.font.mainFamily,
-    size: style.font.size,
+    size: outputSize,
     bold,
     italic,
     charset: '',
@@ -80,18 +77,17 @@ export default function toBmfInfo(
     const base = Math.max(0, Math.round(baselineDistance))
 
     // Validate base value is reasonable (should be less than line height)
-    const lineHeight = Math.round(style.font.size * style.font.lineHeight)
+    const lineHeight = outputLineHeight
     return Math.min(base, lineHeight)
   }
 
   const common: BMFontCommon = {
-    lineHeight: Math.round(style.font.size * style.font.lineHeight),
+    lineHeight: outputLineHeight,
     base: calculateBase(),
     scaleW: layout.packWidth ?? width,
     scaleH: layout.packHeight ?? height,
     pages: layout.page,
     packed: 0,
-    xFpBits: fractionalBits,
     // Channel info: glyph=0, outline=1, glyph+outline=2, zero=3, one=4
     // Set based on where distance/glyph data is stored
     alphaChnl: 0,
@@ -128,21 +124,23 @@ export default function toBmfInfo(
       y: glyph.y,
       width: isUnEmpty ? glyph.width + layout.padding * 2 : 0,
       height: isUnEmpty ? glyph.height + layout.padding * 2 : 0,
-      xoffset:
+      xoffset: roundToHundredth(
         globalAdjustMetric.xOffset +
         glyph.adjustMetric.xOffset -
         (isUnEmpty ? glyph.trimOffsetLeft : 0) -
         (isUnEmpty ? layout.padding : 0),
-      yoffset:
+      ),
+      yoffset: roundToHundredth(
         globalAdjustMetric.yOffset +
         glyph.adjustMetric.yOffset -
         (isUnEmpty ? glyph.trimOffsetTop : 0) -
-        (isUnEmpty ? layout.padding : 0),
-      xadvance: Math.ceil(
-        (glyph.fontWidth +
+        (isUnEmpty ? layout.padding : 0) +
+        (glyph.groupYOffset ?? 0),
+      ),
+      xadvance: roundToHundredth(
+        glyph.fontWidth +
           globalAdjustMetric.xAdvance +
-          glyph.adjustMetric.xAdvance) *
-          fractionalScale,
+          glyph.adjustMetric.xAdvance,
       ),
       page: glyph.page || 0,
       chnl: 15,
@@ -161,31 +159,34 @@ export default function toBmfInfo(
         const secondId = letter.codePointAt(0) ?? 0
         kerningMap.set(
           `${firstId}-${secondId}`,
-          Math.round(amount * fractionalScale),
+          roundToHundredth(amount),
         )
       }
     })
   })
 
-  if (opentype) {
+  const glyphFonts = projectData.glyphFonts ?? [{ text: glyphList.map((glyph) => glyph.letter).join(''), size, opentype }]
+  for (const groupFont of glyphFonts) {
+    if (!groupFont.opentype) continue
+    const fontScale = groupFont.size / groupFont.opentype.unitsPerEm
     // Apply variation settings for accurate kerning values
-    const vs = style.font.variationSettings
+    const vs = groupFont.opentype === opentype ? style.font.variationSettings : undefined
     const activeFont =
-      vs && Object.keys(vs).length > 0 ? opentype.getVariation(vs) : opentype
+      vs && Object.keys(vs).length > 0 ? groupFont.opentype.getVariation(vs) : groupFont.opentype
 
     // Step 2: Extract kerning via fontkit's layout engine (handles both kern and GPOS).
     // Uses AdaptedFont.getKerningValue() which internally uses fontkit's layout()
     // to compute the kerning adjustment between glyph pairs. O(n²).
     const validGlyphs: Array<{ index: number; id: number }> = []
-    glyphList.forEach((glyph) => {
-      const glyphIndex = activeFont.charToGlyphIndex(glyph.letter)
+    for (const letter of Array.from(groupFont.text)) {
+      const glyphIndex = activeFont.charToGlyphIndex(letter)
       if (glyphIndex !== 0) {
         validGlyphs.push({
           index: glyphIndex,
-          id: glyph.letter.codePointAt(0) ?? 0,
+          id: letter.codePointAt(0) ?? 0,
         })
       }
-    })
+    }
 
     for (let i = 0; i < validGlyphs.length; i++) {
       const first = validGlyphs[i]
@@ -196,13 +197,13 @@ export default function toBmfInfo(
           second.index,
         )
         if (kerningValue === 0) continue
-        const amount = Math.round(kerningValue * fontScale * fractionalScale)
+        const amount = roundToHundredth(kerningValue * fontScale)
         if (amount) {
           const key = `${first.id}-${second.id}`
           // Manual kerning (Step 1) is additive with font kerning
           const existing = kerningMap.get(key)
           if (existing !== undefined) {
-            const combined = existing + amount
+            const combined = roundToHundredth(existing + amount)
             if (combined) kerningMap.set(key, combined)
             else kerningMap.delete(key)
           } else {
@@ -234,7 +235,7 @@ export default function toBmfInfo(
     characterCount: chars.count,
     kerningPairCount: kernings.count,
     fontFamily: fontFamily || style.font.mainFamily,
-    fontSize: style.font.size,
+    fontSize: outputSize,
     padding: layout.padding,
     spacing: layout.spacing,
   }

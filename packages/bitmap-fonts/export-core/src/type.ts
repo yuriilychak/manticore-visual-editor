@@ -172,6 +172,7 @@ export interface ConfigItem extends Omit<Output, 'exts'> {
  */
 export interface ExportGlyphData {
   letter: string
+  groupYOffset?: number
   x: number
   y: number
   page: number
@@ -189,13 +190,14 @@ export interface ExportGlyphData {
  */
 export interface ExportProjectData {
   name: string
+  outputFont?: { size: number; lineHeight: number; sizeRange?: [number, number] }
+  glyphFonts?: Array<{ text: string; size: number; opentype: AdaptedFont | null }>
   style: {
     font: ExportFontData
   }
   layout: ExportLayoutData
   globalAdjustMetric: MetricData
   glyphList: ExportGlyphData[]
-  xFractional: number
   ui: {
     width: number
     height: number

@@ -8,6 +8,7 @@ import {
 } from '@snowb/font-renderer'
 
 import { MAX_ATLAS_SIZE } from '../atlasLimits'
+import type { GlyphGroup } from '../glyphGroups'
 import { DEBUG_CONFIG, PERFORMANCE_THRESHOLDS } from '../config'
 import {
   batchUpdateGlyphInfo,
@@ -28,6 +29,7 @@ import {
   getPackLastExecuteTime,
   getPackTimer,
   getProjectText,
+  projectStore$,
   setPackLastExecuteTime,
   setPackTimer,
 } from '../projectStore'
@@ -456,16 +458,26 @@ interface StyleConfig {
   innerShadow: ShadowData | undefined
 }
 
-function createStyleConfig(): StyleConfig {
+function createStyleConfig(group?: GlyphGroup, scale = 1): StyleConfig {
   const style = styleStore$.style.get()
-  const mainFont = getMainFont()
+  const selected = group?.fontSourceIndex == null
+    ? null
+    : style.font.fonts.find((font) => font.sourceIndex === group.fontSourceIndex)
+  const mainFont = selected ?? getMainFont()
+  const fonts = mainFont
+    ? [mainFont, ...style.font.fonts.filter((font) => font !== mainFont)]
+    : style.font.fonts
 
   const fontConfig = {
     ...style.font,
+    fonts,
+    size: Math.max(1, Math.round((group?.size ?? style.font.size) * scale)),
+    lineHeight: group?.lineHeight ?? style.font.lineHeight,
+    sharp: group?.sharp ?? style.font.sharp,
     mainFont,
     mainFamily: mainFont ? mainFont.family : 'sans-serif',
     opentype: mainFont ? mainFont.opentype : null,
-    family: getFontFamily(),
+    family: fonts.map((font) => `"${font.family}"`).join(',') || getFontFamily(),
     minBaseLine: Math.min(
       style.font.middle,
       style.font.hanging,
@@ -487,9 +499,22 @@ function createStyleConfig(): StyleConfig {
   return {
     font: fontConfig,
     fill: style.fill,
-    stroke: style.useStroke ? style.stroke : undefined,
-    shadow: style.useShadow ? style.shadow : undefined,
-    innerShadow: style.useInnerShadow ? style.innerShadow : undefined,
+    stroke: style.useStroke ? {
+      ...style.stroke,
+      width: style.stroke.width * (style.stroke.scaleWithFont ? scale : 1),
+    } : undefined,
+    shadow: style.useShadow ? {
+      ...style.shadow,
+      blur: style.shadow.blur * (style.shadow.scaleWithFont ? scale : 1),
+      offsetX: style.shadow.offsetX * (style.shadow.scaleWithFont ? scale : 1),
+      offsetY: style.shadow.offsetY * (style.shadow.scaleWithFont ? scale : 1),
+    } : undefined,
+    innerShadow: style.useInnerShadow ? {
+      ...style.innerShadow,
+      blur: style.innerShadow.blur * (style.innerShadow.scaleWithFont ? scale : 1),
+      offsetX: style.innerShadow.offsetX * (style.innerShadow.scaleWithFont ? scale : 1),
+      offsetY: style.innerShadow.offsetY * (style.innerShadow.scaleWithFont ? scale : 1),
+    } : undefined,
   }
 }
 
@@ -547,6 +572,46 @@ function toGlyphInfoUpdates(
   }))
 }
 
+export async function renderGlyphGroups(scale = 1, signal?: AbortSignal): Promise<{
+  canvas: HTMLCanvasElement
+  glyphs: Map<string, ReturnType<typeof toGlyphInfoUpdates>[number]>
+}> {
+  const groups = projectStore$.glyphGroups.get()
+  const spaceIsAssigned = groups.some((group) => group.text.includes(' '))
+  const plans = groups.length > 0
+    ? groups.map((group, index) => ({ group, letters: Array.from(new Set(`${index === 0 && !spaceIsAssigned ? ' ' : ''}${group.text}`)) }))
+    : [{ group: undefined, letters: Array.from(new Set(` ${getProjectText()}`)) }]
+  const results: Array<{ canvas: HTMLCanvasElement; glyphs: Map<string, any> }> = []
+
+  for (const { group, letters } of plans) {
+    if (letters.length === 0) continue
+    const styleOptions = toGlyphRenderConfig(createStyleConfig(group, scale))
+    const result = letters.length > PERFORMANCE_THRESHOLDS.PROGRESSIVE_THRESHOLD
+      ? await getFontGlyphsProgressive(letters, styleOptions, {
+          batchSize: PERFORMANCE_THRESHOLDS.BATCH_SIZE,
+          signal,
+        })
+      : getFontGlyphs(letters, styleOptions)
+    if (signal?.aborted) throw new DOMException('Rendering cancelled', 'AbortError')
+    results.push(result)
+  }
+
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.max(1, ...results.map((result) => result.canvas.width))
+  canvas.height = Math.max(1, results.reduce((height, result) => height + result.canvas.height, 0))
+  const ctx = canvas.getContext('2d')
+  const glyphs = new Map<string, ReturnType<typeof toGlyphInfoUpdates>[number]>()
+  let offsetY = 0
+  for (const result of results) {
+    ctx?.drawImage(result.canvas, 0, offsetY)
+    for (const [letter, glyph] of result.glyphs) {
+      glyphs.set(letter, { ...glyph, canvasY: glyph.canvasY + offsetY })
+    }
+    offsetY += result.canvas.height
+  }
+  return { canvas, glyphs }
+}
+
 export async function packStyle(): Promise<void> {
   if (glyphRenderingAbortController) {
     glyphRenderingAbortController.abort()
@@ -559,52 +624,8 @@ export async function packStyle(): Promise<void> {
   getPackingEngine().cancelPacking()
 
   try {
-    const text = getProjectText()
-    const glyphText = Array.from(new Set(` ${text}`))
-    const totalGlyphs = glyphText.length
-    const useProgressive =
-      totalGlyphs > PERFORMANCE_THRESHOLDS.PROGRESSIVE_THRESHOLD
-
-    const styleOptions = toGlyphRenderConfig(createStyleConfig())
-
-    let canvas: HTMLCanvasElement
-    let glyphs: Map<string, any>
-
-    if (useProgressive) {
-      if (DEBUG_CONFIG.logBatchUpdates) {
-        console.log(`[Packing] Rendering ${totalGlyphs} glyphs progressively`)
-      }
-
-      const result = await getFontGlyphsProgressive(glyphText, styleOptions, {
-        batchSize: Math.min(
-          PERFORMANCE_THRESHOLDS.BATCH_SIZE,
-          Math.ceil(totalGlyphs / 20),
-        ),
-        signal,
-        onProgress: DEBUG_CONFIG.logBatchUpdates
-          ? (completed, total) => {
-              if (
-                completed % PERFORMANCE_THRESHOLDS.BATCH_SIZE === 0 ||
-                completed === total
-              ) {
-                console.log(`[Packing] Glyph rendering: ${completed}/${total}`)
-              }
-            }
-          : undefined,
-      })
-
-      if (signal.aborted) {
-        return
-      }
-
-      canvas = result.canvas
-      glyphs = result.glyphs
-    } else {
-      const result = getFontGlyphs(glyphText, styleOptions)
-      canvas = result.canvas
-      glyphs = result.glyphs
-    }
-
+    const { canvas, glyphs } = await renderGlyphGroups(1, signal)
+    if (signal.aborted) return
     batchUpdateGlyphInfo(toGlyphInfoUpdates(glyphs))
     setSourceCanvas(canvas)
     throttlePack()

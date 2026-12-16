@@ -1,16 +1,17 @@
 import ErrorOutlineIcon from '@mui/icons-material/ErrorOutline'
 import Box from '@mui/material/Box'
 import { FunctionComponent } from 'react'
-import { useLayout, usePackFailed, useShowPreview } from 'src/store/legend'
+import { useLayout, usePackFailed } from 'src/store/legend'
 import { MAX_ATLAS_SIZE } from 'src/store/legend/atlasLimits'
 
 import PackView from '../PackView'
 import Preview from '../Preview'
+import { useCombinedFontPreview } from './useCombinedFontPreview'
 
 const MainView: FunctionComponent = () => {
-  const showPreview = useShowPreview()
   const packFailed = usePackFailed()
   const { packWidth } = useLayout()
+  const { font, error } = useCombinedFontPreview()
 
   return (
     <Box
@@ -18,11 +19,12 @@ const MainView: FunctionComponent = () => {
         position: 'relative',
         display: 'flex',
         flex: 1,
+        minHeight: 0,
         flexDirection: 'column',
         bgcolor: 'background.default',
       }}
     >
-      {packFailed ? (
+      {packFailed || error ? (
         <Box
           sx={{
             position: 'absolute',
@@ -52,12 +54,13 @@ const MainView: FunctionComponent = () => {
           }}
         >
           <ErrorOutlineIcon sx={{ mr: '5px' }} fontSize='inherit' />
-          {packWidth > MAX_ATLAS_SIZE
+          {error ?? (packWidth > MAX_ATLAS_SIZE
             ? `Atlas exceeds ${MAX_ATLAS_SIZE} × ${MAX_ATLAS_SIZE} px. Split the font by glyphs or effects into additional atlases before saving.`
-            : 'Atlas packing failed.'}
+            : 'Atlas packing failed.')}
         </Box>
       ) : null}
-      {showPreview ? <Preview /> : <PackView />}
+      <PackView font={font} />
+      <Preview font={font} />
     </Box>
   )
 }

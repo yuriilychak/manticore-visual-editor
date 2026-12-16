@@ -20,6 +20,7 @@ import {
   setStrokePatternScale,
   setStrokeType,
   setStrokeWidth,
+  setStrokeScaleWithFont,
   setUseStroke,
   updateStrokeGradientPalette,
   useStroke,
@@ -80,13 +81,19 @@ const StrokeConfig: FunctionComponent = () => {
               }
         }
       >
-        <Box sx={{ px: 2, my: 2 }}>
+        <Box sx={{ px: 2, my: 2, display: 'flex', alignItems: 'center', gap: 1 }}>
           <UnitField
             label='Width'
             value={width ?? 0}
             disabled={!useStrokeValue}
             min={0}
             onChange={setStrokeWidth}
+          />
+          <FormControlLabel
+            control={<Switch size='small' checked={stroke.scaleWithFont} onChange={(event) => setStrokeScaleWithFont(event.target.checked)} />}
+            label='Scale'
+            title='Scale stroke width with font size'
+            sx={{ m: 0, flex: '0 0 auto', '& .MuiFormControlLabel-label': { fontSize: '0.75rem' } }}
           />
         </Box>
 

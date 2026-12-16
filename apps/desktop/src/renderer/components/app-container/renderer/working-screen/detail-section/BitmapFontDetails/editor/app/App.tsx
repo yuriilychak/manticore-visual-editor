@@ -1,30 +1,41 @@
 import CssBaseline from '@mui/material/CssBaseline'
+import { clearFontFaces } from '@snowb/browser-core'
 import { StyledEngineProvider, ThemeProvider } from '@mui/material/styles'
 import { SnackbarProvider } from 'notistack'
-import { forwardRef, useEffect, useImperativeHandle } from 'react'
+import { forwardRef, useCallback, useEffect, useImperativeHandle } from 'react'
+import { extractTtfFromTtc, isTtcFile } from '@snowb/font-core/ttc'
 import {
   addFont,
   cleanupListeners,
   initLegendState,
   initPackingEngine,
   initializeProject,
+  isInitializing,
+  glyphStore$,
+  layoutStore$,
   packStyle,
+  resetStyleStore,
+  serializeProject,
+  setInitializing,
   setupAutoRunListeners,
+  uiStore$,
 } from 'src/store/legend'
 import { loadGradientPresets } from 'src/store/legend/stores/gradientPresetStore'
 import { loadWorkspaceToLegendState } from 'src/utils/persistence'
 import conversion from 'src/file/conversion'
+import { encode } from 'src/file/conversion'
+import type { Project } from 'src/store'
+import { MAX_ATLAS_SIZE } from 'src/store/legend/atlasLimits'
 import { deserializeProject } from 'src/store/legend/persistence'
 import type { DecodedProject } from 'src/store/legend/persistence'
 
 import DynamicTitle from './components/DynamicTitle'
-import useAutoSave from './hooks/useAutoSave'
 import Wrap from './layout/Wrap'
 import theme from './theme'
 
 export type EmbeddedBitmapFontProject = {
   name: string
-  fonts: Array<{ name: string; buffer: ArrayBuffer }>
+  fonts: Array<{ id: number; name: string; buffer: ArrayBuffer }>
   data: ArrayBuffer | null
 }
 
@@ -36,8 +47,15 @@ type AppProps = {
 }
 
 const App = forwardRef<BitmapFontAppHandle, AppProps>(function App({ embeddedProject, onSave }, ref): React.JSX.Element {
-  // Auto-save workspace on page unload
-  const save = useAutoSave(onSave)
+  const save = useCallback(async () => {
+    if (!onSave) throw new Error('Bitmap font saving is unavailable.')
+    if (isInitializing() || glyphStore$.packing.isPacking.get() ||
+        glyphStore$.packing.isRenderingGlyphs.get() || uiStore$.ui.packFailed.get() ||
+        layoutStore$.layout.packWidth.get() > MAX_ATLAS_SIZE) {
+      throw new Error('Wait for atlas packing to finish before saving.')
+    }
+    await onSave(encode(serializeProject() as unknown as Project))
+  }, [onSave])
   useImperativeHandle(ref, () => ({ save }), [save])
 
   useEffect(() => {
@@ -52,16 +70,30 @@ const App = forwardRef<BitmapFontAppHandle, AppProps>(function App({ embeddedPro
         if (embeddedProject) {
           const { name, fonts, data } = embeddedProject
           if (cancelled) return
-          await initializeProject({ name })
-          if (data) await deserializeProject(conversion(data) as DecodedProject)
-          for (const { buffer } of fonts) {
+          await initializeProject({ name, deferPack: true })
+          if (cancelled) return
+          clearFontFaces()
+          resetStyleStore()
+          if (data) {
+            const decoded = conversion(data) as DecodedProject
+            if (decoded.style?.font) decoded.style.font.fonts = []
+            await deserializeProject(decoded)
+          }
+          if (cancelled) return
+          for (const { id, name: fontName, buffer } of fonts) {
+            if (cancelled) return
             try {
-              await addFont(buffer)
+              const fontBuffer = isTtcFile(buffer) ? extractTtfFromTtc(buffer, 0) : buffer
+              await addFont(fontBuffer, { name: fontName, index: id })
             } catch (error) {
               console.error('[App] Failed to load bitmap font source:', error)
             }
           }
+          if (cancelled) return
           await packStyle()
+          if (cancelled) return
+          setupAutoRunListeners()
+          setInitializing(false)
           return
         }
         // Try to restore from IndexedDB
@@ -113,7 +145,7 @@ const App = forwardRef<BitmapFontAppHandle, AppProps>(function App({ embeddedPro
           }}
         >
           {!embeddedProject && <DynamicTitle />}
-          <Wrap embedded={Boolean(embeddedProject)} onSave={embeddedProject ? save : undefined} />
+          <Wrap embedded={Boolean(embeddedProject)} />
         </SnackbarProvider>
       </ThemeProvider>
     </StyledEngineProvider>

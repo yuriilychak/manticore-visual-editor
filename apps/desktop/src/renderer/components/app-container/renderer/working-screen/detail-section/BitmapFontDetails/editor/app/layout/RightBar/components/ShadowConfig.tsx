@@ -7,6 +7,7 @@ import ColorInput from 'src/app/components/ColorInput'
 import UnitField from 'src/app/components/UnitField'
 import {
   setShadowBlur,
+  setShadowScaleWithFont,
   setShadowColor,
   setShadowOffsetX,
   setShadowOffsetY,
@@ -76,6 +77,12 @@ const ShadowConfig: FunctionComponent = () => {
               <ColorInput color={shadow?.color || ''} onChange={setShadowColor} />
             </Box>
           </Tooltip>
+          <FormControlLabel
+            control={<Switch size='small' checked={shadow.scaleWithFont} onChange={(event) => setShadowScaleWithFont(event.target.checked)} />}
+            label='Scale'
+            title='Scale shadow blur and offsets with font size'
+            sx={{ m: 0, flex: '0 0 auto', '& .MuiFormControlLabel-label': { fontSize: '0.75rem' } }}
+          />
         </Box>
       </Box>
     </RightBarSection>

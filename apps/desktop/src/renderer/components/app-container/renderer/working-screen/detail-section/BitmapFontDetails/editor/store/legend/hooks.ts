@@ -4,6 +4,7 @@ import type { GradientPreset } from 'src/types/gradientPreset'
 
 import { getSourceCanvas, glyphStore$ } from './glyphStore'
 import { projectStore$ } from './projectStore'
+import type { GlyphGroup } from './glyphGroups'
 import { gradientPresetStore$ } from './stores/gradientPresetStore'
 import { type LayoutData, layoutStore$ } from './stores/layoutStore'
 import {
@@ -17,6 +18,7 @@ import {
   type ShadowData,
   type StrokeData,
   type StyleData,
+  type StyleStoreState,
   getMainFont,
   styleStore$,
 } from './stores/styleStore'
@@ -212,6 +214,10 @@ export function useProjectText(): string {
   return useSelector(() => projectStore$.current.text.get())
 }
 
+export function useGlyphGroups(): GlyphGroup[] {
+  return useSelector(() => projectStore$.glyphGroups.get())
+}
+
 export function useIsInitializing(): boolean {
   return useSelector(() => projectStore$.initialization.isInitializing.get())
 }
@@ -314,6 +320,10 @@ export function useFontBaselines(): {
 
 export function useFontSize(): number {
   return useSelector(() => styleStore$.style.font.size.get())
+}
+
+export function useOutputFont(): StyleStoreState['outputFont'] {
+  return useSelector(() => styleStore$.outputFont.get())
 }
 
 export function useFontLineHeight(): number {
@@ -443,10 +453,6 @@ export function usePreviewText(): string {
   return useSelector(() => uiStore$.ui.previewText.get())
 }
 
-export function useShowPreview(): boolean {
-  return useSelector(() => uiStore$.ui.showPreview.get())
-}
-
 export function useSelectLetter(): {
   selectLetter: string
   selectNextLetter: string
@@ -467,10 +473,6 @@ export function useIsDarkBg(): boolean {
 
 export function useShowBaselines(): boolean {
   return useSelector(() => uiStore$.ui.showBaselines.get())
-}
-
-export function useXFractional(): number {
-  return useSelector(() => styleStore$.xFractional.get())
 }
 
 export function useUiTransform(): {

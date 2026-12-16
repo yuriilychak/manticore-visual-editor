@@ -14,7 +14,7 @@ const FontSharp: FunctionComponent = () => {
   }
 
   return (
-    <Box sx={!hasFont ? { opacity: 0.5 } : {}}>
+    <Box sx={{ minWidth: 0, ...(!hasFont ? { opacity: 0.5 } : {}) }}>
       <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
         <Typography variant='body2'>Sharp</Typography>
         <Typography variant='body2'>{sharp}%</Typography>

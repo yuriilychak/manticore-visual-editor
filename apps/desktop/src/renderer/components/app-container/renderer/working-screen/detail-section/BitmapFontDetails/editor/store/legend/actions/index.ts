@@ -17,6 +17,8 @@ export {
 } from './packingActions'
 
 // Glyph Actions
+export { addGlyphGroup, removeGlyphGroup, setGlyphGroupText, updateGlyphGroup, restoreGlyphGroups, setGlyphFontSizeRange } from './glyphGroupActions'
+
 export {
   // Type definitions
   type ImageFileInfo,

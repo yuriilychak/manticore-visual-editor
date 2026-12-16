@@ -1,7 +1,6 @@
 import { FunctionComponent } from 'react'
 import Sidebar from 'src/app/components/Sidebar'
 
-import Experimental from './components/Experimental'
 import FontConfig from './components/FontConfig'
 import GlobalMetric from './components/GlobalMetric'
 import Glyphs from './components/Glyphs'
@@ -9,10 +8,9 @@ import Glyphs from './components/Glyphs'
 const LeftBar: FunctionComponent = () => {
   return (
     <Sidebar title='Font Config' width='256px'>
-      <Glyphs />
       <FontConfig />
+      <Glyphs />
       <GlobalMetric />
-      <Experimental />
     </Sidebar>
   )
 }

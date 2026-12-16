@@ -55,8 +55,11 @@ export {
   getMaxBaseLine,
   updateBaselines,
   addFont,
-  removeFont,
+  selectMainFont,
   setFontSize,
+  setOutputFontSize,
+  setOutputLineHeight,
+  setFontSizeRange,
   setLineHeight,
   setSharp,
   setVariationSettings,
@@ -74,6 +77,7 @@ export {
   // Stroke actions
   setUseStroke,
   setStrokeWidth,
+  setStrokeScaleWithFont,
   setStrokeLineCap,
   setStrokeLineJoin,
   setStrokeType,
@@ -90,6 +94,7 @@ export {
   setUseShadow,
   setShadowColor,
   setShadowBlur,
+  setShadowScaleWithFont,
   setShadowOffsetX,
   setShadowOffsetY,
   setShadowOffset,
@@ -97,6 +102,7 @@ export {
   setUseInnerShadow,
   setInnerShadowColor,
   setInnerShadowBlur,
+  setInnerShadowScaleWithFont,
   setInnerShadowOffsetX,
   setInnerShadowOffsetY,
   setInnerShadowOffset,
@@ -105,8 +111,6 @@ export {
   setGlobalXAdvance,
   setGlobalXOffset,
   setGlobalYOffset,
-  // Fractional precision
-  setXFractional,
   // Store management
   initializeStyleStore,
   resetStyleStore,
@@ -138,7 +142,6 @@ export {
   setScale,
   setOffset,
   setPreviewText,
-  setShowPreview,
   setIsDarkBg,
   setShowBaselines,
   setPreviewTransform,
@@ -253,6 +256,7 @@ export {
   setProjectName,
   setProjectText,
   getProjectText,
+  setGlyphGroups,
   setPackLastExecuteTime as setPackStart,
   getPackLastExecuteTime as getPackStart,
   setPackTimer,
@@ -286,6 +290,7 @@ export {
   useCurrentProject,
   useProjectName,
   useProjectText,
+  useGlyphGroups,
   useIsInitializing,
   // Combined hooks
   useLoadingStates,
@@ -296,6 +301,7 @@ export {
   useFont,
   useFontBaselines,
   useFontSize,
+  useOutputFont,
   useFontLineHeight,
   useFontSharp,
   useFontResources,
@@ -324,12 +330,10 @@ export {
   useScale,
   usePreviewScale,
   usePreviewText,
-  useShowPreview,
   useSelectLetter,
   usePackFailed,
   useIsDarkBg,
   useShowBaselines,
-  useXFractional,
   useUiTransform,
   usePreviewTransform,
   // Workspace hooks
@@ -344,6 +348,9 @@ export {
   useGradientPresets,
   useGradientPresetsLoaded,
 } from './hooks'
+
+export { CHARSET_PRESETS, type GlyphGroup } from './glyphGroups'
+export { addGlyphGroup, removeGlyphGroup, setGlyphGroupText, updateGlyphGroup, restoreGlyphGroups, setGlyphFontSizeRange } from './actions/glyphGroupActions'
 
 // Gradient Preset Store
 export {

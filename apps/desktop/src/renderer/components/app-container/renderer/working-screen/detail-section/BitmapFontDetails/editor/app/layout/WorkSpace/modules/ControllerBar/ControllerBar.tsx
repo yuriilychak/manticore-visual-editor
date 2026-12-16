@@ -6,24 +6,20 @@ import MenuList from '@mui/material/MenuList'
 import Paper from '@mui/material/Paper'
 import Popper from '@mui/material/Popper'
 import Slider from '@mui/material/Slider'
-import Switch from '@mui/material/Switch'
 import { FunctionComponent, useRef, useState } from 'react'
 import {
-  setPreviewTransform,
-  setShowPreview,
+  setIsDarkBg,
   setTransform,
-  usePreviewScale,
+  useIsDarkBg,
   useScale,
-  useShowPreview,
 } from 'src/store/legend'
 
 const SCALE_PRESETS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 5, 10]
 const SLIDER_WIDTH = '200px'
 
 const ControllerBar: FunctionComponent = () => {
-  const showPreview = useShowPreview()
   const scale = useScale()
-  const previewScale = usePreviewScale()
+  const isDarkBg = useIsDarkBg()
   const [open, setOpen] = useState(false)
   const anchorRef = useRef<HTMLButtonElement>(null)
   const handleToggle = () => {
@@ -42,11 +38,7 @@ const ControllerBar: FunctionComponent = () => {
   }
 
   const handleChange = (_event: unknown, val: number | number[]) => {
-    if (showPreview) {
-      setPreviewTransform({ previewScale: val as number })
-    } else {
-      setTransform({ scale: val as number })
-    }
+    setTransform({ scale: val as number })
   }
 
   const handleSelect = (val: number) => {
@@ -57,39 +49,50 @@ const ControllerBar: FunctionComponent = () => {
   return (
     <Box
       sx={{
+        position: 'absolute',
+        bottom: 12,
+        right: 12,
+        zIndex: 10,
         display: 'flex',
-        justifyContent: 'space-between',
-        px: 2,
+        alignItems: 'center',
+        gap: 1,
+        px: 1.5,
+        py: 0.5,
+        borderRadius: 1,
+        bgcolor: 'background.paper',
+        boxShadow: 2,
       }}
+      onClick={(event) => event.stopPropagation()}
     >
-      <Box
-        component='label'
-        sx={{
-          display: 'flex',
-          alignItems: 'center',
-        }}
-      >
-        Preview
-        <Switch
-          size='small'
-          color='primary'
-          checked={showPreview}
-          onChange={(e) => setShowPreview(e.target.checked)}
-        />
-      </Box>
       <Slider
         sx={{
           width: SLIDER_WIDTH,
         }}
-        value={showPreview ? previewScale : scale}
+        value={scale}
         min={0.01}
         max={10}
         step={0.01}
         onChange={handleChange}
       />
       <Button ref={anchorRef} onClick={handleToggle}>
-        {`${Math.round((showPreview ? previewScale : scale) * 1000) / 10}%`}
+        {`${Math.round(scale * 1000) / 10}%`}
       </Button>
+      <Box
+        component='button'
+        type='button'
+        aria-label='Toggle checkerboard background'
+        title='Toggle checkerboard background'
+        onClick={() => setIsDarkBg(!isDarkBg)}
+        sx={{
+          width: 24,
+          height: 24,
+          flex: '0 0 auto',
+          borderRadius: '50%',
+          border: '2px solid rgba(133, 133, 133, 0.7)',
+          cursor: 'pointer',
+          backgroundColor: isDarkBg ? '#272727' : '#ececec',
+        }}
+      />
       <Popper open={open} anchorEl={anchorRef.current} placement='top-end'>
         <Paper>
           <ClickAwayListener onClickAway={handleClose}>

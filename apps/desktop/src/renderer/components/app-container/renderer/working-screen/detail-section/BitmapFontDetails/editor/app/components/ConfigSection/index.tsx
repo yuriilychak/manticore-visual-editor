@@ -1,4 +1,7 @@
-import Box from '@mui/material/Box'
+import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
+import Accordion from '@mui/material/Accordion'
+import AccordionDetails from '@mui/material/AccordionDetails'
+import AccordionSummary from '@mui/material/AccordionSummary'
 import Typography from '@mui/material/Typography'
 import { FunctionComponent, ReactNode } from 'react'
 
@@ -12,12 +15,12 @@ const ConfigSection: FunctionComponent<ConfigSectionProps> = ({
   children,
 }) => {
   return (
-    <>
-      <Box sx={{ px: 2, my: 4 }}>
+    <Accordion defaultExpanded disableGutters elevation={0} square sx={{ bgcolor: 'transparent', '&:before': { display: 'none' } }}>
+      <AccordionSummary expandIcon={<ExpandMoreIcon />} sx={{ px: 2 }}>
         {typeof title === 'string' ? <Typography>{title}</Typography> : title}
-      </Box>
-      {children}
-    </>
+      </AccordionSummary>
+      <AccordionDetails sx={{ p: 0 }}>{children}</AccordionDetails>
+    </Accordion>
   )
 }
 

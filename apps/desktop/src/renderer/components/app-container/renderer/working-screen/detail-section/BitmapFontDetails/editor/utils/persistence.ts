@@ -127,65 +127,6 @@ export async function saveLegendProject(): Promise<boolean> {
 }
 
 /**
- * Save all Legend State projects to IndexedDB
- * Uses the workspace store to get all project IDs
- * @returns Promise that resolves when save is complete
- */
-export async function saveLegendWorkspace(): Promise<boolean> {
-  try {
-    const activeId = getActiveId()
-    const projectIds = getNamedList().map((p) => p.id)
-
-    // NOTE: Only the active project is serialized here. Non-active projects are assumed
-    // to have been saved when switching away (via switchLegendProject).
-    // Risk: If the browser crashes without triggering beforeunload, non-active projects
-    // may lose unsaved changes. Consider saving all modified projects in a future iteration.
-    const currentProject = serializeProject()
-
-    const projectsToSave: ProjectData[] = [
-      {
-        id: currentProject.id,
-        data: encodeLegendProject(currentProject),
-        name: currentProject.name,
-        lastModified: Date.now(),
-      },
-    ]
-
-    // Save everything in a single transaction
-    await db.transaction('rw', db.workspaceMeta, db.projects, async () => {
-      // Save workspace metadata with all project IDs
-      await db.workspaceMeta.put({
-        id: 'current',
-        activeId,
-        projectIds,
-        lastSaved: Date.now(),
-      })
-
-      // Save active project (non-active projects are already persisted
-      // in IndexedDB from previous switchLegendProject calls)
-      await db.projects.bulkPut(projectsToSave)
-
-      // Clean up orphaned projects no longer in the workspace
-      const existingIds = await db.projects.toCollection().primaryKeys()
-      const orphanedIds = existingIds.filter(
-        (id) => !projectIds.includes(id as number),
-      )
-      if (orphanedIds.length > 0) {
-        await db.projects.bulkDelete(orphanedIds)
-      }
-    })
-
-    console.log(
-      `[Persistence] Saved workspace with ${projectIds.length} project(s)`,
-    )
-    return true
-  } catch (error) {
-    console.error('[Persistence] Failed to save workspace:', error)
-    return false
-  }
-}
-
-/**
  * Load workspace data from IndexedDB and initialize Legend State stores
  * @returns Promise that resolves when load is complete
  */

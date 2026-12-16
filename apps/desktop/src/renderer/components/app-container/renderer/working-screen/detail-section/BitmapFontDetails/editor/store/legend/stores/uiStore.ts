@@ -26,7 +26,6 @@ export interface UiData {
 
   // Preview mode
   previewText: string
-  showPreview: boolean
   previewScale: number
   previewOffsetX: number
   previewOffsetY: number
@@ -61,7 +60,6 @@ function createDefaultUi(): UiData {
     width: 512,
     height: 512,
     previewText: DEFAULT_PREVIEW_TEXT,
-    showPreview: false,
     previewScale: 1,
     previewOffsetX: 0,
     previewOffsetY: 0,
@@ -199,13 +197,6 @@ export function setPreviewText(text: string): void {
 }
 
 /**
- * Set show preview mode
- */
-export function setShowPreview(showPreview: boolean): void {
-  uiStore$.ui.showPreview.set(showPreview)
-}
-
-/**
  * Set dark background
  */
 export function setIsDarkBg(dark: boolean): void {
@@ -340,7 +331,6 @@ export function getDimensions(): { width: number; height: number } {
  */
 export function getPreviewState(): {
   previewText: string
-  showPreview: boolean
   previewScale: number
   previewOffsetX: number
   previewOffsetY: number
@@ -348,7 +338,6 @@ export function getPreviewState(): {
   const ui = uiStore$.ui.get()
   return {
     previewText: ui.previewText,
-    showPreview: ui.showPreview,
     previewScale: ui.previewScale,
     previewOffsetX: ui.previewOffsetX,
     previewOffsetY: ui.previewOffsetY,

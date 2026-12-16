@@ -4627,6 +4627,14 @@ export const Extensions = ($root.Extensions = (() => {
    * @instance
    */
   Extensions.prototype.xFractional = 0
+  Extensions.prototype.outputFontSize = 0
+  Extensions.prototype.outputLineHeight = 0
+  Extensions.prototype.minFontSize = 0
+  Extensions.prototype.maxFontSize = 0
+  Extensions.prototype.glyphGroups = ''
+  Extensions.prototype.scaleStrokeWithFont = false
+  Extensions.prototype.scaleShadowWithFont = false
+  Extensions.prototype.scaleInnerShadowWithFont = false
 
   /**
    * Creates a new Extensions instance using the specified properties.
@@ -4656,6 +4664,22 @@ export const Extensions = ($root.Extensions = (() => {
       Object.hasOwnProperty.call(message, 'xFractional')
     )
       writer.uint32(/* id 1, wireType 0 =*/ 8).int32(message.xFractional)
+    if (message.outputFontSize != null && Object.hasOwnProperty.call(message, 'outputFontSize'))
+      writer.uint32(16).int32(message.outputFontSize)
+    if (message.outputLineHeight != null && Object.hasOwnProperty.call(message, 'outputLineHeight'))
+      writer.uint32(24).int32(message.outputLineHeight)
+    if (message.minFontSize != null && Object.hasOwnProperty.call(message, 'minFontSize'))
+      writer.uint32(32).int32(message.minFontSize)
+    if (message.maxFontSize != null && Object.hasOwnProperty.call(message, 'maxFontSize'))
+      writer.uint32(40).int32(message.maxFontSize)
+    if (message.glyphGroups != null && Object.hasOwnProperty.call(message, 'glyphGroups'))
+      writer.uint32(50).string(message.glyphGroups)
+    if (message.scaleStrokeWithFont != null && Object.hasOwnProperty.call(message, 'scaleStrokeWithFont'))
+      writer.uint32(56).bool(message.scaleStrokeWithFont)
+    if (message.scaleShadowWithFont != null && Object.hasOwnProperty.call(message, 'scaleShadowWithFont'))
+      writer.uint32(64).bool(message.scaleShadowWithFont)
+    if (message.scaleInnerShadowWithFont != null && Object.hasOwnProperty.call(message, 'scaleInnerShadowWithFont'))
+      writer.uint32(72).bool(message.scaleInnerShadowWithFont)
     return writer
   }
 
@@ -4695,6 +4719,38 @@ export const Extensions = ($root.Extensions = (() => {
           message.xFractional = reader.int32()
           break
         }
+        case 2: {
+          message.outputFontSize = reader.int32()
+          break
+        }
+        case 3: {
+          message.outputLineHeight = reader.int32()
+          break
+        }
+        case 4: {
+          message.minFontSize = reader.int32()
+          break
+        }
+        case 5: {
+          message.maxFontSize = reader.int32()
+          break
+        }
+        case 6: {
+          message.glyphGroups = reader.string()
+          break
+        }
+        case 7: {
+          message.scaleStrokeWithFont = reader.bool()
+          break
+        }
+        case 8: {
+          message.scaleShadowWithFont = reader.bool()
+          break
+        }
+        case 9: {
+          message.scaleInnerShadowWithFont = reader.bool()
+          break
+        }
         default:
           reader.skipType(tag & 7)
           break
@@ -4732,6 +4788,14 @@ export const Extensions = ($root.Extensions = (() => {
     if (message.xFractional != null && message.hasOwnProperty('xFractional'))
       if (!$util.isInteger(message.xFractional))
         return 'xFractional: integer expected'
+    for (const field of ['outputFontSize', 'outputLineHeight', 'minFontSize', 'maxFontSize'])
+      if (message[field] != null && message.hasOwnProperty(field) && !$util.isInteger(message[field]))
+        return `${field}: integer expected`
+    if (message.glyphGroups != null && message.hasOwnProperty('glyphGroups'))
+      if (!$util.isString(message.glyphGroups)) return 'glyphGroups: string expected'
+    for (const field of ['scaleStrokeWithFont', 'scaleShadowWithFont', 'scaleInnerShadowWithFont'])
+      if (message[field] != null && message.hasOwnProperty(field) && typeof message[field] !== 'boolean')
+        return `${field}: boolean expected`
     return null
   }
 
@@ -4747,6 +4811,14 @@ export const Extensions = ($root.Extensions = (() => {
     if (object instanceof $root.Extensions) return object
     let message = new $root.Extensions()
     if (object.xFractional != null) message.xFractional = object.xFractional | 0
+    if (object.outputFontSize != null) message.outputFontSize = object.outputFontSize | 0
+    if (object.outputLineHeight != null) message.outputLineHeight = object.outputLineHeight | 0
+    if (object.minFontSize != null) message.minFontSize = object.minFontSize | 0
+    if (object.maxFontSize != null) message.maxFontSize = object.maxFontSize | 0
+    if (object.glyphGroups != null) message.glyphGroups = String(object.glyphGroups)
+    if (object.scaleStrokeWithFont != null) message.scaleStrokeWithFont = Boolean(object.scaleStrokeWithFont)
+    if (object.scaleShadowWithFont != null) message.scaleShadowWithFont = Boolean(object.scaleShadowWithFont)
+    if (object.scaleInnerShadowWithFont != null) message.scaleInnerShadowWithFont = Boolean(object.scaleInnerShadowWithFont)
     return message
   }
 
@@ -4762,9 +4834,35 @@ export const Extensions = ($root.Extensions = (() => {
   Extensions.toObject = function toObject(message, options) {
     if (!options) options = {}
     let object = {}
-    if (options.defaults) object.xFractional = 0
+    if (options.defaults) {
+      object.xFractional = 0
+      object.outputFontSize = 0
+      object.outputLineHeight = 0
+      object.minFontSize = 0
+      object.maxFontSize = 0
+      object.glyphGroups = ''
+      object.scaleStrokeWithFont = false
+      object.scaleShadowWithFont = false
+      object.scaleInnerShadowWithFont = false
+    }
     if (message.xFractional != null && message.hasOwnProperty('xFractional'))
       object.xFractional = message.xFractional
+    if (message.outputFontSize != null && message.hasOwnProperty('outputFontSize'))
+      object.outputFontSize = message.outputFontSize
+    if (message.outputLineHeight != null && message.hasOwnProperty('outputLineHeight'))
+      object.outputLineHeight = message.outputLineHeight
+    if (message.minFontSize != null && message.hasOwnProperty('minFontSize'))
+      object.minFontSize = message.minFontSize
+    if (message.maxFontSize != null && message.hasOwnProperty('maxFontSize'))
+      object.maxFontSize = message.maxFontSize
+    if (message.glyphGroups != null && message.hasOwnProperty('glyphGroups'))
+      object.glyphGroups = message.glyphGroups
+    if (message.scaleStrokeWithFont != null && message.hasOwnProperty('scaleStrokeWithFont'))
+      object.scaleStrokeWithFont = message.scaleStrokeWithFont
+    if (message.scaleShadowWithFont != null && message.hasOwnProperty('scaleShadowWithFont'))
+      object.scaleShadowWithFont = message.scaleShadowWithFont
+    if (message.scaleInnerShadowWithFont != null && message.hasOwnProperty('scaleInnerShadowWithFont'))
+      object.scaleInnerShadowWithFont = message.scaleInnerShadowWithFont
     return object
   }
 

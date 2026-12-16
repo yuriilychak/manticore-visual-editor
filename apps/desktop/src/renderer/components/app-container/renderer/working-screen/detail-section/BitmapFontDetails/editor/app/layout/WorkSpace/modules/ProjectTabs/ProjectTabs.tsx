@@ -5,6 +5,7 @@ import {
   setProjectNameAction,
   setWorkspaceProjectName,
   useActiveProjectId,
+  useGlyphGroups,
   useProjectList,
 } from 'src/store/legend'
 import {
@@ -19,6 +20,7 @@ const ProjectTabs: FunctionComponent = () => {
   const { palette, shadows } = useTheme()
   const namedList = useProjectList()
   const activeId = useActiveProjectId()
+  const firstGroupName = useGlyphGroups()[0]?.name
   const [isSwitching, setIsSwitching] = useState(false)
 
   const handleChange = useCallback(async (_e: unknown, value: number) => {
@@ -94,10 +96,10 @@ const ProjectTabs: FunctionComponent = () => {
         return (
           <ProjectTab
             useRemove={namedList.length > 1}
-            name={item.name}
+            name={item.id === activeId ? firstGroupName || item.name : item.name}
             value={item.id}
             key={item.id}
-            onRename={handleRename}
+            onRename={item.id === activeId && firstGroupName ? undefined : handleRename}
             onRemove={handleRemove}
           />
         )

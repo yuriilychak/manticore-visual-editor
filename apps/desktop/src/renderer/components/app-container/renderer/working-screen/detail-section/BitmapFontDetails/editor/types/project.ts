@@ -30,7 +30,11 @@ export interface Project {
   layout: LayoutData
   globalAdjustMetric?: MetricData
   extensions?: {
-    xFractional?: number
+    outputFontSize?: number
+    outputLineHeight?: number
+    minFontSize?: number
+    maxFontSize?: number
+    glyphGroups?: string
   }
   ui?: { previewText?: string }
 }

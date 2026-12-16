@@ -3,16 +3,14 @@ import { FunctionComponent } from 'react'
 
 import LeftBar from '../LeftBar'
 import RightBar from '../RightBar'
-import TitleBar from '../TitleBar'
 import WorkSpace from '../WorkSpace'
 import UpdateToast from './UpdateToast'
 
 type WrapProps = {
   embedded?: boolean
-  onSave?: () => Promise<void>
 }
 
-const Wrap: FunctionComponent<WrapProps> = ({ embedded = false, onSave }) => {
+const Wrap: FunctionComponent<WrapProps> = ({ embedded = false }) => {
   return (
     <Box
       sx={{
@@ -22,7 +20,6 @@ const Wrap: FunctionComponent<WrapProps> = ({ embedded = false, onSave }) => {
         flexDirection: 'column',
       }}
     >
-      <TitleBar embedded={embedded} onSave={onSave} />
       {!embedded && <UpdateToast />}
       <Box
         sx={{

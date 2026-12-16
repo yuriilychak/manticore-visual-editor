@@ -1868,6 +1868,14 @@ export class Ui implements IUi {
 export interface IExtensions {
   /** Extensions xFractional */
   xFractional?: number | null
+  outputFontSize?: number | null
+  outputLineHeight?: number | null
+  minFontSize?: number | null
+  maxFontSize?: number | null
+  glyphGroups?: string | null
+  scaleStrokeWithFont?: boolean | null
+  scaleShadowWithFont?: boolean | null
+  scaleInnerShadowWithFont?: boolean | null
 }
 
 /** Represents an Extensions. */
@@ -1880,6 +1888,14 @@ export class Extensions implements IExtensions {
 
   /** Extensions xFractional. */
   public xFractional: number
+  public outputFontSize: number
+  public outputLineHeight: number
+  public minFontSize: number
+  public maxFontSize: number
+  public glyphGroups: string
+  public scaleStrokeWithFont: boolean
+  public scaleShadowWithFont: boolean
+  public scaleInnerShadowWithFont: boolean
 
   /**
    * Creates a new Extensions instance using the specified properties.

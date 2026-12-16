@@ -176,6 +176,14 @@ message Ui {
 
 message Extensions {
   int32 xFractional = 1;
+  int32 outputFontSize = 2;
+  int32 outputLineHeight = 3;
+  int32 minFontSize = 4;
+  int32 maxFontSize = 5;
+  string glyphGroups = 6;
+  bool scaleStrokeWithFont = 7;
+  bool scaleShadowWithFont = 8;
+  bool scaleInnerShadowWithFont = 9;
 }
 
 message Project {

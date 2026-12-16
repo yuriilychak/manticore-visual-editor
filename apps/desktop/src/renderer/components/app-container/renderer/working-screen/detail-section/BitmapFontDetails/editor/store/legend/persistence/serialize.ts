@@ -53,7 +53,14 @@ export interface SerializableProject extends IProject {
   globalAdjustMetric: IMetric
   ui: IUi
   extensions: {
-    xFractional: number
+    outputFontSize: number
+    outputLineHeight: number
+    minFontSize: number
+    maxFontSize: number
+    glyphGroups: string
+    scaleStrokeWithFont: boolean
+    scaleShadowWithFont: boolean
+    scaleInnerShadowWithFont: boolean
   }
 }
 
@@ -325,7 +332,14 @@ export function serializeProject(): SerializableProject {
     globalAdjustMetric: serializeMetric(globalAdjustMetric),
     ui: serializeUi(),
     extensions: {
-      xFractional: styleStore$.xFractional.get(),
+      outputFontSize: styleStore$.outputFont.size.get(),
+      outputLineHeight: styleStore$.outputFont.lineHeight.get(),
+      minFontSize: styleStore$.outputFont.sizeRange[0].get(),
+      maxFontSize: styleStore$.outputFont.sizeRange[1].get(),
+      glyphGroups: JSON.stringify(projectStore$.glyphGroups.get()),
+      scaleStrokeWithFont: styleStore$.style.stroke.scaleWithFont.get(),
+      scaleShadowWithFont: styleStore$.style.shadow.scaleWithFont.get(),
+      scaleInnerShadowWithFont: styleStore$.style.innerShadow.scaleWithFont.get(),
     },
   }
 }

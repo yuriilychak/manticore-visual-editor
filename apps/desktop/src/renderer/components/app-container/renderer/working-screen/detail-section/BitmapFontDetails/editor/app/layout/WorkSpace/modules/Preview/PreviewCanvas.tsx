@@ -1,8 +1,10 @@
 import Box from '@mui/material/Box'
+import { selectBitmapFontLevel } from '@snowb/export-core'
 import {
   FunctionComponent,
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react'
@@ -12,15 +14,13 @@ import { darkBgPixel, lightBgPixel } from 'src/app/theme/bgPixel'
 import {
   clearSelection,
   getGlyphForLetter,
-  setIsDarkBg,
   setPreviewTransform,
   setShowBaselines,
   useFontBaselines,
-  useFontLineHeight,
-  useFontSize,
+  useGlyphGroups,
+  useOutputFont,
   useGlobalAdjustMetric,
   useGlyphDataVersion,
-  useIsDarkBg,
   useIsPacking,
   usePackCanvases,
   usePadding,
@@ -29,6 +29,7 @@ import {
   useShowBaselines,
 } from 'src/store/legend'
 import type { FontGlyphData, ImageGlyphData } from 'src/store/legend'
+import type { CombinedFontPreview } from '../MainView/useCombinedFontPreview'
 
 import LetterList from './LetterList'
 
@@ -55,12 +56,12 @@ interface PreviewData {
 // usePreviewDraw (canvas drawing logic) hooks to reduce component size.
 // Currently deferred due to tight coupling between canvas ref, multiple
 // store subscriptions, and interdependent useEffect chains.
-const PreviewCanvas: FunctionComponent = () => {
-  const fontSize = useFontSize()
-  const lineHeight = useFontLineHeight()
+const PreviewCanvas: FunctionComponent<{ font: CombinedFontPreview | null; fontSize: number; isDarkBg: boolean }> = ({ font, fontSize, isDarkBg }) => {
+  const outputFont = useOutputFont()
+  const groups = useGlyphGroups()
   const effectiveFontSize = fontSize
-  const effectiveLineHeight = lineHeight
-  const sizeRatio = 1
+  const effectiveLineHeight = outputFont.lineHeight / outputFont.size
+  const sizeRatio = fontSize / outputFont.size
   const { middle, hanging, top, alphabetic, ideographic, bottom } =
     useFontBaselines()
   const padding = usePadding()
@@ -73,6 +74,18 @@ const PreviewCanvas: FunctionComponent = () => {
     offsetY: previewOffsetY,
   } = usePreviewTransform()
   const previewText = usePreviewText()
+  const mipGlyphs = useMemo(() => {
+    if (!font) return null
+    const level = selectBitmapFontLevel({
+      version: 1,
+      baseSize: outputFont.size,
+      selection: 'nearest-logarithmic',
+      atlas: '',
+      levels: font.sizes.map((size) => ({ size, lineHeight: 0, file: '' })),
+    }, fontSize * previewScale)
+    const index = font.sizes.indexOf(level.size)
+    return new Map(font.levels[index].glyphList.map((glyph) => [glyph.letter, glyph]))
+  }, [font, outputFont.size, fontSize, previewScale])
 
   // Subscribe to glyph data version for reactivity (excludes position-only changes)
   const glyphDataVersion = useGlyphDataVersion()
@@ -95,7 +108,6 @@ const PreviewCanvas: FunctionComponent = () => {
     bottom,
   )
 
-  const isDarkBg = useIsDarkBg()
   const isShowBaselines = useShowBaselines()
 
   const [canvas, setCanvas] = useState<HTMLCanvasElement | null>(null)
@@ -177,7 +189,11 @@ const PreviewCanvas: FunctionComponent = () => {
           (globalAdjustMetric.yOffset +
             glyph.adjustMetric.yOffset -
             (isUnEmpty ? glyph.trimOffsetTop : 0) -
-            (isUnEmpty ? padding : 0)) *
+            (isUnEmpty ? padding : 0) +
+            (() => {
+              const group = groups.find((item) => item.text.includes(letter)) ?? groups[0]
+              return group ? (outputFont.lineHeight - group.size * group.lineHeight) / 2 : 0
+            })()) *
           sizeRatio
         const xadvance =
           (Math.ceil(glyph.fontWidth) +
@@ -228,6 +244,8 @@ const PreviewCanvas: FunctionComponent = () => {
     canvas,
     effectiveFontSize,
     effectiveLineHeight,
+    groups,
+    outputFont.lineHeight,
     maxBaseLine,
     minBaseLine,
     previewText,
@@ -274,6 +292,21 @@ const PreviewCanvas: FunctionComponent = () => {
     canvas.style.height = `${data.height}px`
 
     data.list.forEach((item) => {
+      const mipGlyph = mipGlyphs?.get(item.letter)
+      if (font && mipGlyph && mipGlyph.width > 0 && mipGlyph.height > 0) {
+        ctx.drawImage(
+          font.atlas,
+          mipGlyph.x + padding,
+          mipGlyph.y + padding,
+          mipGlyph.width,
+          mipGlyph.height,
+          item.x - data.xOffset,
+          item.y - data.yOffset + drawYOffset,
+          item.glyph.width * dataSizeRatio,
+          item.glyph.height * dataSizeRatio,
+        )
+        return
+      }
       // Use type field instead of instanceof check
       if (item.glyph.type === 'image') {
         const imageGlyph = item.glyph as ImageGlyphData
@@ -309,8 +342,8 @@ const PreviewCanvas: FunctionComponent = () => {
               item.glyph.height,
               item.x - data.xOffset,
               item.y - data.yOffset + drawYOffset,
-              item.glyph.width,
-              item.glyph.height,
+              item.glyph.width * dataSizeRatio,
+              item.glyph.height * dataSizeRatio,
             )
           } catch (error) {
             console.warn(
@@ -371,6 +404,8 @@ const PreviewCanvas: FunctionComponent = () => {
     middle,
     minBaseLine,
     packCanvases,
+    font,
+    mipGlyphs,
     padding,
     previewScale,
     sizeRatio,
@@ -389,11 +424,11 @@ const PreviewCanvas: FunctionComponent = () => {
 
   return (
     <Box
-      aria-hidden
       ref={domRef}
       style={{
         position: 'relative',
         flex: 1,
+        minWidth: 0,
         width: '100%',
         height: '100%',
         overflow: 'hidden',
@@ -414,22 +449,6 @@ const PreviewCanvas: FunctionComponent = () => {
           gap: 1,
         }}
       >
-        <Box
-          title='Toggle background'
-          sx={{
-            width: 24,
-            height: 24,
-            borderRadius: '50%',
-            border: '2px solid rgba(133, 133, 133, 0.7)',
-            cursor: 'pointer',
-            backgroundColor: isDarkBg ? '#272727' : '#ececec',
-            transition: 'background-color 0.2s',
-          }}
-          onClick={(e) => {
-            e.stopPropagation()
-            setIsDarkBg(!isDarkBg)
-          }}
-        />
         <Box
           title='Toggle baselines'
           sx={{

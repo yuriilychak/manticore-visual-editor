@@ -17,7 +17,9 @@ import {
   getProjectInfo,
   importProjectAssets,
   isAssetName,
+  loadProjectBitmapFontData,
   loadProjectFontDetails,
+  loadProjectFontSource,
   loadProjectImageMetadata,
   loadProjectImageSource,
   loadProjectSpritesheets,
@@ -32,6 +34,7 @@ import {
   renameProjectBundleFolder,
   renameProjectFolder,
   renameProjectTextureAtlas,
+  saveProjectBitmapFontData,
   saveProjectImageInfo,
   saveProjectSpritesheets,
   saveProjectTextureAtlas} from '@manticore/project';
@@ -228,6 +231,15 @@ ipcMain.handle('project:load-image-source', (_event, projectPath: string, id: nu
 );
 ipcMain.handle('project:load-font-details', (_event, projectPath: string, id: number) =>
   loadProjectFontDetails(projectPath, id)
+);
+ipcMain.handle('project:load-font-source', (_event, projectPath: string, id: number) =>
+  loadProjectFontSource(projectPath, id)
+);
+ipcMain.handle('project:load-bitmap-font-data', (_event, projectPath: string, id: number) =>
+  loadProjectBitmapFontData(projectPath, id)
+);
+ipcMain.handle('project:save-bitmap-font-data', (_event, projectPath: string, id: number, data: Uint8Array) =>
+  saveProjectBitmapFontData(projectPath, id, data)
 );
 ipcMain.handle('project:has-asset-folder', async (_event, projectPath: string, id: number) =>
   Boolean(await getProjectAssetFolderPath(projectPath, id))

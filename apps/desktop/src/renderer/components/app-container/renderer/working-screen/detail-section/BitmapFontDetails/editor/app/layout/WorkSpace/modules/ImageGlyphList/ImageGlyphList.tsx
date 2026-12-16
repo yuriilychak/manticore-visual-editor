@@ -13,7 +13,7 @@ const ImageGlyphList: FunctionComponent = () => {
         width: '100%',
         display: 'flex',
         flexWrap: 'wrap',
-        gap: 8,
+        gap: 1,
       }}
     >
       {imageGlyphs.map((glyph, index) => (

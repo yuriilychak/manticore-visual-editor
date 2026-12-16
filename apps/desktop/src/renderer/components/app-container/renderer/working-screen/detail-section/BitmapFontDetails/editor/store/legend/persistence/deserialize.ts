@@ -11,6 +11,7 @@
  * - Initialize pattern texture images
  */
 import { batch, opaqueObject } from '@legendapp/state'
+import { getGroupsText, parseGlyphGroups } from '../glyphGroups'
 import type { IProject } from 'src/file/conversion/fileTypes/sbf/proto/1.3.0/project'
 import { uint8ArrayToArrayBuffer } from '@snowb/project-codec'
 import { createAdaptedFont, type AdaptedFont } from '@snowb/font-core'
@@ -21,7 +22,7 @@ import {
   generateImageGlyphUid,
   glyphStore$,
 } from '../glyphStore'
-import { setCurrentProject } from '../projectStore'
+import { setCurrentProject, setGlyphGroups } from '../projectStore'
 import { initializeLayoutStore } from '../stores/layoutStore'
 import type { MetricData } from '../stores/styleStore'
 import {
@@ -348,6 +349,7 @@ function deserializeStroke(
   return {
     ...fill,
     width: data?.width ?? 1,
+    scaleWithFont: false,
     lineCap: (data?.lineCap as CanvasLineCap) ?? 'round',
     lineJoin: (data?.lineJoin as CanvasLineJoin) ?? 'round',
     strokeType: (data?.strokeType as 0 | 1 | 2) ?? 0,
@@ -368,6 +370,7 @@ function deserializeShadow(
     blur: data?.blur ?? 1,
     offsetX: data?.offsetX ?? 1,
     offsetY: data?.offsetY ?? 1,
+    scaleWithFont: false,
   }
 }
 
@@ -554,12 +557,21 @@ export async function deserializeProject(data: DecodedProject): Promise<void> {
   console.log(`[Deserialize] Processing: ${data.name ?? 'Unnamed'}`)
 
   try {
+    const groups = parseGlyphGroups(data.extensions?.glyphGroups, data.text ?? '')
     // Deserialize style (async due to font loading)
     // Note: Protocol Buffer types use `| null` while our helpers use `| undefined`
     // Type assertions are safe here as the structure is compatible
     const style = await deserializeStyle(
       data.style as Parameters<typeof deserializeStyle>[0],
     )
+    style.stroke.scaleWithFont = data.extensions?.scaleStrokeWithFont ?? false
+    style.shadow.scaleWithFont = data.extensions?.scaleShadowWithFont ?? false
+    style.innerShadow.scaleWithFont = data.extensions?.scaleInnerShadowWithFont ?? false
+    if (!data.extensions?.glyphGroups && groups[0]) {
+      groups[0].size = Math.max(1, Math.min(255, style.font.size))
+      groups[0].lineHeight = style.font.lineHeight
+      groups[0].sharp = style.font.sharp
+    }
 
     // Deserialize glyphs
     const glyphs = deserializeGlyphs(
@@ -580,14 +592,23 @@ export async function deserializeProject(data: DecodedProject): Promise<void> {
       setCurrentProject({
         id: data.id ?? Date.now(),
         name: data.name ?? 'Unnamed',
-        text: data.text ?? '',
+        text: getGroupsText(groups),
       })
+      setGlyphGroups(groups)
 
       // Set style store
+      const outputFontSize = Math.max(1, Math.min(255, data.extensions?.outputFontSize || style.font.size))
       initializeStyleStore({
         style,
         globalAdjustMetric,
-        xFractional: data.extensions?.xFractional ?? 0,
+        outputFont: {
+          size: outputFontSize,
+          lineHeight: data.extensions?.outputLineHeight || Math.round(style.font.size * style.font.lineHeight),
+          sizeRange: [
+            Math.max(1, Math.min(outputFontSize, data.extensions?.minFontSize || outputFontSize)),
+            Math.max(outputFontSize, Math.min(255, data.extensions?.maxFontSize || outputFontSize)),
+          ],
+        },
       })
 
       // Set layout store

@@ -32,8 +32,11 @@ export {
   getMaxBaseLine,
   updateBaselines,
   addFont,
-  removeFont,
+  selectMainFont,
   setFontSize,
+  setOutputFontSize,
+  setOutputLineHeight,
+  setFontSizeRange,
   setLineHeight,
   setSharp,
   // Fill actions
@@ -110,7 +113,6 @@ export {
   setOffset,
   // Preview actions
   setPreviewText,
-  setShowPreview,
   setPreviewTransform,
   setPreviewScale,
   setPreviewOffset,
