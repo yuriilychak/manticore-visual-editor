@@ -28,6 +28,8 @@ const Wrap: FunctionComponent<WrapProps> = ({ embedded = false }) => {
           position: 'relative',
           height: 0,
           overflow: 'hidden',
+          gap: '4px',
+          p: '4px',
         }}
       >
         <LeftBar />

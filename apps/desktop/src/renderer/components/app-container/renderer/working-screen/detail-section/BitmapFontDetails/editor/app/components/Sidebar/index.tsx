@@ -27,7 +27,7 @@ const Sidebar: FunctionComponent<SidebarProps> = ({
       }}
     >
       <Box sx={{ bgcolor: 'background.sidebar', boxShadow: 2, p: 2 }}>
-        <Typography variant='subtitle2'>{title}</Typography>
+        <Typography variant='body1'>{title}</Typography>
       </Box>
       <Box flex={1} height={0} overflow='hidden auto'>
         {childArray.map((child, index) => (

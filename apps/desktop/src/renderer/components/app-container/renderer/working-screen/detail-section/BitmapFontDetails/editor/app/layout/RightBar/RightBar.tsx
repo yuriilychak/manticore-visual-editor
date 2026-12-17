@@ -1,3 +1,4 @@
+import Box from '@mui/material/Box'
 import { FunctionComponent } from 'react'
 import Sidebar from 'src/app/components/Sidebar'
 import FillConfig from 'src/app/layout/RightBar/components/FillConfig'
@@ -8,13 +9,21 @@ import StrokeConfig from 'src/app/layout/RightBar/components/StrokeConfig'
 
 const RightBar: FunctionComponent = () => {
   return (
-    <Sidebar title='Style Config' width='300px'>
-      <FillConfig />
-      <StrokeConfig />
-      <ShadowConfig />
-      <InnerShadowConfig />
-      <ImageGlyphConfig />
-    </Sidebar>
+    <Box sx={{ display: 'flex', flexDirection: 'column', width: '300px', minHeight: 0, gap: '4px' }}>
+      <Box sx={{ display: 'flex', flex: 1, minHeight: 0 }}>
+        <Sidebar title='Style Config' width='100%'>
+          <FillConfig />
+          <StrokeConfig />
+          <ShadowConfig />
+          <InnerShadowConfig />
+        </Sidebar>
+      </Box>
+      <Box sx={{ display: 'flex', flex: 1, minHeight: 0 }}>
+        <Sidebar title='Image Glyphs' width='100%'>
+          <ImageGlyphConfig />
+        </Sidebar>
+      </Box>
+    </Box>
   )
 }
 

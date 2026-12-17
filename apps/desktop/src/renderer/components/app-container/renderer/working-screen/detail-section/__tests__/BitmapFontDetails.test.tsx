@@ -46,7 +46,7 @@ test('shows a bitmap font preview panel with an edit button', async () => {
   expect(preview).toHaveTextContent('details.bitmapFontPreviewUnavailable');
   expect(screen.getByRole('button', { name: 'common.edit' })).toBeEnabled();
   fireEvent.click(screen.getByRole('button', { name: 'common.edit' }));
-  expect(screen.getByRole('dialog')).toBeInTheDocument();
+  expect(screen.getByRole('dialog', { name: 'bitmapFont.editorTitle' })).toBeInTheDocument();
   expect(await screen.findByTestId('bitmap-font-app')).toHaveAttribute('data-name', 'UI bitmap');
   expect(screen.queryByTitle('UI bitmap')).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'common.close' }));

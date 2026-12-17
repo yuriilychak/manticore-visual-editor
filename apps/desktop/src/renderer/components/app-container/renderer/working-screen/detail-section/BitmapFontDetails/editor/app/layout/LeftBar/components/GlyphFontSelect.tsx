@@ -13,7 +13,18 @@ const GlyphFontSelect: FunctionComponent<{ sourceIndex: number | null; onChange:
   )
 
   return (
-    <FormControl fullWidth size='small'>
+    <FormControl
+      fullWidth
+      size='small'
+      sx={{
+        '& .MuiOutlinedInput-root': { height: 24 },
+        '& .MuiInputLabel-root': { fontSize: '0.75rem' },
+        '& .MuiInputLabel-sizeSmall:not(.MuiInputLabel-shrink)': {
+          transform: 'translate(9px, 4px) scale(1)',
+        },
+        '& .MuiSelect-select': { px: 1, py: 0, fontSize: '0.75rem' },
+      }}
+    >
       <InputLabel id={labelId}>Font for charset</InputLabel>
       <Select
         labelId={labelId}

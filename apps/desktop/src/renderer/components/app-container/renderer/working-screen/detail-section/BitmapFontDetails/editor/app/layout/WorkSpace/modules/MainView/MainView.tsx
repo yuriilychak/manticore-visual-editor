@@ -5,13 +5,11 @@ import { useLayout, usePackFailed } from 'src/store/legend'
 import { MAX_ATLAS_SIZE } from 'src/store/legend/atlasLimits'
 
 import PackView from '../PackView'
-import Preview from '../Preview'
-import { useCombinedFontPreview } from './useCombinedFontPreview'
+import type { CombinedFontPreview } from './useCombinedFontPreview'
 
-const MainView: FunctionComponent = () => {
+const MainView: FunctionComponent<{ font: CombinedFontPreview | null; error: string | null }> = ({ font, error }) => {
   const packFailed = usePackFailed()
   const { packWidth } = useLayout()
-  const { font, error } = useCombinedFontPreview()
 
   return (
     <Box
@@ -60,7 +58,6 @@ const MainView: FunctionComponent = () => {
         </Box>
       ) : null}
       <PackView font={font} />
-      <Preview font={font} />
     </Box>
   )
 }

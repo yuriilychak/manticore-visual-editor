@@ -1,4 +1,5 @@
 import Box from '@mui/material/Box'
+import CircularProgress from '@mui/material/CircularProgress'
 import {
   FunctionComponent,
   useCallback,
@@ -19,7 +20,6 @@ import {
   useUiTransform,
 } from 'src/store/legend'
 import type { CombinedFontPreview } from '../MainView/useCombinedFontPreview'
-import ControllerBar from '../ControllerBar'
 
 const PackCanvas: FunctionComponent<{ font: CombinedFontPreview | null }> = ({ font }) => {
   const isDarkBg = useIsDarkBg()
@@ -134,7 +134,6 @@ const PackCanvas: FunctionComponent<{ font: CombinedFontPreview | null }> = ({ f
 
   return (
     <Box
-      aria-hidden
       ref={domRef}
       sx={{
         position: 'relative',
@@ -151,6 +150,7 @@ const PackCanvas: FunctionComponent<{ font: CombinedFontPreview | null }> = ({ f
       onMouseDown={handleMouseDown}
     >
       <Box
+        aria-hidden
         sx={{
           position: 'absolute',
           left: '50%',
@@ -198,7 +198,15 @@ const PackCanvas: FunctionComponent<{ font: CombinedFontPreview | null }> = ({ f
             )
           })}
       </Box>
-      <ControllerBar />
+      {isPacking && (
+        <Box
+          aria-label='Regenerating atlas'
+          role='status'
+          sx={{ position: 'absolute', inset: 0, zIndex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none', color: '#fff' }}
+        >
+          <CircularProgress color='inherit' size={40} />
+        </Box>
+      )}
     </Box>
   )
 }

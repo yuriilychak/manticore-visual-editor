@@ -27,8 +27,18 @@ const RightBarSection: FunctionComponent<RightBarSectionProps> = ({ title, enabl
       square
       sx={{ bgcolor: 'transparent', '&:before': { display: 'none' } }}
     >
-      <AccordionSummary expandIcon={<ExpandMoreIcon />} sx={{ px: 2 }}>
-        {typeof title === 'string' ? <Typography>{title}</Typography> : title}
+      <AccordionSummary
+        expandIcon={<ExpandMoreIcon />}
+        sx={{
+          px: 2,
+          minHeight: 32,
+          '&.Mui-expanded': { minHeight: 32 },
+          '& .MuiAccordionSummary-content': { my: 0 },
+          '& .MuiAccordionSummary-content.Mui-expanded': { my: 0 },
+          '& .MuiFormControlLabel-label': { typography: 'subtitle2' },
+        }}
+      >
+        {typeof title === 'string' ? <Typography variant='subtitle2'>{title}</Typography> : title}
       </AccordionSummary>
       <AccordionDetails sx={{ p: 0 }}>{children}</AccordionDetails>
     </Accordion>

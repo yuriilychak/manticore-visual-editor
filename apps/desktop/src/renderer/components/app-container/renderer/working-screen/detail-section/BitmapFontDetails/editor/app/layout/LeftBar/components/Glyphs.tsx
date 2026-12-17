@@ -72,6 +72,10 @@ const GlyphGroupFields: FunctionComponent<{ group: GlyphGroup }> = ({ group }) =
         onChange={handleInput}
         onCompositionStart={() => setIsIME(true)}
         onCompositionEnd={handleCompositionEnd}
+        sx={{
+          '& .MuiInputLabel-root': { fontSize: '0.75rem' },
+          '& .MuiInputBase-inputMultiline': { fontSize: '0.75rem' },
+        }}
         slotProps={{ htmlInput: { spellCheck: false } }}
       />
     </Box>
@@ -90,10 +94,29 @@ const Glyphs: FunctionComponent = () => {
           multiple
           freeSolo
           filterSelectedOptions
+          sx={{
+            '& .MuiInputLabel-root': { fontSize: '0.75rem' },
+            '& .MuiInputLabel-sizeSmall:not(.MuiInputLabel-shrink)': {
+              transform: 'translate(9px, 4px) scale(1)',
+            },
+            '& .MuiOutlinedInput-root.MuiInputBase-sizeSmall': { minHeight: 24, py: 0 },
+            '& .MuiAutocomplete-input': { fontSize: '0.75rem', py: '2px !important' },
+            '& .MuiAutocomplete-tag': { my: '1px' },
+          }}
           options={Object.keys(CHARSET_PRESETS)}
           value={names}
           renderTags={(selected, getTagProps) => selected.map((name, index) => (
-            <Chip size='small' label={name} {...getTagProps({ index })} key={name} />
+            <Chip
+              size='small'
+              label={name}
+              {...getTagProps({ index })}
+              key={name}
+              sx={{
+                height: 18,
+                '& .MuiChip-label': { px: 0.75, fontSize: '0.7rem' },
+                '& .MuiChip-deleteIcon': { fontSize: 14, mr: 0.25 },
+              }}
+            />
           ))}
           onChange={(_event, selected) => {
             for (const name of names) if (!selected.includes(name)) removeGlyphGroup(name)

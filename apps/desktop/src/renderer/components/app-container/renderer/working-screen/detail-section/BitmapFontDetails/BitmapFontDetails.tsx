@@ -87,10 +87,10 @@ const BitmapFontDetails: FC<{ item: ProjectContent }> = ({ item }) => {
       <FolderBundleDetails item={item} />
       <Dialog fullScreen onClose={closeEditor} open={editorOpen}>
         <DialogTitle sx={{ alignItems: 'center', display: 'flex', justifyContent: 'space-between' }}>
-          {item.name}
+          {t('bitmapFont.editorTitle')}
           <IconButton aria-label={t('common.close')} disabled={saving} onClick={closeEditor}><CloseIcon /></IconButton>
         </DialogTitle>
-        <DialogContent sx={{ display: 'flex', overflow: 'hidden', p: '0 !important' }}>
+        <DialogContent sx={{ display: 'flex', overflow: 'hidden', p: '0 8px !important' }}>
           {editorOpen && editorProject && (
             <BitmapFontApp embeddedProject={editorProject} onSave={saveEditor} ref={appRef} />
           )}

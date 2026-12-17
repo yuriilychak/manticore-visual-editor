@@ -16,14 +16,16 @@ const Preview: FunctionComponent<{ font: CombinedFontPreview | null }> = ({ font
   useEffect(() => setFontSize(outputSize), [outputSize])
 
   return (
-    <Box sx={{ display: 'flex', flex: '0 0 160px', minHeight: 0, borderTop: 1, borderColor: 'divider' }}>
-      <Box sx={{ flex: '0 0 300px', minWidth: 0, overflow: 'auto', borderRight: 1, borderColor: 'divider' }}>
-        <PreviewText
-          fontSize={fontSize}
-          onFontSizeChange={setFontSize}
-          isDarkBg={isDarkBg}
-          onToggleBackground={() => setIsDarkBg((current) => !current)}
-        />
+    <Box sx={{ display: 'flex', flex: '0 0 160px', minHeight: 0, bgcolor: 'background.paper' }}>
+      <Box sx={{ flex: '0 0 300px', minWidth: 0, height: '100%', display: 'flex', flexDirection: 'column', overflow: 'auto', borderRight: 1, borderColor: 'divider' }}>
+        <Box sx={{ display: 'flex', flex: 1, minHeight: '100%' }}>
+          <PreviewText
+            fontSize={fontSize}
+            onFontSizeChange={setFontSize}
+            isDarkBg={isDarkBg}
+            onToggleBackground={() => setIsDarkBg((current) => !current)}
+          />
+        </Box>
         <PreviewMetric />
         <PreviewKerning />
       </Box>

@@ -7,6 +7,7 @@ import Paper from '@mui/material/Paper'
 import Popper from '@mui/material/Popper'
 import Slider from '@mui/material/Slider'
 import { FunctionComponent, useRef, useState } from 'react'
+import PackSizeBar from '../PackView/PackSizeBar'
 import {
   setIsDarkBg,
   setTransform,
@@ -49,32 +50,29 @@ const ControllerBar: FunctionComponent = () => {
   return (
     <Box
       sx={{
-        position: 'absolute',
-        bottom: 12,
-        right: 12,
-        zIndex: 10,
         display: 'flex',
         alignItems: 'center',
+        width: '100%',
         gap: 1,
-        px: 1.5,
-        py: 0.5,
-        borderRadius: 1,
-        bgcolor: 'background.paper',
-        boxShadow: 2,
+        px: 2,
+        py: 1,
+        bgcolor: 'background.sidebar',
       }}
-      onClick={(event) => event.stopPropagation()}
     >
+      <PackSizeBar />
       <Slider
         sx={{
           width: SLIDER_WIDTH,
+          ml: 'auto',
         }}
+        size='small'
         value={scale}
         min={0.01}
         max={10}
         step={0.01}
         onChange={handleChange}
       />
-      <Button ref={anchorRef} onClick={handleToggle}>
+      <Button ref={anchorRef} onClick={handleToggle} sx={{ color: '#fff' }}>
         {`${Math.round(scale * 1000) / 10}%`}
       </Button>
       <Box
