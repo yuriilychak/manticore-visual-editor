@@ -293,9 +293,10 @@ const PreviewCanvas: FunctionComponent<{ font: CombinedFontPreview | null; fontS
 
     data.list.forEach((item) => {
       const mipGlyph = mipGlyphs?.get(item.letter)
-      if (font && mipGlyph && mipGlyph.width > 0 && mipGlyph.height > 0) {
+      const mipAtlas = font?.atlases[mipGlyph?.page ?? 0]
+      if (mipAtlas && mipGlyph && mipGlyph.width > 0 && mipGlyph.height > 0) {
         ctx.drawImage(
-          font.atlas,
+          mipAtlas,
           mipGlyph.x + padding,
           mipGlyph.y + padding,
           mipGlyph.width,

@@ -18,7 +18,7 @@ import {
 const SCALE_PRESETS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 5, 10]
 const SLIDER_WIDTH = '200px'
 
-const ControllerBar: FunctionComponent = () => {
+const ControllerBar: FunctionComponent<{ atlas: HTMLCanvasElement | null }> = ({ atlas }) => {
   const scale = useScale()
   const isDarkBg = useIsDarkBg()
   const [open, setOpen] = useState(false)
@@ -59,7 +59,7 @@ const ControllerBar: FunctionComponent = () => {
         bgcolor: 'background.sidebar',
       }}
     >
-      <PackSizeBar />
+      <PackSizeBar atlas={atlas} />
       <Slider
         sx={{
           width: SLIDER_WIDTH,

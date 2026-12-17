@@ -5,11 +5,12 @@ import type { CombinedFontPreview } from '../MainView/useCombinedFontPreview'
 
 import PackCanvas from './PackCanvas'
 
-const PackView: FunctionComponent<{ font: CombinedFontPreview | null }> = ({ font }) => {
+const PackView: FunctionComponent<{ font: CombinedFontPreview | null; atlasIndex: number }> = ({ font, atlasIndex }) => {
+  const atlas = font?.atlases[atlasIndex] ?? null
   return (
     <Box sx={{ display: 'flex', flex: 1, minHeight: 0, flexDirection: 'column' }}>
-      <PackCanvas font={font} />
-      <ControllerBar />
+      <PackCanvas atlas={atlas} />
+      <ControllerBar atlas={atlas} />
     </Box>
   )
 }

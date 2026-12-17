@@ -1,9 +1,11 @@
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline'
 import Autocomplete from '@mui/material/Autocomplete'
-import Chip from '@mui/material/Chip'
 import Box from '@mui/material/Box'
+import Chip from '@mui/material/Chip'
+import FormControlLabel from '@mui/material/FormControlLabel'
 import IconButton from '@mui/material/IconButton'
 import Slider from '@mui/material/Slider'
+import Switch from '@mui/material/Switch'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import React, { FunctionComponent, useEffect, useState } from 'react'
@@ -14,8 +16,8 @@ import {
   removeGlyphGroup,
   setGlyphGroupText,
   updateGlyphGroup,
-  useGlyphGroups,
   useFontResources,
+  useGlyphGroups,
   type GlyphGroup,
 } from 'src/store/legend'
 
@@ -46,10 +48,15 @@ const GlyphGroupFields: FunctionComponent<{ group: GlyphGroup }> = ({ group }) =
     >
       <Box component='legend' sx={{ pl: 0.5 }}>
         <Typography component='span' variant='body2'>{group.name}</Typography>
-        <IconButton size='small' aria-label={`Remove ${group.name} group`} onClick={() => removeGlyphGroup(group.name)}>
+        <IconButton size='small' aria-label={`Remove ${group.name} group`} disabled={group.name === 'Latin'} onClick={() => removeGlyphGroup(group.name)}>
           <DeleteOutlineIcon fontSize='small' />
         </IconButton>
       </Box>
+      <FormControlLabel
+        control={<Switch size='small' checked={group.useOwnAtlas} disabled={group.name === 'Latin'} onChange={(event) => updateGlyphGroup(group.name, { useOwnAtlas: event.target.checked })} />}
+        label='Use own atlas'
+        sx={{ mx: 0, mb: 2, '& .MuiFormControlLabel-label': { typography: 'body2' } }}
+      />
       <GlyphFontSelect sourceIndex={group.fontSourceIndex} onChange={(fontSourceIndex) => updateGlyphGroup(group.name, { fontSourceIndex })} />
       <Box sx={{ my: 3, display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 1 }}>
         <UnitField label='Font Size' value={group.size} min={1} max={255} onChange={(size) => updateGlyphGroup(group.name, { size })} />
@@ -105,21 +112,25 @@ const Glyphs: FunctionComponent = () => {
           }}
           options={Object.keys(CHARSET_PRESETS)}
           value={names}
-          renderTags={(selected, getTagProps) => selected.map((name, index) => (
-            <Chip
-              size='small'
-              label={name}
-              {...getTagProps({ index })}
-              key={name}
-              sx={{
-                height: 18,
-                '& .MuiChip-label': { px: 0.75, fontSize: '0.7rem' },
-                '& .MuiChip-deleteIcon': { fontSize: 14, mr: 0.25 },
-              }}
-            />
-          ))}
+          renderTags={(selected, getTagProps) => selected.map((name, index) => {
+            const tagProps = getTagProps({ index })
+            return (
+              <Chip
+                size='small'
+                label={name}
+                {...tagProps}
+                onDelete={name === 'Latin' ? undefined : tagProps.onDelete}
+                key={name}
+                sx={{
+                  height: 18,
+                  '& .MuiChip-label': { px: 0.75, fontSize: '0.7rem' },
+                  '& .MuiChip-deleteIcon': { fontSize: 14, mr: 0.25 },
+                }}
+              />
+            )
+          })}
           onChange={(_event, selected) => {
-            for (const name of names) if (!selected.includes(name)) removeGlyphGroup(name)
+            for (const name of names) if (name !== 'Latin' && !selected.includes(name)) removeGlyphGroup(name)
             for (const name of selected) if (!names.includes(name)) addGlyphGroup(name)
           }}
           renderInput={(params) => <TextField {...params} label='Charsets' placeholder='Add preset or custom group' size='small' />}

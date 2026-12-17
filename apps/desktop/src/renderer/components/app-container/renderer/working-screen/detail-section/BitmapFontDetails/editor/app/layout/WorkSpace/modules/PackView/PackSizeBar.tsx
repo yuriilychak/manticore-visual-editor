@@ -1,12 +1,8 @@
 import Box from '@mui/material/Box'
 import { FunctionComponent } from 'react'
 import { MAX_ATLAS_SIZE } from 'src/store/legend/atlasLimits'
-import { useLayout } from 'src/store/legend'
 
-const PackSizeBar: FunctionComponent = () => {
-  const layout = useLayout()
-  const { packWidth, packHeight } = layout
-
+const PackSizeBar: FunctionComponent<{ atlas: HTMLCanvasElement | null }> = ({ atlas }) => {
   return (
     <Box
       sx={{
@@ -16,8 +12,9 @@ const PackSizeBar: FunctionComponent = () => {
         color: '#fff',
       }}
     >
-      {packWidth} x {packHeight} px{' '}
-      {packWidth > MAX_ATLAS_SIZE ? 'required' : 'packed'}
+      {atlas
+        ? `${atlas.width} x ${atlas.height} px ${atlas.width > MAX_ATLAS_SIZE ? 'required' : 'packed'}`
+        : 'Calculating atlas…'}
     </Box>
   )
 }

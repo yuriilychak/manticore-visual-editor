@@ -16,22 +16,23 @@ import {
   setTransform,
   useIsDarkBg,
   useIsPacking,
+  useIsRenderingGlyphs,
   usePackFailed,
   useUiTransform,
 } from 'src/store/legend'
-import type { CombinedFontPreview } from '../MainView/useCombinedFontPreview'
 
-const PackCanvas: FunctionComponent<{ font: CombinedFontPreview | null }> = ({ font }) => {
+const PackCanvas: FunctionComponent<{ atlas: HTMLCanvasElement | null }> = ({ atlas }) => {
   const isDarkBg = useIsDarkBg()
   const isPacking = useIsPacking()
+  const isRenderingGlyphs = useIsRenderingGlyphs()
   const packFailed = usePackFailed()
   const { scale, offsetX, offsetY } = useUiTransform()
-  const packWidth = font?.atlas.width ?? 0
-  const packHeight = font?.atlas.height ?? 0
+  const packWidth = atlas?.width ?? 0
+  const packHeight = atlas?.height ?? 0
   const gridWidth = packWidth
   const gridHeight = packHeight
   const pageCount = 1
-  const packCanvases = font ? [font.atlas] : []
+  const packCanvases = atlas ? [atlas] : []
   const canvasRefs = useRef<HTMLCanvasElement[]>([])
   const domRef = useRef<HTMLDivElement>(null)
   const [refsReady, setRefsReady] = useState(false)
@@ -123,7 +124,7 @@ const PackCanvas: FunctionComponent<{ font: CombinedFontPreview | null }> = ({ f
       }
     }
   }, [
-    font,
+    atlas,
     isPacking,
     packFailed,
     packWidth,
@@ -198,7 +199,7 @@ const PackCanvas: FunctionComponent<{ font: CombinedFontPreview | null }> = ({ f
             )
           })}
       </Box>
-      {isPacking && (
+      {(isPacking || isRenderingGlyphs) && (
         <Box
           aria-label='Regenerating atlas'
           role='status'

@@ -1,10 +1,12 @@
 import { getMipSizes, type ExportProjectData } from '@snowb/export-core'
 import { useEffect, useState } from 'react'
 import { buildFontFamily } from 'src/file/export/buildFontFamily'
-import { getExportProjectData, useIsPacking, useOutputFont, usePackCanvases, usePackFailed } from 'src/store/legend'
+import { getExportProjectData, useGlyphGroups, useIsPacking, useIsRenderingGlyphs, useOutputFont, usePackCanvases, usePackFailed } from 'src/store/legend'
 
 export interface CombinedFontPreview {
   atlas: HTMLCanvasElement
+  atlases: HTMLCanvasElement[]
+  atlasNames: string[]
   levels: ExportProjectData[]
   sizes: number[]
 }
@@ -13,13 +15,16 @@ export function useCombinedFontPreview(): { font: CombinedFontPreview | null; er
   const { size, sizeRange } = useOutputFont()
   const packCanvases = usePackCanvases()
   const isPacking = useIsPacking()
+  const isRenderingGlyphs = useIsRenderingGlyphs()
   const packFailed = usePackFailed()
+  const groups = useGlyphGroups()
   const [font, setFont] = useState<CombinedFontPreview | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    if (isPacking || packFailed || packCanvases.length === 0) {
+    if (isPacking || isRenderingGlyphs || packFailed || packCanvases.length === 0) {
       setFont(null)
+      setError(null)
       return
     }
     let cancelled = false
@@ -28,7 +33,7 @@ export function useCombinedFontPreview(): { font: CombinedFontPreview | null; er
     const sizes = getMipSizes(size, sizeRange[0], sizeRange[1])
     try {
       const project = getExportProjectData()
-      void buildFontFamily(project, sizes).then((result) => {
+      void buildFontFamily(project, sizes, groups).then((result) => {
         if (!cancelled) setFont({ ...result, sizes })
       }).catch((reason: unknown) => {
         if (!cancelled) setError(reason instanceof Error ? reason.message : String(reason))
@@ -37,7 +42,7 @@ export function useCombinedFontPreview(): { font: CombinedFontPreview | null; er
       if (!cancelled) setError(reason instanceof Error ? reason.message : String(reason))
     }
     return () => { cancelled = true }
-  }, [isPacking, packFailed, packCanvases, size, sizeRange[0], sizeRange[1]])
+  }, [isPacking, isRenderingGlyphs, packFailed, packCanvases, groups, size, sizeRange[0], sizeRange[1]])
 
   return { font, error }
 }

@@ -18,6 +18,7 @@ export function addGlyphGroup(name: string): void {
 }
 
 export function removeGlyphGroup(name: string): void {
+  if (name === 'Latin') return
   commit(projectStore$.glyphGroups.get().filter((group) => group.name !== name))
 }
 
@@ -25,7 +26,8 @@ export function setGlyphGroupText(name: string, text: string): void {
   commit(replaceGroupText(projectStore$.glyphGroups.get(), name, text))
 }
 
-export function updateGlyphGroup(name: string, changes: Partial<Pick<GlyphGroup, 'fontSourceIndex' | 'size' | 'lineHeight' | 'sharp'>>): void {
+export function updateGlyphGroup(name: string, changes: Partial<Pick<GlyphGroup, 'fontSourceIndex' | 'size' | 'lineHeight' | 'sharp' | 'useOwnAtlas'>>): void {
+  if (name === 'Latin' && changes.useOwnAtlas !== undefined) changes = { ...changes, useOwnAtlas: false }
   if (changes.size !== undefined) changes = { ...changes, size: Math.max(1, Math.min(255, Math.round(changes.size))) }
   const groups = projectStore$.glyphGroups.get().map((group) => group.name === name ? { ...group, ...changes } : group)
   setGlyphGroups(normalizeGroups(groups))

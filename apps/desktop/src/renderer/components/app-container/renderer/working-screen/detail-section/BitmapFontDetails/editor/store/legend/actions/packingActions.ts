@@ -8,7 +8,7 @@ import {
 } from '@snowb/font-renderer'
 
 import { MAX_ATLAS_SIZE } from '../atlasLimits'
-import type { GlyphGroup } from '../glyphGroups'
+import { getAtlasPageByLetter, getOwnAtlasGroups, type GlyphGroup } from '../glyphGroups'
 import { DEBUG_CONFIG, PERFORMANCE_THRESHOLDS } from '../config'
 import {
   batchUpdateGlyphInfo,
@@ -104,7 +104,6 @@ export function pack(): void {
   setPackFailed(false)
 
   const {
-    page,
     auto,
     width,
     height,
@@ -120,7 +119,15 @@ export function pack(): void {
   )
   validList.sort((a, b) => b.height - a.height)
 
-  const pageCount = Math.max(1, Math.floor(page || 1))
+  const groups = projectStore$.glyphGroups.get()
+  const ownGroups = getOwnAtlasGroups(groups)
+  const pageByLetter = getAtlasPageByLetter(groups)
+  const pageGroups = Array.from({ length: ownGroups.length + 1 }, () => [] as TextRectangle[])
+  for (const rectangle of validList) pageGroups[pageByLetter.get(rectangle.letter) ?? 0].push(rectangle)
+  const nonemptyPages = pageGroups.filter((group) => group.length > 0)
+  if (nonemptyPages.length === 0) nonemptyPages.push([])
+  const pageCount = nonemptyPages.length
+  layoutStore$.layout.page.set(pageCount)
 
   if (DEBUG_CONFIG.logBatchUpdates) {
     console.log(
@@ -130,77 +137,15 @@ export function pack(): void {
 
   resetGlyphPages()
 
-  const pageGroups = distributeGlyphs(validList, pageCount)
-  executePacking(pageGroups, {
+  executePacking(nonemptyPages, {
     auto,
     width,
     height,
     spacing,
     padding,
-    page,
+    page: pageCount,
     fixedSize,
   })
-}
-
-function distributeGlyphs(
-  glyphs: TextRectangle[],
-  pageCount: number,
-): TextRectangle[][] {
-  const validPageCount = Math.max(1, Math.floor(pageCount))
-
-  if (validPageCount === 1) {
-    if (DEBUG_CONFIG.logBatchUpdates) {
-      console.log(`[Packing] Single page: ${glyphs.length} glyphs`)
-    }
-    return [glyphs]
-  }
-
-  const pages: TextRectangle[][] = Array.from(
-    { length: validPageCount },
-    () => [],
-  )
-  const pageAreas = new Array(validPageCount).fill(0)
-  const pageHeights = new Array(validPageCount).fill(0)
-
-  const sortedGlyphs = [...glyphs].sort((a, b) => {
-    // First by height, then by area
-    const heightDiff = b.height - a.height
-    if (Math.abs(heightDiff) > 5) {
-      return heightDiff
-    }
-    return b.width * b.height - a.width * a.height
-  })
-
-  sortedGlyphs.forEach((glyph) => {
-    const glyphArea = glyph.width * glyph.height
-    let bestPageIndex = 0
-    let minScore = pageAreas[0] + pageHeights[0] * 0.5 // Weight height slightly
-
-    for (let i = 1; i < validPageCount; i++) {
-      const score = pageAreas[i] + pageHeights[i] * 0.5
-      if (score < minScore) {
-        minScore = score
-        bestPageIndex = i
-      }
-    }
-
-    pages[bestPageIndex].push(glyph)
-    pageAreas[bestPageIndex] += glyphArea
-    pageHeights[bestPageIndex] = Math.max(
-      pageHeights[bestPageIndex],
-      glyph.height,
-    )
-  })
-
-  if (DEBUG_CONFIG.logBatchUpdates) {
-    pages.forEach((page, idx) => {
-      console.log(
-        `[Packing] Page ${idx + 1}: ${page.length} glyphs, area: ${pageAreas[idx]}`,
-      )
-    })
-  }
-
-  return pages
 }
 
 async function executePacking(
@@ -369,6 +314,8 @@ async function generatePageCanvases(pageCount: number): Promise<void> {
             source as HTMLCanvasElement,
             glyph.x + padding,
             glyph.y + padding,
+            glyph.width,
+            glyph.height,
           )
         }
       } else if (sourceCanvas && glyph.canvasX !== undefined) {

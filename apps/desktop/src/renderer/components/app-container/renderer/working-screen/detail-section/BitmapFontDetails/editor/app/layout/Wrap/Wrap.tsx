@@ -33,7 +33,7 @@ const Wrap: FunctionComponent<WrapProps> = ({ embedded = false }) => {
         }}
       >
         <LeftBar />
-        <WorkSpace />
+        <WorkSpace embedded={embedded} />
         <RightBar />
       </Box>
     </Box>

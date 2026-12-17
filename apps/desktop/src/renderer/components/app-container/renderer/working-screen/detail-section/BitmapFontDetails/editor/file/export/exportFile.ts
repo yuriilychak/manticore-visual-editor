@@ -34,6 +34,7 @@ export default async function exportFile(
   }
 
   const { levels } = await buildFontFamily(projectData, sizes)
+  family.atlas = getPageFileName(saveFileName, 0, levels[0].layout.page)
   let includePng = false
 
   for (const [index, size] of sizes.entries()) {
@@ -82,9 +83,21 @@ function addPngPages(
   for (let pageIndex = 0; pageIndex < layout.page; pageIndex++) {
     const sourceCanvas = packCanvases[pageIndex]
     if (!sourceCanvas) continue
+    const exportWidth = layout.packWidth ?? sourceCanvas.width
+    const exportHeight = layout.packHeight ?? sourceCanvas.height
+    const exportCanvas = sourceCanvas.width === exportWidth && sourceCanvas.height === exportHeight
+      ? sourceCanvas
+      : document.createElement('canvas')
+    if (exportCanvas !== sourceCanvas) {
+      exportCanvas.width = exportWidth
+      exportCanvas.height = exportHeight
+      const context = exportCanvas.getContext('2d')
+      if (!context) throw new Error('Could not prepare bitmap font atlas page for export')
+      context.drawImage(sourceCanvas, 0, 0)
+    }
 
     const pagePromise = new Promise<void>((resolve, reject) => {
-      sourceCanvas.toBlob((blob) => {
+      exportCanvas.toBlob((blob) => {
         if (blob) {
           const pageName = getPageFileName(saveFileName, pageIndex, layout.page)
           zip.file(pageName, blob)

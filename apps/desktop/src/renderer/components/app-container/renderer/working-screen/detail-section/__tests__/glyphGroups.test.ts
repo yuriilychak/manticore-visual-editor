@@ -1,6 +1,6 @@
 import { expect, test } from '@jest/globals'
 
-import { addGroup, CHARSET_PRESETS, createGlyphGroup, getGroupsText, parseGlyphGroups, updateGroupText } from '../BitmapFontDetails/editor/store/legend/glyphGroups'
+import { addGroup, CHARSET_PRESETS, createGlyphGroup, getAtlasNames, getAtlasPageByLetter, getGroupsText, normalizeGroups, parseGlyphGroups, updateGroupText } from '../BitmapFontDetails/editor/store/legend/glyphGroups'
 
 test('preset and custom groups own each character only once', () => {
   const latin = createGlyphGroup('Latin', 'ABC')
@@ -27,4 +27,19 @@ test('saved groups retain settings and older projects become a Latin group', () 
     createGlyphGroup('Custom', 'BCD'),
   ]), '')
   expect(overlapping[1].text).toBe('D')
+})
+
+test('separate atlas pages follow enabled charsets and disabled charsets share Latin', () => {
+  const latin = { ...createGlyphGroup('Latin', 'A'), useOwnAtlas: true }
+  const greek = { ...createGlyphGroup('Greek', 'Ω'), useOwnAtlas: true }
+  const groups = normalizeGroups([latin, greek])
+  expect(groups[0].useOwnAtlas).toBe(false)
+  expect(getAtlasNames(groups)).toEqual(['Latin', 'Greek'])
+  expect(getAtlasPageByLetter(groups).get('Ω')).toBe(1)
+  expect(getAtlasPageByLetter(groups).get('A')).toBeUndefined()
+
+  const shared = normalizeGroups([latin, { ...greek, useOwnAtlas: false }])
+  expect(getAtlasNames(shared)).toEqual(['Latin'])
+  expect(getAtlasPageByLetter(shared).get('Ω')).toBeUndefined()
+  expect(parseGlyphGroups(JSON.stringify(groups), '')[1].useOwnAtlas).toBe(true)
 })

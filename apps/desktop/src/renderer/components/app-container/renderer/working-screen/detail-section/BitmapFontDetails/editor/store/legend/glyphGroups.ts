@@ -5,6 +5,7 @@ export interface GlyphGroup {
   size: number
   lineHeight: number
   sharp: number
+  useOwnAtlas: boolean
 }
 
 const characters = (start: number, end: number): string =>
@@ -31,10 +32,25 @@ export const createGlyphGroup = (name: string, text = CHARSET_PRESETS[name] ?? '
   size: 72,
   lineHeight: 1.25,
   sharp: 80,
+  useOwnAtlas: false,
 })
 
 export const getGroupsText = (groups: GlyphGroup[]): string =>
   normalizeGroupText(groups.map((group) => group.text).join(''))
+
+export const getOwnAtlasGroups = (groups: GlyphGroup[]): GlyphGroup[] =>
+  groups.filter((group) => group.name !== 'Latin' && group.useOwnAtlas)
+
+export const getAtlasNames = (groups: GlyphGroup[]): string[] =>
+  ['Latin', ...getOwnAtlasGroups(groups).map((group) => group.name)]
+
+export function getAtlasPageByLetter(groups: GlyphGroup[]): Map<string, number> {
+  const pages = new Map<string, number>()
+  getOwnAtlasGroups(groups).forEach((group, index) => {
+    for (const letter of group.text) pages.set(letter, index + 1)
+  })
+  return pages
+}
 
 export function normalizeGroups(groups: GlyphGroup[]): GlyphGroup[] {
   const owned = new Set<string>()
@@ -55,6 +71,7 @@ export function normalizeGroups(groups: GlyphGroup[]): GlyphGroup[] {
       size: Math.max(1, Math.min(255, Math.round(group.size || 72))),
       lineHeight: Math.max(0.01, group.lineHeight || 1.25),
       sharp: Math.max(0, Math.min(100, Math.round(group.sharp ?? 80))),
+      useOwnAtlas: name === 'Latin' ? false : group.useOwnAtlas === true,
     }]
   })
 }
