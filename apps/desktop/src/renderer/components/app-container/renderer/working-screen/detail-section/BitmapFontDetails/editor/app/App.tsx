@@ -43,10 +43,14 @@ export type BitmapFontAppHandle = { save: () => Promise<void> }
 
 type AppProps = {
   embeddedProject?: EmbeddedBitmapFontProject
+  isLoading?: boolean
+  loadingLabel?: string
+  onReady?: () => void
   onSave?: (data: Uint8Array) => Promise<void>
+  waitingForProject?: boolean
 }
 
-const App = forwardRef<BitmapFontAppHandle, AppProps>(function App({ embeddedProject, onSave }, ref): React.JSX.Element {
+const App = forwardRef<BitmapFontAppHandle, AppProps>(function App({ embeddedProject, isLoading, loadingLabel, onReady, onSave, waitingForProject }, ref): React.JSX.Element {
   const save = useCallback(async () => {
     if (!onSave) throw new Error('Bitmap font saving is unavailable.')
     if (isInitializing() || glyphStore$.packing.isPacking.get() ||
@@ -59,6 +63,7 @@ const App = forwardRef<BitmapFontAppHandle, AppProps>(function App({ embeddedPro
   useImperativeHandle(ref, () => ({ save }), [save])
 
   useEffect(() => {
+    if (waitingForProject) return
     let cancelled = false
 
     // Initialize store asynchronously
@@ -94,6 +99,7 @@ const App = forwardRef<BitmapFontAppHandle, AppProps>(function App({ embeddedPro
           if (cancelled) return
           setupAutoRunListeners()
           setInitializing(false)
+          onReady?.()
           return
         }
         // Try to restore from IndexedDB
@@ -116,6 +122,7 @@ const App = forwardRef<BitmapFontAppHandle, AppProps>(function App({ embeddedPro
         // Even if loading fails, create a new project
         try {
           await initializeProject()
+          if (!cancelled) onReady?.()
         } catch (fallbackError) {
           console.error(
             '[App] Failed to create fallback project:',
@@ -132,7 +139,7 @@ const App = forwardRef<BitmapFontAppHandle, AppProps>(function App({ embeddedPro
       cancelled = true
       cleanupListeners()
     }
-  }, [embeddedProject])
+  }, [embeddedProject, onReady, waitingForProject])
 
   return (
     <StyledEngineProvider injectFirst>
@@ -144,8 +151,8 @@ const App = forwardRef<BitmapFontAppHandle, AppProps>(function App({ embeddedPro
             vertical: 'top',
           }}
         >
-          {!embeddedProject && <DynamicTitle />}
-          <Wrap embedded={Boolean(embeddedProject)} />
+          {!embeddedProject && !waitingForProject && <DynamicTitle />}
+          <Wrap embedded={Boolean(embeddedProject || waitingForProject)} isLoading={isLoading} loadingLabel={loadingLabel} renderEditor={!waitingForProject} />
         </SnackbarProvider>
       </ThemeProvider>
     </StyledEngineProvider>

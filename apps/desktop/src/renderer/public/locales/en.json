@@ -257,6 +257,7 @@
     "add": "Add bitmap font",
     "title": "New bitmap font",
     "editorTitle": "Bitmap font editor",
+    "editorLoading": "Loading bitmap font editor…",
     "name": "Bitmap font name",
     "alreadyExists": "An item with this name already exists at this level.",
     "cancel": "Cancel",

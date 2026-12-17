@@ -8,8 +8,9 @@ import {
   useRef,
   useState,
 } from 'react'
-import useSpaceDrag from 'src/app/hooks/useSpaceDrag'
+import useDrag from 'src/app/hooks/useDrag'
 import useWheel from 'src/app/hooks/useWheel'
+import { zoomAtPoint } from 'src/app/hooks/zoomAtPoint'
 import { darkBgPixel, lightBgPixel } from 'src/app/theme/bgPixel'
 import { MAX_ATLAS_SIZE } from 'src/store/legend/atlasLimits'
 import {
@@ -67,25 +68,19 @@ const PackCanvas: FunctionComponent<{ atlas: HTMLCanvasElement | null }> = ({ at
   const cols = Math.ceil(Math.sqrt(pageCount))
   const spacing = 20
 
-  const [dragState, handleMouseDown] = useSpaceDrag((offsetInfo) => {
+  const [isDragging, handleMouseDown] = useDrag((offsetInfo) => {
     const { scale: s, offsetX: ox, offsetY: oy } = transformRef.current
     const { offsetX: ix, offsetY: iy } = offsetInfo
-    setTransform({
-      offsetX: ox + ix / s,
-      offsetY: oy + iy / s,
-    })
+    const next = { scale: s, offsetX: ox + ix / s, offsetY: oy + iy / s }
+    transformRef.current = next
+    setTransform(next)
   })
 
-  useWheel(domRef, (info) => {
+  useWheel(domRef, ({ factor, x, y }) => {
     const { scale: cs, offsetX: cox, offsetY: coy } = transformRef.current
-    const s = Math.max(0.1, Math.min(10, cs + info.deltaScale))
-    const x = cox + info.deltaX / s
-    const y = coy + info.deltaY / s
-    setTransform({
-      offsetX: x,
-      offsetY: y,
-      scale: s,
-    })
+    const next = zoomAtPoint(cs, cox, coy, factor, x, y)
+    transformRef.current = next
+    setTransform(next)
   })
 
   useEffect(() => {
@@ -145,8 +140,8 @@ const PackCanvas: FunctionComponent<{ atlas: HTMLCanvasElement | null }> = ({ at
         minHeight: 0,
       }}
       style={{
-        cursor:
-          dragState === 2 ? 'grabbing' : dragState === 1 ? 'grab' : 'default',
+        cursor: isDragging ? 'grabbing' : 'grab',
+        userSelect: 'none',
       }}
       onMouseDown={handleMouseDown}
     >

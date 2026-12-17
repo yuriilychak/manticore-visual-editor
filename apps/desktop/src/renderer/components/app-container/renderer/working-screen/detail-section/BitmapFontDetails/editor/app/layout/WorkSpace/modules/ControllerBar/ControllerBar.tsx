@@ -5,7 +5,6 @@ import MenuItem from '@mui/material/MenuItem'
 import MenuList from '@mui/material/MenuList'
 import Paper from '@mui/material/Paper'
 import Popper from '@mui/material/Popper'
-import Slider from '@mui/material/Slider'
 import { FunctionComponent, useRef, useState } from 'react'
 import PackSizeBar from '../PackView/PackSizeBar'
 import {
@@ -16,7 +15,6 @@ import {
 } from 'src/store/legend'
 
 const SCALE_PRESETS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 5, 10]
-const SLIDER_WIDTH = '200px'
 
 const ControllerBar: FunctionComponent<{ atlas: HTMLCanvasElement | null }> = ({ atlas }) => {
   const scale = useScale()
@@ -60,19 +58,7 @@ const ControllerBar: FunctionComponent<{ atlas: HTMLCanvasElement | null }> = ({
       }}
     >
       <PackSizeBar atlas={atlas} />
-      <Slider
-        sx={{
-          width: SLIDER_WIDTH,
-          ml: 'auto',
-        }}
-        size='small'
-        value={scale}
-        min={0.01}
-        max={10}
-        step={0.01}
-        onChange={handleChange}
-      />
-      <Button ref={anchorRef} onClick={handleToggle} sx={{ color: '#fff' }}>
+      <Button ref={anchorRef} onClick={handleToggle} sx={{ color: '#fff', ml: 'auto' }}>
         {`${Math.round(scale * 1000) / 10}%`}
       </Button>
       <Box

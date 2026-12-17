@@ -10,18 +10,57 @@ import BitmapFontDetails from '../BitmapFontDetails/BitmapFontDetails';
 jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 jest.mock('../BitmapFontDetails/editor/app/App', () => {
   const React = jest.requireActual<typeof import('react')>('react');
-  const MockBitmapFontApp = React.forwardRef(({ embeddedProject, onSave }: {
-    embeddedProject: { name: string; fonts: unknown[]; data: ArrayBuffer | null };
+  const MockBitmapFontApp = React.forwardRef(({ embeddedProject, isLoading, loadingLabel, onReady, onSave }: {
+    embeddedProject?: { name: string; fonts: unknown[]; data: ArrayBuffer | null };
+    isLoading: boolean;
+    loadingLabel: string;
+    onReady: () => void;
     onSave: (data: Uint8Array) => Promise<void>;
   }, ref) => {
     React.useImperativeHandle(ref, () => ({ save: () => onSave(new Uint8Array([5, 6])) }));
-    return <div data-byte-length={embeddedProject.data?.byteLength ?? 0} data-font-count={embeddedProject.fonts.length} data-name={embeddedProject.name} data-testid="bitmap-font-app" />;
+    React.useEffect(() => { if (embeddedProject) onReady(); }, [embeddedProject, onReady]);
+    if (isLoading) return <div aria-label={loadingLabel} role="status" />;
+    return <div data-byte-length={embeddedProject?.data?.byteLength ?? 0} data-font-count={embeddedProject?.fonts.length} data-name={embeddedProject?.name} data-testid="bitmap-font-app" />;
   });
   MockBitmapFontApp.displayName = 'MockBitmapFontApp';
   return {
     __esModule: true,
     default: MockBitmapFontApp
   };
+});
+
+test('shows an editor loading layout while font sources are pending', async () => {
+  const item: ProjectContent = { id: 3, name: 'UI bitmap', parentId: 2, type: AssetType.BitmapFont, version: 0 };
+  const font: ProjectContent = { id: 4, name: 'UI font', parentId: 3, type: AssetType.Font, version: 0 };
+  let resolveSource!: (source: ArrayBuffer) => void;
+  const loadFontSource = jest.fn<() => Promise<ArrayBuffer>>(() => new Promise((resolve) => { resolveSource = resolve; }));
+  Object.defineProperty(window, 'manticore', { configurable: true, value: { loadFontSource } });
+  render(
+    <ProjectStructureContext.Provider value={{
+      childrenIdsByParentId: { 3: [4], 4: [] },
+      contentById: { 3: item, 4: font },
+      expandedItemIds: new Set(),
+      isPasting: false,
+      onAction: jest.fn<ProjectActionHandler>(),
+      projectName: 'Project',
+      projectPath: '/project',
+      selection: [3],
+      visibleProjectItems: []
+    }}>
+      <BitmapFontDetails item={item} />
+    </ProjectStructureContext.Provider>
+  );
+
+  fireEvent.click(screen.getByRole('button', { name: 'common.edit' }));
+  expect(screen.getByRole('status', { name: 'bitmapFont.editorLoading' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'common.save' })).toBeDisabled();
+  expect(screen.queryByTestId('bitmap-font-app')).not.toBeInTheDocument();
+
+  resolveSource(new Uint8Array([1, 2]).buffer);
+  await waitFor(() => expect(screen.getByTestId('bitmap-font-app')).toHaveAttribute('data-font-count', '1'));
+  await waitFor(() => expect(screen.queryByRole('status', { name: 'bitmapFont.editorLoading' })).not.toBeInTheDocument());
+  expect(screen.getByRole('button', { name: 'common.save' })).toBeEnabled();
+  Object.defineProperty(window, 'manticore', { configurable: true, value: undefined });
 });
 
 test('shows a bitmap font preview panel with an edit button', async () => {
@@ -93,6 +132,7 @@ test('passes child fonts and saved settings to the editor and saves updates', as
 
   fireEvent.click(screen.getByRole('button', { name: 'common.edit' }));
   await screen.findByTestId('bitmap-font-app');
+  await waitFor(() => expect(screen.getByRole('button', { name: 'common.save' })).toBeEnabled());
   fireEvent.click(screen.getByRole('button', { name: 'common.save' }));
   await waitFor(() => expect(saveBitmapFontData).toHaveBeenCalledWith('/project', 3, new Uint8Array([5, 6])));
   expect(loadFontSource).toHaveBeenCalledWith('/project', 4);

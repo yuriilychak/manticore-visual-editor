@@ -8,8 +8,9 @@ import {
   useRef,
   useState,
 } from 'react'
-import useSpaceDrag from 'src/app/hooks/useSpaceDrag'
+import useDrag from 'src/app/hooks/useDrag'
 import useWheel from 'src/app/hooks/useWheel'
+import { zoomAtPoint } from 'src/app/hooks/zoomAtPoint'
 import { darkBgPixel, lightBgPixel } from 'src/app/theme/bgPixel'
 import {
   clearSelection,
@@ -121,17 +122,16 @@ const PreviewCanvas: FunctionComponent<{ font: CombinedFontPreview | null; fontS
   })
   previewTransformRef.current = { previewScale, previewOffsetX, previewOffsetY }
 
-  const [dragState, handleMouseDown] = useSpaceDrag((offsetInfo) => {
+  const [isDragging, handleMouseDown] = useDrag((offsetInfo) => {
     const {
       previewScale: s,
       previewOffsetX: ox,
       previewOffsetY: oy,
     } = previewTransformRef.current
     const { offsetX: ix, offsetY: iy } = offsetInfo
-    setPreviewTransform({
-      previewOffsetX: ox + ix / s,
-      previewOffsetY: oy + iy / s,
-    })
+    const next = { previewScale: s, previewOffsetX: ox + ix / s, previewOffsetY: oy + iy / s }
+    previewTransformRef.current = next
+    setPreviewTransform(next)
   })
 
   const [data, setData] = useState<PreviewData | null>(null)
@@ -256,20 +256,20 @@ const PreviewCanvas: FunctionComponent<{ font: CombinedFontPreview | null; fontS
     globalAdjustMetric.xAdvance,
   ])
 
-  useWheel(domRef, (info) => {
+  useWheel(domRef, ({ factor, x, y }) => {
     const {
       previewScale: cs,
       previewOffsetX: cx,
       previewOffsetY: cy,
     } = previewTransformRef.current
-    const s = cs + info.deltaScale
-    const x = cx + info.deltaX / s
-    const y = cy + info.deltaY / s
-    setPreviewTransform({
-      previewOffsetX: x,
-      previewOffsetY: y,
-      previewScale: s,
-    })
+    const { scale, offsetX, offsetY } = zoomAtPoint(cs, cx, cy, factor, x, y)
+    const next = {
+      previewOffsetX: offsetX,
+      previewOffsetY: offsetY,
+      previewScale: scale,
+    }
+    previewTransformRef.current = next
+    setPreviewTransform(next)
   })
 
   // Draw canvas when data changes
@@ -434,8 +434,8 @@ const PreviewCanvas: FunctionComponent<{ font: CombinedFontPreview | null; fontS
         height: '100%',
         overflow: 'hidden',
         ...(isDarkBg ? darkBgPixel : lightBgPixel),
-        cursor:
-          dragState === 2 ? 'grabbing' : dragState === 1 ? 'grab' : 'default',
+        cursor: isDragging ? 'grabbing' : 'grab',
+        userSelect: 'none',
       }}
       onMouseDown={handleMouseDown}
       onClick={handleClearSelection}

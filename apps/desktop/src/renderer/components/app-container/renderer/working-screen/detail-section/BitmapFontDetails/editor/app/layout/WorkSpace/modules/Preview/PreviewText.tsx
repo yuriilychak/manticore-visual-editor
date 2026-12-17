@@ -1,10 +1,9 @@
 import Box from '@mui/material/Box'
-import Slider from '@mui/material/Slider'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import React, { FunctionComponent, useEffect, useState } from 'react'
 import UnitField from 'src/app/components/UnitField'
-import { setPreviewText, setPreviewTransform, usePreviewScale, usePreviewText } from 'src/store/legend'
+import { setPreviewText, usePreviewScale, usePreviewText } from 'src/store/legend'
 
 interface PreviewTextProps {
   fontSize: number
@@ -52,16 +51,7 @@ const PreviewText: FunctionComponent<PreviewTextProps> = ({ fontSize, onFontSize
         <Box sx={{ flex: '0 0 82px' }}>
           <UnitField label='Font Size' value={fontSize} min={1} max={255} onChange={(size) => onFontSizeChange(Math.max(1, Math.min(255, Math.round(size))))} />
         </Box>
-        <Slider
-          aria-label='Preview zoom'
-          sx={{ flex: 1, minWidth: 40 }}
-          value={previewScale}
-          min={0.01}
-          max={10}
-          step={0.01}
-          onChange={(_event, value) => setPreviewTransform({ previewScale: value as number })}
-        />
-        <Typography variant='caption' sx={{ minWidth: 38, textAlign: 'right' }}>{`${Math.round(previewScale * 100)}%`}</Typography>
+        <Typography variant='caption' sx={{ minWidth: 38, textAlign: 'right', ml: 'auto' }}>{`${Math.round(previewScale * 100)}%`}</Typography>
         <Box
           component='button'
           type='button'
