@@ -92,6 +92,8 @@ message GlyphImage {
   map<string, int32> kerning = 7;
 
   int32 page = 8;
+
+  double scale = 9;
 }
 
 message Layout {

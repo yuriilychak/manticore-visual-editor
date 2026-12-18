@@ -1,17 +1,19 @@
-import CssBaseline from '@mui/material/CssBaseline'
+import type { BitmapFontImageAsset } from '@manticore/project'
 import { clearFontFaces } from '@snowb/browser-core'
-import { StyledEngineProvider, ThemeProvider } from '@mui/material/styles'
+import { extractTtfFromTtc, isTtcFile } from '@snowb/font-core/ttc'
 import { SnackbarProvider } from 'notistack'
 import { forwardRef, useCallback, useEffect, useImperativeHandle } from 'react'
-import { extractTtfFromTtc, isTtcFile } from '@snowb/font-core/ttc'
+import conversion from 'src/file/conversion'
+import { encode } from 'src/file/conversion'
+import type { Project } from 'src/store'
 import {
   addFont,
   cleanupListeners,
+  glyphStore$,
+  initializeProject,
   initLegendState,
   initPackingEngine,
-  initializeProject,
   isInitializing,
-  glyphStore$,
   layoutStore$,
   packStyle,
   resetStyleStore,
@@ -20,14 +22,14 @@ import {
   setupAutoRunListeners,
   uiStore$,
 } from 'src/store/legend'
+import { MAX_ATLAS_SIZE } from 'src/store/legend/atlasLimits'
+import type { DecodedProject } from 'src/store/legend/persistence'
+import { deserializeProject, initializeImageGlyphSources } from 'src/store/legend/persistence'
 import { loadGradientPresets } from 'src/store/legend/stores/gradientPresetStore'
 import { loadWorkspaceToLegendState } from 'src/utils/persistence'
-import conversion from 'src/file/conversion'
-import { encode } from 'src/file/conversion'
-import type { Project } from 'src/store'
-import { MAX_ATLAS_SIZE } from 'src/store/legend/atlasLimits'
-import { deserializeProject } from 'src/store/legend/persistence'
-import type { DecodedProject } from 'src/store/legend/persistence'
+
+import CssBaseline from '@mui/material/CssBaseline'
+import { StyledEngineProvider, ThemeProvider } from '@mui/material/styles'
 
 import DynamicTitle from './components/DynamicTitle'
 import Wrap from './layout/Wrap'
@@ -46,7 +48,7 @@ type AppProps = {
   isLoading?: boolean
   loadingLabel?: string
   onReady?: () => void
-  onSave?: (data: Uint8Array) => Promise<void>
+  onSave?: (data: Uint8Array, images?: BitmapFontImageAsset[]) => Promise<void>
   waitingForProject?: boolean
 }
 
@@ -58,7 +60,13 @@ const App = forwardRef<BitmapFontAppHandle, AppProps>(function App({ embeddedPro
         layoutStore$.layout.packWidth.get() > MAX_ATLAS_SIZE) {
       throw new Error('Wait for atlas packing to finish before saving.')
     }
-    await onSave(encode(serializeProject() as unknown as Project))
+    const project = serializeProject()
+    const images = project.glyphImages.flatMap((glyph) =>
+      glyph.buffer && glyph.buffer.length > 0
+        ? [{ fileName: glyph.fileName || 'image', buffer: glyph.buffer }]
+        : [],
+    )
+    await onSave(encode(project as unknown as Project), images)
   }, [onSave])
   useImperativeHandle(ref, () => ({ save }), [save])
 
@@ -83,6 +91,8 @@ const App = forwardRef<BitmapFontAppHandle, AppProps>(function App({ embeddedPro
             const decoded = conversion(data) as DecodedProject
             if (decoded.style?.font) decoded.style.font.fonts = []
             await deserializeProject(decoded)
+            if (cancelled) return
+            await initializeImageGlyphSources()
           }
           if (cancelled) return
           for (const { id, name: fontName, buffer } of fonts) {

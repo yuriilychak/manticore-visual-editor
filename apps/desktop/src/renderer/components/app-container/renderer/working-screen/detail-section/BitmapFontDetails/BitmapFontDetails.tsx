@@ -1,3 +1,4 @@
+import type { BitmapFontImageAsset } from '@manticore/project';
 import { AssetType, type ProjectContent } from '@manticore/project/types';
 import { type FC, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -40,9 +41,10 @@ const BitmapFontDetails: FC<{ item: ProjectContent }> = ({ item }) => {
     return () => { cancelled = true; setEditorProject(null); };
   }, [childrenIdsByParentId, contentById, editorOpen, item.id, item.name, projectPath]);
 
-  const saveEditor = useCallback(async (data: Uint8Array) => {
+  const saveEditor = useCallback(async (data: Uint8Array, images?: BitmapFontImageAsset[]) => {
     if (!window.manticore?.saveBitmapFontData) throw new Error('Bitmap font saving is unavailable.');
-    await window.manticore.saveBitmapFontData(projectPath, item.id, data);
+    if (images) await window.manticore.saveBitmapFontData(projectPath, item.id, data, images);
+    else await window.manticore.saveBitmapFontData(projectPath, item.id, data);
   }, [item.id, projectPath]);
 
   const markEditorReady = useCallback(() => setEditorReady(true), []);

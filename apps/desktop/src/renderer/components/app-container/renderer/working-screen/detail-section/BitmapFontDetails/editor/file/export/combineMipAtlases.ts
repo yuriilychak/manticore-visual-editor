@@ -1,5 +1,6 @@
-import { packAuto, type PackableRectangle } from '@snowb/atlas-core'
+import { type PackableRectangle,packAuto } from '@snowb/atlas-core'
 import type { ExportProjectData } from '@snowb/export-core'
+
 import { MAX_ATLAS_SIZE } from '../../store/legend/atlasLimits'
 import { getAtlasNames, getAtlasPageByLetter, type GlyphGroup } from '../../store/legend/glyphGroups'
 
@@ -9,7 +10,7 @@ interface GlyphRectangle extends PackableRectangle {
 }
 
 /** Combine every size level into one page per enabled charset atlas. */
-export function combineMipAtlases(levels: ExportProjectData[], groups: GlyphGroup[]): {
+export function combineMipAtlases(levels: ExportProjectData[], groups: GlyphGroup[], imageSources: ReadonlyMap<string, HTMLCanvasElement> = new Map()): {
   levels: ExportProjectData[]
   atlas: HTMLCanvasElement
   atlases: HTMLCanvasElement[]
@@ -62,20 +63,25 @@ export function combineMipAtlases(levels: ExportProjectData[], groups: GlyphGrou
     for (const rectangle of rectangles) {
       const level = levels[rectangle.level]
       const glyph = level.glyphList[rectangle.glyph]
-      const source = level.packCanvases?.[glyph.page]
-      if (!source) throw new Error(`Missing atlas page for glyph ${glyph.letter}`)
       const padding = level.layout.padding
-      context.drawImage(
-        source,
-        glyph.x + padding,
-        glyph.y + padding,
-        glyph.width,
-        glyph.height,
-        rectangle.x + padding,
-        rectangle.y + padding,
-        glyph.width,
-        glyph.height,
-      )
+      const imageSource = imageSources.get(glyph.letter)
+      if (imageSource) {
+        context.drawImage(imageSource, rectangle.x + padding, rectangle.y + padding, glyph.width, glyph.height)
+      } else {
+        const source = level.packCanvases?.[glyph.page]
+        if (!source) throw new Error(`Missing atlas page for glyph ${glyph.letter}`)
+        context.drawImage(
+          source,
+          glyph.x + padding,
+          glyph.y + padding,
+          glyph.width,
+          glyph.height,
+          rectangle.x + padding,
+          rectangle.y + padding,
+          glyph.width,
+          glyph.height,
+        )
+      }
       positions.set(`${rectangle.level}:${rectangle.glyph}`, { x: rectangle.x, y: rectangle.y, page })
     }
     return atlas

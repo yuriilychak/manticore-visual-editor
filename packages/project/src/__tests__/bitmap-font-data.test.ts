@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from '@jest/globals';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -23,4 +23,27 @@ test('saves bitmap font editor data per asset and removes it with the asset', as
   expect(await loadProjectBitmapFontData(projectPath, second.id)).toBeNull();
   await deleteProjectContent(projectPath, [first.id]);
   await expect(loadProjectBitmapFontData(projectPath, first.id)).rejects.toThrow('Bitmap font is not in the project.');
+});
+
+test('saves original image glyph files and removes deleted images on the next save', async () => {
+  tempRoot = await mkdtemp(path.join(tmpdir(), 'manticore-bitmap-font-'));
+  projectPath = path.join(tempRoot, 'Example');
+  await createProject(projectPath, 'Example');
+  const font = await createProjectBitmapFont(projectPath, 2, 'Images');
+  const imagePath = path.join(projectPath, 'src', 'assets', String(font.id).padStart(5, '0'), 'image-glyphs');
+  const first = new Uint8Array([1, 2, 3]);
+  const second = new Uint8Array([4, 5, 6]);
+
+  await saveProjectBitmapFontData(projectPath, font.id, new Uint8Array([9]), [
+    { fileName: 'first.png', buffer: first },
+    { fileName: 'second.png', buffer: second }
+  ]);
+  expect(await readdir(imagePath)).toEqual(['00000-first.png', '00001-second.png']);
+  expect(await readFile(path.join(imagePath, '00000-first.png'))).toEqual(Buffer.from(first));
+
+  await saveProjectBitmapFontData(projectPath, font.id, new Uint8Array([8]), [
+    { fileName: 'second.png', buffer: second }
+  ]);
+  expect(await readdir(imagePath)).toEqual(['00000-second.png']);
+  expect(await readFile(path.join(imagePath, '00000-second.png'))).toEqual(Buffer.from(second));
 });

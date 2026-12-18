@@ -1,5 +1,6 @@
 import type { ExportProjectData } from '@snowb/export-core'
 import type { GlyphGroup } from 'src/store/legend/glyphGroups'
+import { getGlyphList } from 'src/store/legend/glyphStore'
 import { projectStore$ } from 'src/store/legend/projectStore'
 
 import { combineMipAtlases } from './combineMipAtlases'
@@ -11,5 +12,9 @@ export async function buildFontFamily(projectData: ExportProjectData, sizes: num
   for (const size of sizes) {
     renderedLevels.push(size === baseSize ? projectData : await renderMipLevel(projectData, size))
   }
-  return combineMipAtlases(renderedLevels, groups)
+  const imageSources = new Map(getGlyphList(projectStore$.current.text.get())
+    .flatMap((glyph) => glyph.type === 'image' && glyph.source
+      ? [[glyph.letter, glyph.source] as const]
+      : []))
+  return combineMipAtlases(renderedLevels, groups, imageSources)
 }

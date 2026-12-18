@@ -1,6 +1,7 @@
 import type { IpcRenderer } from 'electron';
 
 import type { ProjectContent } from './types';
+import type { BitmapFontImageAsset } from './project';
 import type { ProjectImagePolygonSettingsInput } from './image-polygon-settings';
 import type { ProjectImageInfo } from './image-info';
 import type { ProjectSpritesheets, ProjectTextureAtlasFiles, ProjectTextureAtlasQuad } from './types';
@@ -45,8 +46,8 @@ export const createProjectBridge = (ipcRenderer: IpcRenderer) => ({
     ipcRenderer.invoke('project:load-font-source', projectPath, id),
   loadBitmapFontData: (projectPath: string, id: number) =>
     ipcRenderer.invoke('project:load-bitmap-font-data', projectPath, id),
-  saveBitmapFontData: (projectPath: string, id: number, data: Uint8Array) =>
-    ipcRenderer.invoke('project:save-bitmap-font-data', projectPath, id, data),
+  saveBitmapFontData: (projectPath: string, id: number, data: Uint8Array, images?: BitmapFontImageAsset[]) =>
+    ipcRenderer.invoke('project:save-bitmap-font-data', projectPath, id, data, images),
   hasAssetFolder: (projectPath: string, id: number) =>
     ipcRenderer.invoke('project:has-asset-folder', projectPath, id),
   openAssetFolder: (projectPath: string, id: number) =>

@@ -1,36 +1,20 @@
+import { readFile } from '@snowb/browser-core'
+import React, { FunctionComponent, useState } from 'react'
+import { addImages, type ImageFileInfo } from 'src/store/legend'
+
+import AddIcon from '@mui/icons-material/Add'
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
-import FullscreenIcon from '@mui/icons-material/Fullscreen'
-import FullscreenExitIcon from '@mui/icons-material/FullscreenExit'
-import PhotoLibraryIcon from '@mui/icons-material/PhotoLibrary'
 import Accordion from '@mui/material/Accordion'
 import AccordionDetails from '@mui/material/AccordionDetails'
-import AccordionSummary, {
-  accordionSummaryClasses,
-} from '@mui/material/AccordionSummary'
+import AccordionSummary from '@mui/material/AccordionSummary'
 import Box from '@mui/material/Box'
-import Button from '@mui/material/Button'
 import IconButton from '@mui/material/IconButton'
 import Typography from '@mui/material/Typography'
-import React, {
-  FunctionComponent,
-  useCallback,
-  useEffect,
-  useState,
-} from 'react'
-import { type ImageFileInfo, addImages } from 'src/store/legend'
-import { readFile } from '@snowb/browser-core'
 
 import ImageGlyphList from './ImageGlyphList'
 
-const FULLSCREEN_Z_INDEX = 999999
-// Max height for the accordion in non-fullscreen mode (header + content area)
-const ACCORDION_MAX_HEIGHT = '305px'
-// Min height for the image glyph list content area
-const GLYPH_LIST_MIN_HEIGHT = '224px'
-
 const LayerBox: FunctionComponent = () => {
-  const [isFullscreen, setFullscreen] = useState(false)
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(true)
 
   const handleLoadFile = (files: FileList) => {
     const list = Array.from(files).filter((file) => /^image\//.test(file.type))
@@ -67,17 +51,8 @@ const LayerBox: FunctionComponent = () => {
     handleLoadFile(e.dataTransfer.files)
   }
 
-  const handleToggleFullScreen = (
-    e?: React.MouseEvent<HTMLDivElement, MouseEvent>,
-  ) => {
-    if (e) {
-      e.stopPropagation()
-    }
-    setFullscreen((f) => !f)
-  }
-
   const handleToggleOpen = () => {
-    setOpen((o) => isFullscreen || !o)
+    setOpen((o) => !o)
   }
   const handleFilesChange = (e: React.ChangeEvent<HTMLInputElement>): void => {
     if (!e.target.files) {
@@ -87,26 +62,6 @@ const LayerBox: FunctionComponent = () => {
     handleLoadFile(files)
   }
 
-  const handleKeyDown = useCallback((e: KeyboardEvent) => {
-    const target = e.target as HTMLElement
-    if (e.key === 'Escape') {
-      if (!target || target.tagName !== 'INPUT') {
-        setFullscreen(false)
-      } else if (target) {
-        target.blur()
-      }
-    }
-  }, [])
-
-  useEffect(() => {
-    if (isFullscreen) {
-      window.addEventListener('keydown', handleKeyDown)
-    } else {
-      window.removeEventListener('keydown', handleKeyDown)
-    }
-    return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [isFullscreen, handleKeyDown])
-
   return (
     <Box
       onDragEnter={(e) => e.preventDefault()}
@@ -115,60 +70,44 @@ const LayerBox: FunctionComponent = () => {
       sx={{
         display: 'flex',
         position: 'relative',
-        ...(isFullscreen
-          ? {
-              position: 'fixed',
-              left: 0,
-              top: 0,
-              zIndex: FULLSCREEN_Z_INDEX,
-              width: '100%',
-              height: '100%',
-            }
-          : {}),
       }}
     >
       <Accordion
+        disableGutters
+        square
         sx={{
           width: '100%',
-          display: 'flex',
-          flexDirection: 'column',
-          maxHeight: ACCORDION_MAX_HEIGHT,
-          ...(isFullscreen
-            ? {
-                maxHeight: 'none',
-              }
-            : {}),
+          bgcolor: 'transparent',
+          '&:before': { display: 'none' },
         }}
-        expanded={isFullscreen || open}
+        expanded={open}
         onChange={handleToggleOpen}
         elevation={0}
-        slotProps={{
-          transition: {
-            style:
-              isFullscreen || open
-                ? { flex: 1, overflow: 'hidden', overflowY: 'auto' }
-                : {},
-          },
-        }}
       >
         <AccordionSummary
-          expandIcon={isFullscreen ? undefined : <ExpandMoreIcon />}
+          expandIcon={<ExpandMoreIcon />}
           sx={{
-            [`& .${accordionSummaryClasses.content}`]: {
+            px: 2,
+            minHeight: 32,
+            '&.Mui-expanded': { minHeight: 32 },
+            '& .MuiAccordionSummary-content': {
+              my: 0,
               alignItems: 'center',
               justifyContent: 'space-between',
             },
+            '& .MuiAccordionSummary-content.Mui-expanded': { my: 0 },
           }}
         >
-          <Typography>Image Glyph List</Typography>
-          <Button
+          <Typography variant='subtitle2'>Image Glyph List</Typography>
+          <IconButton
             component='label'
-            color='primary'
             size='small'
-            variant='contained'
-            startIcon={<PhotoLibraryIcon />}
+            aria-label='Add images'
+            title='Add images'
+            onClick={(event) => event.stopPropagation()}
+            sx={{ color: '#fff' }}
           >
-            Select Images
+            <AddIcon />
             <input
               hidden
               type='file'
@@ -176,27 +115,12 @@ const LayerBox: FunctionComponent = () => {
               accept='image/*'
               onChange={handleFilesChange}
             />
-          </Button>
-          <IconButton component='div' onClick={handleToggleFullScreen}>
-            {isFullscreen ? <FullscreenExitIcon /> : <FullscreenIcon />}
           </IconButton>
         </AccordionSummary>
         <AccordionDetails
-          sx={{
-            flex: 1,
-            overflow: 'hidden',
-            overflowY: 'auto',
-          }}
+          sx={{ p: 2 }}
         >
-          <Box
-            sx={{
-              minHeight: GLYPH_LIST_MIN_HEIGHT,
-              height: '100%',
-              width: '100%',
-            }}
-          >
-            <ImageGlyphList />
-          </Box>
+          <ImageGlyphList />
         </AccordionDetails>
       </Accordion>
     </Box>

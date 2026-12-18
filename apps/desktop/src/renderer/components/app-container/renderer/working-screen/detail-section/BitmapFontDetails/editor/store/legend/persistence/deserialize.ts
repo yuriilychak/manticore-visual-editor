@@ -11,12 +11,12 @@
  * - Initialize pattern texture images
  */
 import { batch, opaqueObject } from '@legendapp/state'
-import { getGroupsText, parseGlyphGroups } from '../glyphGroups'
-import type { IProject } from 'src/file/conversion/fileTypes/sbf/proto/1.3.0/project'
-import { uint8ArrayToArrayBuffer } from '@snowb/project-codec'
-import { createAdaptedFont, type AdaptedFont } from '@snowb/font-core'
 import { getTrimImageInfo, updateFontFace } from '@snowb/browser-core'
+import { type AdaptedFont,createAdaptedFont } from '@snowb/font-core'
+import { uint8ArrayToArrayBuffer } from '@snowb/project-codec'
+import type { IProject } from 'src/file/conversion/fileTypes/sbf/proto/1.3.0/project'
 
+import { getGroupsText, includeCharactersInLatin, parseGlyphGroups } from '../glyphGroups'
 import {
   createFontGlyph,
   generateImageGlyphUid,
@@ -32,11 +32,11 @@ import {
   type FontResource,
   type GradientPaletteItem,
   GradientType,
+  initializeStyleStore,
   type PatternTextureData,
   type ShadowData,
   type StrokeData,
   type StyleData,
-  initializeStyleStore,
   updateBaselines,
 } from '../stores/styleStore'
 import { DEFAULT_PREVIEW_TEXT, initializeUiStore } from '../stores/uiStore'
@@ -182,6 +182,7 @@ function deserializeImageGlyph(data: {
   fileName?: string
   fileType?: string
   selected?: boolean
+  scale?: number
   kerning?: Record<string, number>
   page?: number
 }): ImageGlyphData {
@@ -192,7 +193,12 @@ function deserializeImageGlyph(data: {
     letter: data.letter ?? '',
     uid: generateImageGlyphUid(),
     selected: data.selected ?? false,
+    scale: Number.isFinite(data.scale) && (data.scale ?? 0) > 0 ? Math.min(data.scale!, 10) : 1,
     source: null,
+    naturalWidth: 0,
+    naturalHeight: 0,
+    naturalTrimOffsetLeft: 0,
+    naturalTrimOffsetTop: 0,
     x: 0,
     y: 0,
     page: data.page ?? -1,
@@ -209,7 +215,7 @@ function deserializeImageGlyph(data: {
     fileName: data.fileName ?? '',
     fileType: data.fileType ?? '',
     buffer: buffer ? opaqueObject(buffer) : undefined,
-    src: buffer ? URL.createObjectURL(new Blob([buffer])) : '',
+    src: buffer ? URL.createObjectURL(new Blob([buffer], { type: data.fileType || 'application/octet-stream' })) : '',
   }
 }
 
@@ -225,6 +231,7 @@ function deserializeImageGlyphs(
         fileName?: string
         fileType?: string
         selected?: boolean
+        scale?: number
         kerning?: Record<string, number>
         page?: number
       }>
@@ -557,7 +564,7 @@ export async function deserializeProject(data: DecodedProject): Promise<void> {
   console.log(`[Deserialize] Processing: ${data.name ?? 'Unnamed'}`)
 
   try {
-    const groups = parseGlyphGroups(data.extensions?.glyphGroups, data.text ?? '')
+    let groups = parseGlyphGroups(data.extensions?.glyphGroups, data.text ?? '')
     // Deserialize style (async due to font loading)
     // Note: Protocol Buffer types use `| null` while our helpers use `| undefined`
     // Type assertions are safe here as the structure is compatible
@@ -580,6 +587,12 @@ export async function deserializeProject(data: DecodedProject): Promise<void> {
     const imageGlyphs = deserializeImageGlyphs(
       data.glyphImages as Parameters<typeof deserializeImageGlyphs>[0],
     )
+    groups = includeCharactersInLatin(groups, imageGlyphs
+      .filter((glyph) => glyph.selected && glyph.letter)
+      .map((glyph) => glyph.letter))
+    for (const letter of Array.from(getGroupsText(groups))) {
+      if (!glyphs[letter]) glyphs[letter] = createFontGlyph(letter)
+    }
 
     // Deserialize global metric
     const globalAdjustMetric = deserializeMetric(
@@ -679,18 +692,23 @@ export async function initializeImageGlyphSources(): Promise<void> {
           glyphStore$.imageGlyphs[index].source.set(
             hasContent ? opaqueObject(trimInfo.canvas) : null,
           )
-          glyphStore$.imageGlyphs[index].fontWidth.set(img.naturalWidth)
-          glyphStore$.imageGlyphs[index].fontHeight.set(img.naturalHeight)
-          glyphStore$.imageGlyphs[index].width.set(trimInfo.width)
-          glyphStore$.imageGlyphs[index].height.set(trimInfo.height)
+          glyphStore$.imageGlyphs[index].naturalWidth.set(img.naturalWidth)
+          glyphStore$.imageGlyphs[index].naturalHeight.set(img.naturalHeight)
+          glyphStore$.imageGlyphs[index].naturalTrimOffsetLeft.set(trimInfo.trimOffsetLeft)
+          glyphStore$.imageGlyphs[index].naturalTrimOffsetTop.set(trimInfo.trimOffsetTop)
+          glyphStore$.imageGlyphs[index].fontWidth.set(Math.round(img.naturalWidth * imageGlyph.scale))
+          glyphStore$.imageGlyphs[index].fontHeight.set(Math.round(img.naturalHeight * imageGlyph.scale))
+          glyphStore$.imageGlyphs[index].width.set(Math.round(trimInfo.width * imageGlyph.scale))
+          glyphStore$.imageGlyphs[index].height.set(Math.round(trimInfo.height * imageGlyph.scale))
           glyphStore$.imageGlyphs[index].trimOffsetLeft.set(
-            trimInfo.trimOffsetLeft,
+            Math.round(trimInfo.trimOffsetLeft * imageGlyph.scale),
           )
           glyphStore$.imageGlyphs[index].trimOffsetTop.set(
-            trimInfo.trimOffsetTop,
+            Math.round(trimInfo.trimOffsetTop * imageGlyph.scale),
           )
-          glyphStore$.imageGlyphs[index].src.set(src)
+          glyphStore$.imageGlyphs[index].src.set(trimInfo.canvas.toDataURL())
         })
+        URL.revokeObjectURL(src)
         resolve()
       }
 

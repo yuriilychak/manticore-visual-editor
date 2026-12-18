@@ -1,6 +1,8 @@
-import Box from '@mui/material/Box'
 import { FunctionComponent, useEffect, useState } from 'react'
-import { useOutputFont } from 'src/store/legend'
+import { useGlyphDataVersion, useImageGlyphs, useOutputFont, usePreviewText } from 'src/store/legend'
+
+import Box from '@mui/material/Box'
+
 import type { CombinedFontPreview } from '../MainView/useCombinedFontPreview'
 
 import PreviewCanvas from './PreviewCanvas'
@@ -9,14 +11,22 @@ import PreviewMetric from './PreviewMetric'
 import PreviewText from './PreviewText'
 
 const Preview: FunctionComponent<{ font: CombinedFontPreview | null }> = ({ font }) => {
-  const outputSize = useOutputFont().size
+  const outputFont = useOutputFont()
+  const outputSize = outputFont.size
   const [fontSize, setFontSize] = useState(outputSize)
   const [isDarkBg, setIsDarkBg] = useState(false)
+  const previewText = usePreviewText()
+  useGlyphDataVersion()
+  const imageGlyphs = useImageGlyphs()
+  const hasExtraImageLine = imageGlyphs.some((glyph) => glyph.selected && glyph.letter && !previewText.includes(glyph.letter))
+  const previewHeight = hasExtraImageLine
+    ? Math.min(360, Math.max(160, Math.ceil((previewText.split(/\r\n|\r|\n/).length + 1) * fontSize * outputFont.lineHeight / outputSize + 24)))
+    : 160
 
   useEffect(() => setFontSize(outputSize), [outputSize])
 
   return (
-    <Box sx={{ display: 'flex', flex: '0 0 160px', minHeight: 0, bgcolor: 'background.paper' }}>
+    <Box sx={{ display: 'flex', flex: `0 0 ${previewHeight}px`, minHeight: 0, bgcolor: 'background.paper' }}>
       <Box sx={{ flex: '0 0 300px', minWidth: 0, height: '100%', display: 'flex', flexDirection: 'column', overflow: 'auto', borderRight: 1, borderColor: 'divider' }}>
         <Box sx={{ display: 'flex', flex: 1, minHeight: '100%' }}>
           <PreviewText

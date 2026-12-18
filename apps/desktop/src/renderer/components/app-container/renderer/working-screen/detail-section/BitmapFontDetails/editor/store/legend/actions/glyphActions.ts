@@ -1,6 +1,7 @@
 import { batch, opaqueObject } from '@legendapp/state'
 import { getTrimImageInfo } from '@snowb/browser-core'
 
+import { getGroupsText, includeCharactersInLatin } from '../glyphGroups'
 import {
   addGlyph,
   createFontGlyph,
@@ -10,8 +11,9 @@ import {
   setPackCanvases,
   setSourceCanvas,
 } from '../glyphStore'
-import { getProjectText, setProjectText } from '../projectStore'
+import { getProjectText, projectStore$, setGlyphGroups, setProjectText } from '../projectStore'
 import type { FontGlyphData, ImageGlyphData } from '../types'
+
 import { packStyle, throttlePack } from './packingActions'
 
 // Types
@@ -158,7 +160,20 @@ export async function addImages(fileList: ImageFileInfo[]): Promise<void> {
     incrementGlyphDataVersion()
   })
 
+  ensureImageGlyphCharacters()
+
   throttlePack()
+}
+
+export function ensureImageGlyphCharacters(): void {
+  const groups = projectStore$.glyphGroups.get()
+  const characters = glyphStore$.imageGlyphs.get()
+    .filter((glyph) => glyph.selected && glyph.letter)
+    .map((glyph) => glyph.letter)
+  const updated = includeCharactersInLatin(groups, characters)
+  if (updated === groups) return
+  setGlyphGroups(updated)
+  setText(getGroupsText(updated))
 }
 
 function createImageGlyphFromFile(fileInfo: ImageFileInfo): ImageGlyphData {
@@ -167,7 +182,12 @@ function createImageGlyphFromFile(fileInfo: ImageFileInfo): ImageGlyphData {
     letter: fileInfo.letter || '',
     uid: generateImageGlyphUid(),
     selected: true,
+    scale: 1,
     source: null,
+    naturalWidth: 0,
+    naturalHeight: 0,
+    naturalTrimOffsetLeft: 0,
+    naturalTrimOffsetTop: 0,
     x: 0,
     y: 0,
     page: -1,
@@ -197,24 +217,29 @@ async function initializeImageGlyphOffStore(
   buffer: ArrayBuffer,
 ): Promise<void> {
   return new Promise((resolve, reject) => {
-    const src = URL.createObjectURL(new Blob([buffer]))
+    const src = URL.createObjectURL(new Blob([buffer], { type: imageGlyph.fileType || 'application/octet-stream' }))
     const image = new Image()
 
     image.onload = () => {
       const { naturalWidth, naturalHeight } = image
       const trimInfo = getTrimImageInfo(image)
 
-      imageGlyph.fontWidth = naturalWidth
-      imageGlyph.fontHeight = naturalHeight
-      imageGlyph.width = trimInfo.width
-      imageGlyph.height = trimInfo.height
-      imageGlyph.trimOffsetLeft = trimInfo.trimOffsetLeft
-      imageGlyph.trimOffsetTop = trimInfo.trimOffsetTop
+      imageGlyph.naturalWidth = naturalWidth
+      imageGlyph.naturalHeight = naturalHeight
+      imageGlyph.naturalTrimOffsetLeft = trimInfo.trimOffsetLeft
+      imageGlyph.naturalTrimOffsetTop = trimInfo.trimOffsetTop
       imageGlyph.source =
         trimInfo.width > 0 && trimInfo.height > 0
           ? opaqueObject(trimInfo.canvas)
           : null
-      imageGlyph.src = src
+      imageGlyph.width = Math.round(trimInfo.width * imageGlyph.scale)
+      imageGlyph.height = Math.round(trimInfo.height * imageGlyph.scale)
+      imageGlyph.fontWidth = Math.round(naturalWidth * imageGlyph.scale)
+      imageGlyph.fontHeight = Math.round(naturalHeight * imageGlyph.scale)
+      imageGlyph.trimOffsetLeft = Math.round(trimInfo.trimOffsetLeft * imageGlyph.scale)
+      imageGlyph.trimOffsetTop = Math.round(trimInfo.trimOffsetTop * imageGlyph.scale)
+      imageGlyph.src = trimInfo.canvas.toDataURL()
+      URL.revokeObjectURL(src)
 
       resolve()
     }
@@ -258,7 +283,8 @@ export function setImageGlyphLetter(index: number, letter: string): void {
   const imageGlyphs = glyphStore$.imageGlyphs.get()
 
   if (index >= 0 && index < imageGlyphs.length) {
-    glyphStore$.imageGlyphs[index].letter.set(letter[0] || '')
+    glyphStore$.imageGlyphs[index].letter.set(Array.from(letter)[0] || '')
+    ensureImageGlyphCharacters()
     incrementGlyphDataVersion()
     throttlePack()
   }
@@ -269,9 +295,28 @@ export function setImageGlyphSelected(index: number, selected: boolean): void {
 
   if (index >= 0 && index < imageGlyphs.length) {
     glyphStore$.imageGlyphs[index].selected.set(selected)
+    if (selected) ensureImageGlyphCharacters()
     incrementGlyphDataVersion()
     throttlePack()
   }
+}
+
+export function setImageGlyphScale(index: number, scale: number): void {
+  const glyph = glyphStore$.imageGlyphs[index]
+  const image = glyph?.get()
+  if (!image || !Number.isFinite(scale) || scale <= 0) return
+  const nextScale = Math.max(0.01, Math.min(scale, 10))
+  batch(() => {
+    glyph.scale.set(nextScale)
+    glyph.width.set(Math.round((image.source?.width ?? 0) * nextScale))
+    glyph.height.set(Math.round((image.source?.height ?? 0) * nextScale))
+    glyph.fontWidth.set(Math.round(image.naturalWidth * nextScale))
+    glyph.fontHeight.set(Math.round(image.naturalHeight * nextScale))
+    glyph.trimOffsetLeft.set(Math.round(image.naturalTrimOffsetLeft * nextScale))
+    glyph.trimOffsetTop.set(Math.round(image.naturalTrimOffsetTop * nextScale))
+    incrementGlyphDataVersion()
+  })
+  throttlePack()
 }
 
 export function findImageGlyphIndex(letter: string): number {

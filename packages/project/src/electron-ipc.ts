@@ -162,8 +162,8 @@ export const registerProjectIpcHandlers = ({
   ipcMain.handle('project:load-bitmap-font-data', (_event, projectPath: string, id: number) =>
     loadProjectBitmapFontData(projectPath, id)
   );
-  ipcMain.handle('project:save-bitmap-font-data', (_event, projectPath: string, id: number, data: Uint8Array) =>
-    saveProjectBitmapFontData(projectPath, id, data)
+  ipcMain.handle('project:save-bitmap-font-data', (_event, projectPath: string, id: number, data: Uint8Array, images?: import('./project').BitmapFontImageAsset[]) =>
+    saveProjectBitmapFontData(projectPath, id, data, images)
   );
   ipcMain.handle('project:load-image-metadata', (_event, projectPath: string, id: number) =>
     loadProjectImageMetadata(projectPath, id)

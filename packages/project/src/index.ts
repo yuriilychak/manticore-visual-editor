@@ -38,7 +38,7 @@ export {
   saveProjectTextureAtlas,
   saveProjectSpritesheets
 } from './project';
-export type { ImportProjectAsset, ImportProjectAssetResult } from './project';
+export type { BitmapFontImageAsset, ImportProjectAsset, ImportProjectAssetResult } from './project';
 export type {
   ProjectConfig,
   ProjectContent,

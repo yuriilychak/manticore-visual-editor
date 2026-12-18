@@ -58,6 +58,7 @@ export default function getTrimImageInfo(
 
   canvas.width = trimInfo.width
   canvas.height = trimInfo.height
+  // The trim helper returns negative offsets so the opaque bounds land at (0, 0).
   ctx.drawImage(image, trimInfo.trimOffsetLeft, trimInfo.trimOffsetTop)
 
   return {

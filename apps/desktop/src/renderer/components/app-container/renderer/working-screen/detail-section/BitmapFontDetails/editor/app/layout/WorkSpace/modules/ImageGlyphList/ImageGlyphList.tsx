@@ -1,11 +1,16 @@
+import { FunctionComponent, useEffect } from 'react'
+import { ensureImageGlyphCharacters, useImageGlyphs } from 'src/store/legend'
+
 import Box from '@mui/material/Box'
-import { FunctionComponent } from 'react'
-import { useImageGlyphs } from 'src/store/legend'
 
 import ImageGlyph from './ImageGlyph'
 
 const ImageGlyphList: FunctionComponent = () => {
   const imageGlyphs = useImageGlyphs()
+
+  useEffect(() => {
+    ensureImageGlyphCharacters()
+  }, [imageGlyphs])
 
   return (
     <Box

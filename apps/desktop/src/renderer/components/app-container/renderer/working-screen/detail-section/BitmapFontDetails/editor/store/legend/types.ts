@@ -46,7 +46,12 @@ export interface GlyphData {
 export interface ImageGlyphData extends GlyphData {
   type: 'image'
   selected: boolean
+  scale: number
   source: HTMLCanvasElement | null
+  naturalWidth: number
+  naturalHeight: number
+  naturalTrimOffsetLeft: number
+  naturalTrimOffsetTop: number
 
   // Stable unique ID for React key (assigned at creation time)
   uid: string

@@ -31,10 +31,12 @@ export {
   ensureSpaceGlyph,
   // Image glyph management
   addImages,
+  ensureImageGlyphCharacters,
   removeImage,
   removeImageByData,
   setImageGlyphLetter,
   setImageGlyphSelected,
+  setImageGlyphScale,
   findImageGlyphIndex,
   // Glyph property modifications
   setKerning,

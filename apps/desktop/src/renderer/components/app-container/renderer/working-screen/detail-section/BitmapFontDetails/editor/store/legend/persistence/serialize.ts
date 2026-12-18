@@ -131,6 +131,7 @@ function serializeImageGlyph(imageGlyph: ImageGlyphData): IGlyphImage {
     fileName: imageGlyph.fileName ?? '',
     fileType: imageGlyph.fileType ?? '',
     selected: imageGlyph.selected,
+    scale: imageGlyph.scale,
     kerning: imageGlyph.kerning ?? {},
     page: imageGlyph.page,
   }

@@ -112,7 +112,12 @@ export function createImageGlyph(
     letter,
     uid: generateImageGlyphUid(),
     selected: false,
+    scale: 1,
     source: null,
+    naturalWidth: 0,
+    naturalHeight: 0,
+    naturalTrimOffsetLeft: 0,
+    naturalTrimOffsetTop: 0,
     x: 0,
     y: 0,
     page: -1,
@@ -459,9 +464,12 @@ export function getGlyphForLetter(
 export function getGlyphList(
   text: string,
 ): Array<FontGlyphData | ImageGlyphData> {
-  // Prepend space to ensure space glyph is always included in bitmap font
-  // Deduplicate characters to avoid processing the same glyph multiple times
-  const uniqueChars = [...new Set(Array.from(` ${text}`))]
+  // Enabled image glyphs belong in the atlas even when their characters are
+  // absent from the font's text character set.
+  const imageChars = glyphStore$.imageGlyphs.get()
+    .filter((image) => image.selected && image.letter)
+    .map((image) => image.letter)
+  const uniqueChars = [...new Set([...Array.from(` ${text}`), ...imageChars])]
   return uniqueChars
     .map((letter) => getGlyphForLetter(letter))
     .filter((g): g is FontGlyphData | ImageGlyphData => g !== undefined)

@@ -1,4 +1,5 @@
 import type { ProjectImageMetadata } from '@manticore/project';
+import type { BitmapFontImageAsset } from '@manticore/project';
 import type { ProjectFontDetails } from '@manticore/project';
 import type { ProjectImageInfo } from '@manticore/project';
 import type { ProjectImagePolygonSettingsInput } from '@manticore/project';
@@ -34,7 +35,7 @@ declare global {
       loadFontDetails?: (projectPath: string, id: number) => Promise<ProjectFontDetails>;
       loadFontSource?: (projectPath: string, id: number) => Promise<ArrayBuffer>;
       loadBitmapFontData?: (projectPath: string, id: number) => Promise<ArrayBuffer | null>;
-      saveBitmapFontData?: (projectPath: string, id: number, data: Uint8Array) => Promise<void>;
+      saveBitmapFontData?: (projectPath: string, id: number, data: Uint8Array, images?: BitmapFontImageAsset[]) => Promise<void>;
       hasAssetFolder?: (projectPath: string, id: number) => Promise<boolean>;
       openAssetFolder?: (projectPath: string, id: number) => Promise<void>;
       loadImageMetadata?: (projectPath: string, id: number) => Promise<ProjectImageMetadata>;

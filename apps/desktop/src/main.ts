@@ -238,8 +238,8 @@ ipcMain.handle('project:load-font-source', (_event, projectPath: string, id: num
 ipcMain.handle('project:load-bitmap-font-data', (_event, projectPath: string, id: number) =>
   loadProjectBitmapFontData(projectPath, id)
 );
-ipcMain.handle('project:save-bitmap-font-data', (_event, projectPath: string, id: number, data: Uint8Array) =>
-  saveProjectBitmapFontData(projectPath, id, data)
+ipcMain.handle('project:save-bitmap-font-data', (_event, projectPath: string, id: number, data: Uint8Array, images?: import('@manticore/project').BitmapFontImageAsset[]) =>
+  saveProjectBitmapFontData(projectPath, id, data, images)
 );
 ipcMain.handle('project:has-asset-folder', async (_event, projectPath: string, id: number) =>
   Boolean(await getProjectAssetFolderPath(projectPath, id))

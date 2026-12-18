@@ -2367,6 +2367,7 @@ export const GlyphImage = ($root.GlyphImage = (() => {
    * @property {boolean|null} [selected] GlyphImage selected
    * @property {Object.<string,number>|null} [kerning] GlyphImage kerning
    * @property {number|null} [page] GlyphImage page
+   * @property {number|null} [scale] GlyphImage scale
    */
 
   /**
@@ -2448,6 +2449,9 @@ export const GlyphImage = ($root.GlyphImage = (() => {
    */
   GlyphImage.prototype.page = 0
 
+  /** GlyphImage scale. */
+  GlyphImage.prototype.scale = 0
+
   /**
    * Creates a new GlyphImage instance using the specified properties.
    * @function create
@@ -2513,6 +2517,8 @@ export const GlyphImage = ($root.GlyphImage = (() => {
           .ldelim()
     if (message.page != null && Object.hasOwnProperty.call(message, 'page'))
       writer.uint32(/* id 8, wireType 0 =*/ 64).int32(message.page)
+    if (message.scale != null && Object.hasOwnProperty.call(message, 'scale'))
+      writer.uint32(/* id 9, wireType 1 =*/ 73).double(message.scale)
     return writer
   }
 
@@ -2600,6 +2606,10 @@ export const GlyphImage = ($root.GlyphImage = (() => {
           message.page = reader.int32()
           break
         }
+        case 9: {
+          message.scale = reader.double()
+          break
+        }
         default:
           reader.skipType(tag & 7)
           break
@@ -2667,6 +2677,8 @@ export const GlyphImage = ($root.GlyphImage = (() => {
     }
     if (message.page != null && message.hasOwnProperty('page'))
       if (!$util.isInteger(message.page)) return 'page: integer expected'
+    if (message.scale != null && message.hasOwnProperty('scale'))
+      if (typeof message.scale !== 'number') return 'scale: number expected'
     return null
   }
 
@@ -2708,6 +2720,7 @@ export const GlyphImage = ($root.GlyphImage = (() => {
         message.kerning[keys[i]] = object.kerning[keys[i]] | 0
     }
     if (object.page != null) message.page = object.page | 0
+    if (object.scale != null) message.scale = Number(object.scale)
     return message
   }
 
@@ -2737,6 +2750,7 @@ export const GlyphImage = ($root.GlyphImage = (() => {
       object.fileType = ''
       object.selected = false
       object.page = 0
+      object.scale = 0
     }
     if (message.letter != null && message.hasOwnProperty('letter'))
       object.letter = message.letter
@@ -2763,6 +2777,8 @@ export const GlyphImage = ($root.GlyphImage = (() => {
     }
     if (message.page != null && message.hasOwnProperty('page'))
       object.page = message.page
+    if (message.scale != null && message.hasOwnProperty('scale'))
+      object.scale = message.scale
     return object
   }
 

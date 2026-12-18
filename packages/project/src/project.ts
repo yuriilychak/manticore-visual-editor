@@ -1,4 +1,4 @@
-import { cp, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import { AssetType } from './asset-type';
@@ -191,13 +191,32 @@ export async function loadProjectBitmapFontData(projectPath: string, id: number)
   }
 }
 
-export async function saveProjectBitmapFontData(projectPath: string, id: number, data: Uint8Array): Promise<void> {
+export interface BitmapFontImageAsset {
+  fileName: string;
+  buffer: Uint8Array;
+}
+
+export async function saveProjectBitmapFontData(projectPath: string, id: number, data: Uint8Array, images?: BitmapFontImageAsset[]): Promise<void> {
   if (!Number.isInteger(id) || id < 0 || id > MAX_U16) throw new Error('Bitmap font ID is invalid.');
   const config = await ProjectConfigProxy.load(projectPath);
   if (!config.content.some((item) => item.id === id && item.type === AssetType.BitmapFont))
     throw new Error('Bitmap font is not in the project.');
   const assetPath = path.join(projectPath, 'src', 'assets', String(id).padStart(5, '0'));
   await mkdir(assetPath, { recursive: true });
+  if (images) {
+    const imagePath = path.join(assetPath, 'image-glyphs');
+    await mkdir(imagePath, { recursive: true });
+    const names = new Set<string>();
+    for (const [index, image] of images.entries()) {
+      const safeName = path.basename(image.fileName).replace(/[^a-zA-Z0-9._-]/g, '_') || 'image';
+      const name = `${String(index).padStart(5, '0')}-${safeName}`;
+      names.add(name);
+      await writeFile(path.join(imagePath, name), image.buffer);
+    }
+    for (const name of await readdir(imagePath)) {
+      if (!names.has(name)) await rm(path.join(imagePath, name), { force: true });
+    }
+  }
   await writeFile(path.join(assetPath, 'project.sbf'), data);
 }
 

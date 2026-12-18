@@ -1,0 +1,27 @@
+import { afterEach, expect, jest, test } from '@jest/globals'
+import { packAuto } from '@snowb/atlas-core'
+import { batchUpdateGlyphPositions, createFontGlyph, createImageGlyph, getGlyphList, getRectangleList, glyphStore$ } from '../BitmapFontDetails/editor/store/legend/glyphStore'
+
+jest.mock('../BitmapFontDetails/editor/store/legend/config', () => ({
+  DEBUG_CONFIG: { logBatchUpdates: false },
+  PERFORMANCE_THRESHOLDS: {},
+}))
+
+afterEach(() => {
+  glyphStore$.imageGlyphs.set([])
+  glyphStore$.glyphs.set({})
+})
+
+test('enabled image glyphs are packed even when absent from font text', () => {
+  const enabled = { ...createImageGlyph('★'), selected: true, width: 20, height: 12 }
+  const disabled = { ...createImageGlyph('☆'), selected: false, width: 20, height: 12 }
+  glyphStore$.imageGlyphs.set([enabled, disabled])
+  glyphStore$.glyphs.A.set(createFontGlyph('A'))
+
+  expect(getGlyphList('A').map((glyph) => glyph.letter)).toEqual(['A', '★'])
+  expect(getRectangleList('A', 2, 1)).toContainEqual(expect.objectContaining({ letter: '★', type: 'image', width: 25, height: 17 }))
+  const [packed] = packAuto(getRectangleList('A', 2, 1).filter((rectangle) => rectangle.type === 'image'))
+  expect(packed.uid).toBe(enabled.uid)
+  batchUpdateGlyphPositions([{ letter: packed.letter, x: packed.x, y: packed.y, page: 0, type: packed.type, uid: packed.uid }])
+  expect(glyphStore$.imageGlyphs[0].page.get()).toBe(0)
+})

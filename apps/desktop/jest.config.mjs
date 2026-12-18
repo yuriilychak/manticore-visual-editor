@@ -8,6 +8,8 @@ export default {
     '^(\\.{1,2}/.*)\\.js$': '$1',
     '^@manticore/project$': '<rootDir>/../../packages/project/src/index.ts',
     '^@manticore/project/(.*)$': '<rootDir>/../../packages/project/src/$1.ts',
+    '^@snowb/atlas-core$': '<rootDir>/../../packages/bitmap-fonts/atlas-core/src/index.ts',
+    '^@snowb/model$': '<rootDir>/../../packages/bitmap-fonts/model/src/index.ts',
     '^image-polygonizer$': '<rootDir>/src/renderer/__mocks__/image-polygonizer.ts'
   },
   testEnvironment: 'jsdom',

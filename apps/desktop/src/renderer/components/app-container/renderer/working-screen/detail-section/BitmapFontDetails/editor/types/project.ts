@@ -24,6 +24,7 @@ export interface Project {
     fileName?: string
     fileType?: string
     selected?: boolean
+    scale?: number
     page?: number
   }>
   style: StyleData

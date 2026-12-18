@@ -1,17 +1,22 @@
-import DeleteIcon from '@mui/icons-material/Delete'
-import Box from '@mui/material/Box'
-import Checkbox from '@mui/material/Checkbox'
-import IconButton from '@mui/material/IconButton'
-import InputBase from '@mui/material/InputBase'
-import Paper from '@mui/material/Paper'
-import Stack from '@mui/material/Stack'
-import React, { FunctionComponent, useEffect, useRef, useState } from 'react'
+import React, { FunctionComponent, useState } from 'react'
+import UnitField from 'src/app/components/UnitField'
+import { darkBgPixel } from 'src/app/theme/bgPixel'
 import {
   removeImage,
+  setImageGlyphAdjustMetric,
   setImageGlyphLetter,
+  setImageGlyphScale,
   setImageGlyphSelected,
   useImageGlyph,
 } from 'src/store/legend'
+
+import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline'
+import Box from '@mui/material/Box'
+import FormControlLabel from '@mui/material/FormControlLabel'
+import IconButton from '@mui/material/IconButton'
+import Switch from '@mui/material/Switch'
+import TextField from '@mui/material/TextField'
+import Typography from '@mui/material/Typography'
 
 interface ImageGlyphProps {
   index: number
@@ -21,15 +26,6 @@ const ImageGlyph: FunctionComponent<ImageGlyphProps> = ({ index }) => {
   const glyph = useImageGlyph(index)
   const [isIME, setIsIME] = useState(false)
   const [inputValue, setInputValue] = useState(glyph?.letter || '')
-  const inputValueRef = useRef(inputValue)
-  inputValueRef.current = inputValue
-
-  // Update inputValue when glyph letter changes (e.g., on project load)
-  useEffect(() => {
-    if (glyph?.letter !== undefined) {
-      setInputValue(glyph.letter)
-    }
-  }, [glyph?.letter])
 
   if (!glyph) {
     return null
@@ -45,9 +41,9 @@ const ImageGlyph: FunctionComponent<ImageGlyphProps> = ({ index }) => {
     }
   }
 
-  const handleCompositionEnd = (): void => {
+  const handleCompositionEnd = (e: React.CompositionEvent<HTMLInputElement>): void => {
     setIsIME(false)
-    const letter = inputValueRef.current.slice(0, 1)
+    const letter = Array.from(e.currentTarget.value)[0] ?? ''
     setInputValue(letter)
     setImageGlyphLetter(index, letter)
   }
@@ -61,83 +57,69 @@ const ImageGlyph: FunctionComponent<ImageGlyphProps> = ({ index }) => {
   }
 
   return (
-    <Paper
-      variant='outlined'
+    <Box
+      component='fieldset'
       sx={{
-        width: 80,
-        height: 80,
-        display: 'flex',
-        position: 'relative',
-        alignItems: 'center',
-        justifyContent: 'center',
-        overflow: 'hidden',
-        '& img': {
-          display: 'block',
-          width: '100%',
-          height: '100%',
-          objectFit: 'contain',
-          pointerEvents: 'none',
-        },
+        width: '100%',
+        minWidth: 0,
+        m: 0,
+        p: 2,
+        border: '1px solid',
+        borderColor: 'divider',
+        borderRadius: 1,
       }}
     >
-      <img src={glyph.src} alt={glyph.fileName} />
-      <Stack
-        direction='column'
-        spacing={0}
-        sx={{
-          justifyContent: 'space-between',
-          alignItems: 'stretch',
-          width: '100%',
-          height: '100%',
-          position: 'absolute',
-          left: 0,
-          top: 0,
-        }}
-      >
-        <Stack
-          direction='row'
-          sx={{ justifyContent: 'space-between', alignItems: 'center' }}
-        >
-          <Checkbox
-            checked={glyph.selected}
-            size='small'
-            color='default'
-            onChange={handleSelectChange}
-          />
-          <IconButton color='info' size='small' onClick={handleDelete}>
-            <DeleteIcon fontSize='small' />
-          </IconButton>
-        </Stack>
-        <Box
-          component='label'
-          sx={{
-            width: '100%',
-            height: '100%',
-            display: 'flex',
-            alignItems: 'flex-end',
-            justifyContent: 'center',
-            background:
-              'linear-gradient(to bottom, rgba(0, 0, 0, 0), rgba(0, 0, 0, 0.3) 50%, rgba(0, 0, 0, 0.8))',
-          }}
-        >
-          <InputBase
-            fullWidth
-            value={isIME ? inputValue : glyph.letter}
-            onFocus={(e) => e.target.select()}
-            onChange={handleChangeGlyph}
-            onCompositionEnd={handleCompositionEnd}
-            onCompositionStart={() => setIsIME(true)}
-            slotProps={{
-              input: {
-                sx: {
-                  textAlign: 'center',
-                },
-              },
-            }}
-          />
+      <Box component='legend' sx={{ pl: 0.5, maxWidth: '100%' }}>
+        <Typography component='span' title={glyph.fileName || 'Image'} variant='body2' noWrap sx={{ display: 'inline-block', maxWidth: 'calc(100% - 36px)', verticalAlign: 'middle' }}>
+          {glyph.fileName || 'Image'}
+        </Typography>
+        <IconButton aria-label={`Remove ${glyph.fileName || 'image'}`} size='small' onClick={handleDelete}>
+          <DeleteOutlineIcon fontSize='small' />
+        </IconButton>
+      </Box>
+      <Box sx={{ display: 'flex', alignItems: 'stretch', gap: 1 }}>
+        <Box sx={{ width: 64, height: 64, flex: '0 0 64px', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', ...darkBgPixel }}>
+          <Box component='img' src={glyph.src} alt={glyph.fileName} sx={{ width: '100%', height: '100%', objectFit: 'contain' }} />
         </Box>
-      </Stack>
-    </Paper>
+        <Box sx={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2.5, pt: '6px' }}>
+          <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', alignItems: 'start', gap: 0.5, minWidth: 0 }}>
+            <TextField
+              fullWidth
+              label='Char'
+              margin='none'
+              size='small'
+              variant='outlined'
+              value={isIME ? inputValue : glyph.letter}
+              onFocus={(e) => e.target.select()}
+              onChange={handleChangeGlyph}
+              onCompositionEnd={handleCompositionEnd}
+              onCompositionStart={() => setIsIME(true)}
+              slotProps={{ htmlInput: { 'aria-label': 'Character' } }}
+              sx={{
+                minWidth: 0,
+                '& .MuiOutlinedInput-root': { height: 24 },
+                '& .MuiInputLabel-root': { fontSize: '0.75rem' },
+                '& .MuiInputLabel-sizeSmall:not(.MuiInputLabel-shrink)': {
+                  transform: 'translate(9px, 4px) scale(1)',
+                },
+                '& .MuiInputBase-input': { boxSizing: 'border-box', height: 24, px: 1, py: 0, fontSize: '0.75rem' },
+              }}
+            />
+            <UnitField label='X offset' unit='' value={glyph.adjustMetric.xOffset} onChange={(value) => setImageGlyphAdjustMetric(index, { xOffset: value })} />
+            <UnitField label='Y offset' unit='' value={glyph.adjustMetric.yOffset} onChange={(value) => setImageGlyphAdjustMetric(index, { yOffset: value })} />
+          </Box>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
+            <UnitField label='Scale' value={Math.round(glyph.scale * 100)} min={1} max={1000} unit='%' onChange={(value) => setImageGlyphScale(index, value / 100)} />
+            <FormControlLabel
+              control={<Switch checked={glyph.selected} size='small' onChange={handleSelectChange} />}
+              label='Enabled'
+              labelPlacement='start'
+              sx={{ m: 0, gap: 0.5, flexShrink: 0, '& .MuiFormControlLabel-label': { fontSize: '0.75rem' } }}
+            />
+          </Box>
+        </Box>
+      </Box>
+    </Box>
   )
 }
 

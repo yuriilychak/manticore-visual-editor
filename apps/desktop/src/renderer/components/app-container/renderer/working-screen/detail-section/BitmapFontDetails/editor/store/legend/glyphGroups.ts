@@ -38,6 +38,15 @@ export const createGlyphGroup = (name: string, text = CHARSET_PRESETS[name] ?? '
 export const getGroupsText = (groups: GlyphGroup[]): string =>
   normalizeGroupText(groups.map((group) => group.text).join(''))
 
+export function includeCharactersInLatin(groups: GlyphGroup[], characters: readonly string[]): GlyphGroup[] {
+  const existing = new Set(Array.from(getGroupsText(groups)))
+  const missing = characters.filter((character) => character && !existing.has(character))
+  if (!missing.length) return groups
+  return groups.map((group) => group.name === 'Latin'
+    ? { ...group, text: normalizeGroupText(group.text + missing.join('')) }
+    : group)
+}
+
 export const getOwnAtlasGroups = (groups: GlyphGroup[]): GlyphGroup[] =>
   groups.filter((group) => group.name !== 'Latin' && group.useOwnAtlas)
 

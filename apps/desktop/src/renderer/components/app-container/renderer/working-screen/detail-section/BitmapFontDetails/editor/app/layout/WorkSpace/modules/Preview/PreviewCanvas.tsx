@@ -1,4 +1,3 @@
-import Box from '@mui/material/Box'
 import { selectBitmapFontLevel } from '@snowb/export-core'
 import {
   FunctionComponent,
@@ -12,24 +11,28 @@ import useDrag from 'src/app/hooks/useDrag'
 import useWheel from 'src/app/hooks/useWheel'
 import { zoomAtPoint } from 'src/app/hooks/zoomAtPoint'
 import { darkBgPixel, lightBgPixel } from 'src/app/theme/bgPixel'
+import type { FontGlyphData, ImageGlyphData } from 'src/store/legend'
 import {
   clearSelection,
   getGlyphForLetter,
   setPreviewTransform,
   setShowBaselines,
   useFontBaselines,
-  useGlyphGroups,
-  useOutputFont,
   useGlobalAdjustMetric,
   useGlyphDataVersion,
+  useGlyphGroups,
+  useImageGlyphs,
   useIsPacking,
+  useOutputFont,
   usePackCanvases,
   usePadding,
   usePreviewText,
   usePreviewTransform,
   useShowBaselines,
 } from 'src/store/legend'
-import type { FontGlyphData, ImageGlyphData } from 'src/store/legend'
+
+import Box from '@mui/material/Box'
+
 import type { CombinedFontPreview } from '../MainView/useCombinedFontPreview'
 
 import LetterList from './LetterList'
@@ -60,6 +63,7 @@ interface PreviewData {
 const PreviewCanvas: FunctionComponent<{ font: CombinedFontPreview | null; fontSize: number; isDarkBg: boolean }> = ({ font, fontSize, isDarkBg }) => {
   const outputFont = useOutputFont()
   const groups = useGlyphGroups()
+  const imageGlyphs = useImageGlyphs()
   const effectiveFontSize = fontSize
   const effectiveLineHeight = outputFont.lineHeight / outputFont.size
   const sizeRatio = fontSize / outputFont.size
@@ -75,6 +79,12 @@ const PreviewCanvas: FunctionComponent<{ font: CombinedFontPreview | null; fontS
     offsetY: previewOffsetY,
   } = usePreviewTransform()
   const previewText = usePreviewText()
+  const imagePreviewLetters = [...new Set(imageGlyphs
+    .filter((glyph) => glyph.selected && glyph.letter && !previewText.includes(glyph.letter))
+    .map((glyph) => glyph.letter))]
+  const displayText = imagePreviewLetters.length
+    ? `${previewText}${previewText ? '\n' : ''}${imagePreviewLetters.join('')}`
+    : previewText
   const mipGlyphs = useMemo(() => {
     if (!font) return null
     const level = selectBitmapFontLevel({
@@ -156,7 +166,7 @@ const PreviewCanvas: FunctionComponent<{ font: CombinedFontPreview | null; fontS
       next: string
       glyph: FontGlyphData | ImageGlyphData
     }[] = []
-    const lines = previewText.split(/\r\n|\r|\n/)
+    const lines = displayText.split(/\r\n|\r|\n/)
     let minX = 0
     let minY = 0
     let maxX = 0
@@ -248,7 +258,7 @@ const PreviewCanvas: FunctionComponent<{ font: CombinedFontPreview | null; fontS
     outputFont.lineHeight,
     maxBaseLine,
     minBaseLine,
-    previewText,
+    displayText,
     padding,
     sizeRatio,
     globalAdjustMetric.xOffset,
@@ -292,6 +302,23 @@ const PreviewCanvas: FunctionComponent<{ font: CombinedFontPreview | null; fontS
     canvas.style.height = `${data.height}px`
 
     data.list.forEach((item) => {
+      if (item.glyph.type === 'image') {
+        const imageGlyph = item.glyph as ImageGlyphData
+        if (imageGlyph.source && imageGlyph.width > 0 && imageGlyph.height > 0) {
+          ctx.drawImage(
+            imageGlyph.source,
+            0,
+            0,
+            imageGlyph.source.width,
+            imageGlyph.source.height,
+            item.x - data.xOffset,
+            item.y - data.yOffset + drawYOffset,
+            imageGlyph.width * dataSizeRatio,
+            imageGlyph.height * dataSizeRatio,
+          )
+        }
+        return
+      }
       const mipGlyph = mipGlyphs?.get(item.letter)
       const mipAtlas = font?.atlases[mipGlyph?.page ?? 0]
       if (mipAtlas && mipGlyph && mipGlyph.width > 0 && mipGlyph.height > 0) {
@@ -308,27 +335,7 @@ const PreviewCanvas: FunctionComponent<{ font: CombinedFontPreview | null; fontS
         )
         return
       }
-      // Use type field instead of instanceof check
-      if (item.glyph.type === 'image') {
-        const imageGlyph = item.glyph as ImageGlyphData
-        if (
-          imageGlyph.source &&
-          imageGlyph.width > 0 &&
-          imageGlyph.height > 0
-        ) {
-          ctx.drawImage(
-            imageGlyph.source,
-            0,
-            0,
-            imageGlyph.width,
-            imageGlyph.height,
-            item.x - data.xOffset,
-            item.y - data.yOffset + drawYOffset,
-            imageGlyph.width * dataSizeRatio,
-            imageGlyph.height * dataSizeRatio,
-          )
-        }
-      } else if (item.glyph.type === 'text') {
+      if (item.glyph.type === 'text') {
         // Unified coordinate processing: always use packed page coordinates
         const glyphPage = item.glyph.page || 0
         const sourceCanvas = packCanvases?.[glyphPage]
