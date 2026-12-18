@@ -350,7 +350,7 @@ export {
 } from './hooks'
 
 export { CHARSET_PRESETS, type GlyphGroup } from './glyphGroups'
-export { addGlyphGroup, removeGlyphGroup, setGlyphGroupText, updateGlyphGroup, restoreGlyphGroups, setGlyphFontSizeRange } from './actions/glyphGroupActions'
+export { addGlyphGroup, applyGlyphGroup, removeGlyphGroup, setGlyphGroupText, updateGlyphGroup, restoreGlyphGroups, setGlyphFontSizeRange } from './actions/glyphGroupActions'
 
 // Gradient Preset Store
 export {
@@ -387,6 +387,8 @@ export {
   initializeGlyphsFromText,
   ensureSpaceGlyph,
   addImages,
+  applyImageGlyphConfig,
+  type ImageGlyphConfig,
   ensureImageGlyphCharacters,
   removeImage,
   removeImageByData,

@@ -2,16 +2,14 @@ import React, { FunctionComponent, useState } from 'react'
 import UnitField from 'src/app/components/UnitField'
 import { darkBgPixel } from 'src/app/theme/bgPixel'
 import {
+  applyImageGlyphConfig,
+  type ImageGlyphConfig,
   removeImage,
-  setImageGlyphAdjustMetric,
-  setImageGlyphEffectFlags,
-  setImageGlyphLetter,
-  setImageGlyphScale,
-  setImageGlyphSelected,
   useImageGlyph,
 } from 'src/store/legend'
 import { IMAGE_FILL, IMAGE_INNER_SHADOW, IMAGE_SHADOW, IMAGE_STROKE } from 'src/store/legend/imageGlyphEffects'
 
+import CheckIcon from '@mui/icons-material/Check'
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline'
 import Box from '@mui/material/Box'
 import FormControlLabel from '@mui/material/FormControlLabel'
@@ -27,36 +25,44 @@ interface ImageGlyphProps {
 const ImageGlyph: FunctionComponent<ImageGlyphProps> = ({ index }) => {
   const glyph = useImageGlyph(index)
   const [isIME, setIsIME] = useState(false)
-  const [inputValue, setInputValue] = useState(glyph?.letter || '')
+  const [draft, setDraft] = useState<ImageGlyphConfig>(() => ({
+    letter: glyph?.letter ?? '',
+    selected: glyph?.pendingApply ? true : glyph?.selected ?? false,
+    scale: glyph?.scale ?? 1,
+    xOffset: glyph?.adjustMetric.xOffset ?? 0,
+    yOffset: glyph?.adjustMetric.yOffset ?? 0,
+    effectFlags: glyph?.effectFlags ?? 0,
+  }))
 
   if (!glyph) {
     return null
   }
 
   const handleChangeGlyph = (e: React.ChangeEvent<HTMLInputElement>): void => {
-    const { value } = e.target
-    if (isIME) {
-      // During IME composition, only update local state
-      setInputValue(value)
-    } else {
-      setImageGlyphLetter(index, value)
-    }
+    const letter = isIME ? e.target.value : Array.from(e.target.value)[0] ?? ''
+    setDraft((previous) => ({ ...previous, letter }))
   }
 
   const handleCompositionEnd = (e: React.CompositionEvent<HTMLInputElement>): void => {
     setIsIME(false)
     const letter = Array.from(e.currentTarget.value)[0] ?? ''
-    setInputValue(letter)
-    setImageGlyphLetter(index, letter)
+    setDraft((previous) => ({ ...previous, letter }))
   }
 
   const handleSelectChange = (e: React.ChangeEvent<HTMLInputElement>): void => {
-    setImageGlyphSelected(index, e.target.checked)
+    setDraft((previous) => ({ ...previous, selected: e.target.checked }))
   }
 
   const handleDelete = (): void => {
     removeImage(index)
   }
+
+  const dirty = glyph.pendingApply || draft.letter !== glyph.letter ||
+    draft.selected !== glyph.selected || draft.scale !== glyph.scale ||
+    draft.xOffset !== glyph.adjustMetric.xOffset || draft.yOffset !== glyph.adjustMetric.yOffset ||
+    draft.effectFlags !== glyph.effectFlags
+  const canApply = dirty && Number.isFinite(draft.scale) && draft.scale >= 0.01 && draft.scale <= 10 &&
+    Number.isFinite(draft.xOffset) && Number.isFinite(draft.yOffset)
 
   return (
     <Box
@@ -71,10 +77,13 @@ const ImageGlyph: FunctionComponent<ImageGlyphProps> = ({ index }) => {
         borderRadius: 1,
       }}
     >
-      <Box component='legend' sx={{ pl: 0.5, maxWidth: '100%' }}>
-        <Typography component='span' title={glyph.fileName || 'Image'} variant='body2' noWrap sx={{ display: 'inline-block', maxWidth: 'calc(100% - 36px)', verticalAlign: 'middle' }}>
+      <Box component='legend' sx={{ pl: 0.5, width: '100%', display: 'flex', alignItems: 'center' }}>
+        <Typography component='span' title={glyph.fileName || 'Image'} variant='body2' noWrap sx={{ flex: 1, minWidth: 0 }}>
           {glyph.fileName || 'Image'}
         </Typography>
+        <IconButton aria-label={`Apply ${glyph.fileName || 'image'}`} title='Apply image changes' size='small' disabled={!canApply} onClick={() => applyImageGlyphConfig(index, draft)}>
+          <CheckIcon fontSize='small' />
+        </IconButton>
         <IconButton aria-label={`Remove ${glyph.fileName || 'image'}`} size='small' onClick={handleDelete}>
           <DeleteOutlineIcon fontSize='small' />
         </IconButton>
@@ -91,7 +100,7 @@ const ImageGlyph: FunctionComponent<ImageGlyphProps> = ({ index }) => {
               margin='none'
               size='small'
               variant='outlined'
-              value={isIME ? inputValue : glyph.letter}
+              value={draft.letter}
               onFocus={(e) => e.target.select()}
               onChange={handleChangeGlyph}
               onCompositionEnd={handleCompositionEnd}
@@ -107,13 +116,13 @@ const ImageGlyph: FunctionComponent<ImageGlyphProps> = ({ index }) => {
                 '& .MuiInputBase-input': { boxSizing: 'border-box', height: 24, px: 1, py: 0, fontSize: '0.75rem' },
               }}
             />
-            <UnitField label='X offset' unit='' value={glyph.adjustMetric.xOffset} onChange={(value) => setImageGlyphAdjustMetric(index, { xOffset: value })} />
-            <UnitField label='Y offset' unit='' value={glyph.adjustMetric.yOffset} onChange={(value) => setImageGlyphAdjustMetric(index, { yOffset: value })} />
+            <UnitField label='X offset' unit='' value={draft.xOffset} onChange={(value) => setDraft((previous) => ({ ...previous, xOffset: value }))} />
+            <UnitField label='Y offset' unit='' value={draft.yOffset} onChange={(value) => setDraft((previous) => ({ ...previous, yOffset: value }))} />
           </Box>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
-            <UnitField label='Scale' value={Math.round(glyph.scale * 100)} min={1} max={1000} unit='%' onChange={(value) => setImageGlyphScale(index, value / 100)} />
+            <UnitField label='Scale' value={Math.round(draft.scale * 100)} min={1} max={1000} unit='%' onChange={(value) => setDraft((previous) => ({ ...previous, scale: value / 100 }))} />
             <FormControlLabel
-              control={<Switch checked={glyph.selected} size='small' onChange={handleSelectChange} />}
+              control={<Switch checked={draft.selected} size='small' onChange={handleSelectChange} />}
               label='Enabled'
               labelPlacement='start'
               sx={{ m: 0, gap: 0.5, flexShrink: 0, '& .MuiFormControlLabel-label': { fontSize: '0.75rem' } }}
@@ -130,7 +139,7 @@ const ImageGlyph: FunctionComponent<ImageGlyphProps> = ({ index }) => {
         ] as const).map(([label, flag]) => (
           <FormControlLabel
             key={flag}
-            control={<Switch size='small' checked={Boolean(glyph.effectFlags & flag)} onChange={(event) => setImageGlyphEffectFlags(index, event.target.checked ? glyph.effectFlags | flag : glyph.effectFlags & ~flag)} />}
+            control={<Switch size='small' checked={Boolean(draft.effectFlags & flag)} onChange={(event) => setDraft((previous) => ({ ...previous, effectFlags: event.target.checked ? previous.effectFlags | flag : previous.effectFlags & ~flag }))} />}
             label={label}
             labelPlacement='bottom'
             sx={{ m: 0, minWidth: 0, '& .MuiFormControlLabel-label': { fontSize: '0.7rem', whiteSpace: 'nowrap' } }}

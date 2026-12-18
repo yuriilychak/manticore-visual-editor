@@ -46,6 +46,7 @@ export interface GlyphData {
 export interface ImageGlyphData extends GlyphData {
   type: 'image'
   selected: boolean
+  pendingApply?: boolean
   scale: number
   effectFlags: number
   rawSource: HTMLCanvasElement | null

@@ -1,9 +1,10 @@
-import Box from '@mui/material/Box'
-import Tab from '@mui/material/Tab'
-import Tabs from '@mui/material/Tabs'
 import { FunctionComponent, useState } from 'react'
 import { useGlyphGroups } from 'src/store/legend'
 import { getAtlasNames } from 'src/store/legend/glyphGroups'
+
+import Box from '@mui/material/Box'
+import Tab from '@mui/material/Tab'
+import Tabs from '@mui/material/Tabs'
 
 import MainView from './modules/MainView'
 import { useCombinedFontPreview } from './modules/MainView/useCombinedFontPreview'
@@ -51,7 +52,7 @@ const WorkSpace: FunctionComponent<{ embedded?: boolean }> = ({ embedded = false
         ) : <ProjectTabs />}
         <MainView font={font} error={error} atlasIndex={Math.max(0, atlasIndex)} />
       </Box>
-      <Preview font={font} />
+      <Preview font={font} error={error} />
     </Box>
   )
 }

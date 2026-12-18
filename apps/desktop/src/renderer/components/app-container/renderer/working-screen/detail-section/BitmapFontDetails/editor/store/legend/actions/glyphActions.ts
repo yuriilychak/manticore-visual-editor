@@ -159,21 +159,18 @@ export async function addImages(fileList: ImageFileInfo[]): Promise<void> {
     })
     incrementGlyphDataVersion()
   })
-
-  ensureImageGlyphCharacters()
-
-  throttlePack()
 }
 
-export function ensureImageGlyphCharacters(): void {
+export function ensureImageGlyphCharacters(): boolean {
   const groups = projectStore$.glyphGroups.get()
   const characters = glyphStore$.imageGlyphs.get()
     .filter((glyph) => glyph.selected && glyph.letter)
     .map((glyph) => glyph.letter)
   const updated = includeCharactersInLatin(groups, characters)
-  if (updated === groups) return
+  if (updated === groups) return false
   setGlyphGroups(updated)
   setText(getGroupsText(updated))
+  return true
 }
 
 function createImageGlyphFromFile(fileInfo: ImageFileInfo): ImageGlyphData {
@@ -181,7 +178,8 @@ function createImageGlyphFromFile(fileInfo: ImageFileInfo): ImageGlyphData {
     type: 'image' as const,
     letter: fileInfo.letter || '',
     uid: generateImageGlyphUid(),
-    selected: true,
+    selected: false,
+    pendingApply: true,
     scale: 1,
     effectFlags: 0,
     rawSource: null,
@@ -266,8 +264,43 @@ export function removeImage(index: number): void {
     }
     glyphStore$.imageGlyphs.set(imageGlyphs.filter((_, i) => i !== index))
     incrementGlyphDataVersion()
-    throttlePack()
+    if (imageGlyph.selected) throttlePack()
   }
+}
+
+export interface ImageGlyphConfig {
+  letter: string
+  selected: boolean
+  scale: number
+  xOffset: number
+  yOffset: number
+  effectFlags: number
+}
+
+export function applyImageGlyphConfig(index: number, config: ImageGlyphConfig): void {
+  const glyph = glyphStore$.imageGlyphs[index]
+  const previous = glyph?.get()
+  if (!previous || !Number.isFinite(config.scale) || config.scale < 0.01 || config.scale > 10 ||
+      !Number.isFinite(config.xOffset) || !Number.isFinite(config.yOffset)) return
+  const letter = Array.from(config.letter)[0] ?? ''
+  const needsRender = previous.scale !== config.scale || previous.effectFlags !== (config.effectFlags & 15)
+  const needsPack = previous.selected !== config.selected || previous.letter !== letter || previous.pendingApply
+  batch(() => {
+    glyph.letter.set(letter)
+    glyph.selected.set(config.selected)
+    glyph.scale.set(config.scale)
+    glyph.fontWidth.set(Math.round(previous.naturalWidth * config.scale))
+    glyph.fontHeight.set(Math.round(previous.naturalHeight * config.scale))
+    glyph.adjustMetric.xOffset.set(config.xOffset)
+    glyph.adjustMetric.yOffset.set(config.yOffset)
+    glyph.effectFlags.set(config.effectFlags & 15)
+    glyph.pendingApply.set(false)
+    incrementGlyphDataVersion()
+  })
+  const charsetChanged = config.selected && ensureImageGlyphCharacters()
+  if (charsetChanged) return
+  if (needsRender) void packStyle()
+  else if (needsPack) throttlePack()
 }
 
 export function removeImageByData(imageGlyph: ImageGlyphData): void {

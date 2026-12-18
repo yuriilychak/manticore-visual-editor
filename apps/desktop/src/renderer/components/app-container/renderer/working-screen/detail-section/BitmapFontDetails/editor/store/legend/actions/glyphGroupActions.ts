@@ -1,8 +1,9 @@
 import { batch } from '@legendapp/state'
 
-import { addGroup, getGroupsText, normalizeGroups, updateGroupText as replaceGroupText, type GlyphGroup } from '../glyphGroups'
+import { createGlyphGroup, getGroupsText, type GlyphGroup,normalizeGroups, updateGroupText as replaceGroupText } from '../glyphGroups'
 import { projectStore$, setGlyphGroups } from '../projectStore'
 import { setFontSizeRange } from '../stores/styleStore'
+
 import { setText } from './glyphActions'
 import { packStyle } from './packingActions'
 
@@ -14,12 +15,43 @@ function commit(groups: GlyphGroup[]): void {
 }
 
 export function addGlyphGroup(name: string): void {
-  commit(addGroup(projectStore$.glyphGroups.get(), name))
+  const groups = projectStore$.glyphGroups.get()
+  const trimmed = name.trim()
+  if (!trimmed || groups.some((group) => group.name.toLowerCase() === trimmed.toLowerCase())) return
+  setGlyphGroups([...groups, { ...createGlyphGroup(trimmed, ''), pendingApply: true }])
 }
 
 export function removeGlyphGroup(name: string): void {
   if (name === 'Latin') return
-  commit(projectStore$.glyphGroups.get().filter((group) => group.name !== name))
+  const groups = projectStore$.glyphGroups.get()
+  if (groups.find((group) => group.name === name)?.pendingApply) {
+    setGlyphGroups(groups.filter((group) => group.name !== name))
+  } else {
+    commit(groups.filter((group) => group.name !== name))
+  }
+}
+
+export function applyGlyphGroup(name: string, draft: GlyphGroup): GlyphGroup | undefined {
+  const groups = projectStore$.glyphGroups.get()
+  const current = groups.find((group) => group.name === name)
+  if (!current || !Number.isFinite(draft.size) || draft.size < 1 || draft.size > 255 ||
+      !Number.isFinite(draft.lineHeight) || draft.lineHeight <= 0 || !Number.isFinite(draft.sharp)) return undefined
+  const withText = replaceGroupText(groups, name, draft.text)
+  const next = normalizeGroups(withText.map((group) => group.name === name
+    ? {
+        ...group,
+        fontSourceIndex: draft.fontSourceIndex,
+        size: draft.size,
+        lineHeight: draft.lineHeight,
+        sharp: draft.sharp,
+        useOwnAtlas: name === 'Latin' ? false : draft.useOwnAtlas,
+        pendingApply: false,
+      }
+    : group))
+  setGlyphGroups(next)
+  if (getGroupsText(next) !== getGroupsText(groups)) setText(getGroupsText(next))
+  else void packStyle()
+  return next.find((group) => group.name === name)
 }
 
 export function setGlyphGroupText(name: string, text: string): void {

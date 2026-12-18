@@ -17,7 +17,7 @@ export {
 } from './packingActions'
 
 // Glyph Actions
-export { addGlyphGroup, removeGlyphGroup, setGlyphGroupText, updateGlyphGroup, restoreGlyphGroups, setGlyphFontSizeRange } from './glyphGroupActions'
+export { addGlyphGroup, applyGlyphGroup, removeGlyphGroup, setGlyphGroupText, updateGlyphGroup, restoreGlyphGroups, setGlyphFontSizeRange } from './glyphGroupActions'
 
 export {
   // Type definitions
@@ -31,6 +31,8 @@ export {
   ensureSpaceGlyph,
   // Image glyph management
   addImages,
+  applyImageGlyphConfig,
+  type ImageGlyphConfig,
   ensureImageGlyphCharacters,
   removeImage,
   removeImageByData,

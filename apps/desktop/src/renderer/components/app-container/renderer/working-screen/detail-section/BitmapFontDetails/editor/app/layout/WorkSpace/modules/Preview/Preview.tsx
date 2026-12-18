@@ -10,7 +10,7 @@ import PreviewKerning from './PreviewKerning'
 import PreviewMetric from './PreviewMetric'
 import PreviewText from './PreviewText'
 
-const Preview: FunctionComponent<{ font: CombinedFontPreview | null }> = ({ font }) => {
+const Preview: FunctionComponent<{ font: CombinedFontPreview | null; error: string | null }> = ({ font, error }) => {
   const outputFont = useOutputFont()
   const outputSize = outputFont.size
   const [fontSize, setFontSize] = useState(outputSize)
@@ -39,7 +39,7 @@ const Preview: FunctionComponent<{ font: CombinedFontPreview | null }> = ({ font
         <PreviewMetric />
         <PreviewKerning />
       </Box>
-      <PreviewCanvas font={font} fontSize={fontSize} isDarkBg={isDarkBg} />
+      <PreviewCanvas font={font} error={error} fontSize={fontSize} isDarkBg={isDarkBg} />
     </Box>
   )
 }

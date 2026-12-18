@@ -1,4 +1,5 @@
 export interface GlyphGroup {
+  pendingApply?: boolean
   name: string
   text: string
   fontSourceIndex: number | null

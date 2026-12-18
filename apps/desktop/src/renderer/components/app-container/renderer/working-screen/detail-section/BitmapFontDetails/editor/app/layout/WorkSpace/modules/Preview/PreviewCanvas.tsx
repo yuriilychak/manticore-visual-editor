@@ -23,8 +23,10 @@ import {
   useGlyphGroups,
   useImageGlyphs,
   useIsPacking,
+  useIsRenderingGlyphs,
   useOutputFont,
   usePackCanvases,
+  usePackFailed,
   usePadding,
   usePreviewText,
   usePreviewTransform,
@@ -34,6 +36,7 @@ import { renderImageGlyphEffects, scaleImageEffectStyle } from 'src/store/legend
 import { styleStore$ } from 'src/store/legend/stores/styleStore'
 
 import Box from '@mui/material/Box'
+import CircularProgress from '@mui/material/CircularProgress'
 
 import type { CombinedFontPreview } from '../MainView/useCombinedFontPreview'
 
@@ -62,7 +65,7 @@ interface PreviewData {
 // usePreviewDraw (canvas drawing logic) hooks to reduce component size.
 // Currently deferred due to tight coupling between canvas ref, multiple
 // store subscriptions, and interdependent useEffect chains.
-const PreviewCanvas: FunctionComponent<{ font: CombinedFontPreview | null; fontSize: number; isDarkBg: boolean }> = ({ font, fontSize, isDarkBg }) => {
+const PreviewCanvas: FunctionComponent<{ font: CombinedFontPreview | null; error: string | null; fontSize: number; isDarkBg: boolean }> = ({ font, error, fontSize, isDarkBg }) => {
   const outputFont = useOutputFont()
   const groups = useGlyphGroups()
   const imageGlyphs = useImageGlyphs()
@@ -73,6 +76,10 @@ const PreviewCanvas: FunctionComponent<{ font: CombinedFontPreview | null; fontS
     useFontBaselines()
   const padding = usePadding()
   const isPacking = useIsPacking()
+  const isRenderingGlyphs = useIsRenderingGlyphs()
+  const packFailed = usePackFailed()
+  const isReady = Boolean(font) && !isPacking && !isRenderingGlyphs
+  const isLoading = !isReady && !packFailed && !error
   const globalAdjustMetric = useGlobalAdjustMetric()
   const packCanvases = usePackCanvases()
   const {
@@ -304,7 +311,7 @@ const PreviewCanvas: FunctionComponent<{ font: CombinedFontPreview | null; fontS
 
   // Draw canvas when data changes
   useEffect(() => {
-    if (!canvas || isPacking || !data) {
+    if (!canvas || !isReady || !data) {
       return
     }
     const ctx = canvas.getContext('2d')
@@ -426,7 +433,7 @@ const PreviewCanvas: FunctionComponent<{ font: CombinedFontPreview | null; fontS
     effectiveLineHeight,
     hanging,
     ideographic,
-    isPacking,
+    isReady,
     isShowBaselines,
     maxBaseLine,
     middle,
@@ -503,8 +510,18 @@ const PreviewCanvas: FunctionComponent<{ font: CombinedFontPreview | null; fontS
           L
         </Box>
       </Box>
+      {isLoading && (
+        <Box
+          aria-label='Regenerating preview'
+          role='status'
+          sx={{ position: 'absolute', inset: 0, zIndex: 20, display: 'flex', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none', color: isDarkBg ? '#fff' : '#333' }}
+        >
+          <CircularProgress color='inherit' size={32} />
+        </Box>
+      )}
       <Box
         sx={{
+          visibility: isReady ? 'visible' : 'hidden',
           transformOrigin: '50% 50%',
           position: 'absolute',
           left: '50%',

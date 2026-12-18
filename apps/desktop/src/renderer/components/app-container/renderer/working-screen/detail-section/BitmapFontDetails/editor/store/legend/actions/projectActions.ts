@@ -1,4 +1,3 @@
-import { observe } from '@legendapp/state'
 import type { ExportGlyphData, ExportProjectData } from '@snowb/export-core'
 
 import { MAX_ATLAS_SIZE } from '../atlasLimits'
@@ -38,7 +37,6 @@ import {
   destroyPackingEngine,
   initPackingEngine,
   packStyle,
-  throttlePack,
 } from './packingActions'
 
 export interface ProjectInitData {
@@ -172,22 +170,6 @@ let styleDebounceTimer: number | null = null
 export function setupAutoRunListeners(): void {
   cleanupListeners()
 
-  // Image glyph changes - triggers packing
-  let prevImageSignature = ''
-  const unsubscribeImageGlyphs = observe(() => {
-    // Monitor array length and selection states
-    const imageGlyphs = glyphStore$.imageGlyphs.get()
-    const selectionSignature = imageGlyphs
-      .map((img) => `${img.letter}:${img.selected}`)
-      .join(',')
-
-    const signature = `${imageGlyphs.length}|${selectionSignature}`
-    if (prevImageSignature && prevImageSignature !== signature) {
-      throttlePack()
-    }
-    prevImageSignature = signature
-  })
-
   // Font changes - requires glyph regeneration
   const unsubscribeFontSize = styleStore$.style.font.size.onChange(() => {
     debouncedStyleChange()
@@ -242,7 +224,6 @@ export function setupAutoRunListeners(): void {
   )
 
   cleanupFunctions = [
-    unsubscribeImageGlyphs,
     unsubscribeFontSize,
     unsubscribeFontFonts,
     unsubscribeFontSharp,
