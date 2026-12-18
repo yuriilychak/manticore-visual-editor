@@ -10,7 +10,7 @@ interface GlyphRectangle extends PackableRectangle {
 }
 
 /** Combine every size level into one page per enabled charset atlas. */
-export function combineMipAtlases(levels: ExportProjectData[], groups: GlyphGroup[], imageSources: ReadonlyMap<string, HTMLCanvasElement> = new Map()): {
+export function combineMipAtlases(levels: ExportProjectData[], groups: GlyphGroup[], imageSources: ReadonlyArray<ReadonlyMap<string, HTMLCanvasElement>> = []): {
   levels: ExportProjectData[]
   atlas: HTMLCanvasElement
   atlases: HTMLCanvasElement[]
@@ -64,7 +64,7 @@ export function combineMipAtlases(levels: ExportProjectData[], groups: GlyphGrou
       const level = levels[rectangle.level]
       const glyph = level.glyphList[rectangle.glyph]
       const padding = level.layout.padding
-      const imageSource = imageSources.get(glyph.letter)
+      const imageSource = imageSources[rectangle.level]?.get(glyph.letter)
       if (imageSource) {
         context.drawImage(imageSource, rectangle.x + padding, rectangle.y + padding, glyph.width, glyph.height)
       } else {

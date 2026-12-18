@@ -37,6 +37,7 @@ export {
   setImageGlyphLetter,
   setImageGlyphSelected,
   setImageGlyphScale,
+  setImageGlyphEffectFlags,
   findImageGlyphIndex,
   // Glyph property modifications
   setKerning,

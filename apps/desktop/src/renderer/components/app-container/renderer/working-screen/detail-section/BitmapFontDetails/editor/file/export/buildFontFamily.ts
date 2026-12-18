@@ -1,20 +1,34 @@
 import type { ExportProjectData } from '@snowb/export-core'
 import type { GlyphGroup } from 'src/store/legend/glyphGroups'
 import { getGlyphList } from 'src/store/legend/glyphStore'
+import { renderImageGlyphEffects, scaleImageEffectStyle } from 'src/store/legend/imageGlyphEffects'
 import { projectStore$ } from 'src/store/legend/projectStore'
+import { styleStore$ } from 'src/store/legend/stores/styleStore'
 
 import { combineMipAtlases } from './combineMipAtlases'
-import { renderMipLevel } from './renderMipLevel'
+import { type ImageMipSource, renderMipLevel } from './renderMipLevel'
 
 export async function buildFontFamily(projectData: ExportProjectData, sizes: number[], groups: GlyphGroup[] = projectStore$.glyphGroups.get()) {
   const baseSize = projectData.outputFont?.size ?? projectData.style.font.size
   const renderedLevels: ExportProjectData[] = []
+  const imageSources: Map<string, HTMLCanvasElement>[] = []
+  const images = getGlyphList(projectStore$.current.text.get()).filter((glyph) => glyph.type === 'image')
+  const style = styleStore$.style.get()
   for (const size of sizes) {
-    renderedLevels.push(size === baseSize ? projectData : await renderMipLevel(projectData, size))
+    if (size === baseSize) {
+      renderedLevels.push(projectData)
+      imageSources.push(new Map(images.flatMap((glyph) => glyph.source ? [[glyph.letter, glyph.source] as const] : [])))
+      continue
+    }
+    const ratio = size / baseSize
+    const levelStyle = scaleImageEffectStyle(style, ratio)
+    const levelImages = new Map<string, ImageMipSource>()
+    for (const glyph of images) {
+      if (!glyph.rawSource) continue
+      levelImages.set(glyph.letter, renderImageGlyphEffects(glyph.rawSource, glyph.effectFlags, levelStyle, glyph.scale * ratio))
+    }
+    renderedLevels.push(await renderMipLevel(projectData, size, levelImages))
+    imageSources.push(new Map(Array.from(levelImages, ([letter, source]) => [letter, source.canvas])))
   }
-  const imageSources = new Map(getGlyphList(projectStore$.current.text.get())
-    .flatMap((glyph) => glyph.type === 'image' && glyph.source
-      ? [[glyph.letter, glyph.source] as const]
-      : []))
   return combineMipAtlases(renderedLevels, groups, imageSources)
 }

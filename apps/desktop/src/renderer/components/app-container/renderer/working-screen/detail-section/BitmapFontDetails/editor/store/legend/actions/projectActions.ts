@@ -3,11 +3,11 @@ import type { ExportGlyphData, ExportProjectData } from '@snowb/export-core'
 
 import { MAX_ATLAS_SIZE } from '../atlasLimits'
 import { DEBUG_CONFIG } from '../config'
-import { getGlyphList, glyphStore$, resetGlyphStore } from '../glyphStore'
 import { CHARSET_PRESETS, createGlyphGroup } from '../glyphGroups'
+import { getGlyphList, glyphStore$, resetGlyphStore } from '../glyphStore'
 import {
-  DEFAULT_PROJECT_TEXT,
   clearPackTimer,
+  DEFAULT_PROJECT_TEXT,
   projectStore$,
   setCurrentProject,
   setGlyphGroups,
@@ -27,6 +27,7 @@ import {
   getActiveId,
   setProjectName as setWorkspaceProjectName,
 } from '../stores/workspaceStore'
+
 import {
   clearAllImageGlyphs,
   ensureSpaceGlyph,
@@ -393,6 +394,7 @@ export function getExportProjectData(): ExportProjectData {
   const spaceIsAssigned = groups.some((group) => group.text.includes(' '))
   const outputLineHeight = styleStore$.outputFont.lineHeight.get()
   const glyphList: ExportGlyphData[] = glyphListRaw.map((glyph) => ({
+    type: glyph.type,
     letter: glyph.letter,
     groupYOffset: (() => {
       const group = groups.find((item) => item.text.includes(glyph.letter)) ?? groups[0]

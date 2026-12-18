@@ -171,6 +171,7 @@ export interface ConfigItem extends Omit<Output, 'exts'> {
  * Glyph data for export (unified type for both font and image glyphs)
  */
 export interface ExportGlyphData {
+  type?: 'text' | 'image'
   letter: string
   groupYOffset?: number
   x: number

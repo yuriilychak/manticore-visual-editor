@@ -183,6 +183,8 @@ function createImageGlyphFromFile(fileInfo: ImageFileInfo): ImageGlyphData {
     uid: generateImageGlyphUid(),
     selected: true,
     scale: 1,
+    effectFlags: 0,
+    rawSource: null,
     source: null,
     naturalWidth: 0,
     naturalHeight: 0,
@@ -232,6 +234,7 @@ async function initializeImageGlyphOffStore(
         trimInfo.width > 0 && trimInfo.height > 0
           ? opaqueObject(trimInfo.canvas)
           : null
+      imageGlyph.rawSource = imageGlyph.source
       imageGlyph.width = Math.round(trimInfo.width * imageGlyph.scale)
       imageGlyph.height = Math.round(trimInfo.height * imageGlyph.scale)
       imageGlyph.fontWidth = Math.round(naturalWidth * imageGlyph.scale)
@@ -306,17 +309,16 @@ export function setImageGlyphScale(index: number, scale: number): void {
   const image = glyph?.get()
   if (!image || !Number.isFinite(scale) || scale <= 0) return
   const nextScale = Math.max(0.01, Math.min(scale, 10))
-  batch(() => {
-    glyph.scale.set(nextScale)
-    glyph.width.set(Math.round((image.source?.width ?? 0) * nextScale))
-    glyph.height.set(Math.round((image.source?.height ?? 0) * nextScale))
-    glyph.fontWidth.set(Math.round(image.naturalWidth * nextScale))
-    glyph.fontHeight.set(Math.round(image.naturalHeight * nextScale))
-    glyph.trimOffsetLeft.set(Math.round(image.naturalTrimOffsetLeft * nextScale))
-    glyph.trimOffsetTop.set(Math.round(image.naturalTrimOffsetTop * nextScale))
-    incrementGlyphDataVersion()
-  })
-  throttlePack()
+  glyph.scale.set(nextScale)
+  glyph.fontWidth.set(Math.round(image.naturalWidth * nextScale))
+  glyph.fontHeight.set(Math.round(image.naturalHeight * nextScale))
+  void packStyle()
+}
+
+export function setImageGlyphEffectFlags(index: number, flags: number): void {
+  if (!glyphStore$.imageGlyphs[index].get()) return
+  glyphStore$.imageGlyphs[index].effectFlags.set(flags & 15)
+  void packStyle()
 }
 
 export function findImageGlyphIndex(letter: string): number {

@@ -183,6 +183,7 @@ function deserializeImageGlyph(data: {
   fileType?: string
   selected?: boolean
   scale?: number
+  effectFlags?: number
   kerning?: Record<string, number>
   page?: number
 }): ImageGlyphData {
@@ -194,6 +195,8 @@ function deserializeImageGlyph(data: {
     uid: generateImageGlyphUid(),
     selected: data.selected ?? false,
     scale: Number.isFinite(data.scale) && (data.scale ?? 0) > 0 ? Math.min(data.scale!, 10) : 1,
+    effectFlags: data.effectFlags ?? 0,
+    rawSource: null,
     source: null,
     naturalWidth: 0,
     naturalHeight: 0,
@@ -232,6 +235,7 @@ function deserializeImageGlyphs(
         fileType?: string
         selected?: boolean
         scale?: number
+        effectFlags?: number
         kerning?: Record<string, number>
         page?: number
       }>
@@ -690,6 +694,9 @@ export async function initializeImageGlyphSources(): Promise<void> {
 
         batch(() => {
           glyphStore$.imageGlyphs[index].source.set(
+            hasContent ? opaqueObject(trimInfo.canvas) : null,
+          )
+          glyphStore$.imageGlyphs[index].rawSource.set(
             hasContent ? opaqueObject(trimInfo.canvas) : null,
           )
           glyphStore$.imageGlyphs[index].naturalWidth.set(img.naturalWidth)

@@ -4,11 +4,13 @@ import { darkBgPixel } from 'src/app/theme/bgPixel'
 import {
   removeImage,
   setImageGlyphAdjustMetric,
+  setImageGlyphEffectFlags,
   setImageGlyphLetter,
   setImageGlyphScale,
   setImageGlyphSelected,
   useImageGlyph,
 } from 'src/store/legend'
+import { IMAGE_FILL, IMAGE_INNER_SHADOW, IMAGE_SHADOW, IMAGE_STROKE } from 'src/store/legend/imageGlyphEffects'
 
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline'
 import Box from '@mui/material/Box'
@@ -118,6 +120,22 @@ const ImageGlyph: FunctionComponent<ImageGlyphProps> = ({ index }) => {
             />
           </Box>
         </Box>
+      </Box>
+      <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 0.5, mt: 2 }}>
+        {([
+          ['Fill', IMAGE_FILL],
+          ['Stroke', IMAGE_STROKE],
+          ['Shadow', IMAGE_SHADOW],
+          ['Inner Shadow', IMAGE_INNER_SHADOW],
+        ] as const).map(([label, flag]) => (
+          <FormControlLabel
+            key={flag}
+            control={<Switch size='small' checked={Boolean(glyph.effectFlags & flag)} onChange={(event) => setImageGlyphEffectFlags(index, event.target.checked ? glyph.effectFlags | flag : glyph.effectFlags & ~flag)} />}
+            label={label}
+            labelPlacement='bottom'
+            sx={{ m: 0, minWidth: 0, '& .MuiFormControlLabel-label': { fontSize: '0.7rem', whiteSpace: 'nowrap' } }}
+          />
+        ))}
       </Box>
     </Box>
   )

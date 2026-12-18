@@ -1,4 +1,5 @@
 import getPageFileName from './getPageFileName.js'
+import { getGlyphBaseAdvance } from './getGlyphBaseAdvance.js'
 import {
   BMFont,
   BMFontChars,
@@ -138,7 +139,7 @@ export default function toBmfInfo(
         (glyph.groupYOffset ?? 0),
       ),
       xadvance: roundToHundredth(
-        glyph.fontWidth +
+        getGlyphBaseAdvance(glyph) +
           globalAdjustMetric.xAdvance +
           glyph.adjustMetric.xAdvance,
       ),

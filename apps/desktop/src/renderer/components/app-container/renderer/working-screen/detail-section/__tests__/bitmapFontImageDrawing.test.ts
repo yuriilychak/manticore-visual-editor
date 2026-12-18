@@ -1,5 +1,5 @@
-import { createCanvas } from '@napi-rs/canvas'
 import { expect, jest, test } from '@jest/globals'
+import { createCanvas } from '@napi-rs/canvas'
 import type { ExportProjectData } from '@snowb/export-core'
 
 import { combineMipAtlases } from '../BitmapFontDetails/editor/file/export/combineMipAtlases'
@@ -16,9 +16,38 @@ test('combined atlas draws an image glyph from its cropped source', () => {
       glyphList: [{ letter: '★', width: 1, height: 1, x: 0, y: 0, page: -1 }],
       packCanvases: [],
     } as unknown as ExportProjectData
-    const result = combineMipAtlases([level], [createGlyphGroup('Latin', '★')], new Map([['★', source as unknown as HTMLCanvasElement]]))
+    const result = combineMipAtlases([level], [createGlyphGroup('Latin', '★')], [new Map([['★', source as unknown as HTMLCanvasElement]])])
     const pixel = (result.atlas.getContext('2d') as CanvasRenderingContext2D).getImageData(0, 0, 1, 1).data
     expect(pixel[3]).toBe(255)
+  } finally {
+    createElement.mockRestore()
+  }
+})
+
+test('combined atlas uses each size level’s own image source', () => {
+  const base = createCanvas(1, 1)
+  base.getContext('2d').fillStyle = '#ff0000'
+  base.getContext('2d').fillRect(0, 0, 1, 1)
+  const small = createCanvas(1, 1)
+  small.getContext('2d').fillStyle = '#0000ff'
+  small.getContext('2d').fillRect(0, 0, 1, 1)
+  const createElement = jest.spyOn(document, 'createElement').mockImplementation(() => createCanvas(1, 1) as never)
+  try {
+    const level = {
+      layout: { padding: 0, spacing: 0 },
+      glyphList: [{ letter: '★', width: 1, height: 1, x: 0, y: 0, page: 0 }],
+      packCanvases: [],
+    } as unknown as ExportProjectData
+    const result = combineMipAtlases([level, level], [createGlyphGroup('Latin', '★')], [
+      new Map([['★', base as unknown as HTMLCanvasElement]]),
+      new Map([['★', small as unknown as HTMLCanvasElement]]),
+    ])
+    const pixels = result.levels.map((item) => {
+      const glyph = item.glyphList[0]
+      return result.atlases[glyph.page].getContext('2d')!.getImageData(glyph.x, glyph.y, 1, 1).data
+    })
+    expect(pixels[0][0]).toBe(255)
+    expect(pixels[1][2]).toBe(255)
   } finally {
     createElement.mockRestore()
   }

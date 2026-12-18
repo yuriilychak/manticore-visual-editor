@@ -113,6 +113,8 @@ export function createImageGlyph(
     uid: generateImageGlyphUid(),
     selected: false,
     scale: 1,
+    effectFlags: 0,
+    rawSource: null,
     source: null,
     naturalWidth: 0,
     naturalHeight: 0,

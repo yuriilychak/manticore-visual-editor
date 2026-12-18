@@ -1,7 +1,7 @@
-import { packAuto, type PackableRectangle } from '@snowb/atlas-core'
+import { type PackableRectangle,packAuto } from '@snowb/atlas-core'
 import type { ExportGlyphData, ExportProjectData } from '@snowb/export-core'
-import { MAX_ATLAS_SIZE } from 'src/store/legend/atlasLimits'
 import { renderGlyphGroups } from 'src/store/legend/actions/packingActions'
+import { MAX_ATLAS_SIZE } from 'src/store/legend/atlasLimits'
 import { getGlyphList } from 'src/store/legend/glyphStore'
 import { getProjectText } from 'src/store/legend/projectStore'
 
@@ -9,25 +9,33 @@ interface MipRectangle extends PackableRectangle {
   letter: string
 }
 
+export interface ImageMipSource {
+  canvas: HTMLCanvasElement
+  padding: number
+}
+
 const scaled = (value: number, scale: number): number => Math.round(value * scale * 100) / 100
 
-export async function renderMipLevel(base: ExportProjectData, size: number): Promise<ExportProjectData> {
+export async function renderMipLevel(base: ExportProjectData, size: number, imageSources: ReadonlyMap<string, ImageMipSource> = new Map()): Promise<ExportProjectData> {
   const baseSize = base.outputFont?.size ?? base.style.font.size
   const scale = size / baseSize
   const { canvas: sourceCanvas, glyphs } = await renderGlyphGroups(scale)
   const originalGlyphs = getGlyphList(getProjectText())
   const padding = base.layout.padding
   const spacing = base.layout.spacing
-  const dimensions = new Map<string, { width: number; height: number; canvasX: number; canvasY: number; image?: HTMLCanvasElement | null }>()
+  const dimensions = new Map<string, { width: number; height: number; canvasX: number; canvasY: number; image?: HTMLCanvasElement | null; trimOffsetLeft?: number; trimOffsetTop?: number }>()
 
   for (const glyph of originalGlyphs) {
     if (glyph.type === 'image') {
+      const image = imageSources.get(glyph.letter)
       dimensions.set(glyph.letter, {
-        width: Math.round(glyph.width * scale),
-        height: Math.round(glyph.height * scale),
+        width: image?.canvas.width ?? Math.round(glyph.width * scale),
+        height: image?.canvas.height ?? Math.round(glyph.height * scale),
         canvasX: 0,
         canvasY: 0,
-        image: glyph.source,
+        image: image?.canvas ?? glyph.source,
+        trimOffsetLeft: image ? Math.round(glyph.naturalTrimOffsetLeft * glyph.scale * scale) + image.padding : scaled(glyph.trimOffsetLeft, scale),
+        trimOffsetTop: image ? Math.round(glyph.naturalTrimOffsetTop * glyph.scale * scale) + image.padding : scaled(glyph.trimOffsetTop, scale),
       })
     } else {
       const rendered = glyphs.get(glyph.letter)
@@ -100,8 +108,8 @@ export async function renderMipLevel(base: ExportProjectData, size: number): Pro
       width: item?.width ?? 0,
       height: item?.height ?? 0,
       fontWidth: item?.image ? scaled(glyph.fontWidth, scale) : (rendered?.fontWidth ?? scaled(glyph.fontWidth, scale)),
-      trimOffsetTop: item?.image ? scaled(glyph.trimOffsetTop, scale) : (rendered?.trimOffsetTop ?? 0),
-      trimOffsetLeft: item?.image ? scaled(glyph.trimOffsetLeft, scale) : (rendered?.trimOffsetLeft ?? 0),
+      trimOffsetTop: item?.image ? item.trimOffsetTop ?? scaled(glyph.trimOffsetTop, scale) : (rendered?.trimOffsetTop ?? 0),
+      trimOffsetLeft: item?.image ? item.trimOffsetLeft ?? scaled(glyph.trimOffsetLeft, scale) : (rendered?.trimOffsetLeft ?? 0),
       groupYOffset: scaled(glyph.groupYOffset ?? 0, scale),
       adjustMetric: {
         xAdvance: scaled(glyph.adjustMetric.xAdvance, scale),

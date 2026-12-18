@@ -994,6 +994,7 @@ export const PatternTexture = ($root.PatternTexture = (() => {
           object.buffer = $util.newBuffer(object.buffer)
       }
       object.scale = 0
+      object.effectFlags = 0
       object.repetition = ''
     }
     if (message.buffer != null && message.hasOwnProperty('buffer'))
@@ -2368,6 +2369,7 @@ export const GlyphImage = ($root.GlyphImage = (() => {
    * @property {Object.<string,number>|null} [kerning] GlyphImage kerning
    * @property {number|null} [page] GlyphImage page
    * @property {number|null} [scale] GlyphImage scale
+   * @property {number|null} [effectFlags] GlyphImage effectFlags
    */
 
   /**
@@ -2452,6 +2454,8 @@ export const GlyphImage = ($root.GlyphImage = (() => {
   /** GlyphImage scale. */
   GlyphImage.prototype.scale = 0
 
+  GlyphImage.prototype.effectFlags = 0
+
   /**
    * Creates a new GlyphImage instance using the specified properties.
    * @function create
@@ -2519,6 +2523,8 @@ export const GlyphImage = ($root.GlyphImage = (() => {
       writer.uint32(/* id 8, wireType 0 =*/ 64).int32(message.page)
     if (message.scale != null && Object.hasOwnProperty.call(message, 'scale'))
       writer.uint32(/* id 9, wireType 1 =*/ 73).double(message.scale)
+    if (message.effectFlags != null && Object.hasOwnProperty.call(message, 'effectFlags'))
+      writer.uint32(/* id 10, wireType 0 =*/ 80).uint32(message.effectFlags)
     return writer
   }
 
@@ -2610,6 +2616,10 @@ export const GlyphImage = ($root.GlyphImage = (() => {
           message.scale = reader.double()
           break
         }
+        case 10: {
+          message.effectFlags = reader.uint32()
+          break
+        }
         default:
           reader.skipType(tag & 7)
           break
@@ -2679,6 +2689,8 @@ export const GlyphImage = ($root.GlyphImage = (() => {
       if (!$util.isInteger(message.page)) return 'page: integer expected'
     if (message.scale != null && message.hasOwnProperty('scale'))
       if (typeof message.scale !== 'number') return 'scale: number expected'
+    if (message.effectFlags != null && message.hasOwnProperty('effectFlags'))
+      if (!$util.isInteger(message.effectFlags)) return 'effectFlags: integer expected'
     return null
   }
 
@@ -2721,6 +2733,7 @@ export const GlyphImage = ($root.GlyphImage = (() => {
     }
     if (object.page != null) message.page = object.page | 0
     if (object.scale != null) message.scale = Number(object.scale)
+    if (object.effectFlags != null) message.effectFlags = object.effectFlags >>> 0
     return message
   }
 
@@ -2779,6 +2792,8 @@ export const GlyphImage = ($root.GlyphImage = (() => {
       object.page = message.page
     if (message.scale != null && message.hasOwnProperty('scale'))
       object.scale = message.scale
+    if (message.effectFlags != null && message.hasOwnProperty('effectFlags'))
+      object.effectFlags = message.effectFlags
     return object
   }
 

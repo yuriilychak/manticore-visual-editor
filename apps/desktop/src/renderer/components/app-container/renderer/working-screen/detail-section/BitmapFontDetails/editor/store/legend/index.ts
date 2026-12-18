@@ -393,6 +393,7 @@ export {
   setImageGlyphLetter,
   setImageGlyphSelected,
   setImageGlyphScale,
+  setImageGlyphEffectFlags,
   findImageGlyphIndex,
   setKerning,
   batchSetKerning,

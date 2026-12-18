@@ -47,6 +47,8 @@ export interface ImageGlyphData extends GlyphData {
   type: 'image'
   selected: boolean
   scale: number
+  effectFlags: number
+  rawSource: HTMLCanvasElement | null
   source: HTMLCanvasElement | null
   naturalWidth: number
   naturalHeight: number

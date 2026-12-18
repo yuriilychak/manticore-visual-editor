@@ -94,6 +94,7 @@ message GlyphImage {
   int32 page = 8;
 
   double scale = 9;
+  uint32 effectFlags = 10;
 }
 
 message Layout {

@@ -1,4 +1,4 @@
-import { PackingEngine } from 'src/utils/PackingEngine'
+import { batch, opaqueObject } from '@legendapp/state'
 import { isPackingCancelled as isCancelError } from '@snowb/atlas-core'
 import type { AdaptedFont } from '@snowb/font-core'
 import {
@@ -6,10 +6,11 @@ import {
   getFontGlyphsProgressive,
   type GlyphRenderConfig,
 } from '@snowb/font-renderer'
+import { PackingEngine } from 'src/utils/PackingEngine'
 
 import { MAX_ATLAS_SIZE } from '../atlasLimits'
-import { getAtlasPageByLetter, getOwnAtlasGroups, type GlyphGroup } from '../glyphGroups'
 import { DEBUG_CONFIG, PERFORMANCE_THRESHOLDS } from '../config'
+import { getAtlasPageByLetter, getOwnAtlasGroups, type GlyphGroup } from '../glyphGroups'
 import {
   batchUpdateGlyphInfo,
   batchUpdateGlyphPositions,
@@ -17,6 +18,8 @@ import {
   getGlyphList,
   getRectangleList,
   getSourceCanvas,
+  glyphStore$,
+  incrementGlyphDataVersion,
   resetFailedGlyphPositions,
   resetGlyphPages,
   setPackCanvases,
@@ -24,6 +27,7 @@ import {
   setRenderingState,
   setSourceCanvas,
 } from '../glyphStore'
+import { renderImageGlyphEffects } from '../imageGlyphEffects'
 import {
   clearPackTimer,
   getPackLastExecuteTime,
@@ -43,10 +47,10 @@ import {
   type FillData,
   type FontData,
   type FontResource,
-  type ShadowData,
-  type StrokeData,
   getFontFamily,
   getMainFont,
+  type ShadowData,
+  type StrokeData,
   styleStore$,
 } from '../stores/styleStore'
 import { setPackFailed, setSize } from '../stores/uiStore'
@@ -528,7 +532,7 @@ export async function renderGlyphGroups(scale = 1, signal?: AbortSignal): Promis
   const plans = groups.length > 0
     ? groups.map((group, index) => ({ group, letters: Array.from(new Set(`${index === 0 && !spaceIsAssigned ? ' ' : ''}${group.text}`)) }))
     : [{ group: undefined, letters: Array.from(new Set(` ${getProjectText()}`)) }]
-  const results: Array<{ canvas: HTMLCanvasElement; glyphs: Map<string, any> }> = []
+  const results: Array<{ canvas: HTMLCanvasElement; glyphs: ReturnType<typeof getFontGlyphs>['glyphs'] }> = []
 
   for (const { group, letters } of plans) {
     if (letters.length === 0) continue
@@ -571,6 +575,21 @@ export async function packStyle(): Promise<void> {
   getPackingEngine().cancelPacking()
 
   try {
+    const imageGlyphs = glyphStore$.imageGlyphs.get()
+    const style = styleStore$.style.get()
+    batch(() => {
+      imageGlyphs.forEach((glyph, index) => {
+        if (!glyph.rawSource) return
+        const { canvas, padding } = renderImageGlyphEffects(glyph.rawSource, glyph.effectFlags, style, glyph.scale)
+        glyphStore$.imageGlyphs[index].source.set(opaqueObject(canvas))
+        glyphStore$.imageGlyphs[index].src.set(canvas.toDataURL())
+        glyphStore$.imageGlyphs[index].width.set(canvas.width)
+        glyphStore$.imageGlyphs[index].height.set(canvas.height)
+        glyphStore$.imageGlyphs[index].trimOffsetLeft.set(Math.round(glyph.naturalTrimOffsetLeft * glyph.scale) + padding)
+        glyphStore$.imageGlyphs[index].trimOffsetTop.set(Math.round(glyph.naturalTrimOffsetTop * glyph.scale) + padding)
+      })
+      incrementGlyphDataVersion()
+    })
     const { canvas, glyphs } = await renderGlyphGroups(1, signal)
     if (signal.aborted) return
     batchUpdateGlyphInfo(toGlyphInfoUpdates(glyphs))

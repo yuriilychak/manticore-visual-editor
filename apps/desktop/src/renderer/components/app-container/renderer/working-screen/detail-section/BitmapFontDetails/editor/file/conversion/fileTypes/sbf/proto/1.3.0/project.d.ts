@@ -1026,6 +1026,9 @@ export interface IGlyphImage {
 
   /** GlyphImage scale */
   scale?: number | null
+
+  /** GlyphImage effectFlags */
+  effectFlags?: number | null
 }
 
 /** Represents a GlyphImage. */
@@ -1062,6 +1065,9 @@ export class GlyphImage implements IGlyphImage {
 
   /** GlyphImage scale. */
   public scale: number
+
+  /** GlyphImage effectFlags. */
+  public effectFlags: number
 
   /**
    * Creates a new GlyphImage instance using the specified properties.

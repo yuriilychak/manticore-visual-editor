@@ -1,4 +1,4 @@
-import { selectBitmapFontLevel } from '@snowb/export-core'
+import { getGlyphBaseAdvance, selectBitmapFontLevel } from '@snowb/export-core'
 import {
   FunctionComponent,
   useCallback,
@@ -30,6 +30,8 @@ import {
   usePreviewTransform,
   useShowBaselines,
 } from 'src/store/legend'
+import { renderImageGlyphEffects, scaleImageEffectStyle } from 'src/store/legend/imageGlyphEffects'
+import { styleStore$ } from 'src/store/legend/stores/styleStore'
 
 import Box from '@mui/material/Box'
 
@@ -100,6 +102,23 @@ const PreviewCanvas: FunctionComponent<{ font: CombinedFontPreview | null; fontS
 
   // Subscribe to glyph data version for reactivity (excludes position-only changes)
   const glyphDataVersion = useGlyphDataVersion()
+  const imageSources = useMemo(() => {
+    const images = new Map<string, ImageGlyphData>()
+    const style = scaleImageEffectStyle(styleStore$.style.get(), sizeRatio)
+    for (const glyph of imageGlyphs) {
+      if (!glyph.selected || !glyph.letter || !glyph.rawSource || images.has(glyph.letter)) continue
+      const { canvas, padding: effectPadding } = renderImageGlyphEffects(glyph.rawSource, glyph.effectFlags, style, glyph.scale * sizeRatio)
+      images.set(glyph.letter, {
+        ...glyph,
+        source: canvas,
+        width: canvas.width / sizeRatio,
+        height: canvas.height / sizeRatio,
+        trimOffsetLeft: (Math.round(glyph.naturalTrimOffsetLeft * glyph.scale * sizeRatio) + effectPadding) / sizeRatio,
+        trimOffsetTop: (Math.round(glyph.naturalTrimOffsetTop * glyph.scale * sizeRatio) + effectPadding) / sizeRatio,
+      })
+    }
+    return images
+  }, [imageGlyphs, sizeRatio])
 
   // Calculate min/max baselines
   const minBaseLine = Math.min(
@@ -176,7 +195,7 @@ const PreviewCanvas: FunctionComponent<{ font: CombinedFontPreview | null; fontS
       let x = 0
       const arr = Array.from(str)
       arr.forEach((letter, idx) => {
-        const glyph = getGlyphForLetter(letter)
+        const glyph = imageSources.get(letter) ?? getGlyphForLetter(letter)
         if (!glyph) {
           return
         }
@@ -206,7 +225,7 @@ const PreviewCanvas: FunctionComponent<{ font: CombinedFontPreview | null; fontS
             })()) *
           sizeRatio
         const xadvance =
-          (Math.ceil(glyph.fontWidth) +
+          (Math.ceil(getGlyphBaseAdvance(glyph)) +
             globalAdjustMetric.xAdvance +
             glyph.adjustMetric.xAdvance) *
           sizeRatio
@@ -264,6 +283,7 @@ const PreviewCanvas: FunctionComponent<{ font: CombinedFontPreview | null; fontS
     globalAdjustMetric.xOffset,
     globalAdjustMetric.yOffset,
     globalAdjustMetric.xAdvance,
+    imageSources,
   ])
 
   useWheel(domRef, ({ factor, x, y }) => {
