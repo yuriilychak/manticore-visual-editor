@@ -32,8 +32,10 @@ import {
   usePreviewTransform,
   useShowBaselines,
 } from 'src/store/legend'
-import { renderImageGlyphEffects, scaleImageEffectStyle } from 'src/store/legend/imageGlyphEffects'
+import { scaleImageEffectStyle } from 'src/store/legend/imageGlyphEffects'
+import { renderImageGlyphEffectsAsync } from 'src/store/legend/imageGlyphWorker'
 import { styleStore$ } from 'src/store/legend/stores/styleStore'
+import { composeCanvas, type DrawCommand } from 'src/utils/canvasComposition'
 
 import Box from '@mui/material/Box'
 import CircularProgress from '@mui/material/CircularProgress'
@@ -78,8 +80,6 @@ const PreviewCanvas: FunctionComponent<{ font: CombinedFontPreview | null; error
   const isPacking = useIsPacking()
   const isRenderingGlyphs = useIsRenderingGlyphs()
   const packFailed = usePackFailed()
-  const isReady = Boolean(font) && !isPacking && !isRenderingGlyphs
-  const isLoading = !isReady && !packFailed && !error
   const globalAdjustMetric = useGlobalAdjustMetric()
   const packCanvases = usePackCanvases()
   const {
@@ -109,23 +109,41 @@ const PreviewCanvas: FunctionComponent<{ font: CombinedFontPreview | null; error
 
   // Subscribe to glyph data version for reactivity (excludes position-only changes)
   const glyphDataVersion = useGlyphDataVersion()
-  const imageSources = useMemo(() => {
-    const images = new Map<string, ImageGlyphData>()
+  const [imageSources, setImageSources] = useState(new Map<string, ImageGlyphData>())
+  const [imagesLoading, setImagesLoading] = useState(true)
+  useEffect(() => {
+    let cancelled = false
+    queueMicrotask(() => { if (!cancelled) setImagesLoading(true) })
     const style = scaleImageEffectStyle(styleStore$.style.get(), sizeRatio)
-    for (const glyph of imageGlyphs) {
-      if (!glyph.selected || !glyph.letter || !glyph.rawSource || images.has(glyph.letter)) continue
-      const { canvas, padding: effectPadding } = renderImageGlyphEffects(glyph.rawSource, glyph.effectFlags, style, glyph.scale * sizeRatio)
-      images.set(glyph.letter, {
+    const seen = new Set<string>()
+    const selected = imageGlyphs.filter((glyph) => {
+      if (!glyph.selected || !glyph.letter || !glyph.rawSource || seen.has(glyph.letter)) return false
+      seen.add(glyph.letter)
+      return true
+    })
+    void Promise.all(selected.map(async (glyph) => {
+      const { canvas, padding: effectPadding } = await renderImageGlyphEffectsAsync(glyph.rawSource!, glyph.effectFlags, style, glyph.scale * sizeRatio)
+      return [glyph.letter, {
         ...glyph,
         source: canvas,
         width: canvas.width / sizeRatio,
         height: canvas.height / sizeRatio,
         trimOffsetLeft: (Math.round(glyph.naturalTrimOffsetLeft * glyph.scale * sizeRatio) + effectPadding) / sizeRatio,
         trimOffsetTop: (Math.round(glyph.naturalTrimOffsetTop * glyph.scale * sizeRatio) + effectPadding) / sizeRatio,
-      })
-    }
-    return images
-  }, [imageGlyphs, sizeRatio])
+      }] as const
+    })).then((entries) => {
+      if (!cancelled) setImageSources(new Map(entries))
+    }).catch((reason: unknown) => {
+      if (!cancelled) console.error('[Preview] Failed to render image glyphs:', reason)
+    }).finally(() => {
+      if (!cancelled) setImagesLoading(false)
+    })
+    return () => { cancelled = true }
+  }, [imageGlyphs, sizeRatio, glyphDataVersion])
+  const [compositionLoading, setCompositionLoading] = useState(true)
+  const canCompose = Boolean(font) && !isPacking && !isRenderingGlyphs && !imagesLoading
+  const isReady = canCompose && !compositionLoading
+  const isLoading = !isReady && !packFailed && !error
 
   // Calculate min/max baselines
   const minBaseLine = Math.min(
@@ -311,9 +329,11 @@ const PreviewCanvas: FunctionComponent<{ font: CombinedFontPreview | null; error
 
   // Draw canvas when data changes
   useEffect(() => {
-    if (!canvas || !isReady || !data) {
+    if (!canvas || !canCompose || !data) {
       return
     }
+    let cancelled = false
+    queueMicrotask(() => { if (!cancelled) setCompositionLoading(true) })
     const ctx = canvas.getContext('2d')
     if (!ctx) {
       return
@@ -328,38 +348,34 @@ const PreviewCanvas: FunctionComponent<{ font: CombinedFontPreview | null; error
     canvas.style.width = `${data.width}px`
     canvas.style.height = `${data.height}px`
 
+    const sources: HTMLCanvasElement[] = []
+    const commands: DrawCommand[] = []
+    const sourceIndex = (source: HTMLCanvasElement): number => {
+      let index = sources.indexOf(source)
+      if (index < 0) {
+        index = sources.length
+        sources.push(source)
+      }
+      return index
+    }
     data.list.forEach((item) => {
       if (item.glyph.type === 'image') {
         const imageGlyph = item.glyph as ImageGlyphData
         if (imageGlyph.source && imageGlyph.width > 0 && imageGlyph.height > 0) {
-          ctx.drawImage(
-            imageGlyph.source,
-            0,
-            0,
-            imageGlyph.source.width,
-            imageGlyph.source.height,
-            item.x - data.xOffset,
-            item.y - data.yOffset + drawYOffset,
-            imageGlyph.width * dataSizeRatio,
-            imageGlyph.height * dataSizeRatio,
-          )
+          const source = imageGlyph.source as HTMLCanvasElement
+          commands.push({ source: sourceIndex(source), sx: 0, sy: 0, sw: source.width, sh: source.height,
+            dx: item.x - data.xOffset, dy: item.y - data.yOffset + drawYOffset,
+            dw: imageGlyph.width * dataSizeRatio, dh: imageGlyph.height * dataSizeRatio })
         }
         return
       }
       const mipGlyph = mipGlyphs?.get(item.letter)
       const mipAtlas = font?.atlases[mipGlyph?.page ?? 0]
       if (mipAtlas && mipGlyph && mipGlyph.width > 0 && mipGlyph.height > 0) {
-        ctx.drawImage(
-          mipAtlas,
-          mipGlyph.x + padding,
-          mipGlyph.y + padding,
-          mipGlyph.width,
-          mipGlyph.height,
-          item.x - data.xOffset,
-          item.y - data.yOffset + drawYOffset,
-          item.glyph.width * dataSizeRatio,
-          item.glyph.height * dataSizeRatio,
-        )
+        commands.push({ source: sourceIndex(mipAtlas), sx: mipGlyph.x + padding, sy: mipGlyph.y + padding,
+          sw: mipGlyph.width, sh: mipGlyph.height, dx: item.x - data.xOffset,
+          dy: item.y - data.yOffset + drawYOffset, dw: item.glyph.width * dataSizeRatio,
+          dh: item.glyph.height * dataSizeRatio })
         return
       }
       if (item.glyph.type === 'text') {
@@ -369,17 +385,10 @@ const PreviewCanvas: FunctionComponent<{ font: CombinedFontPreview | null; error
 
         if (sourceCanvas) {
           try {
-            ctx.drawImage(
-              sourceCanvas,
-              item.glyph.x + padding,
-              item.glyph.y + padding,
-              item.glyph.width,
-              item.glyph.height,
-              item.x - data.xOffset,
-              item.y - data.yOffset + drawYOffset,
-              item.glyph.width * dataSizeRatio,
-              item.glyph.height * dataSizeRatio,
-            )
+            commands.push({ source: sourceIndex(sourceCanvas), sx: item.glyph.x + padding,
+              sy: item.glyph.y + padding, sw: item.glyph.width, sh: item.glyph.height,
+              dx: item.x - data.xOffset, dy: item.y - data.yOffset + drawYOffset,
+              dw: item.glyph.width * dataSizeRatio, dh: item.glyph.height * dataSizeRatio })
           } catch (error) {
             console.warn(
               `[Preview] Failed to draw glyph ${item.glyph.letter} from page ${glyphPage}:`,
@@ -390,40 +399,52 @@ const PreviewCanvas: FunctionComponent<{ font: CombinedFontPreview | null; error
       }
     })
 
-    if (isShowBaselines) {
-      for (let index = 0; index < data.lines; index += 1) {
-        ;[middle, hanging, top, alphabetic, ideographic, bottom].forEach(
-          (baseLine) => {
-            const baseY = Math.round(
-              (baseLine - minBaseLine) * sizeRatio + index * lh,
-            )
-            ctx.beginPath()
-            ctx.moveTo(-data.xOffset, baseY + 0.5 - data.yOffset + drawYOffset)
-            ctx.lineTo(data.width, baseY + 0.5 - data.yOffset + drawYOffset)
-            if (baseLine === minBaseLine || baseLine === maxBaseLine) {
-              ctx.strokeStyle = 'rgba(0,0,0,1)'
-              ctx.setLineDash([])
-            } else {
-              ctx.strokeStyle = 'rgba(0,0,0,0.5)'
-              ctx.setLineDash([10, 3, 2, 3])
-            }
-            ctx.stroke()
-          },
-        )
-        ctx.beginPath()
-        ctx.moveTo(-data.xOffset + 0.5, index * lh - data.yOffset + drawYOffset)
-        ctx.lineTo(
-          -data.xOffset + 0.5,
-          index * lh -
-            data.yOffset +
-            (maxBaseLine - minBaseLine) * sizeRatio +
-            drawYOffset,
-        )
-        ctx.strokeStyle = 'rgba(0,0,0,1)'
-        ctx.setLineDash([])
-        ctx.stroke()
+    void composeCanvas(canvas.width, canvas.height, sources, commands, true).then((composed) => {
+      if (cancelled) return
+      ctx.clearRect(0, 0, canvas.width, canvas.height)
+      ctx.drawImage(composed, 0, 0)
+      if (isShowBaselines) {
+        for (let index = 0; index < data.lines; index += 1) {
+          ;[middle, hanging, top, alphabetic, ideographic, bottom].forEach(
+            (baseLine) => {
+              const baseY = Math.round(
+                (baseLine - minBaseLine) * sizeRatio + index * lh,
+              )
+              ctx.beginPath()
+              ctx.moveTo(-data.xOffset, baseY + 0.5 - data.yOffset + drawYOffset)
+              ctx.lineTo(data.width, baseY + 0.5 - data.yOffset + drawYOffset)
+              if (baseLine === minBaseLine || baseLine === maxBaseLine) {
+                ctx.strokeStyle = 'rgba(0,0,0,1)'
+                ctx.setLineDash([])
+              } else {
+                ctx.strokeStyle = 'rgba(0,0,0,0.5)'
+                ctx.setLineDash([10, 3, 2, 3])
+              }
+              ctx.stroke()
+            },
+          )
+          ctx.beginPath()
+          ctx.moveTo(-data.xOffset + 0.5, index * lh - data.yOffset + drawYOffset)
+          ctx.lineTo(
+            -data.xOffset + 0.5,
+            index * lh -
+              data.yOffset +
+              (maxBaseLine - minBaseLine) * sizeRatio +
+              drawYOffset,
+          )
+          ctx.strokeStyle = 'rgba(0,0,0,1)'
+          ctx.setLineDash([])
+          ctx.stroke()
+        }
       }
-    }
+      setCompositionLoading(false)
+    }).catch((reason: unknown) => {
+      if (!cancelled) {
+        console.error('[Preview] Failed to compose canvas:', reason)
+        setCompositionLoading(false)
+      }
+    })
+    return () => { cancelled = true }
   }, [
     alphabetic,
     bottom,
@@ -433,7 +454,7 @@ const PreviewCanvas: FunctionComponent<{ font: CombinedFontPreview | null; error
     effectiveLineHeight,
     hanging,
     ideographic,
-    isReady,
+    canCompose,
     isShowBaselines,
     maxBaseLine,
     middle,

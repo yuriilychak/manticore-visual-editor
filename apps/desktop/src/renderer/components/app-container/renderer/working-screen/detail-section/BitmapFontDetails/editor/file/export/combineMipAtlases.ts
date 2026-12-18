@@ -3,6 +3,7 @@ import type { ExportProjectData } from '@snowb/export-core'
 
 import { MAX_ATLAS_SIZE } from '../../store/legend/atlasLimits'
 import { getAtlasNames, getAtlasPageByLetter, type GlyphGroup } from '../../store/legend/glyphGroups'
+import { composeCanvas, type DrawCommand } from '../../utils/canvasComposition'
 
 interface GlyphRectangle extends PackableRectangle {
   level: number
@@ -10,12 +11,12 @@ interface GlyphRectangle extends PackableRectangle {
 }
 
 /** Combine every size level into one page per enabled charset atlas. */
-export function combineMipAtlases(levels: ExportProjectData[], groups: GlyphGroup[], imageSources: ReadonlyArray<ReadonlyMap<string, HTMLCanvasElement>> = []): {
+export async function combineMipAtlases(levels: ExportProjectData[], groups: GlyphGroup[], imageSources: ReadonlyArray<ReadonlyMap<string, HTMLCanvasElement>> = []): Promise<{
   levels: ExportProjectData[]
   atlas: HTMLCanvasElement
   atlases: HTMLCanvasElement[]
   atlasNames: string[]
-} {
+}> {
   const atlasNames = getAtlasNames(groups)
   const pageByLetter = getAtlasPageByLetter(groups)
   const rectanglesByPage: GlyphRectangle[][] = atlasNames.map(() => [])
@@ -54,38 +55,36 @@ export function combineMipAtlases(levels: ExportProjectData[], groups: GlyphGrou
 
   const largestAtlasSize = Math.max(...packedPages.map((page) => page.size))
   const positions = new Map<string, { x: number; y: number; page: number }>()
-  const atlases = packedPages.map(({ rectangles, size }, page) => {
-    const atlas = document.createElement('canvas')
-    atlas.width = size
-    atlas.height = size
-    const context = atlas.getContext('2d')
-    if (!context) throw new Error('Could not create the combined bitmap font atlas')
+  const atlases = await Promise.all(packedPages.map(({ rectangles, size }, page) => {
+    const sources: HTMLCanvasElement[] = []
+    const commands: DrawCommand[] = []
+    const sourceIndex = (source: HTMLCanvasElement): number => {
+      let index = sources.indexOf(source)
+      if (index < 0) {
+        index = sources.length
+        sources.push(source)
+      }
+      return index
+    }
     for (const rectangle of rectangles) {
       const level = levels[rectangle.level]
       const glyph = level.glyphList[rectangle.glyph]
       const padding = level.layout.padding
       const imageSource = imageSources[rectangle.level]?.get(glyph.letter)
       if (imageSource) {
-        context.drawImage(imageSource, rectangle.x + padding, rectangle.y + padding, glyph.width, glyph.height)
+        commands.push({ source: sourceIndex(imageSource), sx: 0, sy: 0, sw: imageSource.width, sh: imageSource.height,
+          dx: rectangle.x + padding, dy: rectangle.y + padding, dw: glyph.width, dh: glyph.height })
       } else {
         const source = level.packCanvases?.[glyph.page]
         if (!source) throw new Error(`Missing atlas page for glyph ${glyph.letter}`)
-        context.drawImage(
-          source,
-          glyph.x + padding,
-          glyph.y + padding,
-          glyph.width,
-          glyph.height,
-          rectangle.x + padding,
-          rectangle.y + padding,
-          glyph.width,
-          glyph.height,
-        )
+        commands.push({ source: sourceIndex(source), sx: glyph.x + padding, sy: glyph.y + padding,
+          sw: glyph.width, sh: glyph.height, dx: rectangle.x + padding, dy: rectangle.y + padding,
+          dw: glyph.width, dh: glyph.height })
       }
       positions.set(`${rectangle.level}:${rectangle.glyph}`, { x: rectangle.x, y: rectangle.y, page })
     }
-    return atlas
-  })
+    return composeCanvas(size, size, sources, commands, true)
+  }))
 
   return {
     atlas: atlases[0],

@@ -6,6 +6,7 @@ import {
   getFontGlyphsProgressive,
   type GlyphRenderConfig,
 } from '@snowb/font-renderer'
+import { composeCanvas, type DrawCommand } from 'src/utils/canvasComposition'
 import { PackingEngine } from 'src/utils/PackingEngine'
 
 import { MAX_ATLAS_SIZE } from '../atlasLimits'
@@ -27,7 +28,7 @@ import {
   setRenderingState,
   setSourceCanvas,
 } from '../glyphStore'
-import { renderImageGlyphEffects } from '../imageGlyphEffects'
+import { renderImageGlyphEffectsAsync } from '../imageGlyphWorker'
 import {
   clearPackTimer,
   getPackLastExecuteTime,
@@ -199,9 +200,9 @@ async function executePacking(
       maxHeight: result.height,
     }))
 
-    await processPackingResults(pageResults, options)
+    await processPackingResults(pageResults, options, signal)
 
-    setPackingState(false)
+    if (!signal?.aborted) setPackingState(false)
   } catch (error) {
     if (!isCancelError(error)) {
       console.error('[Packing] Failed:', error)
@@ -221,6 +222,7 @@ async function processPackingResults(
     maxHeight: number
   }[],
   options: { auto: boolean; fixedSize: boolean; page: number },
+  signal?: AbortSignal,
 ): Promise<void> {
   assignGlyphPositions(pageResults)
   calculateAndSetDimensions(pageResults)
@@ -229,7 +231,8 @@ async function processPackingResults(
     setPackFailed(true)
     return
   }
-  await generatePageCanvases(options.page)
+  await generatePageCanvases(options.page, signal)
+  if (signal?.aborted) return
   handleFailedGlyphs(pageResults)
   updateUIState(pageResults, options.page)
 }
@@ -286,59 +289,44 @@ function calculateAndSetDimensions(
   setPackSize(squareSize, squareSize)
 }
 
-async function generatePageCanvases(pageCount: number): Promise<void> {
+async function generatePageCanvases(pageCount: number, signal?: AbortSignal): Promise<void> {
   const layout = layoutStore$.layout.get()
   const sourceCanvas = getSourceCanvas()
   const { padding } = layout
   const text = getProjectText()
   const glyphList = getGlyphList(text)
 
-  const canvases: HTMLCanvasElement[] = []
-
-  for (let pageIndex = 0; pageIndex < pageCount; pageIndex++) {
-    const canvas = document.createElement('canvas')
-    canvas.width = layout.packWidth
-    canvas.height = layout.packHeight
-
-    const ctx = canvas.getContext('2d')
-    if (!ctx) {
-      canvases[pageIndex] = canvas
-      continue
-    }
-
+  const canvases = await Promise.all(Array.from({ length: pageCount }, async (_, pageIndex) => {
     const pageGlyphs = glyphList.filter((glyph) => glyph.page === pageIndex)
-
+    const sources: HTMLCanvasElement[] = []
+    const commands: DrawCommand[] = []
+    const sourceIndex = (source: HTMLCanvasElement): number => {
+      let index = sources.indexOf(source)
+      if (index < 0) {
+        index = sources.length
+        sources.push(source)
+      }
+      return index
+    }
     pageGlyphs.forEach((glyph) => {
       if (glyph.type === 'image') {
         // Use glyph directly — it's already the correct ImageGlyphData
         // from getGlyphList → getGlyphForLetter → findImageGlyph
         const source = (glyph as ImageGlyphData).source
         if (source && glyph.width > 0 && glyph.height > 0) {
-          ctx.drawImage(
-            source as HTMLCanvasElement,
-            glyph.x + padding,
-            glyph.y + padding,
-            glyph.width,
-            glyph.height,
-          )
+          commands.push({ source: sourceIndex(source), sx: 0, sy: 0, sw: source.width, sh: source.height,
+            dx: glyph.x + padding, dy: glyph.y + padding, dw: glyph.width, dh: glyph.height })
         }
       } else if (sourceCanvas && glyph.canvasX !== undefined) {
-        ctx.drawImage(
-          sourceCanvas,
-          glyph.canvasX,
-          glyph.canvasY,
-          glyph.width,
-          glyph.height,
-          glyph.x + padding,
-          glyph.y + padding,
-          glyph.width,
-          glyph.height,
-        )
+        commands.push({ source: sourceIndex(sourceCanvas), sx: glyph.canvasX, sy: glyph.canvasY,
+          sw: glyph.width, sh: glyph.height, dx: glyph.x + padding, dy: glyph.y + padding,
+          dw: glyph.width, dh: glyph.height })
       }
     })
+    return composeCanvas(layout.packWidth, layout.packHeight, sources, commands, true)
+  }))
 
-    canvases[pageIndex] = canvas
-  }
+  if (signal?.aborted) return
 
   setPackCanvases(canvases)
 
@@ -577,16 +565,24 @@ export async function packStyle(): Promise<void> {
   try {
     const imageGlyphs = glyphStore$.imageGlyphs.get()
     const style = styleStore$.style.get()
+    const renderedImages = await Promise.all(imageGlyphs.map((glyph) => glyph.rawSource
+      ? renderImageGlyphEffectsAsync(glyph.rawSource, glyph.effectFlags, style, glyph.scale)
+      : null))
+    if (signal.aborted) return
     batch(() => {
       imageGlyphs.forEach((glyph, index) => {
-        if (!glyph.rawSource) return
-        const { canvas, padding } = renderImageGlyphEffects(glyph.rawSource, glyph.effectFlags, style, glyph.scale)
-        glyphStore$.imageGlyphs[index].source.set(opaqueObject(canvas))
-        glyphStore$.imageGlyphs[index].src.set(canvas.toDataURL())
-        glyphStore$.imageGlyphs[index].width.set(canvas.width)
-        glyphStore$.imageGlyphs[index].height.set(canvas.height)
-        glyphStore$.imageGlyphs[index].trimOffsetLeft.set(Math.round(glyph.naturalTrimOffsetLeft * glyph.scale) + padding)
-        glyphStore$.imageGlyphs[index].trimOffsetTop.set(Math.round(glyph.naturalTrimOffsetTop * glyph.scale) + padding)
+        const rendered = renderedImages[index]
+        if (!rendered) return
+        const { canvas, padding } = rendered
+        glyphStore$.imageGlyphs[index].set({
+          ...glyphStore$.imageGlyphs[index].get(),
+          source: opaqueObject(canvas),
+          src: canvas.toDataURL(),
+          width: canvas.width,
+          height: canvas.height,
+          trimOffsetLeft: Math.round(glyph.naturalTrimOffsetLeft * glyph.scale) + padding,
+          trimOffsetTop: Math.round(glyph.naturalTrimOffsetTop * glyph.scale) + padding,
+        })
       })
       incrementGlyphDataVersion()
     })
@@ -600,7 +596,7 @@ export async function packStyle(): Promise<void> {
       console.error('[Packing] Failed to render glyphs:', error)
     }
   } finally {
-    setRenderingState(false)
+    if (glyphRenderingAbortController?.signal === signal) setRenderingState(false)
   }
 }
 

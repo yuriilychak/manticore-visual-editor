@@ -1,7 +1,8 @@
 import type { ExportProjectData } from '@snowb/export-core'
 import type { GlyphGroup } from 'src/store/legend/glyphGroups'
 import { getGlyphList } from 'src/store/legend/glyphStore'
-import { renderImageGlyphEffects, scaleImageEffectStyle } from 'src/store/legend/imageGlyphEffects'
+import { scaleImageEffectStyle } from 'src/store/legend/imageGlyphEffects'
+import { renderImageGlyphEffectsAsync } from 'src/store/legend/imageGlyphWorker'
 import { projectStore$ } from 'src/store/legend/projectStore'
 import { styleStore$ } from 'src/store/legend/stores/styleStore'
 
@@ -25,7 +26,7 @@ export async function buildFontFamily(projectData: ExportProjectData, sizes: num
     const levelImages = new Map<string, ImageMipSource>()
     for (const glyph of images) {
       if (!glyph.rawSource) continue
-      levelImages.set(glyph.letter, renderImageGlyphEffects(glyph.rawSource, glyph.effectFlags, levelStyle, glyph.scale * ratio))
+      levelImages.set(glyph.letter, await renderImageGlyphEffectsAsync(glyph.rawSource, glyph.effectFlags, levelStyle, glyph.scale * ratio))
     }
     renderedLevels.push(await renderMipLevel(projectData, size, levelImages))
     imageSources.push(new Map(Array.from(levelImages, ([letter, source]) => [letter, source.canvas])))

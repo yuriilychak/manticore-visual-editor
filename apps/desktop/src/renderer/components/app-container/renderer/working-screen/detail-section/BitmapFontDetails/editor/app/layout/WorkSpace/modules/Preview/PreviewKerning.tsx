@@ -1,8 +1,5 @@
-import Box from '@mui/material/Box'
-import Input from '@mui/material/Input'
-import Typography from '@mui/material/Typography'
-import React, { FunctionComponent, useEffect, useState } from 'react'
-import GridInput from 'src/app/components/GridInput'
+import { FunctionComponent, useMemo } from 'react'
+import UnitField from 'src/app/components/UnitField'
 import {
   getOpentype,
   setKerning,
@@ -12,16 +9,17 @@ import {
   useSelectLetter,
 } from 'src/store/legend'
 
+import Box from '@mui/material/Box'
+import Typography from '@mui/material/Typography'
+
 const PreviewKerning: FunctionComponent = () => {
   const { selectLetter, selectNextLetter } = useSelectLetter()
   const glyph = useGlyphForLetter(selectLetter)
   const fontSize = useFontSize()
-  const [offset, setOffset] = useState(0)
-
   const currentKerning = useGlyphKerning(glyph?.letter, selectNextLetter)
 
   // Calculate the opentype kerning offset between the two letters
-  useEffect(() => {
+  const offset = useMemo(() => {
     if (glyph && selectNextLetter) {
       const opentype = getOpentype()
       if (opentype) {
@@ -30,21 +28,16 @@ const PreviewKerning: FunctionComponent = () => {
           opentype.charToGlyphIndex(glyph.letter),
           opentype.charToGlyphIndex(selectNextLetter),
         )
-        setOffset(Math.round(kerningValue * fontScale))
-      } else {
-        setOffset(0)
+        return Math.round(kerningValue * fontScale)
       }
-    } else {
-      setOffset(0)
     }
+    return 0
   }, [glyph, selectNextLetter, fontSize])
 
   // Handle kerning value change
-  const handleChange = (
-    e: React.ChangeEvent<HTMLTextAreaElement | HTMLInputElement>,
-  ): void => {
+  const handleChange = (value: number): void => {
     if (glyph) {
-      const newKerningValue = Number(e.target.value) - offset
+      const newKerningValue = value - offset
       setKerning(glyph.letter, selectNextLetter, newKerningValue)
     }
   }
@@ -58,15 +51,8 @@ const PreviewKerning: FunctionComponent = () => {
       <Box paddingX={2} marginY={4}>
         <Typography>{`"${glyph.letter}" - "${selectNextLetter}" Kerning`}</Typography>
       </Box>
-      <Box paddingX={2} marginY={4}>
-        <GridInput before='Amount:' after='px'>
-          <Input
-            value={currentKerning + offset}
-            fullWidth
-            type='number'
-            onChange={handleChange}
-          />
-        </GridInput>
+      <Box sx={{ px: 2, my: 4, display: 'flex', gap: 1 }}>
+        <UnitField label='Amount' value={currentKerning + offset} onChange={handleChange} />
       </Box>
     </>
   )

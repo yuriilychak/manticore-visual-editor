@@ -15,7 +15,6 @@ let initialization: Promise<TFunction> | null = null;
 
 export const initializeI18n = async (): Promise<void> => {
   if (i18n.isInitialized) {
-    await i18n.reloadResources();
     return;
   }
 

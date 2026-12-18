@@ -5,7 +5,21 @@ import type { ExportProjectData } from '@snowb/export-core'
 import { combineMipAtlases } from '../BitmapFontDetails/editor/file/export/combineMipAtlases'
 import { createGlyphGroup } from '../BitmapFontDetails/editor/store/legend/glyphGroups'
 
-test('combined atlas draws an image glyph from its cropped source', () => {
+jest.mock('../BitmapFontDetails/editor/utils/canvasComposition', () => ({
+  composeCanvas: async (width: number, height: number, sources: ReturnType<typeof createCanvas>[], commands: Array<{
+    source: number; sx: number; sy: number; sw: number; sh: number; dx: number; dy: number; dw: number; dh: number
+  }>) => {
+    const canvas = createCanvas(width, height)
+    const context = canvas.getContext('2d')
+    for (const command of commands) {
+      context.drawImage(sources[command.source], command.sx, command.sy, command.sw, command.sh,
+        command.dx, command.dy, command.dw, command.dh)
+    }
+    return canvas
+  },
+}))
+
+test('combined atlas draws an image glyph from its cropped source', async () => {
   const source = createCanvas(1, 1)
   source.getContext('2d').fillRect(0, 0, 1, 1)
   const createElement = jest.spyOn(document, 'createElement').mockImplementation(() => createCanvas(1, 1) as never)
@@ -16,7 +30,7 @@ test('combined atlas draws an image glyph from its cropped source', () => {
       glyphList: [{ letter: '★', width: 1, height: 1, x: 0, y: 0, page: -1 }],
       packCanvases: [],
     } as unknown as ExportProjectData
-    const result = combineMipAtlases([level], [createGlyphGroup('Latin', '★')], [new Map([['★', source as unknown as HTMLCanvasElement]])])
+    const result = await combineMipAtlases([level], [createGlyphGroup('Latin', '★')], [new Map([['★', source as unknown as HTMLCanvasElement]])])
     const pixel = (result.atlas.getContext('2d') as CanvasRenderingContext2D).getImageData(0, 0, 1, 1).data
     expect(pixel[3]).toBe(255)
   } finally {
@@ -24,7 +38,7 @@ test('combined atlas draws an image glyph from its cropped source', () => {
   }
 })
 
-test('combined atlas uses each size level’s own image source', () => {
+test('combined atlas uses each size level’s own image source', async () => {
   const base = createCanvas(1, 1)
   base.getContext('2d').fillStyle = '#ff0000'
   base.getContext('2d').fillRect(0, 0, 1, 1)
@@ -38,7 +52,7 @@ test('combined atlas uses each size level’s own image source', () => {
       glyphList: [{ letter: '★', width: 1, height: 1, x: 0, y: 0, page: 0 }],
       packCanvases: [],
     } as unknown as ExportProjectData
-    const result = combineMipAtlases([level, level], [createGlyphGroup('Latin', '★')], [
+    const result = await combineMipAtlases([level, level], [createGlyphGroup('Latin', '★')], [
       new Map([['★', base as unknown as HTMLCanvasElement]]),
       new Map([['★', small as unknown as HTMLCanvasElement]]),
     ])

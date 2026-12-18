@@ -5,6 +5,8 @@ import { MAX_ATLAS_SIZE } from 'src/store/legend/atlasLimits'
 import { getGlyphList } from 'src/store/legend/glyphStore'
 import { getProjectText } from 'src/store/legend/projectStore'
 
+import { composeCanvas, type DrawCommand } from '../../utils/canvasComposition'
+
 interface MipRectangle extends PackableRectangle {
   letter: string
 }
@@ -77,24 +79,31 @@ export async function renderMipLevel(base: ExportProjectData, size: number, imag
   if (packed.length === 0) packed.push({ rectangles: [], size: 1 })
 
   const positions = new Map<string, { x: number; y: number; page: number }>()
-  const canvases = packed.map(({ rectangles, size: pageSize }, page) => {
-    const atlas = document.createElement('canvas')
-    atlas.width = pageSize
-    atlas.height = pageSize
-    const context = atlas.getContext('2d')
-    if (!context) throw new Error('Could not create bitmap font atlas canvas')
+  const canvases = await Promise.all(packed.map(({ rectangles, size: pageSize }, page) => {
+    const sources: HTMLCanvasElement[] = []
+    const commands: DrawCommand[] = []
+    const sourceIndex = (source: HTMLCanvasElement): number => {
+      let index = sources.indexOf(source)
+      if (index < 0) {
+        index = sources.length
+        sources.push(source)
+      }
+      return index
+    }
     for (const rectangle of rectangles) {
       const item = dimensions.get(rectangle.letter)!
       positions.set(rectangle.letter, { x: rectangle.x, y: rectangle.y, page })
       if (item.image) {
-        context.drawImage(item.image, rectangle.x + padding, rectangle.y + padding, item.width, item.height)
+        commands.push({ source: sourceIndex(item.image), sx: 0, sy: 0, sw: item.image.width, sh: item.image.height,
+          dx: rectangle.x + padding, dy: rectangle.y + padding, dw: item.width, dh: item.height })
       } else {
-        context.drawImage(sourceCanvas, item.canvasX, item.canvasY, item.width, item.height,
-          rectangle.x + padding, rectangle.y + padding, item.width, item.height)
+        commands.push({ source: sourceIndex(sourceCanvas), sx: item.canvasX, sy: item.canvasY,
+          sw: item.width, sh: item.height, dx: rectangle.x + padding, dy: rectangle.y + padding,
+          dw: item.width, dh: item.height })
       }
     }
-    return atlas
-  })
+    return composeCanvas(pageSize, pageSize, sources, commands, true)
+  }))
 
   const glyphList: ExportGlyphData[] = base.glyphList.map((glyph) => {
     const item = dimensions.get(glyph.letter)

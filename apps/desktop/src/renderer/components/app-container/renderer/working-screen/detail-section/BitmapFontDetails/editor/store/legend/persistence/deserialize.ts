@@ -693,27 +693,22 @@ export async function initializeImageGlyphSources(): Promise<void> {
         const hasContent = trimInfo.width > 0 && trimInfo.height > 0
 
         batch(() => {
-          glyphStore$.imageGlyphs[index].source.set(
-            hasContent ? opaqueObject(trimInfo.canvas) : null,
-          )
-          glyphStore$.imageGlyphs[index].rawSource.set(
-            hasContent ? opaqueObject(trimInfo.canvas) : null,
-          )
-          glyphStore$.imageGlyphs[index].naturalWidth.set(img.naturalWidth)
-          glyphStore$.imageGlyphs[index].naturalHeight.set(img.naturalHeight)
-          glyphStore$.imageGlyphs[index].naturalTrimOffsetLeft.set(trimInfo.trimOffsetLeft)
-          glyphStore$.imageGlyphs[index].naturalTrimOffsetTop.set(trimInfo.trimOffsetTop)
-          glyphStore$.imageGlyphs[index].fontWidth.set(Math.round(img.naturalWidth * imageGlyph.scale))
-          glyphStore$.imageGlyphs[index].fontHeight.set(Math.round(img.naturalHeight * imageGlyph.scale))
-          glyphStore$.imageGlyphs[index].width.set(Math.round(trimInfo.width * imageGlyph.scale))
-          glyphStore$.imageGlyphs[index].height.set(Math.round(trimInfo.height * imageGlyph.scale))
-          glyphStore$.imageGlyphs[index].trimOffsetLeft.set(
-            Math.round(trimInfo.trimOffsetLeft * imageGlyph.scale),
-          )
-          glyphStore$.imageGlyphs[index].trimOffsetTop.set(
-            Math.round(trimInfo.trimOffsetTop * imageGlyph.scale),
-          )
-          glyphStore$.imageGlyphs[index].src.set(trimInfo.canvas.toDataURL())
+          glyphStore$.imageGlyphs[index].set({
+            ...glyphStore$.imageGlyphs[index].get(),
+            source: hasContent ? opaqueObject(trimInfo.canvas) : null,
+            rawSource: hasContent ? opaqueObject(trimInfo.canvas) : null,
+            naturalWidth: img.naturalWidth,
+            naturalHeight: img.naturalHeight,
+            naturalTrimOffsetLeft: trimInfo.trimOffsetLeft,
+            naturalTrimOffsetTop: trimInfo.trimOffsetTop,
+            fontWidth: Math.round(img.naturalWidth * imageGlyph.scale),
+            fontHeight: Math.round(img.naturalHeight * imageGlyph.scale),
+            width: Math.round(trimInfo.width * imageGlyph.scale),
+            height: Math.round(trimInfo.height * imageGlyph.scale),
+            trimOffsetLeft: Math.round(trimInfo.trimOffsetLeft * imageGlyph.scale),
+            trimOffsetTop: Math.round(trimInfo.trimOffsetTop * imageGlyph.scale),
+            src: trimInfo.canvas.toDataURL(),
+          })
         })
         URL.revokeObjectURL(src)
         resolve()
