@@ -151,6 +151,27 @@ test('a three-stop text fill packs three tintable sprites', async () => {
   expect(new Set(layers.map((layer) => layer.sprite)).size).toBe(3)
 })
 
+test('a larger gradient family waits for mask rendering before packing', async () => {
+  const { buildCompositAtlases } = await import('../BitmapFontDetails/editor/file/export/buildCompositAtlases')
+  const letters = Array.from('ABCDEFGHIJKLMNOP')
+  jest.mocked(getGlyphList).mockReturnValue([])
+  jest.mocked(createStyleConfig).mockReturnValue({} as never)
+  jest.mocked(toGlyphRenderConfig).mockReturnValue({ fill: { type: 1, color: '#fff',
+    gradient: { type: 0, angle: 0, palette: [{ offset: 0, color: '#f00' }, { offset: 1, color: '#00f' }] },
+    patternTexture: { repetition: 'repeat', scale: 1 } } } as never)
+  jest.mocked(getFontGlyphs).mockReturnValue({ canvas: whiteMask(4) as never,
+    glyphs: new Map(letters.map((letter) => [letter, { letter, width: 4, height: 4, canvasX: 0, canvasY: 0,
+      trimOffsetLeft: 0, trimOffsetTop: 0 }])) } as never)
+  const level = { outputFont: { size: 72, lineHeight: 90 }, style: { font: { size: 72 } },
+    layout: { page: 1, padding: 0, spacing: 1 }, glyphList: letters.map((letter) => ({ letter, width: 4, height: 4,
+      trimOffsetLeft: 0, trimOffsetTop: 0 })), packCanvases: [] } as unknown as ExportProjectData
+
+  const result = await buildCompositAtlases([level], [createGlyphGroup('Latin', letters.join(''))], 72)
+  expect(result.levels[0].glyphList.every((glyph) => glyph.layers?.length === 2)).toBe(true)
+  const firstLayer = result.levels[0].glyphList[0].layers![0]
+  expect(result.atlas.getContext('2d')!.getImageData(firstLayer.x, firstLayer.y, 1, 1).data[3]).toBeGreaterThan(0)
+})
+
 test('an unblurred shadow reuses the fill mask with its own tint and offset', async () => {
   const { buildCompositAtlases } = await import('../BitmapFontDetails/editor/file/export/buildCompositAtlases')
   jest.mocked(getGlyphList).mockReturnValue([])

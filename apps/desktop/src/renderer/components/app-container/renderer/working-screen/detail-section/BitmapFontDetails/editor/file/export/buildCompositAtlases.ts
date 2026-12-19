@@ -12,9 +12,27 @@ import { styleStore$ } from 'src/store/legend/stores/styleStore'
 import { getPatternImage } from 'src/store/legend/stores/styleSetterFactory'
 import type { CanvasSource, ImageGlyphData } from 'src/store/legend/types'
 import { fillOutlineInterior } from './fillOutlineInterior'
+import { renderCompositMask } from './compositMaskWorkers'
 
 type Sprite = { canvas: CanvasSource; layer: CompositeGlyphLayer; page: number }
 type Rect = PackableRectangle & { sprite: number }
+type SpriteIndex = WeakMap<CanvasSource, Map<number, number>>
+
+function findSprite(index: SpriteIndex, canvas: CanvasSource, page: number): number {
+  return index.get(canvas)?.get(page) ?? -1
+}
+
+function pushSprite(sprites: Sprite[], index: SpriteIndex, sprite: Sprite): number {
+  const position = sprites.length
+  sprites.push(sprite)
+  let pages = index.get(sprite.canvas)
+  if (!pages) {
+    pages = new Map()
+    index.set(sprite.canvas, pages)
+  }
+  pages.set(sprite.page, position)
+  return position
+}
 
 const white = 'rgba(255,255,255,1)'
 const transparent = 'rgba(255,255,255,0)'
@@ -48,6 +66,19 @@ export function gradientLayer(mask: CanvasSource, fill: FillRenderConfig, index:
   return canvas
 }
 
+function queueGradientLayer(mask: CanvasSource, fill: FillRenderConfig, index: number, pending: Promise<void>[], parallel: boolean): OffscreenCanvas {
+  if (!parallel) return gradientLayer(mask, fill, index)
+  const canvas = new OffscreenCanvas(mask.width, mask.height)
+  const gradient = { type: fill.gradient.type, angle: fill.gradient.angle, offsets: fill.gradient.palette.map((stop) => stop.offset), index }
+  pending.push(renderCompositMask(mask, 'gradient', 0, 0, 0, gradient).then((bitmap) => {
+    if (bitmap) {
+      canvas.getContext('2d')!.drawImage(bitmap, 0, 0)
+      bitmap.close()
+    } else canvas.getContext('2d')!.drawImage(gradientLayer(mask, fill, index), 0, 0)
+  }).catch(() => { canvas.getContext('2d')!.drawImage(gradientLayer(mask, fill, index), 0, 0) }))
+  return canvas
+}
+
 function imageLayer(mask: CanvasSource, fill: FillRenderConfig, effect: 'fill' | 'stroke'): OffscreenCanvas {
   const canvas = new OffscreenCanvas(mask.width, mask.height)
   const ctx = canvas.getContext('2d')!
@@ -73,6 +104,19 @@ function blurMask(mask: CanvasSource, blur: number): OffscreenCanvas {
   return canvas
 }
 
+function queueBlurMask(mask: CanvasSource, blur: number, pending: Promise<void>[], parallel: boolean): OffscreenCanvas {
+  if (!parallel) return blurMask(mask, blur)
+  const radius = Math.ceil(blur * 3)
+  const canvas = new OffscreenCanvas(mask.width + radius * 2, mask.height + radius * 2)
+  pending.push(renderCompositMask(mask, 'blur', blur).then((bitmap) => {
+    if (bitmap) {
+      canvas.getContext('2d')!.drawImage(bitmap, 0, 0)
+      bitmap.close()
+    } else canvas.getContext('2d')!.drawImage(blurMask(mask, blur), 0, 0)
+  }).catch(() => { canvas.getContext('2d')!.drawImage(blurMask(mask, blur), 0, 0) }))
+  return canvas
+}
+
 export function innerShadowMask(mask: CanvasSource, blur: number, offsetX: number, offsetY: number): OffscreenCanvas {
   const pad = Math.ceil(blur * 3 + Math.max(Math.abs(offsetX), Math.abs(offsetY)) + 1)
   const inverse = new OffscreenCanvas(mask.width + pad * 2, mask.height + pad * 2)
@@ -94,15 +138,27 @@ export function innerShadowMask(mask: CanvasSource, blur: number, offsetX: numbe
   return canvas
 }
 
-function addFillLayers(sprites: Sprite[], mask: CanvasSource, fill: FillRenderConfig, effect: 'fill' | 'stroke', page: number, xOffset: number, yOffset: number): CompositeGlyphLayer[] {
+function queueInnerShadowMask(mask: CanvasSource, blur: number, offsetX: number, offsetY: number, pending: Promise<void>[], parallel: boolean): OffscreenCanvas {
+  if (!parallel) return innerShadowMask(mask, blur, offsetX, offsetY)
+  const canvas = new OffscreenCanvas(mask.width, mask.height)
+  pending.push(renderCompositMask(mask, 'innerShadow', blur, offsetX, offsetY).then((bitmap) => {
+    if (bitmap) {
+      canvas.getContext('2d')!.drawImage(bitmap, 0, 0)
+      bitmap.close()
+    } else canvas.getContext('2d')!.drawImage(innerShadowMask(mask, blur, offsetX, offsetY), 0, 0)
+  }).catch(() => { canvas.getContext('2d')!.drawImage(innerShadowMask(mask, blur, offsetX, offsetY), 0, 0) }))
+  return canvas
+}
+
+function addFillLayers(sprites: Sprite[], spriteIndex: SpriteIndex, mask: CanvasSource, fill: FillRenderConfig, effect: 'fill' | 'stroke', page: number, xOffset: number, yOffset: number, pending: Promise<void>[], parallel: boolean): CompositeGlyphLayer[] {
   const added: CompositeGlyphLayer[] = []
   const colors = fill.type === 1 ? fill.gradient.palette.map((stop) => stop.color) : [fill.type === 2 ? undefined : fill.color]
   colors.forEach((color, index) => {
-    const canvas = fill.type === 1 ? gradientLayer(mask, fill, index) : fill.type === 2 ? imageLayer(mask, fill, effect) : mask
-    let sprite = sprites.findIndex((item) => item.canvas === canvas && item.page === page)
+    const canvas = fill.type === 1 ? queueGradientLayer(mask, fill, index, pending, parallel) : fill.type === 2 ? imageLayer(mask, fill, effect) : mask
+    let sprite = findSprite(spriteIndex, canvas, page)
     if (sprite < 0) {
       sprite = sprites.length
-      sprites.push({ canvas, page, layer: { effect, sprite, page, x: 0, y: 0, width: canvas.width, height: canvas.height,
+      pushSprite(sprites, spriteIndex, { canvas, page, layer: { effect, sprite, page, x: 0, y: 0, width: canvas.width, height: canvas.height,
         xOffset, yOffset, color, blend: fill.type === 1 ? 'additive' : 'normal' } })
     }
     added.push({ effect, sprite, page, x: 0, y: 0, width: canvas.width, height: canvas.height,
@@ -130,6 +186,9 @@ export async function buildCompositAtlases(levels: ExportProjectData[], groups: 
   const atlasNames = getAtlasNames(groups)
   const pageByLetter = getAtlasPageByLetter(groups)
   const sprites: Sprite[] = []
+  const spriteIndex: SpriteIndex = new WeakMap()
+  const pendingMaskRenders: Promise<void>[] = []
+  const parallel = levels.reduce((count, level) => count + level.glyphList.length, 0) >= 16
   const imageGlyphs = new Map(getGlyphList(projectStore$.current.text.get()).filter((glyph): glyph is ImageGlyphData => glyph.type === 'image').map((glyph) => [glyph.letter, glyph]))
   const glyphLayers = levels.map((level) => level.glyphList.map(() => [] as CompositeGlyphLayer[]))
 
@@ -157,7 +216,7 @@ export async function buildCompositAtlases(levels: ExportProjectData[], groups: 
         fillX = Math.round((glyph.width - source.width) / 2)
         fillY = Math.round((glyph.height - source.height) / 2)
         const sprite = sprites.length
-        sprites.push({ canvas: source, page, layer: { effect: 'image', sprite, page, x: 0, y: 0, width: source.width, height: source.height, xOffset: fillX, yOffset: fillY, blend: 'normal' } })
+        pushSprite(sprites, spriteIndex, { canvas: source, page, layer: { effect: 'image', sprite, page, x: 0, y: 0, width: source.width, height: source.height, xOffset: fillX, yOffset: fillY, blend: 'normal' } })
         imageLayer = sprites[sprite].layer
         if (image.effectFlags & IMAGE_STROKE) {
           const radius = Math.max(1, Math.ceil(imageStyle.stroke.width))
@@ -196,12 +255,12 @@ export async function buildCompositAtlases(levels: ExportProjectData[], groups: 
       if (shadow && (!image || image.effectFlags & IMAGE_SHADOW)) {
         const shadowFill = imageLayer ? sprites[imageLayer.sprite].canvas : fillMask
         for (const [mask, x, y] of [[shadowFill, fillX, fillY], ...(strokeMask ? [[strokeMask, strokeX, strokeY]] : [])] as Array<[CanvasSource, number, number]>) {
-          const canvas = shadow.blur > 0 ? blurMask(mask, shadow.blur) : mask
+          const canvas = shadow.blur > 0 ? queueBlurMask(mask, shadow.blur, pendingMaskRenders, parallel) : mask
           const radius = shadow.blur > 0 ? Math.ceil(shadow.blur * 3) : 0
-          let sprite = shadow.blur > 0 ? -1 : sprites.findIndex((item) => item.canvas === mask && item.page === page)
+          let sprite = shadow.blur > 0 ? -1 : findSprite(spriteIndex, mask, page)
           if (sprite < 0) {
             sprite = sprites.length
-            sprites.push({ canvas, page, layer: { effect: 'shadow', sprite, page, x: 0, y: 0,
+            pushSprite(sprites, spriteIndex, { canvas, page, layer: { effect: 'shadow', sprite, page, x: 0, y: 0,
             width: canvas.width, height: canvas.height, xOffset: x + shadow.offsetX - radius, yOffset: y + shadow.offsetY - radius, color: shadow.color } })
           }
           const sourceLayer = sprites[sprite].layer
@@ -211,24 +270,26 @@ export async function buildCompositAtlases(levels: ExportProjectData[], groups: 
       const fill = image ? imageStyle.fill : config.fill
       const strokeStyle = image ? imageStyle.stroke : config.stroke
       const strokeLayers = strokeMask && strokeStyle && (!image || image.effectFlags & IMAGE_STROKE)
-        ? addFillLayers(sprites, strokeMask, strokeStyle, 'stroke', page, strokeX, strokeY)
+        ? addFillLayers(sprites, spriteIndex, strokeMask, strokeStyle, 'stroke', page, strokeX, strokeY, pendingMaskRenders, parallel)
         : []
       layers.push(...strokeLayers)
       if (imageLayer) layers.push(imageLayer)
       if (!image || image.effectFlags & IMAGE_FILL) {
-        const fillLayers = addFillLayers(sprites, fillMask, fill, 'fill', page, fillX, fillY)
+        const fillLayers = addFillLayers(sprites, spriteIndex, fillMask, fill, 'fill', page, fillX, fillY, pendingMaskRenders, parallel)
         layers.push(...(image ? fillLayers.map((layer) => ({ ...layer, blend: 'overlay' as const })) : fillLayers))
       }
       const inner = image ? imageStyle.innerShadow : config.innerShadow
       if (inner && (!image || image.effectFlags & IMAGE_INNER_SHADOW)) {
-        const canvas = innerShadowMask(fillMask, inner.blur, inner.offsetX, inner.offsetY)
+        const canvas = queueInnerShadowMask(fillMask, inner.blur, inner.offsetX, inner.offsetY, pendingMaskRenders, parallel)
         const sprite = sprites.length
-        sprites.push({ canvas, page, layer: { effect: 'innerShadow', sprite, page, x: 0, y: 0, width: canvas.width, height: canvas.height,
+        pushSprite(sprites, spriteIndex, { canvas, page, layer: { effect: 'innerShadow', sprite, page, x: 0, y: 0, width: canvas.width, height: canvas.height,
           xOffset: fillX, yOffset: fillY, color: inner.color } })
         layers.push(sprites[sprite].layer)
       }
     })
   })
+
+  await Promise.all(pendingMaskRenders)
 
   const atlases = atlasNames.map((name, page) => {
     const rectangles: Rect[] = sprites.flatMap((sprite, index) => sprite.page === page
