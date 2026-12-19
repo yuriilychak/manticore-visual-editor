@@ -4,6 +4,7 @@ import type { ExportProjectData } from '@snowb/export-core'
 import { MAX_ATLAS_SIZE } from '../../store/legend/atlasLimits'
 import { getAtlasNames, getAtlasPageByLetter, type GlyphGroup } from '../../store/legend/glyphGroups'
 import { composeCanvas, type DrawCommand } from '../../utils/canvasComposition'
+import type { CanvasSource } from '../../store/legend/types'
 
 interface GlyphRectangle extends PackableRectangle {
   level: number
@@ -11,17 +12,17 @@ interface GlyphRectangle extends PackableRectangle {
 }
 
 /** Combine every size level into one page per enabled charset atlas. */
-export async function combineMipAtlases(levels: ExportProjectData[], groups: GlyphGroup[], imageSources: ReadonlyArray<ReadonlyMap<string, HTMLCanvasElement>> = []): Promise<{
+export async function combineMipAtlases(levels: ExportProjectData[], groups: GlyphGroup[], imageSources: ReadonlyArray<ReadonlyMap<string, CanvasSource>> = []): Promise<{
   levels: ExportProjectData[]
-  atlas: HTMLCanvasElement
-  atlases: HTMLCanvasElement[]
+  atlas: OffscreenCanvas
+  atlases: OffscreenCanvas[]
   atlasNames: string[]
 }> {
   const atlasNames = getAtlasNames(groups)
   const pageByLetter = getAtlasPageByLetter(groups)
   const rectanglesByPage: GlyphRectangle[][] = atlasNames.map(() => [])
   levels.forEach((level, levelIndex) => {
-    const { padding, spacing } = level.layout
+    const { padding } = level.layout
     level.glyphList.forEach((glyph, glyphIndex) => {
       if (glyph.width > 0 && glyph.height > 0) {
         rectanglesByPage[pageByLetter.get(glyph.letter) ?? 0].push({
@@ -29,8 +30,8 @@ export async function combineMipAtlases(levels: ExportProjectData[], groups: Gly
           glyph: glyphIndex,
           x: 0,
           y: 0,
-          width: glyph.width + padding * 2 + spacing,
-          height: glyph.height + padding * 2 + spacing,
+          width: glyph.width + padding * 2,
+          height: glyph.height + padding * 2,
         })
       }
     })
@@ -56,9 +57,9 @@ export async function combineMipAtlases(levels: ExportProjectData[], groups: Gly
   const largestAtlasSize = Math.max(...packedPages.map((page) => page.size))
   const positions = new Map<string, { x: number; y: number; page: number }>()
   const atlases = await Promise.all(packedPages.map(({ rectangles, size }, page) => {
-    const sources: HTMLCanvasElement[] = []
+    const sources: CanvasSource[] = []
     const commands: DrawCommand[] = []
-    const sourceIndex = (source: HTMLCanvasElement): number => {
+    const sourceIndex = (source: CanvasSource): number => {
       let index = sources.indexOf(source)
       if (index < 0) {
         index = sources.length

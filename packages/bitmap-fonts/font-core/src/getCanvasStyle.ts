@@ -1,3 +1,4 @@
+import type { Canvas2DContext } from './types.js'
 import getPointOnCircle from './getPointOnCircle.js'
 
 export interface CanvasStyleConfig {
@@ -14,7 +15,7 @@ export interface CanvasStyleConfig {
 
 /** Build a Canvas 2D fill/stroke style from a renderer-neutral style config. */
 export default function getCanvasStyle(
-  context: CanvasRenderingContext2D,
+  context: Canvas2DContext,
   x: number,
   y: number,
   width: number,

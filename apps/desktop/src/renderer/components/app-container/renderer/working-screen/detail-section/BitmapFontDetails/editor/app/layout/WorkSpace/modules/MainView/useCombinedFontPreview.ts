@@ -2,10 +2,11 @@ import { getMipSizes, type ExportProjectData } from '@snowb/export-core'
 import { useEffect, useState } from 'react'
 import { buildFontFamily } from 'src/file/export/buildFontFamily'
 import { getExportProjectData, useGlyphGroups, useIsPacking, useIsRenderingGlyphs, useOutputFont, usePackCanvases, usePackFailed } from 'src/store/legend'
+import type { CanvasSource } from 'src/store/legend/types'
 
 export interface CombinedFontPreview {
-  atlas: HTMLCanvasElement
-  atlases: HTMLCanvasElement[]
+  atlas: CanvasSource
+  atlases: CanvasSource[]
   atlasNames: string[]
   levels: ExportProjectData[]
   sizes: number[]

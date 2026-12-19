@@ -1,11 +1,5 @@
-import {
-  trimTransparentPixels,
-  type TrimImageInfo,
-} from '@snowb/atlas-core'
-
-export interface TrimInfo extends TrimImageInfo {
-  canvas: HTMLCanvasElement
-}
+import { findAlphaBounds } from 'image-polygonizer/alpha-bounds'
+import type { TrimInfo } from './types.js'
 
 export default function getTrimImageInfo(
   image: HTMLImageElement,
@@ -15,7 +9,7 @@ export default function getTrimImageInfo(
   const width = image.naturalWidth
   const height = image.naturalHeight
 
-  const canvas = document.createElement('canvas')
+  const canvas = new OffscreenCanvas(Math.max(1, width), Math.max(1, height))
   const ctx = canvas.getContext('2d')
   if (!ctx) throw new Error('Failed to get 2d context')
 
@@ -32,8 +26,6 @@ export default function getTrimImageInfo(
     }
   }
 
-  canvas.width = width
-  canvas.height = height
   ctx.drawImage(image, 0, 0)
 
   if (skipTrim) {
@@ -41,10 +33,10 @@ export default function getTrimImageInfo(
   }
 
   const imageData = ctx.getImageData(0, 0, width, height)
-  const trimInfo = trimTransparentPixels(imageData, threshold)
+  const bounds = findAlphaBounds(imageData.data, width, { x: 0, y: 0, width, height }, threshold)
 
   // Guard: fully transparent image — avoid 0x0 canvas and invalid drawImage offsets
-  if (trimInfo.width === 0 || trimInfo.height === 0) {
+  if (bounds.width === 0 || bounds.height === 0) {
     canvas.width = 1
     canvas.height = 1
     return {
@@ -56,13 +48,15 @@ export default function getTrimImageInfo(
     }
   }
 
-  canvas.width = trimInfo.width
-  canvas.height = trimInfo.height
-  // The trim helper returns negative offsets so the opaque bounds land at (0, 0).
-  ctx.drawImage(image, trimInfo.trimOffsetLeft, trimInfo.trimOffsetTop)
+  canvas.width = bounds.width
+  canvas.height = bounds.height
+  ctx.drawImage(image, -bounds.x, -bounds.y)
 
   return {
     canvas,
-    ...trimInfo,
+    width: bounds.width,
+    height: bounds.height,
+    trimOffsetLeft: -bounds.x,
+    trimOffsetTop: -bounds.y,
   }
 }

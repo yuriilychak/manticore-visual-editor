@@ -35,6 +35,7 @@ import {
 import { scaleImageEffectStyle } from 'src/store/legend/imageGlyphEffects'
 import { renderImageGlyphEffectsAsync } from 'src/store/legend/imageGlyphWorker'
 import { styleStore$ } from 'src/store/legend/stores/styleStore'
+import type { CanvasSource } from 'src/store/legend/types'
 import { composeCanvas, type DrawCommand } from 'src/utils/canvasComposition'
 
 import Box from '@mui/material/Box'
@@ -348,9 +349,9 @@ const PreviewCanvas: FunctionComponent<{ font: CombinedFontPreview | null; error
     canvas.style.width = `${data.width}px`
     canvas.style.height = `${data.height}px`
 
-    const sources: HTMLCanvasElement[] = []
+    const sources: CanvasSource[] = []
     const commands: DrawCommand[] = []
-    const sourceIndex = (source: HTMLCanvasElement): number => {
+    const sourceIndex = (source: CanvasSource): number => {
       let index = sources.indexOf(source)
       if (index < 0) {
         index = sources.length
@@ -362,7 +363,7 @@ const PreviewCanvas: FunctionComponent<{ font: CombinedFontPreview | null; error
       if (item.glyph.type === 'image') {
         const imageGlyph = item.glyph as ImageGlyphData
         if (imageGlyph.source && imageGlyph.width > 0 && imageGlyph.height > 0) {
-          const source = imageGlyph.source as HTMLCanvasElement
+          const source = imageGlyph.source
           commands.push({ source: sourceIndex(source), sx: 0, sy: 0, sw: source.width, sh: source.height,
             dx: item.x - data.xOffset, dy: item.y - data.yOffset + drawYOffset,
             dw: imageGlyph.width * dataSizeRatio, dh: imageGlyph.height * dataSizeRatio })

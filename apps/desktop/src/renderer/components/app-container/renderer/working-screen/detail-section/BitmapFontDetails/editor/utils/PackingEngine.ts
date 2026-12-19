@@ -6,7 +6,6 @@
 import {
   Semaphore,
   isPackingCancelled,
-  type PackingOptions,
   type PackingProgressCallback,
   type PackingResult as AtlasPackingResult,
 } from '@snowb/atlas-core'
@@ -27,7 +26,7 @@ export interface TextRectangle {
   type: GlyphType
 }
 
-export type { PackingOptions, PackingProgressCallback }
+export type { PackingProgressCallback }
 export type PackingResult = AtlasPackingResult<TextRectangle>
 
 interface PackingTask {
@@ -95,7 +94,6 @@ export class PackingEngine {
    */
   async startPacking(
     pageGroups: TextRectangle[][],
-    options: PackingOptions,
     onProgress?: PackingProgressCallback,
   ): Promise<PackingResult[]> {
     this.cancelPacking()
@@ -125,7 +123,7 @@ export class PackingEngine {
         throw new Error('Packing cancelled')
       }
 
-      const results = await this.autoPackPages(pageGroups, options, onProgress, signal)
+      const results = await this.autoPackPages(pageGroups, onProgress, signal)
 
       this.stats.duration = Date.now() - startTime
       this.stats.successfulPages = results.filter(
@@ -198,7 +196,6 @@ export class PackingEngine {
    */
   private async autoPackPages(
     pageGroups: TextRectangle[][],
-    options: PackingOptions,
     onProgress?: PackingProgressCallback,
     signal?: AbortSignal,
   ): Promise<PackingResult[]> {
@@ -224,7 +221,6 @@ export class PackingEngine {
         const promise = this.packPageWithWorker(
           pageIndex,
           pageGroups[pageIndex],
-          options,
           packingId,
           signal,
         ).then((result) => {
@@ -253,7 +249,6 @@ export class PackingEngine {
   private async packPageWithWorker(
     pageIndex: number,
     pageGlyphs: TextRectangle[],
-    options: PackingOptions,
     packingId: string,
     signal?: AbortSignal,
   ): Promise<PackingResult> {
@@ -325,8 +320,8 @@ export class PackingEngine {
           resolve({
             pageIndex,
             rectangles: data,
-            width: maxWidth > 0 ? maxWidth - options.spacing : 0,
-            height: maxHeight > 0 ? maxHeight - options.spacing : 0,
+            width: maxWidth,
+            height: maxHeight,
           })
         }
 

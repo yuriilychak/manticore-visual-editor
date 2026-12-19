@@ -1,13 +1,12 @@
-import { createQuadPolygonSettings, type ProjectImageCrop, type ProjectImagePolygonSettings, type ProjectImagePolygonSettingsInput, type ProjectImageSlice9 } from '@manticore/project/image-polygon-settings';
+import { createQuadPolygonSettings, type ProjectImageCrop, type ProjectImagePolygonSettings, type ProjectImagePolygonSettingsInput } from '@manticore/project/image-polygon-settings';
 import { DelaunayTriangulation } from 'delaunay-triangulation';
 import { type ImageConfig, ImagePolygonizer, PolygonData } from 'image-polygonizer';
+import type { ImageTransformOptions } from './types';
 
 export const cropHasTransparency = async (source: ArrayBuffer, format: string, crop: ProjectImageCrop): Promise<boolean> => {
   const bitmap = await createImageBitmap(new Blob([source], { type: `image/${format}` }));
   try {
-    const canvas = document.createElement('canvas');
-    canvas.width = bitmap.width;
-    canvas.height = bitmap.height;
+    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
     const context = canvas.getContext('2d', { willReadFrequently: true });
     if (!context) throw new Error('Could not inspect image alpha.');
     context.drawImage(bitmap, 0, 0);
@@ -92,16 +91,12 @@ const getCropBounds = (pixels: ImageData, alphaThreshold: number) => {
 };
 
 const createCropCanvas = (sourceBitmap: ImageBitmap, alphaThreshold: number) => {
-  const sourceCanvas = document.createElement('canvas');
-  sourceCanvas.width = sourceBitmap.width;
-  sourceCanvas.height = sourceBitmap.height;
+  const sourceCanvas = new OffscreenCanvas(sourceBitmap.width, sourceBitmap.height);
   const sourceContext = sourceCanvas.getContext('2d', { willReadFrequently: true });
   if (!sourceContext) throw new Error('Could not crop image.');
   sourceContext.drawImage(sourceBitmap, 0, 0);
   const { height, width, x, y } = getCropBounds(sourceContext.getImageData(0, 0, sourceBitmap.width, sourceBitmap.height), alphaThreshold);
-  const cropCanvas = document.createElement('canvas');
-  cropCanvas.width = width;
-  cropCanvas.height = height;
+  const cropCanvas = new OffscreenCanvas(width, height);
   const cropContext = cropCanvas.getContext('2d', { willReadFrequently: true });
   if (!cropContext) throw new Error('Could not crop image.');
   cropContext.drawImage(sourceBitmap, x, y, width, height, 0, 0, width, height);
@@ -122,7 +117,7 @@ export const getPolygonCrop = (polygons: readonly ArrayLike<number>[], offset = 
 };
 
 const createPolygonSettings = async (
-  cropCanvas: HTMLCanvasElement,
+  cropCanvas: OffscreenCanvas,
   alphaCrop: ProjectImageCrop,
   source: { format: string; height: number; width: number },
   { alphaThreshold, colorMargin, generatePolygons, maxPointCount, meshesEnabled, minimalDistance, slice9, transparentPadding }: Pick<ImageTransformOptions, 'alphaThreshold' | 'colorMargin' | 'generatePolygons' | 'maxPointCount' | 'meshesEnabled' | 'minimalDistance' | 'slice9' | 'transparentPadding'>
@@ -166,18 +161,6 @@ const createPolygonSettings = async (
     polygonBitmap.close();
     polygonizer.cancel();
   }
-};
-
-type ImageTransformOptions = {
-  alphaThreshold: number;
-  colorMargin: boolean;
-  format: string;
-  generatePolygons: boolean;
-  maxPointCount: number;
-  meshesEnabled: boolean;
-  minimalDistance: number;
-  slice9?: ProjectImageSlice9;
-  transparentPadding: boolean;
 };
 
 export const createImageUpdate = async (source: ArrayBuffer, options: ImageTransformOptions) => {

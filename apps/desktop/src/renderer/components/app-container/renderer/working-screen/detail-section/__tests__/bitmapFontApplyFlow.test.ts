@@ -51,7 +51,7 @@ test('new image waits for Apply and then updates its character and offsets toget
 
 test('imported image is staged without regenerating the atlas', async () => {
   const source = createCanvas(2, 2)
-  jest.mocked(getTrimImageInfo).mockReturnValue({ canvas: source as unknown as HTMLCanvasElement, width: 2, height: 2, trimOffsetLeft: 0, trimOffsetTop: 0 })
+  jest.mocked(getTrimImageInfo).mockReturnValue({ canvas: source as unknown as OffscreenCanvas, width: 2, height: 2, trimOffsetLeft: 0, trimOffsetTop: 0 })
   const originalImage = global.Image
   const originalCreateObjectURL = URL.createObjectURL
   const originalRevokeObjectURL = URL.revokeObjectURL

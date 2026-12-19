@@ -53,7 +53,6 @@
     "react-color": "^2.19.3",
     "react-dom": "^19.1.1",
     "react-i18next": "^16.0.0",
-    "rectangle-packer": "^1.0.4",
     "texture-atlas-clusterizer": "file:../../packages/texture/texture-atlas-clusterizer/adapter",
     "texture-compressor": "file:../../packages/texture/texture-compressor/adapter",
     "vite": "^7.1.3"

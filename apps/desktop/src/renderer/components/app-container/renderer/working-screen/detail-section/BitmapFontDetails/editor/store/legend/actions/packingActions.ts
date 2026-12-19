@@ -55,7 +55,7 @@ import {
   styleStore$,
 } from '../stores/styleStore'
 import { setPackFailed, setSize } from '../stores/uiStore'
-import type { GlyphInfoUpdate, ImageGlyphData, TextRectangle } from '../types'
+import type { CanvasSource, GlyphInfoUpdate, ImageGlyphData, TextRectangle } from '../types'
 
 let packingEngine: PackingEngine | null = null
 let packingAbortController: AbortController | null = null
@@ -108,17 +108,10 @@ export function pack(): void {
   setPackingState(true)
   setPackFailed(false)
 
-  const {
-    auto,
-    width,
-    height,
-    spacing,
-    padding,
-    fixedSize,
-  } = getPackingParams()
+  const { padding } = getPackingParams()
   const text = getProjectText()
 
-  const rectangleList = getRectangleList(text, padding, spacing)
+  const rectangleList = getRectangleList(text, padding)
   const validList = rectangleList.filter(
     ({ width, height }) => !!(width && height),
   )
@@ -142,28 +135,12 @@ export function pack(): void {
 
   resetGlyphPages()
 
-  executePacking(nonemptyPages, {
-    auto,
-    width,
-    height,
-    spacing,
-    padding,
-    page: pageCount,
-    fixedSize,
-  })
+  executePacking(nonemptyPages, pageCount)
 }
 
 async function executePacking(
   pageGroups: TextRectangle[][],
-  options: {
-    auto: boolean
-    width: number
-    height: number
-    spacing: number
-    padding: number
-    page: number
-    fixedSize: boolean
-  },
+  pageCount: number,
 ): Promise<void> {
   const engine = getPackingEngine()
   const signal = packingAbortController?.signal
@@ -173,21 +150,7 @@ async function executePacking(
       return
     }
 
-    const results = await engine.startPacking(
-      pageGroups,
-      {
-        auto: options.auto,
-        width: options.width,
-        height: options.height,
-        spacing: options.spacing,
-        padding: options.padding,
-        page: options.page,
-        fixedSize: options.fixedSize,
-        orderedGrid: false,
-        columns: 8,
-      },
-      undefined,
-    )
+    const results = await engine.startPacking(pageGroups)
 
     if (packingAbortController?.signal.aborted) {
       return
@@ -200,7 +163,7 @@ async function executePacking(
       maxHeight: result.height,
     }))
 
-    await processPackingResults(pageResults, options, signal)
+    await processPackingResults(pageResults, pageCount, signal)
 
     if (!signal?.aborted) setPackingState(false)
   } catch (error) {
@@ -221,7 +184,7 @@ async function processPackingResults(
     maxWidth: number
     maxHeight: number
   }[],
-  options: { auto: boolean; fixedSize: boolean; page: number },
+  pageCount: number,
   signal?: AbortSignal,
 ): Promise<void> {
   assignGlyphPositions(pageResults)
@@ -231,10 +194,10 @@ async function processPackingResults(
     setPackFailed(true)
     return
   }
-  await generatePageCanvases(options.page, signal)
+  await generatePageCanvases(pageCount, signal)
   if (signal?.aborted) return
   handleFailedGlyphs(pageResults)
-  updateUIState(pageResults, options.page)
+  updateUIState(pageResults, pageCount)
 }
 
 function assignGlyphPositions(
@@ -298,9 +261,9 @@ async function generatePageCanvases(pageCount: number, signal?: AbortSignal): Pr
 
   const canvases = await Promise.all(Array.from({ length: pageCount }, async (_, pageIndex) => {
     const pageGlyphs = glyphList.filter((glyph) => glyph.page === pageIndex)
-    const sources: HTMLCanvasElement[] = []
+    const sources: CanvasSource[] = []
     const commands: DrawCommand[] = []
-    const sourceIndex = (source: HTMLCanvasElement): number => {
+    const sourceIndex = (source: CanvasSource): number => {
       let index = sources.indexOf(source)
       if (index < 0) {
         index = sources.length
@@ -512,7 +475,7 @@ function toGlyphInfoUpdates(
 }
 
 export async function renderGlyphGroups(scale = 1, signal?: AbortSignal): Promise<{
-  canvas: HTMLCanvasElement
+  canvas: OffscreenCanvas
   glyphs: Map<string, ReturnType<typeof toGlyphInfoUpdates>[number]>
 }> {
   const groups = projectStore$.glyphGroups.get()
@@ -520,7 +483,7 @@ export async function renderGlyphGroups(scale = 1, signal?: AbortSignal): Promis
   const plans = groups.length > 0
     ? groups.map((group, index) => ({ group, letters: Array.from(new Set(`${index === 0 && !spaceIsAssigned ? ' ' : ''}${group.text}`)) }))
     : [{ group: undefined, letters: Array.from(new Set(` ${getProjectText()}`)) }]
-  const results: Array<{ canvas: HTMLCanvasElement; glyphs: ReturnType<typeof getFontGlyphs>['glyphs'] }> = []
+  const results: ReturnType<typeof getFontGlyphs>[] = []
 
   for (const { group, letters } of plans) {
     if (letters.length === 0) continue
@@ -535,9 +498,10 @@ export async function renderGlyphGroups(scale = 1, signal?: AbortSignal): Promis
     results.push(result)
   }
 
-  const canvas = document.createElement('canvas')
-  canvas.width = Math.max(1, ...results.map((result) => result.canvas.width))
-  canvas.height = Math.max(1, results.reduce((height, result) => height + result.canvas.height, 0))
+  const canvas = new OffscreenCanvas(
+    Math.max(1, ...results.map((result) => result.canvas.width)),
+    Math.max(1, results.reduce((height, result) => height + result.canvas.height, 0)),
+  )
   const ctx = canvas.getContext('2d')
   const glyphs = new Map<string, ReturnType<typeof toGlyphInfoUpdates>[number]>()
   let offsetY = 0
@@ -569,20 +533,29 @@ export async function packStyle(): Promise<void> {
       ? renderImageGlyphEffectsAsync(glyph.rawSource, glyph.effectFlags, style, glyph.scale)
       : null))
     if (signal.aborted) return
+    const previewUrls = await Promise.all(renderedImages.map(async (rendered) => rendered
+      ? URL.createObjectURL(await rendered.canvas.convertToBlob())
+      : null))
+    if (signal.aborted) {
+      previewUrls.forEach((url) => { if (url) URL.revokeObjectURL(url) })
+      return
+    }
     batch(() => {
       imageGlyphs.forEach((glyph, index) => {
         const rendered = renderedImages[index]
         if (!rendered) return
         const { canvas, padding } = rendered
+        const previousSrc = glyph.src
         glyphStore$.imageGlyphs[index].set({
           ...glyphStore$.imageGlyphs[index].get(),
           source: opaqueObject(canvas),
-          src: canvas.toDataURL(),
+          src: previewUrls[index] ?? '',
           width: canvas.width,
           height: canvas.height,
           trimOffsetLeft: Math.round(glyph.naturalTrimOffsetLeft * glyph.scale) + padding,
           trimOffsetTop: Math.round(glyph.naturalTrimOffsetTop * glyph.scale) + padding,
         })
+        if (previousSrc?.startsWith('blob:')) URL.revokeObjectURL(previousSrc)
       })
       incrementGlyphDataVersion()
     })

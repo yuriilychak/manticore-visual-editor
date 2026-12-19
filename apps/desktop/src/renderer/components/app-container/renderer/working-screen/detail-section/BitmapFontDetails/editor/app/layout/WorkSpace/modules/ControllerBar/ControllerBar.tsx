@@ -7,6 +7,7 @@ import Paper from '@mui/material/Paper'
 import Popper from '@mui/material/Popper'
 import { FunctionComponent, useRef, useState } from 'react'
 import PackSizeBar from '../PackView/PackSizeBar'
+import type { CanvasSource } from 'src/store/legend/types'
 import {
   setIsDarkBg,
   setTransform,
@@ -16,7 +17,7 @@ import {
 
 const SCALE_PRESETS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 5, 10]
 
-const ControllerBar: FunctionComponent<{ atlas: HTMLCanvasElement | null }> = ({ atlas }) => {
+const ControllerBar: FunctionComponent<{ atlas: CanvasSource | null }> = ({ atlas }) => {
   const scale = useScale()
   const isDarkBg = useIsDarkBg()
   const [open, setOpen] = useState(false)

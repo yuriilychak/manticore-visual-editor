@@ -3,8 +3,6 @@
  *
  * Manages layout configuration for bitmap font packing:
  * - Padding and spacing between glyphs
- * - Canvas dimensions (width, height)
- * - Packing mode (auto, fixed size, adaptive)
  * - Page count and computed pack dimensions
  */
 import { batch, observable } from '@legendapp/state'
@@ -17,14 +15,6 @@ export interface LayoutData {
   // Glyph spacing configuration
   padding: number
   spacing: number
-
-  // Target dimensions
-  width: number
-  height: number
-
-  // Packing mode settings
-  auto: boolean
-  fixedSize: boolean
 
   // Multi-page support
   page: number
@@ -45,11 +35,7 @@ export interface LayoutStoreState {
 function createDefaultLayout(): LayoutData {
   return {
     padding: 4,
-    spacing: 0,
-    width: 512,
-    height: 512,
-    auto: true,
-    fixedSize: false,
+    spacing: 1,
     page: 1,
     packWidth: 512,
     packHeight: 512,
@@ -94,12 +80,6 @@ export function setPackSize(width: number, height: number): void {
  */
 export function updateLayout(updates: Partial<LayoutData>): void {
   batch(() => {
-    if (updates.width !== undefined) {
-      layoutStore$.layout.width.set(updates.width)
-    }
-    if (updates.height !== undefined) {
-      layoutStore$.layout.height.set(updates.height)
-    }
     if (updates.packWidth !== undefined) {
       layoutStore$.layout.packWidth.set(updates.packWidth)
     }
@@ -125,22 +105,9 @@ export function getLayout(): LayoutData {
  */
 export function getPackingParams(): {
   padding: number
-  spacing: number
-  width: number
-  height: number
-  auto: boolean
-  fixedSize: boolean
-  page: number
 } {
-  const layout = layoutStore$.layout.get()
   return {
     padding: 4,
-    spacing: 0,
-    width: layout.width,
-    height: layout.height,
-    auto: true,
-    fixedSize: false,
-    page: 1,
   }
 }
 
@@ -167,9 +134,7 @@ export function initializeLayoutStore(data: Partial<LayoutData>): void {
     ...currentLayout,
     ...data,
     padding: 4,
-    spacing: 0,
-    auto: true,
-    fixedSize: false,
+    spacing: 1,
     page: 1,
   })
 }

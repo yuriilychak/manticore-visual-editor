@@ -15,14 +15,14 @@ export interface CanvasFontStyle {
   fontSize: number
 }
 
-let canvas: HTMLCanvasElement
+let canvas: OffscreenCanvas
 
 /** Measure browser text-baseline offsets for a font. */
 export default function getFontBaselinesFromCanvas(
   text: string,
   styleConfig: CanvasFontStyle,
 ): FontBaselinesFromCanvas {
-  if (!canvas) canvas = document.createElement('canvas')
+  if (!canvas) canvas = new OffscreenCanvas(1000, 1000)
   const context = canvas.getContext('2d')
   if (!context) throw new Error('Failed to get 2D context from canvas')
 

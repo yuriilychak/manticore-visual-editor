@@ -94,3 +94,18 @@ export type ExportConfig = {
     shared: SharedExportConfig;
     fileConfig: CropConfig;
 };
+
+export interface AlphaBounds {
+    /** Position relative to the scanned region. */
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+}
+
+export interface AlphaRegion {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+}

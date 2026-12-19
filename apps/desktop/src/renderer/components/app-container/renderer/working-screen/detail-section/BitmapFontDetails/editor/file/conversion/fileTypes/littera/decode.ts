@@ -181,19 +181,8 @@ const decode: DecodeProjectFunction = (litteraData) => {
   /**
    * layout
    */
-  const layoutWidth = !isNaN(Number(data.glyphs.canvasWidth))
-    ? Number(data.glyphs.canvasWidth)
-    : undefined
-  const layoutHeight = !isNaN(Number(data.glyphs.canvasHeight))
-    ? Number(data.glyphs.canvasHeight)
-    : undefined
-  const hasFixedSize = !!(layoutWidth && layoutHeight)
-
   project.layout = {
     padding: data.glyphs.padding,
-    ...(layoutWidth !== undefined && { width: layoutWidth }),
-    ...(layoutHeight !== undefined && { height: layoutHeight }),
-    ...(hasFixedSize && { auto: false, fixedSize: true }),
   } as Layout
 
   return project

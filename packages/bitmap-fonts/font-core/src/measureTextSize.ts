@@ -14,7 +14,7 @@ export interface LetterSize {
 }
 
 // Module-level canvas singleton for reuse across calls. Not released during app lifetime.
-let canvas: HTMLCanvasElement
+let canvas: OffscreenCanvas
 const CANVAS_SIZE = 256
 
 export default function measureTextSize(
@@ -25,9 +25,7 @@ export default function measureTextSize(
   },
 ): LetterSize {
   if (!canvas) {
-    canvas = document.createElement('canvas')
-    canvas.width = CANVAS_SIZE
-    canvas.height = CANVAS_SIZE
+    canvas = new OffscreenCanvas(CANVAS_SIZE, CANVAS_SIZE)
   }
 
   const ctx = canvas.getContext('2d')

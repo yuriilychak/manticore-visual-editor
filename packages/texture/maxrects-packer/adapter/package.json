@@ -11,6 +11,10 @@
       "import": "../../../lib/maxrects-packer.js",
       "types": "../../../lib/maxrects-packer.d.ts"
     },
+    "./rectangles": {
+      "import": "../../../lib/maxrects-packer.js",
+      "types": "../../../lib/maxrects-packer.d.ts"
+    },
     "./worker": {
       "import": "../../../lib/maxrects-packer.worker.js"
     }

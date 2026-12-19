@@ -1,3 +1,4 @@
+import type { Canvas2DContext } from './types.js'
 /**
  * Apply font variation settings and fontStretch to a canvas context.
  * - fontStretch: Chrome 99+ (for wdth axis via CSS property)
@@ -8,7 +9,7 @@
  * coverage on Chrome 117+ and handles non-registered custom axes.
  */
 export default function applyCanvasVariationSettings(
-  ctx: CanvasRenderingContext2D,
+  ctx: Canvas2DContext,
   settings: Record<string, number>,
   fontStretch?: string,
 ): void {

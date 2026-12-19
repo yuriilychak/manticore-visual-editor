@@ -203,5 +203,5 @@ export interface ExportProjectData {
     width: number
     height: number
   }
-  packCanvases: HTMLCanvasElement[] | null
+  packCanvases: Array<HTMLCanvasElement | OffscreenCanvas> | null
 }

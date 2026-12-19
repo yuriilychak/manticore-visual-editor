@@ -13,6 +13,7 @@ import useWheel from 'src/app/hooks/useWheel'
 import { zoomAtPoint } from 'src/app/hooks/zoomAtPoint'
 import { darkBgPixel, lightBgPixel } from 'src/app/theme/bgPixel'
 import { MAX_ATLAS_SIZE } from 'src/store/legend/atlasLimits'
+import type { CanvasSource } from 'src/store/legend/types'
 import {
   setTransform,
   useIsDarkBg,
@@ -22,7 +23,7 @@ import {
   useUiTransform,
 } from 'src/store/legend'
 
-const PackCanvas: FunctionComponent<{ atlas: HTMLCanvasElement | null }> = ({ atlas }) => {
+const PackCanvas: FunctionComponent<{ atlas: CanvasSource | null }> = ({ atlas }) => {
   const isDarkBg = useIsDarkBg()
   const isPacking = useIsPacking()
   const isRenderingGlyphs = useIsRenderingGlyphs()

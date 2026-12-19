@@ -4,12 +4,16 @@ import { IMAGE_FILL, IMAGE_STROKE, renderImageGlyphEffects, scaleImageBicubic, s
 import type { StyleData } from '../BitmapFontDetails/editor/store/legend/stores/styleStore'
 
 jest.mock('@snowb/font-core', () => ({ getCanvasStyle: (_ctx: unknown, _x: number, _y: number, _w: number, _h: number, config: { color: string }) => config.color }))
-jest.mock('@snowb/font-renderer', () => ({ applyInnerShadow: jest.fn() }))
 jest.mock('../BitmapFontDetails/editor/store/legend/stores/styleSetterFactory', () => ({ getPatternImage: () => null }))
 
 test('image fill overlays its colors and stroke expands the drawable source', () => {
-  const createElement = jest.spyOn(document, 'createElement').mockImplementation(((tag: string) =>
-    tag === 'canvas' ? createCanvas(1, 1) : document.createElement(tag)) as typeof document.createElement)
+  const originalCanvas = Object.getOwnPropertyDescriptor(globalThis, 'OffscreenCanvas')
+  class MockOffscreenCanvas {
+    constructor(width: number, height: number) {
+      return createCanvas(width, height)
+    }
+  }
+  Object.defineProperty(globalThis, 'OffscreenCanvas', { configurable: true, value: MockOffscreenCanvas })
   try {
     const raw = createCanvas(3, 3)
     const rawCtx = raw.getContext('2d')
@@ -63,7 +67,8 @@ test('image fill overlays its colors and stroke expands the drawable source', ()
     expect(fixed.canvas.width).toBe(10)
     expect(proportional.canvas.width).toBe(6)
   } finally {
-    createElement.mockRestore()
+    if (originalCanvas) Object.defineProperty(globalThis, 'OffscreenCanvas', originalCanvas)
+    else Reflect.deleteProperty(globalThis, 'OffscreenCanvas')
   }
 })
 

@@ -1,14 +1,15 @@
 import type { DrawCommand } from '../workers/CanvasComposition.worker'
 import CanvasCompositionWorker from '../workers/CanvasComposition.worker?worker'
+import type { CanvasSource } from '../store/legend/types'
 
 export type { DrawCommand }
 
 let worker: Worker | null = null
 let nextId = 0
-const pending = new Map<number, { resolve: (canvas: HTMLCanvasElement) => void; reject: (error: Error) => void }>()
-const canvasIds = new WeakMap<HTMLCanvasElement, number>()
+const pending = new Map<number, { resolve: (canvas: OffscreenCanvas) => void; reject: (error: Error) => void }>()
+const canvasIds = new WeakMap<CanvasSource, number>()
 let nextCanvasId = 0
-const cache = new Map<string, Promise<HTMLCanvasElement>>()
+const cache = new Map<string, Promise<OffscreenCanvas>>()
 const MAX_CACHE_PIXELS = 16 * 1024 * 1024
 const cacheWeights = new Map<string, number>()
 let cachedPixels = 0
@@ -27,9 +28,7 @@ function getWorker(): Worker {
       request.reject(new Error(data.error ?? 'Canvas composition worker returned no bitmap'))
       return
     }
-    const canvas = document.createElement('canvas')
-    canvas.width = data.bitmap.width
-    canvas.height = data.bitmap.height
+    const canvas = new OffscreenCanvas(data.bitmap.width, data.bitmap.height)
     canvas.getContext('2d')?.drawImage(data.bitmap, 0, 0)
     data.bitmap.close()
     request.resolve(canvas)
@@ -43,7 +42,7 @@ function getWorker(): Worker {
   return worker
 }
 
-export function composeCanvas(width: number, height: number, sources: HTMLCanvasElement[], commands: DrawCommand[], useCache = false): Promise<HTMLCanvasElement> {
+export function composeCanvas(width: number, height: number, sources: CanvasSource[], commands: DrawCommand[], useCache = false): Promise<OffscreenCanvas> {
   const key = useCache ? JSON.stringify([width, height, sources.map((source) => {
     let id = canvasIds.get(source)
     if (!id) {
@@ -60,7 +59,7 @@ export function composeCanvas(width: number, height: number, sources: HTMLCanvas
       return hit
     }
   }
-  const task = new Promise<HTMLCanvasElement>((resolve, reject) => {
+  const task = new Promise<OffscreenCanvas>((resolve, reject) => {
     const id = ++nextId
     pending.set(id, { resolve, reject })
     void Promise.all(sources.map((source) => createImageBitmap(source))).then((bitmaps) => {

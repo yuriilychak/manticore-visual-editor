@@ -19,7 +19,8 @@ const splitFreeRectangles = (freeRectangles: readonly FreeRectangle[], used: Fre
     if (used.y + used.height < free.y + free.height) result.push({ height: free.y + free.height - (used.y + used.height), width: free.width, x: free.x, y: used.y + used.height });
     return result.filter(({ height, width }) => height > 0 && width > 0);
   });
-  return split.filter((free, index) => !split.some((other, otherIndex) => index !== otherIndex && contains(other, free)));
+  return split.filter((free, index) => !split.some((other, otherIndex) =>
+    index !== otherIndex && contains(other, free) && (!contains(free, other) || otherIndex < index)));
 };
 
 /** Packs generic rectangles into one fixed-size square bin using MaxRects best-short-side-fit. */

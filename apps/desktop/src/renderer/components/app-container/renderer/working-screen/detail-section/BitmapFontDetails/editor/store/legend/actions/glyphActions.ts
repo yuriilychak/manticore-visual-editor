@@ -220,29 +220,34 @@ async function initializeImageGlyphOffStore(
     const src = URL.createObjectURL(new Blob([buffer], { type: imageGlyph.fileType || 'application/octet-stream' }))
     const image = new Image()
 
-    image.onload = () => {
-      const { naturalWidth, naturalHeight } = image
-      const trimInfo = getTrimImageInfo(image)
+    image.onload = async () => {
+      try {
+        const { naturalWidth, naturalHeight } = image
+        const trimInfo = getTrimImageInfo(image)
+        const previewUrl = URL.createObjectURL(await trimInfo.canvas.convertToBlob())
 
-      imageGlyph.naturalWidth = naturalWidth
-      imageGlyph.naturalHeight = naturalHeight
-      imageGlyph.naturalTrimOffsetLeft = trimInfo.trimOffsetLeft
-      imageGlyph.naturalTrimOffsetTop = trimInfo.trimOffsetTop
-      imageGlyph.source =
-        trimInfo.width > 0 && trimInfo.height > 0
-          ? opaqueObject(trimInfo.canvas)
-          : null
-      imageGlyph.rawSource = imageGlyph.source
-      imageGlyph.width = Math.round(trimInfo.width * imageGlyph.scale)
-      imageGlyph.height = Math.round(trimInfo.height * imageGlyph.scale)
-      imageGlyph.fontWidth = Math.round(naturalWidth * imageGlyph.scale)
-      imageGlyph.fontHeight = Math.round(naturalHeight * imageGlyph.scale)
-      imageGlyph.trimOffsetLeft = Math.round(trimInfo.trimOffsetLeft * imageGlyph.scale)
-      imageGlyph.trimOffsetTop = Math.round(trimInfo.trimOffsetTop * imageGlyph.scale)
-      imageGlyph.src = trimInfo.canvas.toDataURL()
-      URL.revokeObjectURL(src)
-
-      resolve()
+        imageGlyph.naturalWidth = naturalWidth
+        imageGlyph.naturalHeight = naturalHeight
+        imageGlyph.naturalTrimOffsetLeft = trimInfo.trimOffsetLeft
+        imageGlyph.naturalTrimOffsetTop = trimInfo.trimOffsetTop
+        imageGlyph.source =
+          trimInfo.width > 0 && trimInfo.height > 0
+            ? opaqueObject(trimInfo.canvas)
+            : null
+        imageGlyph.rawSource = imageGlyph.source
+        imageGlyph.width = Math.round(trimInfo.width * imageGlyph.scale)
+        imageGlyph.height = Math.round(trimInfo.height * imageGlyph.scale)
+        imageGlyph.fontWidth = Math.round(naturalWidth * imageGlyph.scale)
+        imageGlyph.fontHeight = Math.round(naturalHeight * imageGlyph.scale)
+        imageGlyph.trimOffsetLeft = Math.round(trimInfo.trimOffsetLeft * imageGlyph.scale)
+        imageGlyph.trimOffsetTop = Math.round(trimInfo.trimOffsetTop * imageGlyph.scale)
+        imageGlyph.src = previewUrl
+        resolve()
+      } catch (error) {
+        reject(error)
+      } finally {
+        URL.revokeObjectURL(src)
+      }
     }
 
     image.onerror = () => {

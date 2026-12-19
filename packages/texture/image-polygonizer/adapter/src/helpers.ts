@@ -1,5 +1,6 @@
 import { DEFAULT_CONFIG } from './constants';
 import PolygonData from './polygon-data';
+import { findAlphaBounds } from './alpha-bounds';
 
 import type { ImageConfig, ImageExportConfig, CropOption } from './types';
 
@@ -86,23 +87,12 @@ async function cropToAlpha(src: ImageBitmap): Promise<CropResult> {
     ctx.drawImage(src, 0, 0);
     const { data, width, height } = ctx.getImageData(0, 0, src.width, src.height);
 
-    let minX = width, maxX = -1, minY = height, maxY = -1;
-    for (let y = 0; y < height; y++) {
-        for (let x = 0; x < width; x++) {
-            if (data[(y * width + x) * 4 + 3] > 0) {
-                if (x < minX) minX = x;
-                if (x > maxX) maxX = x;
-                if (y < minY) minY = y;
-                if (y > maxY) maxY = y;
-            }
-        }
-    }
-
-    if (maxX < 0) return { img: await createImageBitmap(src), cropX: 0, cropY: 0 };
+    const bounds = findAlphaBounds(data, width, { x: 0, y: 0, width, height });
+    if (bounds.width === 0) return { img: await createImageBitmap(src), cropX: 0, cropY: 0 };
     return {
-        img: await createImageBitmap(src, minX, minY, maxX - minX + 1, maxY - minY + 1),
-        cropX: minX,
-        cropY: minY,
+        img: await createImageBitmap(src, bounds.x, bounds.y, bounds.width, bounds.height),
+        cropX: bounds.x,
+        cropY: bounds.y,
     };
 }
 

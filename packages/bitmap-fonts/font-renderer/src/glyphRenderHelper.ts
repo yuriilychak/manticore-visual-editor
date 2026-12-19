@@ -15,9 +15,9 @@ import {
   pathDoSharp,
   variationSettingsToCssProps,
 } from '@snowb/font-core'
-import type { LetterSize } from '@snowb/font-core'
+import type { Canvas2DContext, LetterSize } from '@snowb/font-core'
 import type { AdaptedFont } from '@snowb/font-core'
-import { trimTransparentPixelsFromRegion } from '@snowb/atlas-core'
+import { findAlphaBounds } from 'image-polygonizer/alpha-bounds'
 
 export interface GlyphItem extends LetterSize {
   canvasX: number
@@ -25,7 +25,7 @@ export interface GlyphItem extends LetterSize {
 }
 
 export interface GlyphInfo {
-  canvas: HTMLCanvasElement
+  canvas: OffscreenCanvas
   glyphs: Map<string, GlyphItem>
 }
 
@@ -42,10 +42,10 @@ const CANVAS_2D_OPTIONS: CanvasRenderingContext2DSettings = {
 }
 
 export function createCanvas2D(): {
-  canvas: HTMLCanvasElement
-  ctx: CanvasRenderingContext2D
+  canvas: OffscreenCanvas
+  ctx: Canvas2DContext
 } {
-  const canvas = document.createElement('canvas')
+  const canvas = new OffscreenCanvas(1, 1)
   const ctx = canvas.getContext('2d', CANVAS_2D_OPTIONS)
   if (!ctx) {
     throw new Error('Failed to create CanvasRenderingContext2D')
@@ -72,11 +72,11 @@ interface FontBoxMetrics {
   height: number
 }
 
-let metricsCanvas: HTMLCanvasElement | undefined
+let metricsCanvas: OffscreenCanvas | undefined
 
 function getCanvasFontBoxMetrics(font: FontConfig): FontBoxMetrics {
   if (!metricsCanvas) {
-    metricsCanvas = document.createElement('canvas')
+    metricsCanvas = new OffscreenCanvas(1, 1)
   }
 
   const ctx = metricsCanvas.getContext('2d')
@@ -211,8 +211,8 @@ export function glyphStartPosition(
 export function renderSingleGlyph(
   index: number,
   letter: string,
-  ctx: CanvasRenderingContext2D,
-  strokeCtx: CanvasRenderingContext2D,
+  ctx: Canvas2DContext,
+  strokeCtx: Canvas2DContext,
   map: Map<string, GlyphItem>,
   config: GlyphRenderConfig,
   layout: LayoutInfo,
@@ -320,7 +320,7 @@ function renderOpentypeGlyph(
   fill: FillConfig,
   stroke: StrokeConfig | undefined,
   lineWidth: number,
-  ctx: CanvasRenderingContext2D,
+  ctx: Canvas2DContext,
   startX: number,
   startY: number,
   addX: number,
@@ -430,8 +430,8 @@ function renderFallbackGlyph(
   fill: FillConfig,
   stroke: StrokeConfig | undefined,
   lineWidth: number,
-  ctx: CanvasRenderingContext2D,
-  strokeCtx: CanvasRenderingContext2D,
+  ctx: Canvas2DContext,
+  strokeCtx: Canvas2DContext,
   startX: number,
   startY: number,
   addX: number,
@@ -579,8 +579,8 @@ function renderFallbackGlyph(
 }
 
 export function applyStrokeType2(
-  ctx: CanvasRenderingContext2D,
-  strokeCanvas: HTMLCanvasElement,
+  ctx: Canvas2DContext,
+  strokeCanvas: OffscreenCanvas,
   stroke: StrokeConfig | undefined,
   lineWidth: number,
 ): void {
@@ -590,11 +590,11 @@ export function applyStrokeType2(
 }
 
 export function applyShadow(
-  canvas: HTMLCanvasElement,
-  strokeCanvas: HTMLCanvasElement,
-  strokeCtx: CanvasRenderingContext2D,
+  canvas: OffscreenCanvas,
+  strokeCanvas: OffscreenCanvas,
+  strokeCtx: Canvas2DContext,
   shadow: ShadowConfig,
-): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } {
+): { canvas: OffscreenCanvas; ctx: Canvas2DContext } {
   strokeCanvas.width = canvas.width
   strokeCanvas.height = canvas.height
   strokeCtx.shadowBlur = shadow.blur
@@ -606,19 +606,17 @@ export function applyShadow(
 }
 
 export function applyInnerShadow(
-  canvas: HTMLCanvasElement,
+  canvas: HTMLCanvasElement | OffscreenCanvas,
   shadow: ShadowConfig,
 ): void {
   const { width, height } = canvas
   if (width === 0 || height === 0) return
 
-  const ctx = canvas.getContext('2d')
+  const ctx = canvas.getContext('2d') as Canvas2DContext | null
   if (!ctx) return
 
   // 1. Create inverted mask: opaque everywhere except where glyphs are
-  const maskCanvas = document.createElement('canvas')
-  maskCanvas.width = width
-  maskCanvas.height = height
+  const maskCanvas = new OffscreenCanvas(width, height)
   const maskCtx = maskCanvas.getContext('2d')
   if (!maskCtx) return
 
@@ -629,9 +627,7 @@ export function applyInnerShadow(
   maskCtx.globalCompositeOperation = 'source-over'
 
   // 2. Draw the inverted mask with shadow onto a new canvas
-  const shadowCanvas = document.createElement('canvas')
-  shadowCanvas.width = width
-  shadowCanvas.height = height
+  const shadowCanvas = new OffscreenCanvas(width, height)
   const shadowCtx = shadowCanvas.getContext('2d')
   if (!shadowCtx) return
 
@@ -674,11 +670,11 @@ export function applyInnerShadow(
  * prepare and finalize steps.
  */
 export interface TwoPassContext {
-  fillOnlyCanvas: HTMLCanvasElement
-  fullCanvas: HTMLCanvasElement
-  fullCtx: CanvasRenderingContext2D
-  fullStrokeCanvas: HTMLCanvasElement
-  fullStrokeCtx: CanvasRenderingContext2D
+  fillOnlyCanvas: OffscreenCanvas
+  fullCanvas: OffscreenCanvas
+  fullCtx: Canvas2DContext
+  fullStrokeCanvas: OffscreenCanvas
+  fullStrokeCtx: Canvas2DContext
   tempMap: Map<string, GlyphItem>
 }
 
@@ -689,14 +685,12 @@ export interface TwoPassContext {
  * 3. Create auxiliary canvases for the full (fill+stroke) render
  */
 export function prepareTwoPassRender(
-  canvas: HTMLCanvasElement,
+  canvas: OffscreenCanvas,
   innerShadow: ShadowConfig,
   stroke: StrokeConfig,
   lineWidth: number,
 ): TwoPassContext {
-  const fillOnlyCanvas = document.createElement('canvas')
-  fillOnlyCanvas.width = canvas.width
-  fillOnlyCanvas.height = canvas.height
+  const fillOnlyCanvas = new OffscreenCanvas(canvas.width, canvas.height)
   const fillOnlyCtx = fillOnlyCanvas.getContext('2d')
   if (!fillOnlyCtx) {
     throw new Error('Failed to get 2d context for fillOnlyCanvas')
@@ -731,7 +725,7 @@ export function prepareTwoPassRender(
  * 4. Release temporary canvases
  */
 export function finalizeTwoPassRender(
-  ctx: CanvasRenderingContext2D,
+  ctx: Canvas2DContext,
   twoPass: TwoPassContext,
   stroke: StrokeConfig,
   lineWidth: number,
@@ -760,7 +754,7 @@ export function finalizeTwoPassRender(
 export function trimGlyphs(
   text: string[],
   map: Map<string, GlyphItem>,
-  ctx: CanvasRenderingContext2D,
+  ctx: Canvas2DContext,
   layout: LayoutInfo,
   startIndex = 0,
   endIndex?: number,
@@ -823,27 +817,24 @@ export function trimGlyphs(
     const localX = cellX - regionX
     const localY = cellY - regionY
 
-    const styleTrimInfo = trimTransparentPixelsFromRegion(
+    const styleTrimInfo = findAlphaBounds(
       data,
       fullWidth,
-      localX,
-      localY,
-      cellWidth,
-      cellHeight,
+      { x: localX, y: localY, width: cellWidth, height: cellHeight },
     )
 
     letterSize.width = styleTrimInfo.width
     letterSize.height = styleTrimInfo.height
-    letterSize.trimOffsetLeft += addX + styleTrimInfo.trimOffsetLeft + padding
-    letterSize.trimOffsetTop += addY + styleTrimInfo.trimOffsetTop + padding
-    letterSize.canvasX = cellX - styleTrimInfo.trimOffsetLeft
-    letterSize.canvasY = cellY - styleTrimInfo.trimOffsetTop
+    letterSize.trimOffsetLeft += addX - styleTrimInfo.x + padding
+    letterSize.trimOffsetTop += addY - styleTrimInfo.y + padding
+    letterSize.canvasX = cellX + styleTrimInfo.x
+    letterSize.canvasY = cellY + styleTrimInfo.y
   }
 }
 
 export function setupStrokeContext(
-  ctx: CanvasRenderingContext2D,
-  strokeCtx: CanvasRenderingContext2D,
+  ctx: Canvas2DContext,
+  strokeCtx: Canvas2DContext,
   stroke: StrokeConfig | undefined,
   lineWidth: number,
 ): void {

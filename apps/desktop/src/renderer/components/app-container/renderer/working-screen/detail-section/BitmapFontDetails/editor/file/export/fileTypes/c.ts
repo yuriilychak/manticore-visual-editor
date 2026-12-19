@@ -137,7 +137,7 @@ function buildGlyphData(
   for (let i = 0; i < layout.page; i++) {
     const canvas = packCanvases?.[i]
     if (!canvas) continue
-    const ctx = canvas.getContext('2d', { willReadFrequently: true })
+    const ctx = canvas.getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null
     if (!ctx) continue
     pageImages[i] = ctx.getImageData(0, 0, canvas.width, canvas.height)
   }

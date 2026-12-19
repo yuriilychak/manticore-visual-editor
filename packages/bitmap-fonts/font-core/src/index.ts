@@ -1,5 +1,6 @@
 export * from './adapter.js'
 export * from './ttc.js'
+export type { Canvas2DContext } from './types.js'
 export { default as applyCanvasVariationSettings } from './applyCanvasVariationSettings.js'
 export { default as createCanvasFontString } from './createCanvasFontString.js'
 export type { FontStyleConfig } from './createCanvasFontString.js'

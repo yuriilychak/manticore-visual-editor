@@ -16,11 +16,11 @@ self.onmessage = ({ data }: MessageEvent<Request>) => {
   try {
     const raw = new OffscreenCanvas(source.width, source.height)
     raw.getContext('2d', { willReadFrequently: true })!.drawImage(source, 0, 0)
-    const result = renderImageGlyphEffects(raw as unknown as HTMLCanvasElement, flags, style as StyleData, scale, {
+    const result = renderImageGlyphEffects(raw, flags, style as StyleData, scale, {
       fill: fillPattern,
       stroke: strokePattern,
     })
-    const bitmap = (result.canvas as unknown as OffscreenCanvas).transferToImageBitmap()
+    const bitmap = (result.canvas as OffscreenCanvas).transferToImageBitmap()
     self.postMessage({ id, bitmap, padding: result.padding }, { transfer: [bitmap] })
   } catch (error) {
     self.postMessage({ id, error: error instanceof Error ? error.message : String(error) })

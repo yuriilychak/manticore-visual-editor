@@ -1,8 +1,9 @@
 import Box from '@mui/material/Box'
 import { FunctionComponent } from 'react'
 import { MAX_ATLAS_SIZE } from 'src/store/legend/atlasLimits'
+import type { CanvasSource } from 'src/store/legend/types'
 
-const PackSizeBar: FunctionComponent<{ atlas: HTMLCanvasElement | null }> = ({ atlas }) => {
+const PackSizeBar: FunctionComponent<{ atlas: CanvasSource | null }> = ({ atlas }) => {
   return (
     <Box
       sx={{

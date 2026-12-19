@@ -70,13 +70,13 @@ export default async function exportFile(
   saveAs(zipBlob, `${saveFileName}.zip`)
 }
 
-function addPngPages(
+async function addPngPages(
   zip: JSZip,
-  packCanvases: HTMLCanvasElement[] | null,
+  packCanvases: Array<HTMLCanvasElement | OffscreenCanvas> | null,
   layout: ExportProjectData['layout'],
   saveFileName: string,
 ): Promise<void> {
-  if (!packCanvases) return Promise.resolve()
+  if (!packCanvases) return
 
   const pagePromises: Promise<void>[] = []
 
@@ -85,35 +85,15 @@ function addPngPages(
     if (!sourceCanvas) continue
     const exportWidth = layout.packWidth ?? sourceCanvas.width
     const exportHeight = layout.packHeight ?? sourceCanvas.height
-    const exportCanvas = sourceCanvas.width === exportWidth && sourceCanvas.height === exportHeight
-      ? sourceCanvas
-      : document.createElement('canvas')
-    if (exportCanvas !== sourceCanvas) {
-      exportCanvas.width = exportWidth
-      exportCanvas.height = exportHeight
+    pagePromises.push((async () => {
+      const exportCanvas = new OffscreenCanvas(exportWidth, exportHeight)
       const context = exportCanvas.getContext('2d')
       if (!context) throw new Error('Could not prepare bitmap font atlas page for export')
       context.drawImage(sourceCanvas, 0, 0)
-    }
-
-    const pagePromise = new Promise<void>((resolve, reject) => {
-      exportCanvas.toBlob((blob) => {
-        if (blob) {
-          const pageName = getPageFileName(saveFileName, pageIndex, layout.page)
-          zip.file(pageName, blob)
-          resolve()
-        } else {
-          reject(
-            new Error(`[Export] Failed to create blob for page ${pageIndex}`),
-          )
-        }
-      })
-    })
-
-    pagePromises.push(pagePromise)
+      const blob = await exportCanvas.convertToBlob({ type: 'image/png' })
+      zip.file(getPageFileName(saveFileName, pageIndex, layout.page), blob)
+    })())
   }
 
-  return pagePromises.length
-    ? Promise.all(pagePromises).then(() => {})
-    : Promise.resolve()
+  await Promise.all(pagePromises)
 }

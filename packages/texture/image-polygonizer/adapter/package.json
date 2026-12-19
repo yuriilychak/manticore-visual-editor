@@ -9,6 +9,9 @@
   "exports": {
     ".": {
       "import": "./src/index.ts"
+    },
+    "./alpha-bounds": {
+      "import": "./src/alpha-bounds.ts"
     }
   },
   "files": [

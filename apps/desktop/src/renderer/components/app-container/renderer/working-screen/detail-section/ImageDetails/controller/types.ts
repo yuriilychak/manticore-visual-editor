@@ -1,8 +1,21 @@
 import type { ProjectImageMetadata } from '@manticore/project';
+import type { ProjectImageSlice9 } from '@manticore/project/image-polygon-settings';
 
 import type { ControlId, ControlValue } from '../ImageControls/types';
 
 export type Slice9 = { bottom: number; left: number; right: number; top: number };
+
+export type ImageTransformOptions = {
+  alphaThreshold: number;
+  colorMargin: boolean;
+  format: string;
+  generatePolygons: boolean;
+  maxPointCount: number;
+  meshesEnabled: boolean;
+  minimalDistance: number;
+  slice9?: ProjectImageSlice9;
+  transparentPadding: boolean;
+};
 
 export type PolygonEditorState = { source: ArrayBuffer };
 export type MeshEditorState = { source: ArrayBuffer };

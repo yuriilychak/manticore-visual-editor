@@ -1,3 +1,5 @@
+import type { Canvas2DContext } from '@snowb/font-core'
+
 import {
   type GlyphInfo,
   type GlyphItem,
@@ -170,10 +172,8 @@ export default async function getFontGlyphsProgressive(
  * Copy to a clean canvas without willReadFrequently
  * to ensure Safari compatibility when used as drawImage source
  */
-function copyToCleanCanvas(source: HTMLCanvasElement): HTMLCanvasElement {
-  const clean = document.createElement('canvas')
-  clean.width = source.width
-  clean.height = source.height
+function copyToCleanCanvas(source: OffscreenCanvas): OffscreenCanvas {
+  const clean = new OffscreenCanvas(source.width, source.height)
   const ctx = clean.getContext('2d')
   if (ctx) {
     ctx.drawImage(source, 0, 0)
@@ -184,7 +184,7 @@ function copyToCleanCanvas(source: HTMLCanvasElement): HTMLCanvasElement {
 async function processTrimmingBatched(
   text: string[],
   map: Map<string, GlyphItem>,
-  ctx: CanvasRenderingContext2D,
+  ctx: Canvas2DContext,
   layout: LayoutInfo,
   options: ProgressiveOptions,
 ): Promise<void> {

@@ -31,7 +31,7 @@ test('combined atlas draws an image glyph from its cropped source', async () => 
       packCanvases: [],
     } as unknown as ExportProjectData
     const result = await combineMipAtlases([level], [createGlyphGroup('Latin', '★')], [new Map([['★', source as unknown as HTMLCanvasElement]])])
-    const pixel = (result.atlas.getContext('2d') as CanvasRenderingContext2D).getImageData(0, 0, 1, 1).data
+    const pixel = (result.atlas.getContext('2d') as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D).getImageData(0, 0, 1, 1).data
     expect(pixel[3]).toBe(255)
   } finally {
     createElement.mockRestore()

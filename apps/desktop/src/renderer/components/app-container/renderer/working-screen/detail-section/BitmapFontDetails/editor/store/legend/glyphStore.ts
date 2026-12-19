@@ -18,6 +18,7 @@ import type {
   GlyphPositionUpdate,
   GlyphType,
   ImageGlyphData,
+  CanvasSource,
 } from './types'
 
 // ============================================================================
@@ -27,17 +28,17 @@ import type {
 // The observable uses a version counter to trigger reactivity.
 // ============================================================================
 
-let _sourceCanvas: HTMLCanvasElement | null = null
-let _packCanvases: HTMLCanvasElement[] = []
+let _sourceCanvas: CanvasSource | null = null
+let _packCanvases: CanvasSource[] = []
 
 /**
  * Get the source canvas (stored outside observable).
  */
-export function getSourceCanvas(): HTMLCanvasElement | null {
+export function getSourceCanvas(): CanvasSource | null {
   return _sourceCanvas
 }
 
-export function getPackCanvases(): HTMLCanvasElement[] {
+export function getPackCanvases(): CanvasSource[] {
   return _packCanvases
 }
 
@@ -379,7 +380,7 @@ export function batchUpdateGlyphInfo(updates: GlyphInfoUpdate[]): void {
  * Release GPU memory held by a canvas by zeroing its dimensions.
  * Browsers release the backing GPU texture when width/height become 0.
  */
-function releaseCanvas(canvas: HTMLCanvasElement | null): void {
+function releaseCanvas(canvas: CanvasSource | null): void {
   if (canvas) {
     canvas.width = 0
     canvas.height = 0
@@ -407,7 +408,7 @@ export function setRenderingState(isRendering: boolean): void {
 /**
  * Set source canvas (stored in module-level variable, not in observable)
  */
-export function setSourceCanvas(canvas: HTMLCanvasElement | null): void {
+export function setSourceCanvas(canvas: CanvasSource | null): void {
   if (_sourceCanvas && _sourceCanvas !== canvas) {
     releaseCanvas(_sourceCanvas)
   }
@@ -420,7 +421,7 @@ export function setSourceCanvas(canvas: HTMLCanvasElement | null): void {
 /**
  * Set pack canvases
  */
-export function setPackCanvases(canvases: HTMLCanvasElement[]): void {
+export function setPackCanvases(canvases: CanvasSource[]): void {
   const oldCanvases = _packCanvases
   if (oldCanvases && oldCanvases.length > 0) {
     const newSet = new Set(canvases)
@@ -491,7 +492,6 @@ export function getGlyphList(
 export function getRectangleList(
   text: string,
   padding: number,
-  spacing: number,
 ): Array<{
   letter: string
   type: GlyphType
@@ -508,8 +508,8 @@ export function getRectangleList(
     return {
       letter: glyph.letter,
       type: glyph.type,
-      width: isNotEmpty ? glyph.width + padding * 2 + spacing : 0,
-      height: isNotEmpty ? glyph.height + padding * 2 + spacing : 0,
+      width: isNotEmpty ? glyph.width + padding * 2 : 0,
+      height: isNotEmpty ? glyph.height + padding * 2 : 0,
       x: 0,
       y: 0,
       ...(glyph.type === 'image' && 'uid' in glyph ? { uid: glyph.uid } : {}),

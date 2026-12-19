@@ -273,18 +273,10 @@ function serializeStyle(): IStyle {
  * Serialize layout data
  */
 function serializeLayout(): ILayout {
-  const layout = layoutStore$.layout.get()
-
   return {
     padding: 4,
-    spacing: 0,
-    width: layout.width,
-    height: layout.height,
-    auto: true,
-    fixedSize: false,
+    spacing: 1,
     page: 1,
-    orderedGrid: false,
-    columns: 8,
     noTrim: false,
   }
 }

@@ -3,13 +3,14 @@ import ImageGlyphWorker from '../../workers/ImageGlyph.worker?worker'
 import { IMAGE_FILL, IMAGE_SHADOW, IMAGE_STROKE } from './imageGlyphEffects'
 import { getPatternImage } from './stores/styleSetterFactory'
 import type { StyleData } from './stores/styleStore'
+import type { CanvasSource } from './types'
 
 interface RenderedImage {
-  canvas: HTMLCanvasElement
+  canvas: OffscreenCanvas
   padding: number
 }
 
-const sourceIds = new WeakMap<HTMLCanvasElement, number>()
+const sourceIds = new WeakMap<CanvasSource, number>()
 let nextSourceId = 0
 let nextRequestId = 0
 let worker: Worker | null = null
@@ -33,9 +34,7 @@ function getWorker(): Worker {
       request.reject(new Error(data.error ?? 'Image glyph worker returned no bitmap'))
       return
     }
-    const canvas = document.createElement('canvas')
-    canvas.width = data.bitmap.width
-    canvas.height = data.bitmap.height
+    const canvas = new OffscreenCanvas(data.bitmap.width, data.bitmap.height)
     canvas.getContext('2d')?.drawImage(data.bitmap, 0, 0)
     data.bitmap.close()
     request.resolve({ canvas, padding: data.padding ?? 0 })
@@ -49,7 +48,7 @@ function getWorker(): Worker {
   return worker
 }
 
-function render(raw: HTMLCanvasElement, flags: number, style: StyleData, scale: number): Promise<RenderedImage> {
+function render(raw: CanvasSource, flags: number, style: StyleData, scale: number): Promise<RenderedImage> {
   return new Promise((resolve, reject) => {
     const id = ++nextRequestId
     pending.set(id, { resolve, reject })
@@ -79,7 +78,7 @@ function render(raw: HTMLCanvasElement, flags: number, style: StyleData, scale: 
   })
 }
 
-export function renderImageGlyphEffectsAsync(raw: HTMLCanvasElement, flags: number, style: StyleData, scale = 1): Promise<RenderedImage> {
+export function renderImageGlyphEffectsAsync(raw: CanvasSource, flags: number, style: StyleData, scale = 1): Promise<RenderedImage> {
   let sourceId = sourceIds.get(raw)
   if (!sourceId) {
     sourceId = ++nextSourceId

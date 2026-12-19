@@ -4,6 +4,7 @@ import { renderGlyphGroups } from 'src/store/legend/actions/packingActions'
 import { MAX_ATLAS_SIZE } from 'src/store/legend/atlasLimits'
 import { getGlyphList } from 'src/store/legend/glyphStore'
 import { getProjectText } from 'src/store/legend/projectStore'
+import type { CanvasSource } from 'src/store/legend/types'
 
 import { composeCanvas, type DrawCommand } from '../../utils/canvasComposition'
 
@@ -12,7 +13,7 @@ interface MipRectangle extends PackableRectangle {
 }
 
 export interface ImageMipSource {
-  canvas: HTMLCanvasElement
+  canvas: CanvasSource
   padding: number
 }
 
@@ -24,8 +25,7 @@ export async function renderMipLevel(base: ExportProjectData, size: number, imag
   const { canvas: sourceCanvas, glyphs } = await renderGlyphGroups(scale)
   const originalGlyphs = getGlyphList(getProjectText())
   const padding = base.layout.padding
-  const spacing = base.layout.spacing
-  const dimensions = new Map<string, { width: number; height: number; canvasX: number; canvasY: number; image?: HTMLCanvasElement | null; trimOffsetLeft?: number; trimOffsetTop?: number }>()
+  const dimensions = new Map<string, { width: number; height: number; canvasX: number; canvasY: number; image?: CanvasSource | null; trimOffsetLeft?: number; trimOffsetTop?: number }>()
 
   for (const glyph of originalGlyphs) {
     if (glyph.type === 'image') {
@@ -53,7 +53,7 @@ export async function renderMipLevel(base: ExportProjectData, size: number, imag
   const pending: MipRectangle[] = base.glyphList.flatMap(({ letter }) => {
     const item = dimensions.get(letter)
     return item && item.width > 0 && item.height > 0
-      ? [{ letter, x: 0, y: 0, width: item.width + padding * 2 + spacing, height: item.height + padding * 2 + spacing }]
+      ? [{ letter, x: 0, y: 0, width: item.width + padding * 2, height: item.height + padding * 2 }]
       : []
   })
   const packed: Array<{ rectangles: MipRectangle[]; size: number }> = []
@@ -80,9 +80,9 @@ export async function renderMipLevel(base: ExportProjectData, size: number, imag
 
   const positions = new Map<string, { x: number; y: number; page: number }>()
   const canvases = await Promise.all(packed.map(({ rectangles, size: pageSize }, page) => {
-    const sources: HTMLCanvasElement[] = []
+    const sources: CanvasSource[] = []
     const commands: DrawCommand[] = []
-    const sourceIndex = (source: HTMLCanvasElement): number => {
+    const sourceIndex = (source: CanvasSource): number => {
       let index = sources.indexOf(source)
       if (index < 0) {
         index = sources.length

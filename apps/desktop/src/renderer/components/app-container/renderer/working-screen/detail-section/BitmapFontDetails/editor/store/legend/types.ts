@@ -40,6 +40,8 @@ export interface GlyphData {
   adjustMetric: MetricData
 }
 
+export type CanvasSource = HTMLCanvasElement | OffscreenCanvas
+
 /**
  * Image glyph specific data
  */
@@ -49,8 +51,8 @@ export interface ImageGlyphData extends GlyphData {
   pendingApply?: boolean
   scale: number
   effectFlags: number
-  rawSource: HTMLCanvasElement | null
-  source: HTMLCanvasElement | null
+  rawSource: CanvasSource | null
+  source: CanvasSource | null
   naturalWidth: number
   naturalHeight: number
   naturalTrimOffsetLeft: number
@@ -111,7 +113,7 @@ export interface GlyphInfoUpdate {
 export interface PackingState {
   isPacking: boolean
   isRenderingGlyphs: boolean
-  packCanvases: HTMLCanvasElement[]
+  packCanvases: CanvasSource[]
   sourceCanvasVersion: number
 }
 

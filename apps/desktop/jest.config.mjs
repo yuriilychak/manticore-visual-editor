@@ -12,8 +12,10 @@ export default {
     '^@snowb/browser-core$': '<rootDir>/../../packages/bitmap-fonts/browser-core/src/index.ts',
     '^@snowb/font-core$': '<rootDir>/../../packages/bitmap-fonts/font-core/src/index.ts',
     '^@snowb/font-renderer$': '<rootDir>/../../packages/bitmap-fonts/font-renderer/src/index.ts',
+    '^maxrects-packer/rectangles$': '<rootDir>/../../packages/texture/maxrects-packer/adapter/src/rectangles.ts',
     '^@snowb/model$': '<rootDir>/../../packages/bitmap-fonts/model/src/index.ts',
-    '^image-polygonizer$': '<rootDir>/src/renderer/__mocks__/image-polygonizer.ts'
+    '^image-polygonizer$': '<rootDir>/src/renderer/__mocks__/image-polygonizer.ts',
+    '^image-polygonizer/alpha-bounds$': '<rootDir>/../../packages/texture/image-polygonizer/adapter/src/alpha-bounds.ts'
   },
   testEnvironment: 'jsdom',
   testMatch: ['<rootDir>/src/**/__tests__/**/*.test.ts?(x)'],

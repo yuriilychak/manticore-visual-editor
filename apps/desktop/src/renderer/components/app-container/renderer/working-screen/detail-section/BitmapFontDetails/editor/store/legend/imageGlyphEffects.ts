@@ -1,8 +1,7 @@
 import { getCanvasStyle } from '@snowb/font-core'
-import { applyInnerShadow } from '@snowb/font-renderer'
-
 import { getPatternImage } from './stores/styleSetterFactory'
 import type { StyleData } from './stores/styleStore'
+import type { CanvasSource } from './types'
 
 export const IMAGE_FILL = 1
 export const IMAGE_STROKE = 2
@@ -32,22 +31,16 @@ function cubicWeight(distance: number): number {
   return 0
 }
 
-type ImageCanvas = HTMLCanvasElement | OffscreenCanvas
-
-function createImageCanvas(width: number, height: number): ImageCanvas {
-  if (typeof document === 'undefined') return new OffscreenCanvas(width, height)
-  const canvas = document.createElement('canvas')
-  canvas.width = width
-  canvas.height = height
-  return canvas
+function createImageCanvas(width: number, height: number): OffscreenCanvas {
+  return new OffscreenCanvas(width, height)
 }
 
-export function scaleImageBicubic(raw: HTMLCanvasElement, scale: number): HTMLCanvasElement {
+export function scaleImageBicubic(raw: CanvasSource, scale: number): CanvasSource {
   if (scale === 1) return raw
   const width = Math.max(1, Math.round(raw.width * scale))
   const height = Math.max(1, Math.round(raw.height * scale))
-  const result = createImageCanvas(width, height) as HTMLCanvasElement
-  const sourceCtx = raw.getContext('2d', { willReadFrequently: true })
+  const result = createImageCanvas(width, height)
+  const sourceCtx = raw.getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null
   const resultCtx = result.getContext('2d')
   if (!sourceCtx || !resultCtx) return result
 
@@ -96,8 +89,8 @@ export function scaleImageBicubic(raw: HTMLCanvasElement, scale: number): HTMLCa
   return result
 }
 
-function createStrokeMask(raw: HTMLCanvasElement, padding: number, width: number, height: number, strokeWidth: number, strokeType: number): HTMLCanvasElement {
-  const mask = createImageCanvas(width, height) as HTMLCanvasElement
+function createStrokeMask(raw: CanvasSource, padding: number, width: number, height: number, strokeWidth: number, strokeType: number): OffscreenCanvas {
+  const mask = createImageCanvas(width, height)
   const ctx = mask.getContext('2d', { willReadFrequently: true })
   if (!ctx) return mask
   ctx.drawImage(raw, padding, padding)
@@ -111,7 +104,7 @@ function createStrokeMask(raw: HTMLCanvasElement, padding: number, width: number
   let filteredOutline = false
 
   if (outerRadius > 0) {
-    const shadowCanvas = createImageCanvas(width, height) as HTMLCanvasElement
+    const shadowCanvas = createImageCanvas(width, height)
     const shadowCtx = shadowCanvas.getContext('2d', { willReadFrequently: true })
     if (shadowCtx && 'filter' in shadowCtx) {
       const directions = new Set<string>()
@@ -159,13 +152,13 @@ function createStrokeMask(raw: HTMLCanvasElement, padding: number, width: number
   return mask
 }
 
-export function renderImageGlyphEffects(raw: HTMLCanvasElement, flags: number, style: StyleData, scale = 1, patterns?: { fill: ImageBitmap | null; stroke: ImageBitmap | null }): { canvas: HTMLCanvasElement; padding: number } {
+export function renderImageGlyphEffects(raw: CanvasSource, flags: number, style: StyleData, scale = 1, patterns?: { fill: ImageBitmap | null; stroke: ImageBitmap | null }): { canvas: CanvasSource; padding: number } {
   const image = scaleImageBicubic(raw, scale)
   if (flags === 0) return { canvas: image, padding: 0 }
   const strokeWidth = flags & IMAGE_STROKE ? Math.max(0, style.stroke.width) : 0
   const shadow = flags & IMAGE_SHADOW ? style.shadow : null
   const padding = Math.ceil(Math.max(strokeWidth, shadow ? shadow.blur * 2 + Math.max(Math.abs(shadow.offsetX), Math.abs(shadow.offsetY)) : 0))
-  const canvas = createImageCanvas(image.width + padding * 2, image.height + padding * 2) as HTMLCanvasElement
+  const canvas = createImageCanvas(image.width + padding * 2, image.height + padding * 2)
   const ctx = canvas.getContext('2d')
   if (!ctx) return { canvas: image, padding: 0 }
 
@@ -180,7 +173,7 @@ export function renderImageGlyphEffects(raw: HTMLCanvasElement, flags: number, s
     ctx.clearRect(padding, padding, image.width, image.height)
   }
 
-  let strokeLayer: HTMLCanvasElement | null = null
+  let strokeLayer: OffscreenCanvas | null = null
   if (strokeWidth > 0) {
     strokeLayer = createStrokeMask(image, padding, canvas.width, canvas.height, strokeWidth, style.stroke.strokeType)
     const strokeCtx = strokeLayer.getContext('2d')
@@ -195,7 +188,7 @@ export function renderImageGlyphEffects(raw: HTMLCanvasElement, flags: number, s
   ctx.drawImage(image, padding, padding)
 
   if (flags & IMAGE_FILL) {
-    const fill = createImageCanvas(image.width, image.height) as HTMLCanvasElement
+    const fill = createImageCanvas(image.width, image.height)
     const fillCtx = fill.getContext('2d')
     if (fillCtx) {
       fillCtx.drawImage(image, 0, 0)
@@ -211,22 +204,19 @@ export function renderImageGlyphEffects(raw: HTMLCanvasElement, flags: number, s
 
   if (strokeLayer && style.stroke.strokeType !== 0) ctx.drawImage(strokeLayer, 0, 0)
 
-  if (flags & IMAGE_INNER_SHADOW) {
-    if (typeof document === 'undefined') applyWorkerInnerShadow(canvas, style.innerShadow)
-    else applyInnerShadow(canvas, style.innerShadow)
-  }
+  if (flags & IMAGE_INNER_SHADOW) applyWorkerInnerShadow(canvas, style.innerShadow)
   return { canvas, padding }
 }
 
-function applyWorkerInnerShadow(canvas: HTMLCanvasElement, shadow: StyleData['innerShadow']): void {
+function applyWorkerInnerShadow(canvas: OffscreenCanvas, shadow: StyleData['innerShadow']): void {
   const { width, height } = canvas
-  const mask = createImageCanvas(width, height) as HTMLCanvasElement
+  const mask = createImageCanvas(width, height)
   const maskCtx = mask.getContext('2d')!
   maskCtx.fillStyle = '#fff'
   maskCtx.fillRect(0, 0, width, height)
   maskCtx.globalCompositeOperation = 'destination-out'
   maskCtx.drawImage(canvas, 0, 0)
-  const layer = createImageCanvas(width, height) as HTMLCanvasElement
+  const layer = createImageCanvas(width, height)
   const ctx = layer.getContext('2d')!
   ctx.shadowBlur = shadow.blur
   ctx.shadowColor = shadow.color

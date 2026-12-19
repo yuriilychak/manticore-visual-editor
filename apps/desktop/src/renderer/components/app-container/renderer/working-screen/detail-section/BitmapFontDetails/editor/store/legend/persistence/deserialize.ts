@@ -631,11 +631,7 @@ export async function deserializeProject(data: DecodedProject): Promise<void> {
       // Set layout store
       initializeLayoutStore({
         padding: data.layout?.padding ?? 1,
-        spacing: data.layout?.spacing ?? 1,
-        width: data.layout?.width ?? 512,
-        height: data.layout?.height ?? 512,
-        auto: true,
-        fixedSize: false,
+        spacing: 1,
         page: 1,
       })
 
@@ -687,31 +683,37 @@ export async function initializeImageGlyphSources(): Promise<void> {
         imageGlyph.src || URL.createObjectURL(new Blob([imageGlyph.buffer!]))
       const img = new Image()
 
-      img.onload = () => {
-        // Apply trim to match glyphActions.initializeImageGlyph behavior
-        const trimInfo = getTrimImageInfo(img)
-        const hasContent = trimInfo.width > 0 && trimInfo.height > 0
+      img.onload = async () => {
+        try {
+          // Apply trim to match glyphActions.initializeImageGlyph behavior
+          const trimInfo = getTrimImageInfo(img)
+          const hasContent = trimInfo.width > 0 && trimInfo.height > 0
+          const previewUrl = URL.createObjectURL(await trimInfo.canvas.convertToBlob())
 
-        batch(() => {
-          glyphStore$.imageGlyphs[index].set({
-            ...glyphStore$.imageGlyphs[index].get(),
-            source: hasContent ? opaqueObject(trimInfo.canvas) : null,
-            rawSource: hasContent ? opaqueObject(trimInfo.canvas) : null,
-            naturalWidth: img.naturalWidth,
-            naturalHeight: img.naturalHeight,
-            naturalTrimOffsetLeft: trimInfo.trimOffsetLeft,
-            naturalTrimOffsetTop: trimInfo.trimOffsetTop,
-            fontWidth: Math.round(img.naturalWidth * imageGlyph.scale),
-            fontHeight: Math.round(img.naturalHeight * imageGlyph.scale),
-            width: Math.round(trimInfo.width * imageGlyph.scale),
-            height: Math.round(trimInfo.height * imageGlyph.scale),
-            trimOffsetLeft: Math.round(trimInfo.trimOffsetLeft * imageGlyph.scale),
-            trimOffsetTop: Math.round(trimInfo.trimOffsetTop * imageGlyph.scale),
-            src: trimInfo.canvas.toDataURL(),
+          batch(() => {
+            glyphStore$.imageGlyphs[index].set({
+              ...glyphStore$.imageGlyphs[index].get(),
+              source: hasContent ? opaqueObject(trimInfo.canvas) : null,
+              rawSource: hasContent ? opaqueObject(trimInfo.canvas) : null,
+              naturalWidth: img.naturalWidth,
+              naturalHeight: img.naturalHeight,
+              naturalTrimOffsetLeft: trimInfo.trimOffsetLeft,
+              naturalTrimOffsetTop: trimInfo.trimOffsetTop,
+              fontWidth: Math.round(img.naturalWidth * imageGlyph.scale),
+              fontHeight: Math.round(img.naturalHeight * imageGlyph.scale),
+              width: Math.round(trimInfo.width * imageGlyph.scale),
+              height: Math.round(trimInfo.height * imageGlyph.scale),
+              trimOffsetLeft: Math.round(trimInfo.trimOffsetLeft * imageGlyph.scale),
+              trimOffsetTop: Math.round(trimInfo.trimOffsetTop * imageGlyph.scale),
+              src: previewUrl,
+            })
           })
-        })
-        URL.revokeObjectURL(src)
-        resolve()
+        } catch (error) {
+          console.error(`[Deserialize] Failed to trim image: ${imageGlyph.fileName}`, error)
+        } finally {
+          if (src.startsWith('blob:')) URL.revokeObjectURL(src)
+          resolve()
+        }
       }
 
       img.onerror = () => {

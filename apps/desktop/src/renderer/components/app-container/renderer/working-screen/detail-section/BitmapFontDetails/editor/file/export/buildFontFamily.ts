@@ -5,6 +5,7 @@ import { scaleImageEffectStyle } from 'src/store/legend/imageGlyphEffects'
 import { renderImageGlyphEffectsAsync } from 'src/store/legend/imageGlyphWorker'
 import { projectStore$ } from 'src/store/legend/projectStore'
 import { styleStore$ } from 'src/store/legend/stores/styleStore'
+import type { CanvasSource } from 'src/store/legend/types'
 
 import { combineMipAtlases } from './combineMipAtlases'
 import { type ImageMipSource, renderMipLevel } from './renderMipLevel'
@@ -12,7 +13,7 @@ import { type ImageMipSource, renderMipLevel } from './renderMipLevel'
 export async function buildFontFamily(projectData: ExportProjectData, sizes: number[], groups: GlyphGroup[] = projectStore$.glyphGroups.get()) {
   const baseSize = projectData.outputFont?.size ?? projectData.style.font.size
   const renderedLevels: ExportProjectData[] = []
-  const imageSources: Map<string, HTMLCanvasElement>[] = []
+  const imageSources: Map<string, CanvasSource>[] = []
   const images = getGlyphList(projectStore$.current.text.get()).filter((glyph) => glyph.type === 'image')
   const style = styleStore$.style.get()
   for (const size of sizes) {
