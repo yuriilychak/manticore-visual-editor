@@ -14,6 +14,7 @@ import {
   setProjectName as setProjectStoreName,
 } from '../projectStore'
 import { layoutStore$, resetLayoutStore } from '../stores/layoutStore'
+import { resetEffectDraft } from '../stores/effectDraftStore'
 import {
   getMainFamily,
   getOpentype,
@@ -169,6 +170,7 @@ let styleDebounceTimer: number | null = null
 
 export function setupAutoRunListeners(): void {
   cleanupListeners()
+  resetEffectDraft()
 
   // Font changes - requires glyph regeneration
   const unsubscribeFontSize = styleStore$.style.font.size.onChange(() => {

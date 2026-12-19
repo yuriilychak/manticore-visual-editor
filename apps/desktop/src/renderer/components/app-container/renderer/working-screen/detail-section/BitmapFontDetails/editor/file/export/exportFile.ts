@@ -10,6 +10,7 @@ import {
   type ExportProjectData,
 } from '@snowb/export-core'
 import { buildFontFamily } from './buildFontFamily'
+import { styleStore$ } from 'src/store/legend/stores/styleStore'
 
 
 export default async function exportFile(
@@ -33,8 +34,38 @@ export default async function exportFile(
     levels: [],
   }
 
-  const { levels } = await buildFontFamily(projectData, sizes)
+  const { levels, atlasNames } = await buildFontFamily(projectData, sizes)
   family.atlas = getPageFileName(saveFileName, 0, levels[0].layout.page)
+  if (styleStore$.outputFont.composit.get()) {
+    zip.file(`${saveFileName}.composit.json`, JSON.stringify({
+      version: 1,
+      mode: 'composit',
+      font: fontName,
+      baseSize,
+      globalAdjustMetric: projectData.globalAdjustMetric,
+      pages: atlasNames.map((name, page) => ({ name, file: getPageFileName(saveFileName, page, atlasNames.length) })),
+      levels: levels.map((level, index) => ({
+        size: sizes[index],
+        lineHeight: level.outputFont?.lineHeight,
+        baseline: Math.max(0, level.style.font.alphabetic - level.style.font.top),
+        glyphs: level.glyphList.map((glyph) => ({
+          letter: glyph.letter,
+          fontWidth: glyph.fontWidth,
+          width: glyph.width,
+          height: glyph.height,
+          trimOffsetLeft: glyph.trimOffsetLeft,
+          trimOffsetTop: glyph.trimOffsetTop,
+          groupYOffset: glyph.groupYOffset,
+          adjustMetric: glyph.adjustMetric,
+          kerning: glyph.kerning,
+          layers: glyph.layers ?? [],
+        })),
+      })),
+    }, null, 2))
+    await addPngPages(zip, levels[0].packCanvases, levels[0].layout, saveFileName)
+    saveAs(await zip.generateAsync({ type: 'blob' }), `${saveFileName}.zip`)
+    return
+  }
   let includePng = false
 
   for (const [index, size] of sizes.entries()) {

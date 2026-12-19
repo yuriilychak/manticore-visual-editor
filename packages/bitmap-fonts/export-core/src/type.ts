@@ -184,6 +184,21 @@ export interface ExportGlyphData {
   trimOffsetLeft: number
   adjustMetric: MetricData
   kerning: Record<string, number>
+  layers?: CompositeGlyphLayer[]
+}
+
+export interface CompositeGlyphLayer {
+  effect: 'fill' | 'stroke' | 'shadow' | 'innerShadow' | 'image'
+  sprite: number
+  page: number
+  x: number
+  y: number
+  width: number
+  height: number
+  xOffset: number
+  yOffset: number
+  color?: string
+  blend?: 'normal' | 'additive' | 'overlay'
 }
 
 /**

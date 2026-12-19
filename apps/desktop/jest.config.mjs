@@ -9,6 +9,7 @@ export default {
     '^@manticore/project$': '<rootDir>/../../packages/project/src/index.ts',
     '^@manticore/project/(.*)$': '<rootDir>/../../packages/project/src/$1.ts',
     '^@snowb/browser-core$': '<rootDir>/../../packages/bitmap-fonts/browser-core/src/index.ts',
+    '^@snowb/project-codec$': '<rootDir>/../../packages/bitmap-fonts/project-codec/src/index.ts',
     '^@snowb/font-core$': '<rootDir>/../../packages/bitmap-fonts/font-core/src/index.ts',
     '^@snowb/font-renderer$': '<rootDir>/../../packages/bitmap-fonts/font-renderer/src/index.ts',
     '^maxrects-packer/rectangles$': '<rootDir>/../../packages/texture/maxrects-packer/adapter/src/rectangles.ts',

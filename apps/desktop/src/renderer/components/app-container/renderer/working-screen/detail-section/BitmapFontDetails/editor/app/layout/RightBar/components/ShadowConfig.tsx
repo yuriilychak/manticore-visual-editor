@@ -5,26 +5,21 @@ import Tooltip from '@mui/material/Tooltip'
 import { FunctionComponent } from 'react'
 import ColorInput from 'src/app/components/ColorInput'
 import UnitField from 'src/app/components/UnitField'
-import {
-  setShadowBlur,
-  setShadowScaleWithFont,
-  setShadowColor,
-  setShadowOffsetX,
-  setShadowOffsetY,
-  setUseShadow,
-  useShadow,
-  useShadowEnabled,
-} from 'src/store/legend'
+import { applyEffectDraft, setEffectDraft, setEffectEnabled, useEffectDirty, useEffectDraft } from 'src/store/legend/stores/effectDraftStore'
 
 import RightBarSection from './RightBarSection'
 
 const ShadowConfig: FunctionComponent = () => {
-  const shadowEnabled = useShadowEnabled()
-  const shadow = useShadow()
+  const shadowEnabled = useEffectDraft('useShadow')
+  const shadow = useEffectDraft('shadow')
+  const dirty = useEffectDirty('shadow')
 
   return (
     <RightBarSection
       enabled={shadowEnabled}
+      onApply={() => applyEffectDraft('shadow')}
+      applyDisabled={!dirty}
+      applyLabel='Shadow'
       title={
         <FormControlLabel
           onClick={(event) => event.stopPropagation()}
@@ -33,7 +28,7 @@ const ShadowConfig: FunctionComponent = () => {
             <Switch
               size='small'
               checked={shadowEnabled}
-              onChange={(e) => setUseShadow(e.target.checked)}
+              onChange={(e) => setEffectEnabled('shadow', e.target.checked)}
             />
           }
           label='Shadow'
@@ -57,28 +52,28 @@ const ShadowConfig: FunctionComponent = () => {
             label='X'
             value={shadow?.offsetX ?? 0}
             disabled={!shadowEnabled}
-            onChange={setShadowOffsetX}
+            onChange={(value) => setEffectDraft('shadow', { offsetX: value })}
           />
           <UnitField
             label='Y'
             value={shadow?.offsetY ?? 0}
             disabled={!shadowEnabled}
-            onChange={setShadowOffsetY}
+            onChange={(value) => setEffectDraft('shadow', { offsetY: value })}
           />
           <UnitField
             label='Blur'
             value={shadow?.blur ?? 0}
             disabled={!shadowEnabled}
             min={0}
-            onChange={setShadowBlur}
+            onChange={(value) => setEffectDraft('shadow', { blur: value })}
           />
           <Tooltip title='Color'>
             <Box sx={{ flex: '0 0 auto', display: 'flex' }}>
-              <ColorInput color={shadow?.color || ''} onChange={setShadowColor} />
+              <ColorInput color={shadow?.color || ''} onChange={(value) => setEffectDraft('shadow', { color: value })} />
             </Box>
           </Tooltip>
           <FormControlLabel
-            control={<Switch size='small' checked={shadow.scaleWithFont} onChange={(event) => setShadowScaleWithFont(event.target.checked)} />}
+            control={<Switch size='small' checked={shadow.scaleWithFont} onChange={(event) => setEffectDraft('shadow', { scaleWithFont: event.target.checked })} />}
             label='Scale'
             title='Scale shadow blur and offsets with font size'
             sx={{ m: 0, flex: '0 0 auto', '& .MuiFormControlLabel-label': { fontSize: '0.75rem' } }}

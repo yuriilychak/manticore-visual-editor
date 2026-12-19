@@ -8,6 +8,7 @@ import { styleStore$ } from 'src/store/legend/stores/styleStore'
 import type { CanvasSource } from 'src/store/legend/types'
 
 import { combineMipAtlases } from './combineMipAtlases'
+import { buildCompositAtlases } from './buildCompositAtlases'
 import { type ImageMipSource, renderMipLevel } from './renderMipLevel'
 
 export async function buildFontFamily(projectData: ExportProjectData, sizes: number[], groups: GlyphGroup[] = projectStore$.glyphGroups.get(), reuse?: { atlases: CanvasSource[]; pages: ReadonlySet<number> }) {
@@ -32,5 +33,7 @@ export async function buildFontFamily(projectData: ExportProjectData, sizes: num
     renderedLevels.push(await renderMipLevel(projectData, size, levelImages))
     imageSources.push(new Map(Array.from(levelImages, ([letter, source]) => [letter, source.canvas])))
   }
-  return combineMipAtlases(renderedLevels, groups, imageSources, reuse)
+  return styleStore$.outputFont.composit.get()
+    ? buildCompositAtlases(renderedLevels, groups, baseSize)
+    : combineMipAtlases(renderedLevels, groups, imageSources, reuse)
 }

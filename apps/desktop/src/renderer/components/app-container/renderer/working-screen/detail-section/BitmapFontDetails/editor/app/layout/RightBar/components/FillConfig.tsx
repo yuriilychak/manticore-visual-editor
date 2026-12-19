@@ -1,31 +1,15 @@
 import { FunctionComponent } from 'react'
 import FormFill from 'src/app/layout/common/FormFill'
-import {
-  addGradientColor,
-  setFillColor,
-  setFillType,
-  setGradientAngle,
-  setGradientType,
-  setPatternImage,
-  setPatternRepetition,
-  setPatternScale,
-  updateGradientPalette,
-  useFillColor,
-  useFillType,
-  useGradient,
-  usePatternTexture,
-} from 'src/store/legend'
+import { applyEffectDraft, fillDraftActions, useEffectDirty, useEffectDraft } from 'src/store/legend/stores/effectDraftStore'
 
 import RightBarSection from './RightBarSection'
 
 const FillConfig: FunctionComponent = () => {
-  const type = useFillType()
-  const color = useFillColor()
-  const gradient = useGradient()
-  const patternTexture = usePatternTexture()
+  const { type, color, gradient, patternTexture } = useEffectDraft('fill')
+  const dirty = useEffectDirty('fill')
 
   return (
-    <RightBarSection title='Fill'>
+    <RightBarSection title='Fill' onApply={() => applyEffectDraft('fill')} applyDisabled={!dirty}>
       <FormFill
         type={type}
         radioLabel='Type'
@@ -33,15 +17,15 @@ const FillConfig: FunctionComponent = () => {
         color={color}
         gradient={gradient}
         patternTexture={patternTexture}
-        onTypeChange={setFillType}
-        onColorChange={setFillColor}
-        onGradientTypeChange={setGradientType}
-        onGradientAngleChange={setGradientAngle}
-        onGradientColorAdd={addGradientColor}
-        onGradientPaletteUpdate={updateGradientPalette}
-        onPatternImageChange={setPatternImage}
-        onPatternRepetitionChange={setPatternRepetition}
-        onPatternScaleChange={setPatternScale}
+        onTypeChange={fillDraftActions.setType}
+        onColorChange={fillDraftActions.setColor}
+        onGradientTypeChange={fillDraftActions.setGradientType}
+        onGradientAngleChange={fillDraftActions.setGradientAngle}
+        onGradientColorAdd={fillDraftActions.addGradientColor}
+        onGradientPaletteUpdate={fillDraftActions.updateGradientPalette}
+        onPatternImageChange={fillDraftActions.setPatternImage}
+        onPatternRepetitionChange={fillDraftActions.setPatternRepetition}
+        onPatternScaleChange={fillDraftActions.setPatternScale}
       />
     </RightBarSection>
   )

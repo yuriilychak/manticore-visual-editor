@@ -133,7 +133,7 @@ const ImageGlyph: FunctionComponent<ImageGlyphProps> = ({ index }) => {
       <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 0.5, mt: 2 }}>
         {([
           ['Fill', IMAGE_FILL],
-          ['Stroke', IMAGE_STROKE],
+          ['Outline', IMAGE_STROKE],
           ['Shadow', IMAGE_SHADOW],
           ['Inner Shadow', IMAGE_INNER_SHADOW],
         ] as const).map(([label, flag]) => (

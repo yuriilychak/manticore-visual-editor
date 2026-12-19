@@ -95,7 +95,7 @@ const PreviewCanvas: FunctionComponent<{ font: CombinedFontPreview | null; error
   const displayText = imagePreviewLetters.length
     ? `${previewText}${previewText ? '\n' : ''}${imagePreviewLetters.join('')}`
     : previewText
-  const mipGlyphs = useMemo(() => {
+  const selectedMipSize = useMemo(() => {
     if (!font) return null
     const level = selectBitmapFontLevel({
       version: 1,
@@ -104,9 +104,10 @@ const PreviewCanvas: FunctionComponent<{ font: CombinedFontPreview | null; error
       atlas: '',
       levels: font.sizes.map((size) => ({ size, lineHeight: 0, file: '' })),
     }, fontSize * previewScale)
-    const index = font.sizes.indexOf(level.size)
-    return new Map(font.levels[index].glyphList.map((glyph) => [glyph.letter, glyph]))
+    return level.size
   }, [font, outputFont.size, fontSize, previewScale])
+  const mipGlyphs = useMemo(() => selectedMipSize === null || !font ? null
+    : new Map(font.levels[font.sizes.indexOf(selectedMipSize)].glyphList.map((glyph) => [glyph.letter, glyph])), [font, selectedMipSize])
 
   // Subscribe to glyph data version for reactivity (excludes position-only changes)
   const glyphDataVersion = useGlyphDataVersion()
@@ -360,6 +361,7 @@ const PreviewCanvas: FunctionComponent<{ font: CombinedFontPreview | null; error
       return index
     }
     data.list.forEach((item) => {
+      if (outputFont.composit && mipGlyphs?.get(item.letter)?.layers?.length) return
       if (item.glyph.type === 'image') {
         const imageGlyph = item.glyph as ImageGlyphData
         if (imageGlyph.source && imageGlyph.width > 0 && imageGlyph.height > 0) {
@@ -404,6 +406,35 @@ const PreviewCanvas: FunctionComponent<{ font: CombinedFontPreview | null; error
       if (cancelled) return
       ctx.clearRect(0, 0, canvas.width, canvas.height)
       ctx.drawImage(composed, 0, 0)
+      if (outputFont.composit && font) {
+        const layerScale = fontSize / (selectedMipSize ?? outputFont.size)
+        const tintedSprites = new Map<string, OffscreenCanvas>()
+        data.list.forEach((item) => {
+          const glyph = mipGlyphs?.get(item.letter)
+          for (const layer of glyph?.layers ?? []) {
+            const atlas = font.atlases[layer.page]
+            if (!atlas || !layer.width || !layer.height) continue
+            const key = `${layer.page}:${layer.sprite}:${layer.color ?? ''}`
+            let tinted = tintedSprites.get(key)
+            if (!tinted) {
+              tinted = new OffscreenCanvas(layer.width, layer.height)
+              const tintCtx = tinted.getContext('2d')!
+              tintCtx.drawImage(atlas, layer.x, layer.y, layer.width, layer.height, 0, 0, layer.width, layer.height)
+              if (layer.color) {
+                tintCtx.globalCompositeOperation = 'source-in'
+                tintCtx.fillStyle = layer.color
+                tintCtx.fillRect(0, 0, layer.width, layer.height)
+              }
+              tintedSprites.set(key, tinted)
+            }
+            ctx.globalCompositeOperation = layer.blend === 'additive' ? 'lighter' : layer.blend === 'overlay' ? 'overlay' : 'source-over'
+            ctx.drawImage(tinted, item.x - data.xOffset + layer.xOffset * layerScale,
+              item.y - data.yOffset + drawYOffset + layer.yOffset * layerScale,
+              layer.width * layerScale, layer.height * layerScale)
+          }
+        })
+        ctx.globalCompositeOperation = 'source-over'
+      }
       if (isShowBaselines) {
         for (let index = 0; index < data.lines; index += 1) {
           ;[middle, hanging, top, alphabetic, ideographic, bottom].forEach(
@@ -462,9 +493,12 @@ const PreviewCanvas: FunctionComponent<{ font: CombinedFontPreview | null; error
     minBaseLine,
     packCanvases,
     font,
+    fontSize,
     mipGlyphs,
+    outputFont.composit,
     padding,
     previewScale,
+    selectedMipSize,
     sizeRatio,
     top,
   ])

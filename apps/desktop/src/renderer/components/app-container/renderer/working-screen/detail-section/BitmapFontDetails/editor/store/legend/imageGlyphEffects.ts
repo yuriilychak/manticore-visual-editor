@@ -89,7 +89,7 @@ export function scaleImageBicubic(raw: CanvasSource, scale: number): CanvasSourc
   return result
 }
 
-function createStrokeMask(raw: CanvasSource, padding: number, width: number, height: number, strokeWidth: number, strokeType: number): OffscreenCanvas {
+export function createStrokeMask(raw: CanvasSource, padding: number, width: number, height: number, strokeWidth: number, strokeType: number): OffscreenCanvas {
   const mask = createImageCanvas(width, height)
   const ctx = mask.getContext('2d', { willReadFrequently: true })
   if (!ctx) return mask

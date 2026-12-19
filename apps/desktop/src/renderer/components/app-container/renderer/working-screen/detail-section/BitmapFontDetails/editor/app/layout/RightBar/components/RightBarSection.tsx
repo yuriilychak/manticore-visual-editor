@@ -1,17 +1,22 @@
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
+import CheckIcon from '@mui/icons-material/Check'
 import Accordion from '@mui/material/Accordion'
 import AccordionDetails from '@mui/material/AccordionDetails'
 import AccordionSummary from '@mui/material/AccordionSummary'
 import Typography from '@mui/material/Typography'
+import IconButton from '@mui/material/IconButton'
 import { FunctionComponent, ReactNode, useEffect, useState } from 'react'
 
 interface RightBarSectionProps {
   title: ReactNode
   enabled?: boolean
+  onApply?: () => void
+  applyDisabled?: boolean
+  applyLabel?: string
   children: ReactNode
 }
 
-const RightBarSection: FunctionComponent<RightBarSectionProps> = ({ title, enabled, children }) => {
+const RightBarSection: FunctionComponent<RightBarSectionProps> = ({ title, enabled, children, onApply, applyDisabled, applyLabel }) => {
   const [open, setOpen] = useState(enabled ?? true)
 
   useEffect(() => {
@@ -39,6 +44,7 @@ const RightBarSection: FunctionComponent<RightBarSectionProps> = ({ title, enabl
         }}
       >
         {typeof title === 'string' ? <Typography variant='subtitle2'>{title}</Typography> : title}
+        {onApply && <IconButton size='small' aria-label={`Apply ${applyLabel ?? (typeof title === 'string' ? title : 'effect')}`} title='Apply effect changes' disabled={applyDisabled} onClick={(event) => { event.stopPropagation(); onApply() }} onKeyDown={(event) => event.stopPropagation()} sx={{ ml: 'auto', mr: 1 }}><CheckIcon fontSize='small' /></IconButton>}
       </AccordionSummary>
       <AccordionDetails sx={{ p: 0 }}>{children}</AccordionDetails>
     </Accordion>

@@ -7,44 +7,21 @@ import Switch from '@mui/material/Switch'
 import { FunctionComponent } from 'react'
 import FormFill from 'src/app/layout/common/FormFill'
 import UnitField from 'src/app/components/UnitField'
-import {
-  addStrokeGradientColor,
-  setStrokeColor,
-  setStrokeFillType,
-  setStrokeGradientAngle,
-  setStrokeGradientType,
-  setStrokeLineCap,
-  setStrokeLineJoin,
-  setStrokePatternImage,
-  setStrokePatternRepetition,
-  setStrokePatternScale,
-  setStrokeType,
-  setStrokeWidth,
-  setStrokeScaleWithFont,
-  setUseStroke,
-  updateStrokeGradientPalette,
-  useStroke,
-  useStrokeEnabled,
-} from 'src/store/legend'
+import { applyEffectDraft, setEffectDraft, setEffectEnabled, strokeFillDraftActions, useEffectDirty, useEffectDraft } from 'src/store/legend/stores/effectDraftStore'
 
 import RightBarSection from './RightBarSection'
-
-// 0: outer, 1: middle, 2: inner — matches strokePosition values in styleStore
-const STROKE_OUTER = 0
-const STROKE_MIDDLE = 1
-const STROKE_INNER = 2
 
 const radioLabelSx = { mr: 1, ml: 0, '& .MuiFormControlLabel-label': { fontSize: '0.8rem' } }
 
 const StrokeConfig: FunctionComponent = () => {
-  const stroke = useStroke()
-  const useStrokeValue = useStrokeEnabled()
+  const stroke = useEffectDraft('stroke')
+  const useStrokeValue = useEffectDraft('useStroke')
+  const dirty = useEffectDirty('stroke')
 
   const {
     width,
     lineJoin,
     lineCap,
-    strokeType,
     type,
     color,
     gradient,
@@ -54,6 +31,9 @@ const StrokeConfig: FunctionComponent = () => {
   return (
     <RightBarSection
       enabled={useStrokeValue}
+      onApply={() => applyEffectDraft('stroke')}
+      applyDisabled={!dirty}
+      applyLabel='Outline'
       title={
         <FormControlLabel
           onClick={(event) => event.stopPropagation()}
@@ -62,10 +42,10 @@ const StrokeConfig: FunctionComponent = () => {
             <Switch
               size='small'
               checked={useStrokeValue}
-              onChange={(e) => setUseStroke(e.target.checked)}
+              onChange={(e) => setEffectEnabled('stroke', e.target.checked)}
             />
           }
-          label='Stroke'
+          label='Outline'
           labelPlacement='start'
           sx={{ m: 0, gap: 1 }}
         />
@@ -87,28 +67,14 @@ const StrokeConfig: FunctionComponent = () => {
             value={width ?? 0}
             disabled={!useStrokeValue}
             min={0}
-            onChange={setStrokeWidth}
+            onChange={(value) => setEffectDraft('stroke', { width: value })}
           />
           <FormControlLabel
-            control={<Switch size='small' checked={stroke.scaleWithFont} onChange={(event) => setStrokeScaleWithFont(event.target.checked)} />}
+            control={<Switch size='small' checked={stroke.scaleWithFont} onChange={(event) => setEffectDraft('stroke', { scaleWithFont: event.target.checked })} />}
             label='Scale'
-            title='Scale stroke width with font size'
+            title='Scale outline width with font size'
             sx={{ m: 0, flex: '0 0 auto', '& .MuiFormControlLabel-label': { fontSize: '0.75rem' } }}
           />
-        </Box>
-
-        <Box sx={{ px: 2, my: 4 }}>
-          <Typography variant='body2'>Type</Typography>
-          <RadioGroup
-            row
-            aria-label='Stroke type'
-            value={strokeType}
-            onChange={(event) => setStrokeType(Number(event.target.value) as 0 | 1 | 2)}
-          >
-            <FormControlLabel value={STROKE_OUTER} control={<Radio size='small' color='default' sx={{ p: 0.5 }} />} label='Outer' sx={radioLabelSx} />
-            <FormControlLabel value={STROKE_MIDDLE} control={<Radio size='small' color='default' sx={{ p: 0.5 }} />} label='Middle' sx={radioLabelSx} />
-            <FormControlLabel value={STROKE_INNER} control={<Radio size='small' color='default' sx={{ p: 0.5 }} />} label='Inner' sx={radioLabelSx} />
-          </RadioGroup>
         </Box>
 
         <Box sx={{ px: 2, my: 4 }}>
@@ -117,7 +83,7 @@ const StrokeConfig: FunctionComponent = () => {
             row
             aria-label='Stroke line cap'
             value={lineCap}
-            onChange={(event) => setStrokeLineCap(event.target.value as CanvasLineCap)}
+            onChange={(event) => setEffectDraft('stroke', { lineCap: event.target.value as CanvasLineCap })}
           >
             <FormControlLabel value='butt' control={<Radio size='small' color='default' sx={{ p: 0.5 }} />} label='Butt' sx={radioLabelSx} />
             <FormControlLabel value='round' control={<Radio size='small' color='default' sx={{ p: 0.5 }} />} label='Round' sx={radioLabelSx} />
@@ -131,7 +97,7 @@ const StrokeConfig: FunctionComponent = () => {
             row
             aria-label='Stroke line join'
             value={lineJoin}
-            onChange={(event) => setStrokeLineJoin(event.target.value as CanvasLineJoin)}
+            onChange={(event) => setEffectDraft('stroke', { lineJoin: event.target.value as CanvasLineJoin })}
           >
             <FormControlLabel value='miter' control={<Radio size='small' color='default' sx={{ p: 0.5 }} />} label='Miter' sx={radioLabelSx} />
             <FormControlLabel value='round' control={<Radio size='small' color='default' sx={{ p: 0.5 }} />} label='Round' sx={radioLabelSx} />
@@ -145,15 +111,15 @@ const StrokeConfig: FunctionComponent = () => {
           color={color}
           gradient={gradient}
           patternTexture={patternTexture}
-          onTypeChange={setStrokeFillType}
-          onColorChange={setStrokeColor}
-          onGradientTypeChange={setStrokeGradientType}
-          onGradientAngleChange={setStrokeGradientAngle}
-          onGradientColorAdd={addStrokeGradientColor}
-          onGradientPaletteUpdate={updateStrokeGradientPalette}
-          onPatternImageChange={setStrokePatternImage}
-          onPatternRepetitionChange={setStrokePatternRepetition}
-          onPatternScaleChange={setStrokePatternScale}
+          onTypeChange={strokeFillDraftActions.setType}
+          onColorChange={strokeFillDraftActions.setColor}
+          onGradientTypeChange={strokeFillDraftActions.setGradientType}
+          onGradientAngleChange={strokeFillDraftActions.setGradientAngle}
+          onGradientColorAdd={strokeFillDraftActions.addGradientColor}
+          onGradientPaletteUpdate={strokeFillDraftActions.updateGradientPalette}
+          onPatternImageChange={strokeFillDraftActions.setPatternImage}
+          onPatternRepetitionChange={strokeFillDraftActions.setPatternRepetition}
+          onPatternScaleChange={strokeFillDraftActions.setPatternScale}
         />
       </Box>
     </RightBarSection>

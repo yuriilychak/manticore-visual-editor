@@ -1,13 +1,18 @@
 import Box from '@mui/material/Box'
+import Checkbox from '@mui/material/Checkbox'
+import FormControlLabel from '@mui/material/FormControlLabel'
+import IconButton from '@mui/material/IconButton'
+import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined'
+import Tooltip from '@mui/material/Tooltip'
 import { FunctionComponent } from 'react'
 import ConfigSection from 'src/app/components/ConfigSection'
 import UnitField from 'src/app/components/UnitField'
-import { setGlyphFontSizeRange, setOutputFontSize, setOutputLineHeight, useOutputFont } from 'src/store/legend'
+import { setCompositFont, setGlyphFontSizeRange, setOutputFontSize, setOutputLineHeight, useOutputFont } from 'src/store/legend'
 
 import VariationAxes from './VariationAxes'
 
 const FontConfig: FunctionComponent = () => {
-  const { size, lineHeight, sizeRange } = useOutputFont()
+  const { size, lineHeight, sizeRange, composit } = useOutputFont()
 
   return (
     <ConfigSection title='Font'>
@@ -21,6 +26,12 @@ const FontConfig: FunctionComponent = () => {
       </Box>
       <Box sx={{ px: 2, my: 4 }}>
         <VariationAxes />
+      </Box>
+      <Box sx={{ px: 2, display: 'flex', alignItems: 'center' }}>
+        <FormControlLabel control={<Checkbox checked={composit} onChange={(event) => setCompositFont(event.target.checked)} />} label='Composit' />
+        <Tooltip title='Store glyph effects as separate sprites so a game can tint and combine them at runtime.'>
+          <IconButton size='small' aria-label='About composit fonts'><InfoOutlinedIcon fontSize='small' /></IconButton>
+        </Tooltip>
       </Box>
     </ConfigSection>
   )

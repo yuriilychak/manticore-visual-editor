@@ -433,7 +433,7 @@ interface StyleConfig {
   innerShadow: ShadowData | undefined
 }
 
-function createStyleConfig(group?: GlyphGroup, scale = 1): StyleConfig {
+export function createStyleConfig(group?: GlyphGroup, scale = 1): StyleConfig {
   const style = styleStore$.style.get()
   const selected = group?.fontSourceIndex == null
     ? null
@@ -497,7 +497,7 @@ function createStyleConfig(group?: GlyphGroup, scale = 1): StyleConfig {
  * Convert internal StyleConfig to the GlyphRenderConfig expected by
  * getFontGlyphs / getFontGlyphsProgressive, avoiding double type assertions.
  */
-function toGlyphRenderConfig(config: StyleConfig): GlyphRenderConfig {
+export function toGlyphRenderConfig(config: StyleConfig): GlyphRenderConfig {
   return {
     font: {
       ...config.font,

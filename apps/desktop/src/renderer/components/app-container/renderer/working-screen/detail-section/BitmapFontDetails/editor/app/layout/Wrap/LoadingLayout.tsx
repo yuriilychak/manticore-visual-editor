@@ -48,7 +48,7 @@ const LoadingLayout = ({ label }: { label?: string }) => (
         <Box sx={{ display: 'flex', flex: 1, minHeight: 0 }}>
           <Sidebar title='Style Config' width='100%'>
             <LoadingSection title='Fill' />
-            <LoadingSection title='Stroke' />
+            <LoadingSection title='Outline' />
             <LoadingSection title='Shadow' />
             <LoadingSection title='Inner Shadow' />
           </Sidebar>

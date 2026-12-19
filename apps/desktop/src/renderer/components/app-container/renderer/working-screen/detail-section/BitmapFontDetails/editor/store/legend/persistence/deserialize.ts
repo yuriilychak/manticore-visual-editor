@@ -363,7 +363,7 @@ function deserializeStroke(
     scaleWithFont: false,
     lineCap: (data?.lineCap as CanvasLineCap) ?? 'round',
     lineJoin: (data?.lineJoin as CanvasLineJoin) ?? 'round',
-    strokeType: (data?.strokeType as 0 | 1 | 2) ?? 0,
+    strokeType: 0,
   }
 }
 
@@ -523,6 +523,7 @@ async function deserializeStyle(
           offsetY?: number
         }
         useInnerShadow?: boolean
+        render?: { mode?: number }
         innerShadow?: {
           color?: string
           blur?: number
@@ -620,6 +621,7 @@ export async function deserializeProject(data: DecodedProject): Promise<void> {
             Math.max(1, Math.min(outputFontSize, data.extensions?.minFontSize || outputFontSize)),
             Math.max(outputFontSize, Math.min(255, data.extensions?.maxFontSize || outputFontSize)),
           ],
+          composit: data.style?.render?.mode === 1,
         },
       })
 

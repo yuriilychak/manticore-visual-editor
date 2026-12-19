@@ -14,7 +14,7 @@ export interface CombinedFontPreview {
 }
 
 export function useCombinedFontPreview(): { font: CombinedFontPreview | null; error: string | null } {
-  const { size, sizeRange } = useOutputFont()
+  const { size, sizeRange, composit } = useOutputFont()
   const packCanvases = usePackCanvases()
   const isPacking = useIsPacking()
   const isRenderingGlyphs = useIsRenderingGlyphs()
@@ -23,7 +23,7 @@ export function useCombinedFontPreview(): { font: CombinedFontPreview | null; er
   const projectId = useCurrentProject().id
   const [font, setFont] = useState<CombinedFontPreview | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const previousBuild = useRef<{ projectId: number; font: CombinedFontPreview; baseCanvases: CanvasSource[]; sizes: number[] } | null>(null)
+  const previousBuild = useRef<{ projectId: number; composit: boolean; font: CombinedFontPreview; baseCanvases: CanvasSource[]; sizes: number[] } | null>(null)
 
   useEffect(() => {
     if (isPacking || isRenderingGlyphs) {
@@ -41,7 +41,7 @@ export function useCombinedFontPreview(): { font: CombinedFontPreview | null; er
     const sizes = getMipSizes(size, sizeRange[0], sizeRange[1])
     const names = getAtlasNames(groups)
     const previous = previousBuild.current
-    const canReuse = previous?.projectId === projectId &&
+    const canReuse = previous?.projectId === projectId && previous.composit === composit &&
       previous.baseCanvases.length === names.length &&
       packCanvases.length === names.length &&
       previous.font.atlasNames.length === names.length &&
@@ -60,7 +60,7 @@ export function useCombinedFontPreview(): { font: CombinedFontPreview | null; er
       void buildFontFamily(project, sizes, groups, canReuse ? { atlases: previous.font.atlases, pages: unchangedPages } : undefined).then((result) => {
         if (!cancelled) {
           const nextFont = { ...result, sizes }
-          previousBuild.current = { projectId, font: nextFont, baseCanvases: packCanvases, sizes }
+          previousBuild.current = { projectId, composit, font: nextFont, baseCanvases: packCanvases, sizes }
           setFont(nextFont)
         }
       }).catch((reason: unknown) => {
@@ -70,7 +70,7 @@ export function useCombinedFontPreview(): { font: CombinedFontPreview | null; er
       if (!cancelled) setError(reason instanceof Error ? reason.message : String(reason))
     }
     return () => { cancelled = true }
-  }, [isPacking, isRenderingGlyphs, packFailed, packCanvases, groups, projectId, size, sizeRange[0], sizeRange[1]])
+  }, [isPacking, isRenderingGlyphs, packFailed, packCanvases, groups, projectId, composit, size, sizeRange[0], sizeRange[1]])
 
   return { font, error }
 }

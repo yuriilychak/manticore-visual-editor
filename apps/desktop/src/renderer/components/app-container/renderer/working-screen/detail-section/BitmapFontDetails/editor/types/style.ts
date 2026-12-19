@@ -102,7 +102,7 @@ export interface StrokeRenderConfig extends FillRenderConfig {
   width: number
   lineCap: CanvasLineCap
   lineJoin: CanvasLineJoin
-  strokeType: 0 | 1 | 2
+  strokeType: 0
 }
 
 /** Full stroke data including storage fields */
@@ -111,7 +111,7 @@ export interface StrokeData extends FillData {
   scaleWithFont: boolean
   lineCap: CanvasLineCap
   lineJoin: CanvasLineJoin
-  strokeType: 0 | 1 | 2
+  strokeType: 0
 }
 
 // ============================================================================

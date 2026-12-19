@@ -5,26 +5,21 @@ import Tooltip from '@mui/material/Tooltip'
 import { FunctionComponent } from 'react'
 import ColorInput from 'src/app/components/ColorInput'
 import UnitField from 'src/app/components/UnitField'
-import {
-  setInnerShadowBlur,
-  setInnerShadowScaleWithFont,
-  setInnerShadowColor,
-  setInnerShadowOffsetX,
-  setInnerShadowOffsetY,
-  setUseInnerShadow,
-  useInnerShadow,
-  useInnerShadowEnabled,
-} from 'src/store/legend'
+import { applyEffectDraft, setEffectDraft, setEffectEnabled, useEffectDirty, useEffectDraft } from 'src/store/legend/stores/effectDraftStore'
 
 import RightBarSection from './RightBarSection'
 
 const InnerShadowConfig: FunctionComponent = () => {
-  const innerShadowEnabled = useInnerShadowEnabled()
-  const innerShadow = useInnerShadow()
+  const innerShadowEnabled = useEffectDraft('useInnerShadow')
+  const innerShadow = useEffectDraft('innerShadow')
+  const dirty = useEffectDirty('innerShadow')
 
   return (
     <RightBarSection
       enabled={innerShadowEnabled}
+      onApply={() => applyEffectDraft('innerShadow')}
+      applyDisabled={!dirty}
+      applyLabel='Inner Shadow'
       title={
         <FormControlLabel
           onClick={(event) => event.stopPropagation()}
@@ -33,7 +28,7 @@ const InnerShadowConfig: FunctionComponent = () => {
             <Switch
               size='small'
               checked={innerShadowEnabled}
-              onChange={(e) => setUseInnerShadow(e.target.checked)}
+              onChange={(e) => setEffectEnabled('innerShadow', e.target.checked)}
             />
           }
           label='Inner Shadow'
@@ -57,28 +52,28 @@ const InnerShadowConfig: FunctionComponent = () => {
             label='X'
             value={innerShadow?.offsetX ?? 0}
             disabled={!innerShadowEnabled}
-            onChange={setInnerShadowOffsetX}
+            onChange={(value) => setEffectDraft('innerShadow', { offsetX: value })}
           />
           <UnitField
             label='Y'
             value={innerShadow?.offsetY ?? 0}
             disabled={!innerShadowEnabled}
-            onChange={setInnerShadowOffsetY}
+            onChange={(value) => setEffectDraft('innerShadow', { offsetY: value })}
           />
           <UnitField
             label='Blur'
             value={innerShadow?.blur ?? 0}
             disabled={!innerShadowEnabled}
             min={0}
-            onChange={setInnerShadowBlur}
+            onChange={(value) => setEffectDraft('innerShadow', { blur: value })}
           />
           <Tooltip title='Color'>
             <Box sx={{ flex: '0 0 auto', display: 'flex' }}>
-              <ColorInput color={innerShadow?.color || ''} onChange={setInnerShadowColor} />
+              <ColorInput color={innerShadow?.color || ''} onChange={(value) => setEffectDraft('innerShadow', { color: value })} />
             </Box>
           </Tooltip>
           <FormControlLabel
-            control={<Switch size='small' checked={innerShadow.scaleWithFont} onChange={(event) => setInnerShadowScaleWithFont(event.target.checked)} />}
+            control={<Switch size='small' checked={innerShadow.scaleWithFont} onChange={(event) => setEffectDraft('innerShadow', { scaleWithFont: event.target.checked })} />}
             label='Scale'
             title='Scale inner shadow blur and offsets with font size'
             sx={{ m: 0, flex: '0 0 auto', '& .MuiFormControlLabel-label': { fontSize: '0.75rem' } }}

@@ -54,7 +54,6 @@ export {
   setStrokeWidth,
   setStrokeLineCap,
   setStrokeLineJoin,
-  setStrokeType,
   setStrokeFillType,
   setStrokeColor,
   setStrokeGradientType,

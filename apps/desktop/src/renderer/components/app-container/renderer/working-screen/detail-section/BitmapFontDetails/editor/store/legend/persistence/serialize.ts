@@ -204,7 +204,7 @@ function serializeStroke(stroke: StrokeData): IFill {
     width: stroke.width,
     lineCap: stroke.lineCap,
     lineJoin: stroke.lineJoin,
-    strokeType: stroke.strokeType,
+    strokeType: 0,
   }
 }
 
@@ -261,7 +261,7 @@ function serializeStyle(): IStyle {
     shadow: serializeShadow(style.shadow),
     useInnerShadow: style.useInnerShadow,
     innerShadow: serializeShadow(style.innerShadow),
-    render: { mode: 0 },
+    render: { mode: styleStore$.outputFont.composit.get() ? 1 : 0 },
   }
 }
 

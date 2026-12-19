@@ -91,7 +91,7 @@ export interface StyleData {
 export interface StyleStoreState {
   style: StyleData
   globalAdjustMetric: MetricData
-  outputFont: { size: number; lineHeight: number; sizeRange: [number, number] }
+  outputFont: { size: number; lineHeight: number; sizeRange: [number, number]; composit: boolean }
 }
 
 // ============================================================================
@@ -197,7 +197,7 @@ function createDefaultStyle(): StyleData {
 export const styleStore$ = observable<StyleStoreState>({
   style: createDefaultStyle(),
   globalAdjustMetric: createDefaultMetric(),
-  outputFont: { size: 72, lineHeight: 90, sizeRange: [72, 72] },
+  outputFont: { size: 72, lineHeight: 90, sizeRange: [72, 72], composit: false },
 })
 
 // Track whether lineHeight has been manually set by the user.
@@ -420,6 +420,10 @@ export function setOutputFontSize(size: number): void {
   })
 }
 
+export function setCompositFont(composit: boolean): void {
+  styleStore$.outputFont.composit.set(composit)
+}
+
 export function setOutputLineHeight(lineHeight: number): void {
   styleStore$.outputFont.lineHeight.set(Math.max(1, Math.round(lineHeight)))
 }
@@ -497,10 +501,6 @@ export function setStrokeLineCap(lineCap: CanvasLineCap): void {
 
 export function setStrokeLineJoin(lineJoin: CanvasLineJoin): void {
   styleStore$.style.stroke.lineJoin.set(lineJoin)
-}
-
-export function setStrokeType(strokeType: 0 | 1 | 2): void {
-  styleStore$.style.stroke.strokeType.set(strokeType)
 }
 
 // Stroke fill setters (delegate to factory)
@@ -684,6 +684,7 @@ export function initializeStyleStore(data: Partial<StyleStoreState>): void {
           }
         }
       }
+      newStyle.stroke.strokeType = 0
       if (data.style.shadow) {
         newStyle.shadow = { ...currentStyle.shadow, ...data.style.shadow }
       }
@@ -732,7 +733,7 @@ export function resetStyleStore(): void {
   batch(() => {
     styleStore$.style.set(createDefaultStyle())
     styleStore$.globalAdjustMetric.set(createDefaultMetric())
-    styleStore$.outputFont.set({ size: 72, lineHeight: 90, sizeRange: [72, 72] })
+    styleStore$.outputFont.set({ size: 72, lineHeight: 90, sizeRange: [72, 72], composit: false })
   })
 }
 
