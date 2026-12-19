@@ -26,7 +26,6 @@
     "@mui/icons-material": "^7.3.2",
     "@mui/material": "^7.3.2",
     "@sentry/react": "^9.39.0",
-    "@snowb/atlas-core": "1.3.0",
     "@snowb/browser-core": "1.3.0",
     "@snowb/export-core": "1.3.0",
     "@snowb/font-core": "1.3.0",

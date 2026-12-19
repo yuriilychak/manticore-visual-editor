@@ -102,7 +102,7 @@ const BitmapFontDetails: FC<{ item: ProjectContent }> = ({ item }) => {
         </DialogTitle>
         <DialogContent sx={{ display: 'flex', flex: 1, minHeight: 0, overflow: 'hidden', p: '0 8px !important', position: 'relative' }}>
           {editorOpen && (
-            <BitmapFontApp embeddedProject={editorProject ?? undefined} isLoading={!editorReady} loadingLabel={t('bitmapFont.editorLoading')} onReady={markEditorReady} onSave={saveEditor} ref={appRef} waitingForProject={!editorProject} />
+            <BitmapFontApp embeddedProject={editorProject} isLoading={!editorReady} loadingLabel={t('bitmapFont.editorLoading')} onReady={markEditorReady} onSave={saveEditor} ref={appRef} waitingForProject={!editorProject} />
           )}
         </DialogContent>
         <DialogActions sx={{ borderTop: 1, borderColor: 'divider', px: 3, py: 1.5 }}>

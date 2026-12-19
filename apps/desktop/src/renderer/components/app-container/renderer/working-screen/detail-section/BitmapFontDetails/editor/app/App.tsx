@@ -44,7 +44,7 @@ export type EmbeddedBitmapFontProject = {
 export type BitmapFontAppHandle = { save: () => Promise<void> }
 
 type AppProps = {
-  embeddedProject?: EmbeddedBitmapFontProject
+  embeddedProject: EmbeddedBitmapFontProject | null
   isLoading?: boolean
   loadingLabel?: string
   onReady?: () => void

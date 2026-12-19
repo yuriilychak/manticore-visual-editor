@@ -1,5 +1,4 @@
 import { batch, opaqueObject } from '@legendapp/state'
-import { isPackingCancelled as isCancelError } from '@snowb/atlas-core'
 import type { AdaptedFont } from '@snowb/font-core'
 import {
   getFontGlyphs,
@@ -7,7 +6,7 @@ import {
   type GlyphRenderConfig,
 } from '@snowb/font-renderer'
 import { composeCanvas, type DrawCommand } from 'src/utils/canvasComposition'
-import { PackingEngine } from 'src/utils/PackingEngine'
+import { PackingEngine, isPackingCancelled as isCancelError } from 'src/utils/PackingEngine'
 
 import { MAX_ATLAS_SIZE } from '../atlasLimits'
 import { DEBUG_CONFIG, PERFORMANCE_THRESHOLDS } from '../config'

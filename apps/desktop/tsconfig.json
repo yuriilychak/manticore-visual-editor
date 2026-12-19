@@ -18,7 +18,6 @@
       "@manticore/project/types": ["../../packages/project/src/types.ts"],
       "@manticore/project/constants": ["../../packages/project/src/constants.ts"],
       "@manticore/project/image-polygon-settings": ["../../packages/project/src/image-polygon-settings.ts"],
-      "@snowb/atlas-core": ["../../packages/bitmap-fonts/atlas-core/src/index.ts"],
       "@snowb/browser-core": ["../../packages/bitmap-fonts/browser-core/src/index.ts"],
       "@snowb/font-core": ["../../packages/bitmap-fonts/font-core/src/index.ts"],
       "@snowb/font-renderer": ["../../packages/bitmap-fonts/font-renderer/src/index.ts"],

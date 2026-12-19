@@ -8,7 +8,6 @@
     "packages/project",
     "packages/texture/*/adapter",
     "packages/texture/*/core",
-    "packages/bitmap-fonts/atlas-core",
     "packages/bitmap-fonts/browser-core",
     "packages/bitmap-fonts/export-core",
     "packages/bitmap-fonts/font-core",

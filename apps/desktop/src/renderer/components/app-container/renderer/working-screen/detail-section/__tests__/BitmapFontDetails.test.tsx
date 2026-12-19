@@ -11,7 +11,7 @@ jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) =>
 jest.mock('../BitmapFontDetails/editor/app/App', () => {
   const React = jest.requireActual<typeof import('react')>('react');
   const MockBitmapFontApp = React.forwardRef(({ embeddedProject, isLoading, loadingLabel, onReady, onSave }: {
-    embeddedProject?: { name: string; fonts: unknown[]; data: ArrayBuffer | null };
+    embeddedProject: { name: string; fonts: unknown[]; data: ArrayBuffer | null } | null;
     isLoading: boolean;
     loadingLabel: string;
     onReady: () => void;

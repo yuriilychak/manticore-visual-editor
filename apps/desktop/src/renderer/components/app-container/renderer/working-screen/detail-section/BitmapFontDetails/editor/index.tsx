@@ -69,7 +69,7 @@ createRoot(document.getElementById('root') as HTMLElement, {
   onCaughtError: handleCaughtError,
   onUncaughtError: handleUncaughtError,
   onRecoverableError: handleRecoverableError,
-}).render(<App />)
+}).render(<App embeddedProject={null} />)
 
 serviceWorkerRegistration.register({
   onUpdate(registration) {
