@@ -1,6 +1,5 @@
-import { readFile } from '@snowb/browser-core'
 import React, { FunctionComponent, useState } from 'react'
-import { addImages, type ImageFileInfo } from 'src/store/legend'
+import { addImages } from 'src/store/legend'
 
 import AddIcon from '@mui/icons-material/Add'
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
@@ -23,11 +22,7 @@ const LayerBox: FunctionComponent = () => {
     }
     Promise.all(
       list.map((file) =>
-        readFile(file).then((buffer) => {
-          if (!buffer || typeof buffer === 'string') {
-            return null
-          }
-
+        file.arrayBuffer().then((buffer) => {
           const matched = file.name.match(/(\S)\.[a-zA-Z0-9]+$/i)
           return {
             letter: matched ? matched[1] : '',
@@ -39,7 +34,7 @@ const LayerBox: FunctionComponent = () => {
       ),
     )
       .then((fileList) => {
-        addImages(fileList.filter((f) => f) as ImageFileInfo[])
+        addImages(fileList)
       })
       .catch((error) => {
         console.error('Failed to load image files:', error)

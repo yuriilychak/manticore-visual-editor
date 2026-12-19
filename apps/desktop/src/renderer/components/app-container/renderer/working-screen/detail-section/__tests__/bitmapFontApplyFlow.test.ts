@@ -1,6 +1,6 @@
 import { jest } from '@jest/globals'
 import { createCanvas } from '@napi-rs/canvas'
-import { getTrimImageInfo } from '@snowb/browser-core'
+import { TrimInfo } from '@snowb/browser-core'
 
 import { addImages, applyImageGlyphConfig } from '../BitmapFontDetails/editor/store/legend/actions/glyphActions'
 import { addGlyphGroup, applyGlyphGroup } from '../BitmapFontDetails/editor/store/legend/actions/glyphGroupActions'
@@ -9,7 +9,7 @@ import { createGlyphGroup } from '../BitmapFontDetails/editor/store/legend/glyph
 import { createImageGlyph, glyphStore$ } from '../BitmapFontDetails/editor/store/legend/glyphStore'
 import { projectStore$ } from '../BitmapFontDetails/editor/store/legend/projectStore'
 
-jest.mock('@snowb/browser-core', () => ({ getTrimImageInfo: jest.fn() }))
+jest.mock('@snowb/browser-core', () => ({ TrimInfo: jest.fn() }))
 jest.mock('../BitmapFontDetails/editor/store/legend/config', () => ({ DEBUG_CONFIG: { logBatchUpdates: false }, PERFORMANCE_THRESHOLDS: {} }))
 jest.mock('../BitmapFontDetails/editor/store/legend/actions/packingActions', () => ({ packStyle: jest.fn(), throttlePack: jest.fn() }))
 jest.mock('../BitmapFontDetails/editor/store/legend/stores/styleStore', () => ({ setFontSizeRange: jest.fn() }))
@@ -51,7 +51,16 @@ test('new image waits for Apply and then updates its character and offsets toget
 
 test('imported image is staged without regenerating the atlas', async () => {
   const source = createCanvas(2, 2)
-  jest.mocked(getTrimImageInfo).mockReturnValue({ canvas: source as unknown as OffscreenCanvas, width: 2, height: 2, trimOffsetLeft: 0, trimOffsetTop: 0 })
+  jest.mocked(TrimInfo).mockImplementation(
+    () =>
+      ({
+        canvas: source as unknown as OffscreenCanvas,
+        width: 2,
+        height: 2,
+        trimOffsetLeft: 0,
+        trimOffsetTop: 0,
+      }) as unknown as jest.Mocked<TrimInfo>,
+  )
   const originalImage = global.Image
   const originalCreateObjectURL = URL.createObjectURL
   const originalRevokeObjectURL = URL.revokeObjectURL

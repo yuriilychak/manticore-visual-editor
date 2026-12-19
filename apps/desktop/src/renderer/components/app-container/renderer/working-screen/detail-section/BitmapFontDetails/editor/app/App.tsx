@@ -1,5 +1,5 @@
 import type { BitmapFontImageAsset } from '@manticore/project'
-import { clearFontFaces } from '@snowb/browser-core'
+import { FontCache } from '@snowb/browser-core'
 import { extractTtfFromTtc, isTtcFile } from '@snowb/font-core/ttc'
 import { SnackbarProvider } from 'notistack'
 import { forwardRef, useCallback, useEffect, useImperativeHandle } from 'react'
@@ -85,7 +85,7 @@ const App = forwardRef<BitmapFontAppHandle, AppProps>(function App({ embeddedPro
           if (cancelled) return
           await initializeProject({ name, deferPack: true })
           if (cancelled) return
-          clearFontFaces()
+          FontCache.instance.clear()
           resetStyleStore()
           if (data) {
             const decoded = conversion(data) as DecodedProject

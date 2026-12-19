@@ -26,7 +26,7 @@ import {
   getFontBaselinesFromCanvas,
   getFontBaselinesFromMetrics,
 } from '@snowb/font-core'
-import { updateFontFace } from '@snowb/browser-core'
+import { FontCache } from '@snowb/browser-core'
 
 import { createFillSetters, resetPatternImages } from './styleSetterFactory'
 
@@ -328,7 +328,7 @@ export async function addFont(
 
   const fonts = styleStore$.style.font.fonts.get()
   // Attached assets may contain the same internal family name. Give each face
-  // a distinct CSS family so both remain available to the selector and renderer.
+  // a distinct browser family so both remain available to the selector and renderer.
   const family = source ? `${parsedFamily} [asset ${source.index}]` : parsedFamily
   const hasFont = fonts.some((fontResource) => fontResource.family === family)
 
@@ -352,17 +352,12 @@ export async function addFont(
     }
   }
 
-  // Note: Do NOT revoke the Object URL here. The CSS @font-face rule
-  // references it via src: url(...), and the browser needs it valid for
-  // the entire font lifetime. The URL is cleaned up on page unload.
   const isVariable = !!variationAxes
-  const url = URL.createObjectURL(new Blob([fontBuffer]))
-  await updateFontFace(family, url, isVariable)
+  await FontCache.instance.load(family, fontBuffer, isVariable)
 
   // Re-check after async operation to prevent concurrent duplicates.
   const currentFonts = styleStore$.style.font.fonts.get()
   if (currentFonts.find((f) => f.family === family)) {
-    URL.revokeObjectURL(url)
     throw new Error('Font already exists.')
   }
 

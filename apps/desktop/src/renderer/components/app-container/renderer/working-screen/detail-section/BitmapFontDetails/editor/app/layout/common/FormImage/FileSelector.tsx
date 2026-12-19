@@ -1,7 +1,6 @@
 import Box from '@mui/material/Box'
 import { useTheme } from '@mui/material/styles'
 import React, { FunctionComponent } from 'react'
-import { readFile } from '@snowb/browser-core'
 
 interface FileSelectorProps {
   src: string
@@ -17,10 +16,8 @@ const FileSelector: FunctionComponent<FileSelectorProps> = (
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>): void => {
     if (!e.target.files) return
     if (e.target.files.length > 0) {
-      readFile(e.target.files[0])
-        .then((buffer) => {
-          if (buffer instanceof ArrayBuffer) onChange(buffer)
-        })
+      e.target.files[0].arrayBuffer()
+        .then(onChange)
         .catch((error) => {
           console.error('Failed to read file:', error)
         })

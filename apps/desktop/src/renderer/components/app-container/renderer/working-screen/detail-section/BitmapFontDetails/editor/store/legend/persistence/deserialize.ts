@@ -11,7 +11,7 @@
  * - Initialize pattern texture images
  */
 import { batch, opaqueObject } from '@legendapp/state'
-import { getTrimImageInfo, updateFontFace } from '@snowb/browser-core'
+import { FontCache, TrimInfo } from '@snowb/browser-core'
 import { type AdaptedFont,createAdaptedFont } from '@snowb/font-core'
 import { uint8ArrayToArrayBuffer } from '@snowb/project-codec'
 import type { IProject } from 'src/file/conversion/fileTypes/sbf/proto/1.3.0/project'
@@ -419,12 +419,7 @@ async function deserializeFontResources(
           ? opentype.variationInstances
           : undefined
 
-      // Register font face
-      // Note: Do NOT revoke the Object URL here. The CSS @font-face rule
-      // references it via src: url(...), and the browser needs it valid for
-      // the entire font lifetime. The URL is cleaned up on page unload.
-      const url = URL.createObjectURL(new Blob([buffer]))
-      await updateFontFace(family, url, !!variationAxes)
+      await FontCache.instance.load(family, buffer, !!variationAxes)
 
       return {
         font: opaqueObject(buffer),
@@ -686,7 +681,7 @@ export async function initializeImageGlyphSources(): Promise<void> {
       img.onload = async () => {
         try {
           // Apply trim to match glyphActions.initializeImageGlyph behavior
-          const trimInfo = getTrimImageInfo(img)
+          const trimInfo = new TrimInfo(img)
           const hasContent = trimInfo.width > 0 && trimInfo.height > 0
           const previewUrl = URL.createObjectURL(await trimInfo.canvas.convertToBlob())
 

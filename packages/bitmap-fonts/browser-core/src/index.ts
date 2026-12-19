@@ -1,5 +1,2 @@
-export { default as getTrimImageInfo } from './getTrimImageInfo.js'
-export type { TrimInfo } from './types.js'
-export { default as readFile } from './readFile.js'
-export { default as updateFontFace } from './updateFontFace.js'
-export { clearFontFaces } from './updateFontFace.js'
+export { default as TrimInfo } from './TrimInfo.js'
+export { default as FontCache } from './FontCache.js'

@@ -1,5 +1,5 @@
 import { batch, opaqueObject } from '@legendapp/state'
-import { getTrimImageInfo } from '@snowb/browser-core'
+import { TrimInfo } from '@snowb/browser-core'
 
 import { getGroupsText, includeCharactersInLatin } from '../glyphGroups'
 import {
@@ -223,7 +223,7 @@ async function initializeImageGlyphOffStore(
     image.onload = async () => {
       try {
         const { naturalWidth, naturalHeight } = image
-        const trimInfo = getTrimImageInfo(image)
+        const trimInfo = new TrimInfo(image)
         const previewUrl = URL.createObjectURL(await trimInfo.canvas.convertToBlob())
 
         imageGlyph.naturalWidth = naturalWidth

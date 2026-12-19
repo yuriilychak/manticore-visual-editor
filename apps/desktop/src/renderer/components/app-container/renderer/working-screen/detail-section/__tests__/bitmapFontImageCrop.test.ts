@@ -1,6 +1,6 @@
 import { expect, jest, test } from '@jest/globals'
 import { findAlphaBounds } from 'image-polygonizer/alpha-bounds'
-import getTrimImageInfo from '../../../../../../../../../../packages/bitmap-fonts/browser-core/src/getTrimImageInfo'
+import TrimInfo from '../../../../../../../../../../packages/bitmap-fonts/browser-core/src/TrimInfo'
 
 test('transparent top and left margins move content into the cropped canvas', () => {
   const pixels = new Uint8ClampedArray(4 * 3 * 4)
@@ -15,8 +15,11 @@ test('transparent top and left margins move content into the cropped canvas', ()
   Object.defineProperty(globalThis, 'OffscreenCanvas', { configurable: true, value: MockOffscreenCanvas })
 
   try {
-    const result = getTrimImageInfo({ naturalWidth: 4, naturalHeight: 3 } as HTMLImageElement)
-    expect(result).toMatchObject({ width: 2, height: 2, trimOffsetLeft: -2, trimOffsetTop: -1 })
+    const result = new TrimInfo({ naturalWidth: 4, naturalHeight: 3 } as HTMLImageElement)
+    expect(result.width).toBe(2)
+    expect(result.height).toBe(2)
+    expect(result.trimOffsetLeft).toBe(-2)
+    expect(result.trimOffsetTop).toBe(-1)
     expect(result.canvas.width).toBe(2)
     expect(result.canvas.height).toBe(2)
     expect(drawImage).toHaveBeenLastCalledWith(expect.anything(), -2, -1)
