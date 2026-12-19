@@ -16,7 +16,15 @@
  */
 
 export type { IRectangle, IOption } from './types';
-export { packRectangles, type PackRectangle, type PackedRectangle } from './rectangles';
+export {
+    packAuto,
+    packRectangles,
+    type PackableRectangle,
+    type PackedRectangle,
+    type PackingProgressCallback,
+    type PackingResult,
+    type PackRectangle
+} from './rectangles';
 export {
     serializeOptions,
     serializeInputRects,

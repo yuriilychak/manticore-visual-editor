@@ -1,4 +1,4 @@
-import { type PackableRectangle,packAuto } from '@snowb/atlas-core'
+import { type PackableRectangle,packAuto } from 'maxrects-packer/rectangles'
 import type { ExportGlyphData, ExportProjectData } from '@snowb/export-core'
 import { renderGlyphGroups } from 'src/store/legend/actions/packingActions'
 import { MAX_ATLAS_SIZE } from 'src/store/legend/atlasLimits'

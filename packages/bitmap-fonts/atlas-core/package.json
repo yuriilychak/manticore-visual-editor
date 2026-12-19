@@ -10,7 +10,6 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@snowb/model": "1.3.0",
-    "maxrects-packer": "file:../../texture/maxrects-packer/adapter"
+    "@snowb/model": "1.3.0"
   }
 }

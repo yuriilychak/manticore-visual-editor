@@ -1,4 +1,4 @@
-import { packAuto, type PackableRectangle } from '@snowb/atlas-core'
+import { packAuto, type PackableRectangle } from 'maxrects-packer/rectangles'
 
 interface Rectangle extends PackableRectangle {
   width: number

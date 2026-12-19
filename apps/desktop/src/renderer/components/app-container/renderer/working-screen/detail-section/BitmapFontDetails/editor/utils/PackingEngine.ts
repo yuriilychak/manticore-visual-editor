@@ -6,9 +6,11 @@
 import {
   Semaphore,
   isPackingCancelled,
+} from '@snowb/atlas-core'
+import {
   type PackingProgressCallback,
   type PackingResult as AtlasPackingResult,
-} from '@snowb/atlas-core'
+} from 'maxrects-packer/rectangles'
 import { autoPackerWorkerPool } from 'src/utils/AutoPackerWorkerPool'
 
 // ============================================================================

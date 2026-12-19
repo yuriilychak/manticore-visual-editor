@@ -1,5 +1,5 @@
 import { afterEach, expect, jest, test } from '@jest/globals'
-import { packAuto } from '@snowb/atlas-core'
+import { packAuto } from 'maxrects-packer/rectangles'
 import { batchUpdateGlyphPositions, createFontGlyph, createImageGlyph, getGlyphList, getRectangleList, glyphStore$ } from '../BitmapFontDetails/editor/store/legend/glyphStore'
 import { layoutStore$ } from '../BitmapFontDetails/editor/store/legend/stores/layoutStore'
 

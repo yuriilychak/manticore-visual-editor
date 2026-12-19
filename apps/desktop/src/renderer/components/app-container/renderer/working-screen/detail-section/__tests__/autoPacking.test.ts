@@ -1,5 +1,5 @@
 import { expect, test } from '@jest/globals'
-import { packAuto } from '../../../../../../../../../../packages/bitmap-fonts/atlas-core/src/packing'
+import { packAuto } from 'maxrects-packer/rectangles'
 
 test('automatic MaxRects packing fits a power-of-two square without overlaps', () => {
   const rectangles = [
