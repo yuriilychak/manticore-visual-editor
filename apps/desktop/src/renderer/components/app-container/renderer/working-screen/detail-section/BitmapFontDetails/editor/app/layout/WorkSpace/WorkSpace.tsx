@@ -50,7 +50,7 @@ const WorkSpace: FunctionComponent<{ embedded?: boolean }> = ({ embedded = false
             ))}
           </Tabs>
         ) : <ProjectTabs />}
-        <MainView font={font} error={error} atlasIndex={Math.max(0, atlasIndex)} />
+        <MainView font={font} error={error} atlasIndex={Math.max(0, atlasIndex)} atlasName={activeAtlas} />
       </Box>
       <Preview font={font} error={error} />
     </Box>

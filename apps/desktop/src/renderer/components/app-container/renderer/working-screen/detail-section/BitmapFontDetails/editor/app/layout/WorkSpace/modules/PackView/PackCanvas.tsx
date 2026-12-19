@@ -13,6 +13,7 @@ import useWheel from 'src/app/hooks/useWheel'
 import { zoomAtPoint } from 'src/app/hooks/zoomAtPoint'
 import { darkBgPixel, lightBgPixel } from 'src/app/theme/bgPixel'
 import { MAX_ATLAS_SIZE } from 'src/store/legend/atlasLimits'
+import { isAtlasRegenerating } from 'src/store/legend/actions/packingActions'
 import type { CanvasSource } from 'src/store/legend/types'
 import {
   setTransform,
@@ -23,10 +24,12 @@ import {
   useUiTransform,
 } from 'src/store/legend'
 
-const PackCanvas: FunctionComponent<{ atlas: CanvasSource | null }> = ({ atlas }) => {
+const PackCanvas: FunctionComponent<{ atlas: CanvasSource | null; atlasName: string }> = ({ atlas, atlasName }) => {
   const isDarkBg = useIsDarkBg()
   const isPacking = useIsPacking()
   const isRenderingGlyphs = useIsRenderingGlyphs()
+  const atlasIsPacking = isPacking && isAtlasRegenerating(atlasName)
+  const atlasIsRendering = isRenderingGlyphs && isAtlasRegenerating(atlasName)
   const packFailed = usePackFailed()
   const { scale, offsetX, offsetY } = useUiTransform()
   const packWidth = atlas?.width ?? 0
@@ -86,7 +89,7 @@ const PackCanvas: FunctionComponent<{ atlas: CanvasSource | null }> = ({ atlas }
 
   useEffect(() => {
     if (
-      isPacking ||
+      atlasIsPacking ||
       packFailed ||
       packWidth > MAX_ATLAS_SIZE ||
       !packWidth ||
@@ -121,7 +124,7 @@ const PackCanvas: FunctionComponent<{ atlas: CanvasSource | null }> = ({ atlas }
     }
   }, [
     atlas,
-    isPacking,
+    atlasIsPacking,
     packFailed,
     packWidth,
     packHeight,
@@ -195,7 +198,7 @@ const PackCanvas: FunctionComponent<{ atlas: CanvasSource | null }> = ({ atlas }
             )
           })}
       </Box>
-      {(isPacking || isRenderingGlyphs) && (
+      {(atlasIsPacking || atlasIsRendering) && (
         <Box
           aria-label='Regenerating atlas'
           role='status'

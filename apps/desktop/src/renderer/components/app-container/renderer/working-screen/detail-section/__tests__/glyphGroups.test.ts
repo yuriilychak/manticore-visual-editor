@@ -11,9 +11,9 @@ test('preset and custom groups own each character only once', () => {
   expect(CHARSET_PRESETS.Cyrillic).toContain('Ж')
 
   const custom = addGroup(groups, 'My symbols')
-  const updated = updateGroupText(custom, 'My symbols', 'AΑ★')
-  expect(updated[2].text).toBe('★')
-  expect(getGroupsText(updated)).toContain('★')
+  const updated = updateGroupText(custom, 'My symbols', 'AΑ★😀😃😀')
+  expect(updated[2].text).toBe('★😀😃')
+  expect(getGroupsText(updated)).toContain('★😀😃')
   expect(updated.filter((group) => group.text.includes('A'))).toHaveLength(1)
 })
 

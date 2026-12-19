@@ -47,17 +47,17 @@ export interface MetricAdjustment {
  * Set project text and synchronize glyphs.
  * This is the main entry point for text changes.
  */
-export function setText(newText: string): void {
+export function setText(newText: string, changedGroupName?: string): void {
   const oldText = getProjectText()
   setProjectText(newText)
-  syncGlyphsWithTextChange(oldText)
+  syncGlyphsWithTextChange(oldText, changedGroupName)
 }
 
 /**
  * Synchronize glyphs based on text change.
  * Uses Set-based O(n) diff algorithm to add new glyphs and remove obsolete ones.
  */
-export function syncGlyphsWithTextChange(oldText: string = ''): void {
+export function syncGlyphsWithTextChange(oldText: string = '', changedGroupName?: string): void {
   const currentText = getProjectText()
 
   const currentSet = new Set(currentText)
@@ -73,7 +73,7 @@ export function syncGlyphsWithTextChange(oldText: string = ''): void {
         }
       })
     })
-    packStyle()
+    packStyle(changedGroupName)
     return
   }
 
@@ -94,6 +94,7 @@ export function syncGlyphsWithTextChange(oldText: string = ''): void {
   })
 
   if (toAdd.length === 0 && toRemove.length === 0) {
+    if (changedGroupName) packStyle(changedGroupName)
     return
   }
 
@@ -109,7 +110,7 @@ export function syncGlyphsWithTextChange(oldText: string = ''): void {
     })
   })
 
-  packStyle()
+  packStyle(changedGroupName)
 }
 
 export function initializeGlyphsFromText(text: string): void {

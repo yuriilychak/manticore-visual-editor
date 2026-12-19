@@ -66,3 +66,32 @@ test('combined atlas uses each size level’s own image source', async () => {
     createElement.mockRestore()
   }
 })
+
+test('combined atlas reuses an unchanged charset page', async () => {
+  const latin = createCanvas(1, 1)
+  const oldSymbol = createCanvas(1, 1)
+  const newSymbol = createCanvas(1, 1)
+  latin.getContext('2d').fillRect(0, 0, 1, 1)
+  oldSymbol.getContext('2d').fillRect(0, 0, 1, 1)
+  newSymbol.getContext('2d').fillRect(0, 0, 1, 1)
+  const groups = [createGlyphGroup('Latin', 'A'), { ...createGlyphGroup('Symbols', '★'), useOwnAtlas: true }]
+  const level = {
+    layout: { padding: 0, spacing: 0 },
+    glyphList: [
+      { letter: 'A', width: 1, height: 1, x: 0, y: 0, page: 0 },
+      { letter: '★', width: 1, height: 1, x: 0, y: 0, page: 0 },
+    ],
+    packCanvases: [],
+  } as unknown as ExportProjectData
+  const first = await combineMipAtlases([level], groups, [new Map([
+    ['A', latin as unknown as HTMLCanvasElement],
+    ['★', oldSymbol as unknown as HTMLCanvasElement],
+  ])])
+  const second = await combineMipAtlases([level], groups, [new Map([
+    ['A', latin as unknown as HTMLCanvasElement],
+    ['★', newSymbol as unknown as HTMLCanvasElement],
+  ])], { atlases: first.atlases, pages: new Set([0]) })
+
+  expect(second.atlases[0]).toBe(first.atlases[0])
+  expect(second.atlases[1]).not.toBe(first.atlases[1])
+})

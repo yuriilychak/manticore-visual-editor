@@ -16,6 +16,7 @@ import {
   batchUpdateGlyphPositions,
   getGlyphForLetter,
   getGlyphList,
+  getPackCanvases,
   getRectangleList,
   getSourceCanvas,
   glyphStore$,
@@ -59,6 +60,26 @@ import type { CanvasSource, GlyphInfoUpdate, ImageGlyphData, TextRectangle } fro
 let packingEngine: PackingEngine | null = null
 let packingAbortController: AbortController | null = null
 let glyphRenderingAbortController: AbortController | null = null
+type GroupRender = ReturnType<typeof getFontGlyphs>
+let baseGroupRenders = new Map<string, { letters: string; render: GroupRender }>()
+const pendingRenderGroups = new Set<string>()
+let fullRenderRequired = true
+type PageResult = { pageIndex: number; list: TextRectangle[]; maxWidth: number; maxHeight: number }
+let lastPackedPages: { keys: Array<string | null>; inputs: string[]; results: PageResult[] } | null = null
+let pendingGroupChanges: Set<string> | null = null
+let packIsScheduled = false
+let regeneratingAtlasNames: Set<string> | null = null
+
+function atlasNamesForGroups(names: ReadonlySet<string>, groups: GlyphGroup[]): Set<string> {
+  return new Set(Array.from(names, (name) => {
+    const group = groups.find((candidate) => candidate.name === name)
+    return group?.useOwnAtlas && group.name !== 'Latin' ? group.name : 'Latin'
+  }))
+}
+
+export function isAtlasRegenerating(name: string): boolean {
+  return regeneratingAtlasNames === null || regeneratingAtlasNames.has(name)
+}
 
 export function initPackingEngine(): void {
   if (!packingEngine) {
@@ -77,6 +98,17 @@ function getPackingEngine(): PackingEngine {
 }
 
 export function destroyPackingEngine(): void {
+  pendingRenderGroups.clear()
+  fullRenderRequired = true
+  lastPackedPages = null
+  pendingGroupChanges = null
+  packIsScheduled = false
+  regeneratingAtlasNames = null
+  for (const { render } of baseGroupRenders.values()) {
+    render.canvas.width = 0
+    render.canvas.height = 0
+  }
+  baseGroupRenders.clear()
   if (packingEngine) {
     packingEngine.cancelPacking()
     packingEngine.destroy()
@@ -94,7 +126,7 @@ export function destroyPackingEngine(): void {
   }
 }
 
-export function pack(): void {
+export function pack(changedGroups: ReadonlySet<string> | null = null): void {
   const engine = getPackingEngine()
 
   engine.cancelPacking()
@@ -104,8 +136,6 @@ export function pack(): void {
   }
 
   packingAbortController = new AbortController()
-  setPackingState(true)
-  setPackFailed(false)
 
   const { padding } = getPackingParams()
   const text = getProjectText()
@@ -121,9 +151,35 @@ export function pack(): void {
   const pageByLetter = getAtlasPageByLetter(groups)
   const pageGroups = Array.from({ length: ownGroups.length + 1 }, () => [] as TextRectangle[])
   for (const rectangle of validList) pageGroups[pageByLetter.get(rectangle.letter) ?? 0].push(rectangle)
-  const nonemptyPages = pageGroups.filter((group) => group.length > 0)
-  if (nonemptyPages.length === 0) nonemptyPages.push([])
-  const pageCount = nonemptyPages.length
+  const pages = pageGroups.map((rectangles, index) => ({
+    rectangles,
+    key: index === 0 ? null : ownGroups[index - 1].name,
+  })).filter((page) => page.rectangles.length > 0)
+  if (pages.length === 0) pages.push({ rectangles: [], key: null })
+  const nonemptyPages = pages.map((page) => page.rectangles)
+  const pageKeys = pages.map((page) => page.key)
+  const pageInputs = nonemptyPages.map((rectangles) => JSON.stringify(rectangles.map(({ letter, type, uid, width, height }) => [letter, type, uid, width, height])))
+  const pageCount = pages.length
+  const canReuse = changedGroups !== null && lastPackedPages?.keys.length === pageCount &&
+    pageKeys.every((key, index) => key === lastPackedPages?.keys[index]) &&
+    getPackCanvases().length === pageCount
+  regeneratingAtlasNames = canReuse && changedGroups
+    ? atlasNamesForGroups(changedGroups, groups)
+    : null
+  const reusedPages = new Map<number, PageResult>()
+  if (canReuse && lastPackedPages) {
+    const dirtyKeys = new Set(Array.from(atlasNamesForGroups(changedGroups, groups), (name) => name === 'Latin' ? null : name))
+    pageKeys.forEach((key, index) => {
+      if (!dirtyKeys.has(key) && pageInputs[index] === lastPackedPages!.inputs[index]) {
+        reusedPages.set(index, lastPackedPages!.results[index])
+      }
+    })
+    pageKeys.forEach((key, index) => {
+      if (!reusedPages.has(index)) regeneratingAtlasNames?.add(key ?? 'Latin')
+    })
+  }
+  setPackingState(true)
+  setPackFailed(false)
   layoutStore$.layout.page.set(pageCount)
 
   if (DEBUG_CONFIG.logBatchUpdates) {
@@ -134,12 +190,14 @@ export function pack(): void {
 
   resetGlyphPages()
 
-  executePacking(nonemptyPages, pageCount)
+  executePacking(nonemptyPages, pageKeys, pageInputs, reusedPages)
 }
 
 async function executePacking(
   pageGroups: TextRectangle[][],
-  pageCount: number,
+  pageKeys: Array<string | null>,
+  pageInputs: string[],
+  reusedPages: Map<number, PageResult>,
 ): Promise<void> {
   const engine = getPackingEngine()
   const signal = packingAbortController?.signal
@@ -149,20 +207,29 @@ async function executePacking(
       return
     }
 
-    const results = await engine.startPacking(pageGroups)
+    const changedIndices = pageGroups.flatMap((_, index) => reusedPages.has(index) ? [] : [index])
+    const results = changedIndices.length > 0
+      ? await engine.startPacking(changedIndices.map((index) => pageGroups[index]))
+      : []
 
     if (packingAbortController?.signal.aborted) {
       return
     }
 
-    const pageResults = results.map((result) => ({
-      pageIndex: result.pageIndex,
-      list: result.rectangles,
-      maxWidth: result.width,
-      maxHeight: result.height,
-    }))
+    const packedByIndex = new Map(changedIndices.map((pageIndex, index) => [pageIndex, results[index]]))
+    const pageResults = pageGroups.map((_, pageIndex): PageResult => {
+      const reused = reusedPages.get(pageIndex)
+      if (reused) return reused
+      const result = packedByIndex.get(pageIndex)!
+      return { pageIndex, list: result.rectangles, maxWidth: result.width, maxHeight: result.height }
+    })
 
-    await processPackingResults(pageResults, pageCount, signal)
+    const completed = await processPackingResults(pageResults, pageGroups.length, signal, reusedPages)
+    if (completed && !signal?.aborted) {
+      lastPackedPages = { keys: pageKeys, inputs: pageInputs, results: pageResults }
+    } else if (!signal?.aborted) {
+      lastPackedPages = null
+    }
 
     if (!signal?.aborted) setPackingState(false)
   } catch (error) {
@@ -177,26 +244,28 @@ async function executePacking(
 }
 
 async function processPackingResults(
-  pageResults: {
-    pageIndex: number
-    list: TextRectangle[]
-    maxWidth: number
-    maxHeight: number
-  }[],
+  pageResults: PageResult[],
   pageCount: number,
   signal?: AbortSignal,
-): Promise<void> {
+  reusedPages = new Map<number, PageResult>(),
+): Promise<boolean> {
+  const previousCanvases = getPackCanvases()
   assignGlyphPositions(pageResults)
   calculateAndSetDimensions(pageResults)
+  if (reusedPages.size > 0 && previousCanvases.some((canvas) =>
+    canvas.width !== layoutStore$.layout.packWidth.get() || canvas.height !== layoutStore$.layout.packHeight.get())) {
+    regeneratingAtlasNames = null
+  }
   if (layoutStore$.layout.packWidth.get() > MAX_ATLAS_SIZE) {
     setPackCanvases([])
     setPackFailed(true)
-    return
+    return false
   }
-  await generatePageCanvases(pageCount, signal)
-  if (signal?.aborted) return
+  await generatePageCanvases(pageCount, signal, reusedPages)
+  if (signal?.aborted) return false
   handleFailedGlyphs(pageResults)
   updateUIState(pageResults, pageCount)
+  return true
 }
 
 function assignGlyphPositions(
@@ -251,14 +320,19 @@ function calculateAndSetDimensions(
   setPackSize(squareSize, squareSize)
 }
 
-async function generatePageCanvases(pageCount: number, signal?: AbortSignal): Promise<void> {
+async function generatePageCanvases(pageCount: number, signal?: AbortSignal, reusedPages = new Map<number, PageResult>()): Promise<void> {
   const layout = layoutStore$.layout.get()
   const sourceCanvas = getSourceCanvas()
   const { padding } = layout
   const text = getProjectText()
   const glyphList = getGlyphList(text)
+  const previousCanvases = getPackCanvases()
 
   const canvases = await Promise.all(Array.from({ length: pageCount }, async (_, pageIndex) => {
+    const previous = previousCanvases[pageIndex]
+    if (reusedPages.has(pageIndex) && previous?.width === layout.packWidth && previous.height === layout.packHeight) {
+      return previous
+    }
     const pageGlyphs = glyphList.filter((glyph) => glyph.page === pageIndex)
     const sources: CanvasSource[] = []
     const commands: DrawCommand[] = []
@@ -473,7 +547,7 @@ function toGlyphInfoUpdates(
   }))
 }
 
-export async function renderGlyphGroups(scale = 1, signal?: AbortSignal): Promise<{
+export async function renderGlyphGroups(scale = 1, signal?: AbortSignal, changedGroups?: ReadonlySet<string>): Promise<{
   canvas: OffscreenCanvas
   glyphs: Map<string, ReturnType<typeof toGlyphInfoUpdates>[number]>
 }> {
@@ -483,18 +557,28 @@ export async function renderGlyphGroups(scale = 1, signal?: AbortSignal): Promis
     ? groups.map((group, index) => ({ group, letters: Array.from(new Set(`${index === 0 && !spaceIsAssigned ? ' ' : ''}${group.text}`)) }))
     : [{ group: undefined, letters: Array.from(new Set(` ${getProjectText()}`)) }]
   const results: ReturnType<typeof getFontGlyphs>[] = []
+  const nextGroupRenders = new Map<string, { letters: string; render: GroupRender }>()
 
   for (const { group, letters } of plans) {
     if (letters.length === 0) continue
-    const styleOptions = toGlyphRenderConfig(createStyleConfig(group, scale))
-    const result = letters.length > PERFORMANCE_THRESHOLDS.PROGRESSIVE_THRESHOLD
-      ? await getFontGlyphsProgressive(letters, styleOptions, {
-          batchSize: PERFORMANCE_THRESHOLDS.BATCH_SIZE,
-          signal,
-        })
-      : getFontGlyphs(letters, styleOptions)
+    const key = group?.name ?? ''
+    const letterKey = letters.join('')
+    const cached = scale === 1 && changedGroups && !changedGroups.has(key)
+      ? baseGroupRenders.get(key)
+      : undefined
+    let result = cached?.letters === letterKey ? cached.render : undefined
+    if (!result) {
+      const styleOptions = toGlyphRenderConfig(createStyleConfig(group, scale))
+      result = letters.length > PERFORMANCE_THRESHOLDS.PROGRESSIVE_THRESHOLD
+        ? await getFontGlyphsProgressive(letters, styleOptions, {
+            batchSize: PERFORMANCE_THRESHOLDS.BATCH_SIZE,
+            signal,
+          })
+        : getFontGlyphs(letters, styleOptions)
+    }
     if (signal?.aborted) throw new DOMException('Rendering cancelled', 'AbortError')
     results.push(result)
+    if (scale === 1) nextGroupRenders.set(key, { letters: letterKey, render: result })
   }
 
   const canvas = new OffscreenCanvas(
@@ -511,10 +595,28 @@ export async function renderGlyphGroups(scale = 1, signal?: AbortSignal): Promis
     }
     offsetY += result.canvas.height
   }
+  if (scale === 1 && !signal?.aborted) {
+    for (const [key, previous] of baseGroupRenders) {
+      if (nextGroupRenders.get(key)?.render !== previous.render) {
+        previous.render.canvas.width = 0
+        previous.render.canvas.height = 0
+      }
+    }
+    baseGroupRenders = nextGroupRenders
+  }
   return { canvas, glyphs }
 }
 
-export async function packStyle(): Promise<void> {
+export async function packStyle(changedGroupName?: string): Promise<void> {
+  if (changedGroupName) pendingRenderGroups.add(changedGroupName)
+  else {
+    pendingRenderGroups.clear()
+    fullRenderRequired = true
+  }
+  const changedGroups = fullRenderRequired ? undefined : new Set(pendingRenderGroups)
+  regeneratingAtlasNames = changedGroups
+    ? atlasNamesForGroups(changedGroups, projectStore$.glyphGroups.get())
+    : null
   if (glyphRenderingAbortController) {
     glyphRenderingAbortController.abort()
   }
@@ -526,43 +628,47 @@ export async function packStyle(): Promise<void> {
   getPackingEngine().cancelPacking()
 
   try {
-    const imageGlyphs = glyphStore$.imageGlyphs.get()
-    const style = styleStore$.style.get()
-    const renderedImages = await Promise.all(imageGlyphs.map((glyph) => glyph.rawSource
-      ? renderImageGlyphEffectsAsync(glyph.rawSource, glyph.effectFlags, style, glyph.scale)
-      : null))
-    if (signal.aborted) return
-    const previewUrls = await Promise.all(renderedImages.map(async (rendered) => rendered
-      ? URL.createObjectURL(await rendered.canvas.convertToBlob())
-      : null))
-    if (signal.aborted) {
-      previewUrls.forEach((url) => { if (url) URL.revokeObjectURL(url) })
-      return
-    }
-    batch(() => {
-      imageGlyphs.forEach((glyph, index) => {
-        const rendered = renderedImages[index]
-        if (!rendered) return
-        const { canvas, padding } = rendered
-        const previousSrc = glyph.src
-        glyphStore$.imageGlyphs[index].set({
-          ...glyphStore$.imageGlyphs[index].get(),
-          source: opaqueObject(canvas),
-          src: previewUrls[index] ?? '',
-          width: canvas.width,
-          height: canvas.height,
-          trimOffsetLeft: Math.round(glyph.naturalTrimOffsetLeft * glyph.scale) + padding,
-          trimOffsetTop: Math.round(glyph.naturalTrimOffsetTop * glyph.scale) + padding,
+    if (!changedGroups) {
+      const imageGlyphs = glyphStore$.imageGlyphs.get()
+      const style = styleStore$.style.get()
+      const renderedImages = await Promise.all(imageGlyphs.map((glyph) => glyph.rawSource
+        ? renderImageGlyphEffectsAsync(glyph.rawSource, glyph.effectFlags, style, glyph.scale)
+        : null))
+      if (signal.aborted) return
+      const previewUrls = await Promise.all(renderedImages.map(async (rendered) => rendered
+        ? URL.createObjectURL(await rendered.canvas.convertToBlob())
+        : null))
+      if (signal.aborted) {
+        previewUrls.forEach((url) => { if (url) URL.revokeObjectURL(url) })
+        return
+      }
+      batch(() => {
+        imageGlyphs.forEach((glyph, index) => {
+          const rendered = renderedImages[index]
+          if (!rendered) return
+          const { canvas, padding } = rendered
+          const previousSrc = glyph.src
+          glyphStore$.imageGlyphs[index].set({
+            ...glyphStore$.imageGlyphs[index].get(),
+            source: opaqueObject(canvas),
+            src: previewUrls[index] ?? '',
+            width: canvas.width,
+            height: canvas.height,
+            trimOffsetLeft: Math.round(glyph.naturalTrimOffsetLeft * glyph.scale) + padding,
+            trimOffsetTop: Math.round(glyph.naturalTrimOffsetTop * glyph.scale) + padding,
+          })
+          if (previousSrc?.startsWith('blob:')) URL.revokeObjectURL(previousSrc)
         })
-        if (previousSrc?.startsWith('blob:')) URL.revokeObjectURL(previousSrc)
+        incrementGlyphDataVersion()
       })
-      incrementGlyphDataVersion()
-    })
-    const { canvas, glyphs } = await renderGlyphGroups(1, signal)
+    }
+    const { canvas, glyphs } = await renderGlyphGroups(1, signal, changedGroups)
     if (signal.aborted) return
     batchUpdateGlyphInfo(toGlyphInfoUpdates(glyphs))
     setSourceCanvas(canvas)
-    throttlePack()
+    pendingRenderGroups.clear()
+    fullRenderRequired = false
+    throttlePack(changedGroups)
   } catch (error) {
     if (!isCancelError(error)) {
       console.error('[Packing] Failed to render glyphs:', error)
@@ -575,7 +681,11 @@ export async function packStyle(): Promise<void> {
 const THROTTLE_INTERVAL = 300
 const DEBOUNCE_DELAY = 200
 
-export function throttlePack(): void {
+export function throttlePack(changedGroups?: ReadonlySet<string>): void {
+  if (!packIsScheduled) pendingGroupChanges = changedGroups ? new Set(changedGroups) : null
+  else if (!changedGroups) pendingGroupChanges = null
+  else changedGroups.forEach((name) => pendingGroupChanges?.add(name))
+  packIsScheduled = true
   const currentTimer = getPackTimer()
   if (currentTimer) {
     window.clearTimeout(currentTimer)
@@ -587,14 +697,20 @@ export function throttlePack(): void {
     // Enough time since last execution, fire immediately (via setTimeout(0) for batch propagation)
     const timer = window.setTimeout(() => {
       setPackLastExecuteTime(Date.now())
-      pack()
+      const changedGroups = pendingGroupChanges
+      pendingGroupChanges = null
+      packIsScheduled = false
+      pack(changedGroups)
     }, 0)
     setPackTimer(timer)
   } else {
     // Trailing debounce ensures the last change in a burst also triggers pack
     const timer = window.setTimeout(() => {
       setPackLastExecuteTime(Date.now())
-      pack()
+      const changedGroups = pendingGroupChanges
+      pendingGroupChanges = null
+      packIsScheduled = false
+      pack(changedGroups)
     }, DEBOUNCE_DELAY)
     setPackTimer(timer)
   }
@@ -603,6 +719,8 @@ export function throttlePack(): void {
 
 export function cancelAllOperations(): void {
   clearPackTimer()
+  pendingGroupChanges = null
+  packIsScheduled = false
 
   if (packingAbortController) {
     packingAbortController.abort()

@@ -13,6 +13,7 @@ export default {
     '^@snowb/font-renderer$': '<rootDir>/../../packages/bitmap-fonts/font-renderer/src/index.ts',
     '^maxrects-packer/rectangles$': '<rootDir>/../../packages/texture/maxrects-packer/adapter/src/rectangles.ts',
     '^@snowb/model$': '<rootDir>/../../packages/bitmap-fonts/model/src/index.ts',
+    '^src/(.*)$': '<rootDir>/src/renderer/components/app-container/renderer/working-screen/detail-section/BitmapFontDetails/editor/$1',
     '^image-polygonizer$': '<rootDir>/src/renderer/__mocks__/image-polygonizer.ts',
     '^image-polygonizer/alpha-bounds$': '<rootDir>/../../packages/texture/image-polygonizer/adapter/src/alpha-bounds.ts'
   },

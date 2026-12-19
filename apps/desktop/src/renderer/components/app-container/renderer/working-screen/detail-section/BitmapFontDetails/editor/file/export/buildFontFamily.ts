@@ -10,7 +10,7 @@ import type { CanvasSource } from 'src/store/legend/types'
 import { combineMipAtlases } from './combineMipAtlases'
 import { type ImageMipSource, renderMipLevel } from './renderMipLevel'
 
-export async function buildFontFamily(projectData: ExportProjectData, sizes: number[], groups: GlyphGroup[] = projectStore$.glyphGroups.get()) {
+export async function buildFontFamily(projectData: ExportProjectData, sizes: number[], groups: GlyphGroup[] = projectStore$.glyphGroups.get(), reuse?: { atlases: CanvasSource[]; pages: ReadonlySet<number> }) {
   const baseSize = projectData.outputFont?.size ?? projectData.style.font.size
   const renderedLevels: ExportProjectData[] = []
   const imageSources: Map<string, CanvasSource>[] = []
@@ -32,5 +32,5 @@ export async function buildFontFamily(projectData: ExportProjectData, sizes: num
     renderedLevels.push(await renderMipLevel(projectData, size, levelImages))
     imageSources.push(new Map(Array.from(levelImages, ([letter, source]) => [letter, source.canvas])))
   }
-  return combineMipAtlases(renderedLevels, groups, imageSources)
+  return combineMipAtlases(renderedLevels, groups, imageSources, reuse)
 }

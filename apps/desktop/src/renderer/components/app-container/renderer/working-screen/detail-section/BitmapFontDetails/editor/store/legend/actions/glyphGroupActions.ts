@@ -7,10 +7,10 @@ import { setFontSizeRange } from '../stores/styleStore'
 import { setText } from './glyphActions'
 import { packStyle } from './packingActions'
 
-function commit(groups: GlyphGroup[]): void {
+function commit(groups: GlyphGroup[], changedGroupName?: string): void {
   batch(() => {
     setGlyphGroups(groups)
-    setText(getGroupsText(groups))
+    setText(getGroupsText(groups), changedGroupName)
   })
 }
 
@@ -49,21 +49,23 @@ export function applyGlyphGroup(name: string, draft: GlyphGroup): GlyphGroup | u
       }
     : group))
   setGlyphGroups(next)
-  if (getGroupsText(next) !== getGroupsText(groups)) setText(getGroupsText(next))
-  else void packStyle()
+  const changedGroupName = current.useOwnAtlas === (name === 'Latin' ? false : draft.useOwnAtlas) ? name : undefined
+  if (getGroupsText(next) !== getGroupsText(groups)) setText(getGroupsText(next), changedGroupName)
+  else void packStyle(changedGroupName)
   return next.find((group) => group.name === name)
 }
 
 export function setGlyphGroupText(name: string, text: string): void {
-  commit(replaceGroupText(projectStore$.glyphGroups.get(), name, text))
+  commit(replaceGroupText(projectStore$.glyphGroups.get(), name, text), name)
 }
 
 export function updateGlyphGroup(name: string, changes: Partial<Pick<GlyphGroup, 'fontSourceIndex' | 'size' | 'lineHeight' | 'sharp' | 'useOwnAtlas'>>): void {
   if (name === 'Latin' && changes.useOwnAtlas !== undefined) changes = { ...changes, useOwnAtlas: false }
   if (changes.size !== undefined) changes = { ...changes, size: Math.max(1, Math.min(255, Math.round(changes.size))) }
+  const previous = projectStore$.glyphGroups.get().find((group) => group.name === name)
   const groups = projectStore$.glyphGroups.get().map((group) => group.name === name ? { ...group, ...changes } : group)
   setGlyphGroups(normalizeGroups(groups))
-  void packStyle()
+  void packStyle(previous?.useOwnAtlas === changes.useOwnAtlas || changes.useOwnAtlas === undefined ? name : undefined)
 }
 
 export function setGlyphFontSizeRange(range: [number, number]): void {

@@ -7,7 +7,7 @@ import { MAX_ATLAS_SIZE } from 'src/store/legend/atlasLimits'
 import PackView from '../PackView'
 import type { CombinedFontPreview } from './useCombinedFontPreview'
 
-const MainView: FunctionComponent<{ font: CombinedFontPreview | null; error: string | null; atlasIndex: number }> = ({ font, error, atlasIndex }) => {
+const MainView: FunctionComponent<{ font: CombinedFontPreview | null; error: string | null; atlasIndex: number; atlasName: string }> = ({ font, error, atlasIndex, atlasName }) => {
   const packFailed = usePackFailed()
   const { packWidth } = useLayout()
 
@@ -57,7 +57,7 @@ const MainView: FunctionComponent<{ font: CombinedFontPreview | null; error: str
             : 'Atlas packing failed.')}
         </Box>
       ) : null}
-      <PackView font={font} atlasIndex={atlasIndex} />
+      <PackView font={font} atlasIndex={atlasIndex} atlasName={atlasName} />
     </Box>
   )
 }

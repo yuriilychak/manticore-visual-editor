@@ -12,10 +12,10 @@ interface GlyphRectangle extends PackableRectangle {
 }
 
 /** Combine every size level into one page per enabled charset atlas. */
-export async function combineMipAtlases(levels: ExportProjectData[], groups: GlyphGroup[], imageSources: ReadonlyArray<ReadonlyMap<string, CanvasSource>> = []): Promise<{
+export async function combineMipAtlases(levels: ExportProjectData[], groups: GlyphGroup[], imageSources: ReadonlyArray<ReadonlyMap<string, CanvasSource>> = [], reuse?: { atlases: CanvasSource[]; pages: ReadonlySet<number> }): Promise<{
   levels: ExportProjectData[]
-  atlas: OffscreenCanvas
-  atlases: OffscreenCanvas[]
+  atlas: CanvasSource
+  atlases: CanvasSource[]
   atlasNames: string[]
 }> {
   const atlasNames = getAtlasNames(groups)
@@ -57,6 +57,11 @@ export async function combineMipAtlases(levels: ExportProjectData[], groups: Gly
   const largestAtlasSize = Math.max(...packedPages.map((page) => page.size))
   const positions = new Map<string, { x: number; y: number; page: number }>()
   const atlases = await Promise.all(packedPages.map(({ rectangles, size }, page) => {
+    for (const rectangle of rectangles) {
+      positions.set(`${rectangle.level}:${rectangle.glyph}`, { x: rectangle.x, y: rectangle.y, page })
+    }
+    const previous = reuse?.pages.has(page) ? reuse.atlases[page] : undefined
+    if (previous && previous.width === size && previous.height === size) return previous
     const sources: CanvasSource[] = []
     const commands: DrawCommand[] = []
     const sourceIndex = (source: CanvasSource): number => {
@@ -82,7 +87,6 @@ export async function combineMipAtlases(levels: ExportProjectData[], groups: Gly
           sw: glyph.width, sh: glyph.height, dx: rectangle.x + padding, dy: rectangle.y + padding,
           dw: glyph.width, dh: glyph.height })
       }
-      positions.set(`${rectangle.level}:${rectangle.glyph}`, { x: rectangle.x, y: rectangle.y, page })
     }
     return composeCanvas(size, size, sources, commands, true)
   }))

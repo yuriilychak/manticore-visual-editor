@@ -26,12 +26,20 @@ import ConfigSection from '../../../components/ConfigSection'
 
 import GlyphFontSelect from './GlyphFontSelect'
 
-const GlyphGroupFields: FunctionComponent<{ group: GlyphGroup }> = ({ group }) => {
+const GlyphGroupFields: FunctionComponent<{ group: GlyphGroup; focusOnAdd: boolean }> = ({ group, focusOnAdd }) => {
   const [draft, setDraft] = useState<GlyphGroup>(() => ({
     ...group,
     text: group.pendingApply ? CHARSET_PRESETS[group.name] ?? '' : group.text,
   }))
   const previousAppliedText = useRef(group.text)
+  const fieldsetRef = useRef<HTMLFieldSetElement>(null)
+  const charactersRef = useRef<HTMLTextAreaElement>(null)
+
+  useEffect(() => {
+    if (!focusOnAdd) return
+    charactersRef.current?.focus({ preventScroll: true })
+    fieldsetRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
+  }, [focusOnAdd])
 
   useEffect(() => {
     const oldText = previousAppliedText.current
@@ -60,6 +68,7 @@ const GlyphGroupFields: FunctionComponent<{ group: GlyphGroup }> = ({ group }) =
   return (
     <Box
       component='fieldset'
+      ref={fieldsetRef}
       sx={{ mx: 2, my: 3, p: 2, minWidth: 0, border: '1px solid', borderColor: 'divider', borderRadius: 1 }}
     >
       <Box component='legend' sx={{ pl: 0.5, width: '100%', display: 'flex', alignItems: 'center' }}>
@@ -93,6 +102,8 @@ const GlyphGroupFields: FunctionComponent<{ group: GlyphGroup }> = ({ group }) =
       </Box>
       <TextField
         label='Characters'
+        inputRef={charactersRef}
+        helperText={group.pendingApply ? 'Enter or paste characters, then apply the charset.' : undefined}
         value={draft.text}
         fullWidth
         multiline
@@ -114,6 +125,7 @@ const Glyphs: FunctionComponent = () => {
   const groups = useGlyphGroups()
   const fonts = useFontResources()
   const names = groups.map((group) => group.name)
+  const [focusGroup, setFocusGroup] = useState<string | null>(null)
 
   return (
     <ConfigSection title='Glyphs'>
@@ -152,13 +164,18 @@ const Glyphs: FunctionComponent = () => {
           })}
           onChange={(_event, selected) => {
             for (const name of names) if (name !== 'Latin' && !selected.includes(name)) removeGlyphGroup(name)
-            for (const name of selected) if (!names.includes(name)) addGlyphGroup(name)
+            for (const name of selected) {
+              const trimmed = name.trim()
+              if (!trimmed || names.some((existing) => existing.toLowerCase() === trimmed.toLowerCase())) continue
+              addGlyphGroup(trimmed)
+              setFocusGroup(trimmed)
+            }
           }}
-          renderInput={(params) => <TextField {...params} label='Charsets' placeholder='Add preset or custom group' size='small' />}
+          renderInput={(params) => <TextField {...params} label='Charsets' placeholder='Select a preset or type a name and press Enter' size='small' />}
         />
         {fonts.length === 0 && <Typography variant='body2' color='text.secondary' sx={{ mt: 1 }}>Attach a font to render glyphs.</Typography>}
       </Box>
-      {groups.map((group) => <GlyphGroupFields key={group.name} group={group} />)}
+      {groups.map((group) => <GlyphGroupFields key={group.name} group={group} focusOnAdd={group.name === focusGroup} />)}
     </ConfigSection>
   )
 }
