@@ -3,7 +3,7 @@ import type { ExportGlyphData, ExportProjectData } from '@snowb/export-core'
 import { MAX_ATLAS_SIZE } from '../atlasLimits'
 import { DEBUG_CONFIG } from '../config'
 import { CHARSET_PRESETS, createGlyphGroup } from '../glyphGroups'
-import { getGlyphList, glyphStore$, resetGlyphStore } from '../glyphStore'
+import { getGlyphList, getPackCanvases, glyphStore$, resetGlyphStore } from '../glyphStore'
 import {
   clearPackTimer,
   DEFAULT_PROJECT_TEXT,
@@ -368,7 +368,7 @@ export function getExportProjectData(): ExportProjectData {
   const text = projectStore$.current.text.get()
   const name = projectStore$.current.name.get()
   const ui = uiStore$.ui.get()
-  const packCanvases = glyphStore$.packing.packCanvases.get()
+  const packCanvases = getPackCanvases()
 
   const glyphListRaw = getGlyphList(text)
   const groups = projectStore$.glyphGroups.get()

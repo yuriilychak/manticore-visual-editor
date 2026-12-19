@@ -232,6 +232,7 @@ export {
   setPackingState,
   setRenderingState,
   getSourceCanvas,
+  getPackCanvases,
   setSourceCanvas,
   setPackCanvases,
   // Selectors

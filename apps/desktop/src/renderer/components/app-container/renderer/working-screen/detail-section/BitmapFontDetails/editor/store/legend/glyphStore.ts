@@ -9,7 +9,7 @@
  * 2. Observable objects with direct property access via get()/set()
  * 3. Memo/For components for fine-grained DOM updates
  */
-import { batch, observable, observe, opaqueObject } from '@legendapp/state'
+import { batch, observable, observe } from '@legendapp/state'
 
 import { DEBUG_CONFIG, PERFORMANCE_THRESHOLDS } from './config'
 import type {
@@ -28,12 +28,17 @@ import type {
 // ============================================================================
 
 let _sourceCanvas: HTMLCanvasElement | null = null
+let _packCanvases: HTMLCanvasElement[] = []
 
 /**
  * Get the source canvas (stored outside observable).
  */
 export function getSourceCanvas(): HTMLCanvasElement | null {
   return _sourceCanvas
+}
+
+export function getPackCanvases(): HTMLCanvasElement[] {
+  return _packCanvases
 }
 
 // ============================================================================
@@ -55,7 +60,7 @@ export const glyphStore$ = observable({
     isPacking: false,
     isRenderingGlyphs: false,
     sourceCanvasVersion: 0,
-    packCanvases: opaqueObject([] as HTMLCanvasElement[]),
+    packCanvasesVersion: 0,
   },
 
   // Version counter: increments on glyph data changes (dimensions/style),
@@ -416,14 +421,17 @@ export function setSourceCanvas(canvas: HTMLCanvasElement | null): void {
  * Set pack canvases
  */
 export function setPackCanvases(canvases: HTMLCanvasElement[]): void {
-  const oldCanvases = glyphStore$.packing.packCanvases.get()
+  const oldCanvases = _packCanvases
   if (oldCanvases && oldCanvases.length > 0) {
     const newSet = new Set(canvases)
     oldCanvases.forEach((c) => {
       if (!newSet.has(c)) releaseCanvas(c)
     })
   }
-  glyphStore$.packing.packCanvases.set(opaqueObject(canvases))
+  _packCanvases = canvases
+  glyphStore$.packing.packCanvasesVersion.set(
+    glyphStore$.packing.packCanvasesVersion.get() + 1,
+  )
 }
 
 // ============================================================================
@@ -547,8 +555,8 @@ export function resetGlyphStore(): void {
   // Release GPU memory before clearing references
   releaseCanvas(_sourceCanvas)
   _sourceCanvas = null
-  const packCanvases = glyphStore$.packing.packCanvases.get()
-  if (packCanvases) packCanvases.forEach(releaseCanvas)
+  _packCanvases.forEach(releaseCanvas)
+  _packCanvases = []
 
   batch(() => {
     glyphStore$.glyphs.set({})
@@ -558,7 +566,9 @@ export function resetGlyphStore(): void {
     glyphStore$.packing.sourceCanvasVersion.set(
       glyphStore$.packing.sourceCanvasVersion.get() + 1,
     )
-    glyphStore$.packing.packCanvases.set(opaqueObject([]))
+    glyphStore$.packing.packCanvasesVersion.set(
+      glyphStore$.packing.packCanvasesVersion.get() + 1,
+    )
     glyphStore$.glyphDataVersion.set(0)
   })
 }

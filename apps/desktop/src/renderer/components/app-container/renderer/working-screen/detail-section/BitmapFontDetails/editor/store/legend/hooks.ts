@@ -2,7 +2,7 @@ import { useSelector } from '@legendapp/state/react'
 import { useRef } from 'react'
 import type { GradientPreset } from 'src/types/gradientPreset'
 
-import { getSourceCanvas, glyphStore$ } from './glyphStore'
+import { getPackCanvases, getSourceCanvas, glyphStore$ } from './glyphStore'
 import { projectStore$ } from './projectStore'
 import type { GlyphGroup } from './glyphGroups'
 import { gradientPresetStore$ } from './stores/gradientPresetStore'
@@ -186,7 +186,8 @@ export function useIsRenderingGlyphs(): boolean {
 }
 
 export function usePackCanvases(): HTMLCanvasElement[] {
-  return useSelector(() => glyphStore$.packing.packCanvases.get())
+  useSelector(() => glyphStore$.packing.packCanvasesVersion.get())
+  return getPackCanvases()
 }
 
 export function useSourceCanvas(): HTMLCanvasElement | null {
