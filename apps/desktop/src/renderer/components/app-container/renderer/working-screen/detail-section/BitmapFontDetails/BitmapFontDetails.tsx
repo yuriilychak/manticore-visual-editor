@@ -1,10 +1,21 @@
-import type { BitmapFontImageAsset } from '@manticore/project';
+import type { BitmapFontGenerationStatus, BitmapFontImageAsset } from '@manticore/project';
 import { AssetType, type ProjectContent } from '@manticore/project/types';
 import { type FC, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import CloseIcon from '@mui/icons-material/Close';
-import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Typography } from '@mui/material';
+import {
+  Alert,
+  Box,
+  Button,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  IconButton,
+  LinearProgress,
+  Typography
+} from '@mui/material';
 
 import { useProjectStructure } from '../../../../ProjectStructureContext';
 
@@ -19,10 +30,46 @@ const BitmapFontDetails: FC<{ item: ProjectContent }> = ({ item }) => {
   const [editorReady, setEditorReady] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [generationOpen, setGenerationOpen] = useState(false);
+  const [generationStage, setGenerationStage] = useState('');
+  const [generationProgress, setGenerationProgress] = useState(0);
+  const [generationError, setGenerationError] = useState<string | null>(null);
+  const [generationDone, setGenerationDone] = useState(false);
+  const generationStarted = useRef(false);
+  const generationVersion = useRef(0);
+  const [savedProject, setSavedProject] = useState<{
+    id: number;
+    projectPath: string;
+    status: BitmapFontGenerationStatus;
+  } | null>(null);
+  const status = savedProject?.id === item.id && savedProject.projectPath === projectPath ? savedProject.status : null;
+  const hasSavedProject = status?.hasProject === true;
+  const isOutdated =
+    status?.generatedVersion !== null &&
+    status?.generatedVersion !== undefined &&
+    status.generatedVersion !== status.projectVersion;
+  const saveGeneration = useRef(0);
   const appRef = useRef<BitmapFontAppHandle>(null);
 
   useEffect(() => {
-    if (!editorOpen) return;
+    let cancelled = false;
+    const generation = saveGeneration.current;
+    setSavedProject(null);
+    void window.manticore
+      ?.loadBitmapFontStatus?.(projectPath, item.id)
+      .then((status) => {
+        if (!cancelled && generation === saveGeneration.current) setSavedProject({ id: item.id, projectPath, status });
+      })
+      .catch(() => {
+        if (!cancelled && generation === saveGeneration.current) setSavedProject(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [item.id, projectPath]);
+
+  useEffect(() => {
+    if (!editorOpen && !generationOpen) return;
     let cancelled = false;
     setEditorReady(false);
     const loadEditor = async () => {
@@ -30,24 +77,91 @@ const BitmapFontDetails: FC<{ item: ProjectContent }> = ({ item }) => {
       const fontIds = (childrenIdsByParentId[item.id] ?? []).filter((id) => contentById[id]?.type === AssetType.Font);
       const [results, data] = await Promise.all([
         loadFontSource
-          ? Promise.allSettled(fontIds.map(async (id) => ({ id, name: contentById[id].name, buffer: await loadFontSource(projectPath, id) })))
+          ? Promise.allSettled(
+              fontIds.map(async (id) => ({
+                id,
+                name: contentById[id].name,
+                buffer: await loadFontSource(projectPath, id)
+              }))
+            )
           : Promise.resolve([]),
         window.manticore?.loadBitmapFontData?.(projectPath, item.id).catch(() => null) ?? Promise.resolve(null)
       ]);
-      const fonts = results.flatMap((result) => result.status === 'fulfilled' ? [result.value] : []);
+      if (
+        generationOpen &&
+        (data === null ||
+          (!loadFontSource && fontIds.length > 0) ||
+          results.some((result) => result.status === 'rejected'))
+      )
+        throw new Error('Could not load the saved bitmap font and all its font sources.');
+      const fonts = results.flatMap((result) => (result.status === 'fulfilled' ? [result.value] : []));
       if (!cancelled) setEditorProject({ name: item.name, fonts, data });
     };
-    void loadEditor();
-    return () => { cancelled = true; setEditorProject(null); };
-  }, [childrenIdsByParentId, contentById, editorOpen, item.id, item.name, projectPath]);
+    void loadEditor().catch((error: unknown) => {
+      if (cancelled) return;
+      if (generationOpen) setGenerationError(error instanceof Error ? error.message : String(error));
+      else setSaveError(error instanceof Error ? error.message : String(error));
+    });
+    return () => {
+      cancelled = true;
+      setEditorProject(null);
+    };
+  }, [childrenIdsByParentId, contentById, editorOpen, generationOpen, item.id, item.name, projectPath]);
 
-  const saveEditor = useCallback(async (data: Uint8Array, images?: BitmapFontImageAsset[]) => {
-    if (!window.manticore?.saveBitmapFontData) throw new Error('Bitmap font saving is unavailable.');
-    if (images) await window.manticore.saveBitmapFontData(projectPath, item.id, data, images);
-    else await window.manticore.saveBitmapFontData(projectPath, item.id, data);
-  }, [item.id, projectPath]);
+  const saveEditor = useCallback(
+    async (data: Uint8Array, images?: BitmapFontImageAsset[]) => {
+      if (!window.manticore?.saveBitmapFontData) throw new Error('Bitmap font saving is unavailable.');
+      if (images) await window.manticore.saveBitmapFontData(projectPath, item.id, data, images);
+      else await window.manticore.saveBitmapFontData(projectPath, item.id, data);
+      saveGeneration.current += 1;
+      const status = await window.manticore.loadBitmapFontStatus?.(projectPath, item.id);
+      if (status) setSavedProject({ id: item.id, projectPath, status });
+    },
+    [item.id, projectPath]
+  );
 
   const markEditorReady = useCallback(() => setEditorReady(true), []);
+
+  const startGeneration = () => {
+    if (!status?.hasProject) return;
+    generationVersion.current = status.projectVersion;
+    generationStarted.current = false;
+    setGenerationStage('Loading saved bitmap font');
+    setGenerationProgress(0);
+    setGenerationError(null);
+    setGenerationDone(false);
+    setGenerationOpen(true);
+  };
+
+  const runGeneration = useCallback(() => {
+    if (generationStarted.current) return;
+    generationStarted.current = true;
+    void (async () => {
+      try {
+        if (!appRef.current || !window.manticore?.saveBitmapFontGeneration)
+          throw new Error('Bitmap font generation is unavailable.');
+        const files = await appRef.current.generate((stage, done, total) => {
+          setGenerationStage(stage);
+          setGenerationProgress(Math.round((done / total) * 90));
+        });
+        setGenerationStage('Saving generated files');
+        setGenerationProgress(95);
+        const nextStatus = await window.manticore.saveBitmapFontGeneration(
+          projectPath,
+          item.id,
+          generationVersion.current,
+          files
+        );
+        setSavedProject({ id: item.id, projectPath, status: nextStatus });
+        setGenerationProgress(100);
+        setGenerationStage('Generation complete');
+        setGenerationDone(true);
+      } catch (error) {
+        setGenerationError(error instanceof Error ? error.message : String(error));
+      }
+    })();
+  }, [item.id, projectPath]);
+  const reportGenerationError = useCallback((error: Error) => setGenerationError(error.message), []);
 
   const closeEditor = () => {
     if (saving) return;
@@ -84,31 +198,114 @@ const BitmapFontDetails: FC<{ item: ProjectContent }> = ({ item }) => {
         p={2}
         role="region"
       >
-        <Typography component="h3" variant="body2">{t('details.bitmapFontPreview')}</Typography>
+        <Typography component="h3" variant="body2">
+          {t('details.bitmapFontPreview')}
+        </Typography>
         <Typography color="text.secondary" variant="body2">
           {t('details.bitmapFontPreviewUnavailable')}
         </Typography>
-        <Box mt="auto">
+        {isOutdated && <Alert severity="warning">{t('details.bitmapFontOutdated')}</Alert>}
+        <Box display="flex" gap={1} mt="auto">
           <Button onClick={() => setEditorOpen(true)} size="small" variant="outlined">
             {t('common.edit')}
+          </Button>
+          <Button
+            disabled={!hasSavedProject || generationOpen}
+            onClick={startGeneration}
+            size="small"
+            variant="outlined"
+          >
+            {t('common.generate')}
           </Button>
         </Box>
       </Box>
       <FolderBundleDetails item={item} />
+      <Dialog
+        onClose={() => {
+          if (generationDone || generationError) setGenerationOpen(false);
+        }}
+        open={generationOpen}
+        fullWidth
+        maxWidth="sm"
+      >
+        <DialogTitle>{t('bitmapFont.generateTitle')}</DialogTitle>
+        <DialogContent>
+          <Typography variant="body2" sx={{ mb: 2 }}>
+            {generationStage}
+          </Typography>
+          <LinearProgress variant="determinate" value={generationProgress} />
+          {generationError && (
+            <Alert severity="error" sx={{ mt: 2 }}>
+              {generationError}
+            </Alert>
+          )}
+          {generationOpen && (
+            <Box sx={{ position: 'absolute', width: 0, height: 0, overflow: 'hidden' }}>
+              <BitmapFontApp
+                embeddedProject={editorProject}
+                onError={reportGenerationError}
+                onLoadingStage={setGenerationStage}
+                onReady={runGeneration}
+                ref={appRef}
+                strictFonts
+                waitingForProject={!editorProject}
+              />
+            </Box>
+          )}
+        </DialogContent>
+        <DialogActions>
+          <Button disabled={!generationDone && !generationError} onClick={() => setGenerationOpen(false)}>
+            {t('common.close')}
+          </Button>
+        </DialogActions>
+      </Dialog>
       <Dialog fullScreen onClose={closeEditor} open={editorOpen}>
         <DialogTitle sx={{ alignItems: 'center', display: 'flex', justifyContent: 'space-between' }}>
           {t('bitmapFont.editorTitle')}
-          <IconButton aria-label={t('common.close')} disabled={saving} onClick={closeEditor}><CloseIcon /></IconButton>
+          <IconButton aria-label={t('common.close')} disabled={saving} onClick={closeEditor}>
+            <CloseIcon />
+          </IconButton>
         </DialogTitle>
-        <DialogContent sx={{ display: 'flex', flex: 1, minHeight: 0, overflow: 'hidden', p: '0 8px !important', position: 'relative' }}>
+        <DialogContent
+          sx={{
+            display: 'flex',
+            flex: 1,
+            minHeight: 0,
+            overflow: 'hidden',
+            p: '0 8px !important',
+            position: 'relative'
+          }}
+        >
           {editorOpen && (
-            <BitmapFontApp embeddedProject={editorProject} isLoading={!editorReady} loadingLabel={t('bitmapFont.editorLoading')} onReady={markEditorReady} onSave={saveEditor} ref={appRef} waitingForProject={!editorProject} />
+            <BitmapFontApp
+              embeddedProject={editorProject}
+              isLoading={!editorReady}
+              loadingLabel={t('bitmapFont.editorLoading')}
+              onReady={markEditorReady}
+              onSave={saveEditor}
+              ref={appRef}
+              waitingForProject={!editorProject}
+            />
           )}
         </DialogContent>
         <DialogActions sx={{ borderTop: 1, borderColor: 'divider', px: 3, py: 1.5 }}>
-          {saveError && <Alert severity="error" sx={{ flex: 1, mr: 2 }}>{saveError}</Alert>}
-          <Button disabled={saving} onClick={closeEditor}>{t('common.cancel')}</Button>
-          <Button disabled={saving || !editorReady} onClick={() => { void saveAndCloseEditor(); }} variant="contained">{t('common.save')}</Button>
+          {saveError && (
+            <Alert severity="error" sx={{ flex: 1, mr: 2 }}>
+              {saveError}
+            </Alert>
+          )}
+          <Button disabled={saving} onClick={closeEditor}>
+            {t('common.cancel')}
+          </Button>
+          <Button
+            disabled={saving || !editorReady}
+            onClick={() => {
+              void saveAndCloseEditor();
+            }}
+            variant="contained"
+          >
+            {t('common.save')}
+          </Button>
         </DialogActions>
       </Dialog>
     </Box>

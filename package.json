@@ -12,7 +12,6 @@
     "packages/bitmap-fonts/export-core",
     "packages/bitmap-fonts/font-core",
     "packages/bitmap-fonts/font-renderer",
-    "packages/bitmap-fonts/model",
     "packages/bitmap-fonts/project-codec"
   ],
   "scripts": {

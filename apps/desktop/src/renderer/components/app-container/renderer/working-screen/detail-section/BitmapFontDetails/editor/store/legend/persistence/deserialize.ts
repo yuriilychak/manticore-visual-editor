@@ -14,6 +14,7 @@ import { batch, opaqueObject } from '@legendapp/state'
 import { FontCache, TrimInfo } from '@snowb/browser-core'
 import { type AdaptedFont,createAdaptedFont } from '@snowb/font-core'
 import { uint8ArrayToArrayBuffer } from '@snowb/project-codec'
+import { DEFAULT_FONT_SIZE, MAX_FONT_SIZE, MIN_FONT_SIZE } from '../fontSizeLimits'
 import type { IProject } from 'src/file/conversion/fileTypes/sbf/proto/1.3.0/project'
 
 import { getGroupsText, includeCharactersInLatin, parseGlyphGroups } from '../glyphGroups'
@@ -457,7 +458,7 @@ async function deserializeFont(
 
   return {
     fonts,
-    size: data?.size ?? 72,
+    size: Math.max(MIN_FONT_SIZE, Math.min(MAX_FONT_SIZE, Math.round(data?.size ?? DEFAULT_FONT_SIZE))),
     lineHeight: data?.lineHeight ?? 1.25,
     middle: 0,
     hanging: 0,
@@ -575,7 +576,7 @@ export async function deserializeProject(data: DecodedProject): Promise<void> {
     style.shadow.scaleWithFont = data.extensions?.scaleShadowWithFont ?? false
     style.innerShadow.scaleWithFont = data.extensions?.scaleInnerShadowWithFont ?? false
     if (!data.extensions?.glyphGroups && groups[0]) {
-      groups[0].size = Math.max(1, Math.min(255, style.font.size))
+      groups[0].size = Math.max(MIN_FONT_SIZE, Math.min(MAX_FONT_SIZE, style.font.size))
       groups[0].lineHeight = style.font.lineHeight
       groups[0].sharp = style.font.sharp
     }
@@ -610,7 +611,7 @@ export async function deserializeProject(data: DecodedProject): Promise<void> {
       setGlyphGroups(groups)
 
       // Set style store
-      const outputFontSize = Math.max(1, Math.min(255, data.extensions?.outputFontSize || style.font.size))
+      const outputFontSize = Math.max(MIN_FONT_SIZE, Math.min(MAX_FONT_SIZE, data.extensions?.outputFontSize || style.font.size))
       initializeStyleStore({
         style,
         globalAdjustMetric,
@@ -618,8 +619,8 @@ export async function deserializeProject(data: DecodedProject): Promise<void> {
           size: outputFontSize,
           lineHeight: data.extensions?.outputLineHeight || Math.round(style.font.size * style.font.lineHeight),
           sizeRange: [
-            Math.max(1, Math.min(outputFontSize, data.extensions?.minFontSize || outputFontSize)),
-            Math.max(outputFontSize, Math.min(255, data.extensions?.maxFontSize || outputFontSize)),
+            Math.max(MIN_FONT_SIZE, Math.min(outputFontSize, data.extensions?.minFontSize || outputFontSize)),
+            Math.max(outputFontSize, Math.min(MAX_FONT_SIZE, data.extensions?.maxFontSize || outputFontSize)),
           ],
           composit: data.style?.render?.mode === 1,
         },

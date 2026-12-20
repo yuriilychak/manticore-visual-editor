@@ -1,6 +1,6 @@
 import { expect, test } from '@jest/globals'
 
-import { addGroup, CHARSET_PRESETS, createGlyphGroup, getAtlasNames, getAtlasPageByLetter, getGroupsText, normalizeGroups, parseGlyphGroups, updateGroupText } from '../BitmapFontDetails/editor/store/legend/glyphGroups'
+import { addGroup, CHARSET_PRESETS, createGlyphGroup, getAtlasNames, getAtlasPageByLetter, getGroupsText, MAX_ADDITIONAL_CHARSETS, normalizeGroups, parseGlyphGroups, updateGroupText } from '../BitmapFontDetails/editor/store/legend/glyphGroups'
 
 test('preset and custom groups own each character only once', () => {
   const latin = createGlyphGroup('Latin', 'ABC')
@@ -18,6 +18,7 @@ test('preset and custom groups own each character only once', () => {
 })
 
 test('saved groups retain settings and older projects become a Latin group', () => {
+  expect(createGlyphGroup('Latin').size).toBe(24)
   const groups = parseGlyphGroups(JSON.stringify([{ ...createGlyphGroup('Custom', 'abc'), size: 32, sharp: 60 }]), '')
   expect(groups[0]).toMatchObject({ name: 'Custom', text: 'abc', size: 32, sharp: 60 })
   expect(parseGlyphGroups(undefined, 'xyz')[0]).toMatchObject({ name: 'Latin', text: 'xyz' })
@@ -27,6 +28,8 @@ test('saved groups retain settings and older projects become a Latin group', () 
     createGlyphGroup('Custom', 'BCD'),
   ]), '')
   expect(overlapping[1].text).toBe('D')
+  expect(normalizeGroups([{ ...createGlyphGroup('Large'), size: 255 }])[0].size).toBe(128)
+  expect(normalizeGroups([{ ...createGlyphGroup('Small'), size: 1 }])[0].size).toBe(4)
 })
 
 test('separate atlas pages follow enabled charsets and disabled charsets share Latin', () => {
@@ -42,4 +45,11 @@ test('separate atlas pages follow enabled charsets and disabled charsets share L
   expect(getAtlasNames(shared)).toEqual(['Latin'])
   expect(getAtlasPageByLetter(shared).get('Ω')).toBeUndefined()
   expect(parseGlyphGroups(JSON.stringify(groups), '')[1].useOwnAtlas).toBe(true)
+})
+
+test('at most 64 additional charset groups can be added', () => {
+  const groups = [createGlyphGroup('Latin'), ...Array.from({ length: MAX_ADDITIONAL_CHARSETS }, (_, index) => createGlyphGroup(`Group ${index}`))]
+  expect(addGroup(groups, 'One more')).toBe(groups)
+  expect(addGroup(groups.slice(0, -1), 'One more')).toHaveLength(MAX_ADDITIONAL_CHARSETS + 1)
+  expect(parseGlyphGroups(JSON.stringify([...groups, createGlyphGroup('Old group')]), '')).toHaveLength(MAX_ADDITIONAL_CHARSETS + 2)
 })

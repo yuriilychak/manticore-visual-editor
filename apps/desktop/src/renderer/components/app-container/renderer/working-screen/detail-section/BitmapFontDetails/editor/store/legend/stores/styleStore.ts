@@ -27,6 +27,7 @@ import {
   getFontBaselinesFromMetrics,
 } from '@snowb/font-core'
 import { FontCache } from '@snowb/browser-core'
+import { DEFAULT_FONT_SIZE, MAX_FONT_SIZE, MIN_FONT_SIZE } from '../fontSizeLimits'
 
 import { createFillSetters, resetPatternImages } from './styleSetterFactory'
 
@@ -156,7 +157,7 @@ function createDefaultShadow(): ShadowData {
 function createDefaultFont(): FontData {
   return {
     fonts: [],
-    size: 72,
+    size: DEFAULT_FONT_SIZE,
     lineHeight: 1.25,
     middle: 0,
     hanging: 0,
@@ -197,7 +198,7 @@ function createDefaultStyle(): StyleData {
 export const styleStore$ = observable<StyleStoreState>({
   style: createDefaultStyle(),
   globalAdjustMetric: createDefaultMetric(),
-  outputFont: { size: 72, lineHeight: 90, sizeRange: [72, 72], composit: false },
+  outputFont: { size: DEFAULT_FONT_SIZE, lineHeight: 30, sizeRange: [DEFAULT_FONT_SIZE, DEFAULT_FONT_SIZE], composit: false },
 })
 
 // Track whether lineHeight has been manually set by the user.
@@ -408,12 +409,12 @@ export function selectMainFont(family: string): void {
  * Set font size
  */
 export function setFontSize(size: number): void {
-  styleStore$.style.font.size.set(Math.max(1, Math.min(255, Math.round(size))))
+  styleStore$.style.font.size.set(Math.max(MIN_FONT_SIZE, Math.min(MAX_FONT_SIZE, Math.round(size))))
   updateBaselines()
 }
 
 export function setOutputFontSize(size: number): void {
-  const next = Math.max(1, Math.min(255, Math.round(size)))
+  const next = Math.max(MIN_FONT_SIZE, Math.min(MAX_FONT_SIZE, Math.round(size)))
   batch(() => {
     styleStore$.outputFont.size.set(next)
     styleStore$.outputFont.sizeRange.set([next, next])
@@ -430,8 +431,8 @@ export function setOutputLineHeight(lineHeight: number): void {
 
 export function setFontSizeRange(range: [number, number]): void {
   const size = styleStore$.outputFont.size.get()
-  const min = Math.max(1, Math.min(size, Math.round(range[0])))
-  const max = Math.max(size, Math.min(255, Math.round(range[1])))
+  const min = Math.max(MIN_FONT_SIZE, Math.min(size, Math.round(range[0])))
+  const max = Math.max(size, Math.min(MAX_FONT_SIZE, Math.round(range[1])))
   styleStore$.outputFont.sizeRange.set([min, max])
 }
 
@@ -733,7 +734,7 @@ export function resetStyleStore(): void {
   batch(() => {
     styleStore$.style.set(createDefaultStyle())
     styleStore$.globalAdjustMetric.set(createDefaultMetric())
-    styleStore$.outputFont.set({ size: 72, lineHeight: 90, sizeRange: [72, 72], composit: false })
+    styleStore$.outputFont.set({ size: DEFAULT_FONT_SIZE, lineHeight: 30, sizeRange: [DEFAULT_FONT_SIZE, DEFAULT_FONT_SIZE], composit: false })
   })
 }
 

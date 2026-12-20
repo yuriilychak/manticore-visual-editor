@@ -1,14 +1,4 @@
-export interface GradientColor {
-  offset: number
-  color: string
-}
-
-export interface GradientPreset {
-  id: string
-  name: string
-  palette: GradientColor[]
-  isBuiltin: boolean
-}
+import type { GradientPreset } from '../../../types/gradientPreset'
 
 const builtinGradientPresets: GradientPreset[] = [
   { id: 'builtin-bw', name: 'Black → White', palette: [{ offset: 0, color: 'rgba(0,0,0,1)' }, { offset: 1, color: 'rgba(255,255,255,1)' }], isBuiltin: true },

@@ -1,9 +1,11 @@
 import React, { FunctionComponent, useEffect, useRef, useState } from 'react'
 import UnitField from 'src/app/components/UnitField'
+import { MAX_FONT_SIZE, MIN_FONT_SIZE } from 'src/store/legend/fontSizeLimits'
 import {
   addGlyphGroup,
   applyGlyphGroup,
   CHARSET_PRESETS,
+  MAX_ADDITIONAL_CHARSETS,
   type GlyphGroup,
   removeGlyphGroup,
   useFontResources,
@@ -53,7 +55,7 @@ const GlyphGroupFields: FunctionComponent<{ group: GlyphGroup; focusOnAdd: boole
     draft.fontSourceIndex !== group.fontSourceIndex || draft.size !== group.size ||
     draft.lineHeight !== group.lineHeight || draft.sharp !== group.sharp ||
     draft.useOwnAtlas !== group.useOwnAtlas
-  const canApply = dirty && Number.isFinite(draft.size) && draft.size >= 1 && draft.size <= 255 &&
+  const canApply = dirty && Number.isFinite(draft.size) && draft.size >= MIN_FONT_SIZE && draft.size <= MAX_FONT_SIZE &&
     Number.isFinite(draft.lineHeight) && draft.lineHeight > 0 && Number.isFinite(draft.sharp)
 
   const handleInput = (event: React.ChangeEvent<HTMLTextAreaElement>): void => {
@@ -90,7 +92,7 @@ const GlyphGroupFields: FunctionComponent<{ group: GlyphGroup; focusOnAdd: boole
       />
       <GlyphFontSelect sourceIndex={draft.fontSourceIndex} onChange={(fontSourceIndex) => setDraft((current) => ({ ...current, fontSourceIndex }))} />
       <Box sx={{ my: 3, display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 1 }}>
-        <UnitField label='Font Size' value={draft.size} min={1} max={255} onChange={(size) => setDraft((current) => ({ ...current, size }))} />
+        <UnitField label='Font Size' value={draft.size} min={MIN_FONT_SIZE} max={MAX_FONT_SIZE} onChange={(size) => setDraft((current) => ({ ...current, size }))} />
         <UnitField label='Line Height' value={Math.round(draft.lineHeight * draft.size)} min={1} onChange={(height) => setDraft((current) => ({ ...current, lineHeight: height / Math.max(1, current.size) }))} />
       </Box>
       <Box sx={{ mb: 3 }}>
@@ -125,6 +127,7 @@ const Glyphs: FunctionComponent = () => {
   const groups = useGlyphGroups()
   const fonts = useFontResources()
   const names = groups.map((group) => group.name)
+  const atCharsetLimit = groups.filter((group) => group.name !== 'Latin').length >= MAX_ADDITIONAL_CHARSETS
   const [focusGroup, setFocusGroup] = useState<string | null>(null)
 
   return (
@@ -132,8 +135,9 @@ const Glyphs: FunctionComponent = () => {
       <Box sx={{ px: 2, mt: 3 }}>
         <Autocomplete
           multiple
-          freeSolo
+          freeSolo={!atCharsetLimit}
           filterSelectedOptions
+          getOptionDisabled={() => atCharsetLimit}
           sx={{
             '& .MuiInputLabel-root': { fontSize: '0.75rem' },
             '& .MuiInputLabel-sizeSmall:not(.MuiInputLabel-shrink)': {
@@ -164,14 +168,19 @@ const Glyphs: FunctionComponent = () => {
           })}
           onChange={(_event, selected) => {
             for (const name of names) if (name !== 'Latin' && !selected.includes(name)) removeGlyphGroup(name)
+            let remaining = MAX_ADDITIONAL_CHARSETS - names.filter((name) => name !== 'Latin' && selected.includes(name)).length
             for (const name of selected) {
               const trimmed = name.trim()
               if (!trimmed || names.some((existing) => existing.toLowerCase() === trimmed.toLowerCase())) continue
+              if (remaining <= 0) break
               addGlyphGroup(trimmed)
               setFocusGroup(trimmed)
+              remaining--
             }
           }}
-          renderInput={(params) => <TextField {...params} label='Charsets' placeholder='Select a preset or type a name and press Enter' size='small' />}
+          renderInput={(params) => <TextField {...params} label='Charsets'
+            placeholder={atCharsetLimit ? 'Remove a charset to add another' : 'Select a preset or type a name and press Enter'}
+            helperText={atCharsetLimit ? `Maximum ${MAX_ADDITIONAL_CHARSETS} additional charsets` : undefined} size='small' />}
         />
         {fonts.length === 0 && <Typography variant='body2' color='text.secondary' sx={{ mt: 1 }}>Attach a font to render glyphs.</Typography>}
       </Box>

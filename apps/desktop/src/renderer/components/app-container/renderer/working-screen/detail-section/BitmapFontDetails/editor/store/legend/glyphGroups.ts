@@ -1,3 +1,5 @@
+import { DEFAULT_FONT_SIZE, MAX_FONT_SIZE, MIN_FONT_SIZE } from './fontSizeLimits'
+
 export interface GlyphGroup {
   pendingApply?: boolean
   name: string
@@ -8,6 +10,11 @@ export interface GlyphGroup {
   sharp: number
   useOwnAtlas: boolean
 }
+
+export const MAX_ADDITIONAL_CHARSETS = 64
+
+export const hasCharsetCapacity = (groups: GlyphGroup[]): boolean =>
+  groups.filter((group) => group.name !== 'Latin').length < MAX_ADDITIONAL_CHARSETS
 
 const characters = (start: number, end: number): string =>
   Array.from({ length: end - start + 1 }, (_, index) => String.fromCodePoint(start + index))
@@ -30,7 +37,7 @@ export const createGlyphGroup = (name: string, text = CHARSET_PRESETS[name] ?? '
   name: name.trim(),
   text: normalizeGroupText(text),
   fontSourceIndex: null,
-  size: 72,
+  size: DEFAULT_FONT_SIZE,
   lineHeight: 1.25,
   sharp: 80,
   useOwnAtlas: false,
@@ -78,7 +85,7 @@ export function normalizeGroups(groups: GlyphGroup[]): GlyphGroup[] {
       ...group,
       name,
       text,
-      size: Math.max(1, Math.min(255, Math.round(group.size || 72))),
+      size: Math.max(MIN_FONT_SIZE, Math.min(MAX_FONT_SIZE, Math.round(group.size || DEFAULT_FONT_SIZE))),
       lineHeight: Math.max(0.01, group.lineHeight || 1.25),
       sharp: Math.max(0, Math.min(100, Math.round(group.sharp ?? 80))),
       useOwnAtlas: name === 'Latin' ? false : group.useOwnAtlas === true,
@@ -88,7 +95,8 @@ export function normalizeGroups(groups: GlyphGroup[]): GlyphGroup[] {
 
 export function addGroup(groups: GlyphGroup[], name: string): GlyphGroup[] {
   const trimmed = name.trim()
-  if (!trimmed || groups.some((group) => group.name.toLowerCase() === trimmed.toLowerCase())) return groups
+  if (!trimmed || (trimmed !== 'Latin' && !hasCharsetCapacity(groups)) ||
+      groups.some((group) => group.name.toLowerCase() === trimmed.toLowerCase())) return groups
   return normalizeGroups([...groups, createGlyphGroup(trimmed)])
 }
 

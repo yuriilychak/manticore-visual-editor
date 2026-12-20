@@ -19,11 +19,13 @@ import {
   loadProjectFontDetails,
   loadProjectFontSource,
   loadProjectBitmapFontData,
+  loadProjectBitmapFontStatus,
   isAssetName,
   loadProjectImageMetadata,
   loadProjectImageSource,
   saveProjectImageInfo,
   saveProjectBitmapFontData,
+  saveProjectBitmapFontGeneration,
   loadProjectSpritesheets,
   loadProjectTextureAtlas,
   moveProjectBundle,
@@ -162,8 +164,14 @@ export const registerProjectIpcHandlers = ({
   ipcMain.handle('project:load-bitmap-font-data', (_event, projectPath: string, id: number) =>
     loadProjectBitmapFontData(projectPath, id)
   );
+  ipcMain.handle('project:load-bitmap-font-status', (_event, projectPath: string, id: number) =>
+    loadProjectBitmapFontStatus(projectPath, id)
+  );
   ipcMain.handle('project:save-bitmap-font-data', (_event, projectPath: string, id: number, data: Uint8Array, images?: import('./project').BitmapFontImageAsset[]) =>
     saveProjectBitmapFontData(projectPath, id, data, images)
+  );
+  ipcMain.handle('project:save-bitmap-font-generation', (_event, projectPath: string, id: number, version: number, files: import('./project').BitmapFontGeneratedFile[]) =>
+    saveProjectBitmapFontGeneration(projectPath, id, version, files)
   );
   ipcMain.handle('project:load-image-metadata', (_event, projectPath: string, id: number) =>
     loadProjectImageMetadata(projectPath, id)

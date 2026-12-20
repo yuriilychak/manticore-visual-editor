@@ -8,6 +8,7 @@ import { FunctionComponent } from 'react'
 import ConfigSection from 'src/app/components/ConfigSection'
 import UnitField from 'src/app/components/UnitField'
 import { setCompositFont, setGlyphFontSizeRange, setOutputFontSize, setOutputLineHeight, useOutputFont } from 'src/store/legend'
+import { MAX_FONT_SIZE, MIN_FONT_SIZE } from 'src/store/legend/fontSizeLimits'
 
 import VariationAxes from './VariationAxes'
 
@@ -17,12 +18,12 @@ const FontConfig: FunctionComponent = () => {
   return (
     <ConfigSection title='Font'>
       <Box sx={{ px: 2, my: 4, display: 'flex', gap: 1 }}>
-        <UnitField label='Font Size' value={size} min={1} max={255} onChange={setOutputFontSize} />
+        <UnitField label='Font Size' value={size} min={MIN_FONT_SIZE} max={MAX_FONT_SIZE} onChange={setOutputFontSize} />
         <UnitField label='Line Height' value={lineHeight} min={1} onChange={setOutputLineHeight} />
       </Box>
       <Box sx={{ px: 2, my: 4, display: 'flex', gap: 1 }}>
-        <UnitField label='Min Size' value={sizeRange[0]} min={1} max={size} onChange={(min) => setGlyphFontSizeRange([min, sizeRange[1]])} />
-        <UnitField label='Max Size' value={sizeRange[1]} min={size} max={255} onChange={(max) => setGlyphFontSizeRange([sizeRange[0], max])} />
+        <UnitField label='Min Size' value={sizeRange[0]} min={MIN_FONT_SIZE} max={size} onChange={(min) => setGlyphFontSizeRange([min, sizeRange[1]])} />
+        <UnitField label='Max Size' value={sizeRange[1]} min={size} max={MAX_FONT_SIZE} onChange={(max) => setGlyphFontSizeRange([sizeRange[0], max])} />
       </Box>
       <Box sx={{ px: 2, my: 4 }}>
         <VariationAxes />

@@ -17,7 +17,13 @@ jest.mock('../BitmapFontDetails/editor/app/App', () => {
     onReady: () => void;
     onSave: (data: Uint8Array) => Promise<void>;
   }, ref) => {
-    React.useImperativeHandle(ref, () => ({ save: () => onSave(new Uint8Array([5, 6])) }));
+    React.useImperativeHandle(ref, () => ({
+      save: () => onSave(new Uint8Array([5, 6])),
+      generate: async (progress: (stage: string, done: number, total: number) => void) => {
+        progress('Encoding font textures', 2, 4);
+        return [{ name: 'font.mbf', data: new Uint8Array([1]) }];
+      }
+    }));
     React.useEffect(() => { if (embeddedProject) onReady(); }, [embeddedProject, onReady]);
     if (isLoading) return <div aria-label={loadingLabel} role="status" />;
     return <div data-byte-length={embeddedProject?.data?.byteLength ?? 0} data-font-count={embeddedProject?.fonts.length} data-name={embeddedProject?.name} data-testid="bitmap-font-app" />;
@@ -84,6 +90,7 @@ test('shows a bitmap font preview panel with an edit button', async () => {
   const preview = screen.getByRole('region', { name: 'details.bitmapFontPreview' });
   expect(preview).toHaveTextContent('details.bitmapFontPreviewUnavailable');
   expect(screen.getByRole('button', { name: 'common.edit' })).toBeEnabled();
+  expect(screen.getByRole('button', { name: 'common.generate' })).toBeDisabled();
   fireEvent.click(screen.getByRole('button', { name: 'common.edit' }));
   expect(screen.getByRole('dialog', { name: 'bitmapFont.editorTitle' })).toBeInTheDocument();
   expect(await screen.findByTestId('bitmap-font-app')).toHaveAttribute('data-name', 'UI bitmap');
@@ -99,8 +106,9 @@ test('passes child fonts and saved settings to the editor and saves updates', as
   const saved = new Uint8Array([3, 4]).buffer;
   const loadFontSource = jest.fn<(projectPath: string, id: number) => Promise<ArrayBuffer>>(async () => source);
   const loadBitmapFontData = jest.fn<(projectPath: string, id: number) => Promise<ArrayBuffer>>(async () => saved);
+  const loadBitmapFontStatus = jest.fn<(projectPath: string, id: number) => Promise<{ hasProject: boolean; projectVersion: number; generatedVersion: number | null }>>(async () => ({ hasProject: true, projectVersion: 2, generatedVersion: 1 }));
   const saveBitmapFontData = jest.fn<(projectPath: string, id: number, data: Uint8Array) => Promise<void>>(async () => undefined);
-  Object.defineProperty(window, 'manticore', { configurable: true, value: { loadFontSource, loadBitmapFontData, saveBitmapFontData } });
+  Object.defineProperty(window, 'manticore', { configurable: true, value: { loadFontSource, loadBitmapFontData, loadBitmapFontStatus, saveBitmapFontData } });
   render(
     <ProjectStructureContext.Provider value={{
       childrenIdsByParentId: { 3: [4], 4: [] },
@@ -117,6 +125,8 @@ test('passes child fonts and saved settings to the editor and saves updates', as
     </ProjectStructureContext.Provider>
   );
 
+  await waitFor(() => expect(screen.getByRole('button', { name: 'common.generate' })).toBeEnabled());
+  expect(screen.getByText('details.bitmapFontOutdated')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'common.edit' }));
   await waitFor(() => expect(screen.getByTestId('bitmap-font-app')).toHaveAttribute('data-font-count', '1'));
   expect(screen.getByTestId('bitmap-font-app')).toHaveAttribute('data-byte-length', '2');
@@ -135,7 +145,66 @@ test('passes child fonts and saved settings to the editor and saves updates', as
   await waitFor(() => expect(screen.getByRole('button', { name: 'common.save' })).toBeEnabled());
   fireEvent.click(screen.getByRole('button', { name: 'common.save' }));
   await waitFor(() => expect(saveBitmapFontData).toHaveBeenCalledWith('/project', 3, new Uint8Array([5, 6])));
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  expect(screen.getByRole('button', { name: 'common.generate' })).toBeEnabled();
   expect(loadFontSource).toHaveBeenCalledWith('/project', 4);
   expect(loadBitmapFontData).toHaveBeenCalledWith('/project', 3);
   Object.defineProperty(window, 'manticore', { configurable: true, value: undefined });
+});
+
+test('enables Generate only after the first project save', async () => {
+  const item: ProjectContent = { id: 3, name: 'UI bitmap', parentId: 2, type: AssetType.BitmapFont, version: 0 };
+  const loadBitmapFontData = jest.fn<(projectPath: string, id: number) => Promise<ArrayBuffer | null>>(async () => null);
+  let hasProject = false;
+  const loadBitmapFontStatus = jest.fn<(projectPath: string, id: number) => Promise<{ hasProject: boolean; projectVersion: number; generatedVersion: number | null }>>(async () => ({ hasProject, projectVersion: hasProject ? 1 : 0, generatedVersion: null }));
+  const saveBitmapFontData = jest.fn<(projectPath: string, id: number, data: Uint8Array) => Promise<void>>(async () => { hasProject = true; });
+  Object.defineProperty(window, 'manticore', { configurable: true, value: { loadBitmapFontData, loadBitmapFontStatus, saveBitmapFontData } });
+  render(
+    <ProjectStructureContext.Provider value={{
+      childrenIdsByParentId: { 3: [] },
+      contentById: { 3: item },
+      expandedItemIds: new Set(),
+      isPasting: false,
+      onAction: jest.fn<ProjectActionHandler>(),
+      projectName: 'Project',
+      projectPath: '/project',
+      selection: [3],
+      visibleProjectItems: []
+    }}>
+      <BitmapFontDetails item={item} />
+    </ProjectStructureContext.Provider>
+  );
+
+  await waitFor(() => expect(loadBitmapFontStatus).toHaveBeenCalledWith('/project', 3));
+  expect(screen.getByRole('button', { name: 'common.generate' })).toBeDisabled();
+  fireEvent.click(screen.getByRole('button', { name: 'common.edit' }));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'common.save' })).toBeEnabled());
+  fireEvent.click(screen.getByRole('button', { name: 'common.save' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  expect(screen.getByRole('button', { name: 'common.generate' })).toBeEnabled();
+  Object.defineProperty(window, 'manticore', { configurable: true, value: undefined });
+});
+
+test('generates saved bitmap font files and clears the outdated warning', async () => {
+  const item: ProjectContent = { id: 3, name: 'UI bitmap', parentId: 2, type: AssetType.BitmapFont, version: 0 };
+  const loadBitmapFontData = jest.fn(async () => new Uint8Array([3]).buffer);
+  const loadBitmapFontStatus = jest.fn(async () => ({ hasProject: true, projectVersion: 2, generatedVersion: 1 }));
+  const saveBitmapFontGeneration = jest.fn<(_path: string, _id: number, _version: number, _files: Array<{ name: string; data: Uint8Array }>) => Promise<{ hasProject: boolean; projectVersion: number; generatedVersion: number }>>(async () => ({ hasProject: true, projectVersion: 2, generatedVersion: 2 }));
+  Object.defineProperty(window, 'manticore', { configurable: true, value: { loadBitmapFontData, loadBitmapFontStatus, saveBitmapFontGeneration } });
+  render(
+    <ProjectStructureContext.Provider value={{
+      childrenIdsByParentId: { 3: [] }, contentById: { 3: item }, expandedItemIds: new Set(),
+      isPasting: false, onAction: jest.fn<ProjectActionHandler>(), projectName: 'Project',
+      projectPath: '/project', selection: [3], visibleProjectItems: []
+    }}>
+      <BitmapFontDetails item={item} />
+    </ProjectStructureContext.Provider>
+  );
+  await waitFor(() => expect(screen.getByRole('button', { name: 'common.generate' })).toBeEnabled());
+  fireEvent.click(screen.getByRole('button', { name: 'common.generate' }));
+  await waitFor(() => expect(saveBitmapFontGeneration).toHaveBeenCalledWith('/project', 3, 2, [{ name: 'font.mbf', data: new Uint8Array([1]) }]));
+  expect(screen.getByRole('dialog', { name: 'bitmapFont.generateTitle' })).toHaveTextContent('Generation complete');
+  expect(screen.queryByText('details.bitmapFontOutdated')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'common.close' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 });

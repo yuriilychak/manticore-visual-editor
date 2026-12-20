@@ -14,8 +14,8 @@ export interface BitmapFontFamily {
 
 /** Sizes are powers of two away from the project's unified output size. */
 export function getMipSizes(baseSize: number, minSize: number, maxSize: number): number[] {
-  const base = Math.max(1, Math.round(baseSize))
-  const min = Math.max(1, Math.round(minSize))
+  const base = Math.max(4, Math.round(baseSize))
+  const min = Math.max(4, Math.round(minSize))
   const max = Math.max(min, Math.round(maxSize))
   const sizes = new Set([base])
 
@@ -23,7 +23,6 @@ export function getMipSizes(baseSize: number, minSize: number, maxSize: number):
     const size = Math.max(1, Math.round(base / divisor))
     if (size < min) break
     sizes.add(size)
-    if (size === 1) break
   }
   for (let multiplier = 2; base * multiplier <= max; multiplier *= 2) {
     sizes.add(base * multiplier)

@@ -293,7 +293,7 @@ export async function buildCompositAtlases(levels: ExportProjectData[], groups: 
 
   const atlases = atlasNames.map((name, page) => {
     const rectangles: Rect[] = sprites.flatMap((sprite, index) => sprite.page === page
-      ? [{ sprite: index, x: 0, y: 0, width: sprite.canvas.width + 2, height: sprite.canvas.height + 2 }]
+      ? [{ sprite: index, x: 0, y: 0, width: sprite.canvas.width + 4, height: sprite.canvas.height + 4 }]
       : [])
     const placed = rectangles.length ? packAuto(rectangles) : []
     const side = Math.max(1, ...placed.map((item) => Math.max(item.x + item.width, item.y + item.height)))
@@ -303,9 +303,9 @@ export async function buildCompositAtlases(levels: ExportProjectData[], groups: 
     const ctx = canvas.getContext('2d')!
     placed.forEach((rect) => {
       const sprite = sprites[rect.sprite]
-      sprite.layer.x = rect.x + 1
-      sprite.layer.y = rect.y + 1
-      ctx.drawImage(sprite.canvas, rect.x + 1, rect.y + 1)
+      sprite.layer.x = rect.x + 2
+      sprite.layer.y = rect.y + 2
+      ctx.drawImage(sprite.canvas, rect.x + 2, rect.y + 2)
     })
     return canvas
   })

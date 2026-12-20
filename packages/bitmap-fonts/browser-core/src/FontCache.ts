@@ -1,3 +1,5 @@
+import { repairLegacyTrueType } from './repairLegacyTrueType.js'
+
 export default class FontCache {
   static readonly instance = new FontCache()
 
@@ -17,12 +19,20 @@ export default class FontCache {
     isVariable = false,
   ): Promise<void> {
     const bytes = new Uint8Array(source)
-    const face = new FontFace(
+    const descriptors = isVariable ? { weight: '1 999', stretch: '25% 200%' } : {}
+    let face = new FontFace(
       name,
       bytes,
-      isVariable ? { weight: '1 999', stretch: '25% 200%' } : {},
+      descriptors,
     )
-    await face.load()
+    try {
+      await face.load()
+    } catch (error) {
+      const repaired = repairLegacyTrueType(bytes)
+      if (!repaired) throw error
+      face = new FontFace(name, repaired, descriptors)
+      await face.load()
+    }
 
     document.fonts.add(face)
     const previous = this.#fontFaces.get(name)

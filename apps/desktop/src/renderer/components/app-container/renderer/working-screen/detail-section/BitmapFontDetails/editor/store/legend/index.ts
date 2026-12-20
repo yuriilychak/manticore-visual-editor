@@ -350,7 +350,7 @@ export {
   useGradientPresetsLoaded,
 } from './hooks'
 
-export { CHARSET_PRESETS, type GlyphGroup } from './glyphGroups'
+export { CHARSET_PRESETS, MAX_ADDITIONAL_CHARSETS, type GlyphGroup } from './glyphGroups'
 export { addGlyphGroup, applyGlyphGroup, removeGlyphGroup, setGlyphGroupText, updateGlyphGroup, restoreGlyphGroups, setGlyphFontSizeRange } from './actions/glyphGroupActions'
 
 // Gradient Preset Store

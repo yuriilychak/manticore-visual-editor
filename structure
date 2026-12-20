@@ -1,0 +1,106 @@
+{
+    fontName: string, // Name of font is 32 chasracter string
+    isComposit: boolean // 1 bit to know is font composit or not
+    spacing: f16 //8 bit outline size (0-25.5 lets add such restriction on outline input)
+    lineHeight: u8, //7 bits for font size (0-127 in or case it shifted to 1-128) 
+    fontSize: u8, //7 bits for font size (0-127 in or case it shifted to 1-128) 
+    maxFontSize: u8, //7 bits fort max font size
+    minFontSize: u8, //7 bits for min font size
+    levelCount: u8, //5 bit generated font level count (0-31)
+    //if font composit we need to store
+    styleFlags: {
+      isOutlined: boolean, //1 bit is text outlined
+      isShadowed: boolean,//1 bit is text shadowed
+      isInnerShadowed: boolean, //1 bit is text inner shadowed
+      gradientLevelCount: u8, //3 bit fill gradient level count (0 - 7, lets restrict gradients markers to 7, 0 means it 
+      filled with color or image).
+      //if font composit and text outlined
+      outline: {
+        size: f16, //8 bit outline size (0-25.5 lets add such restriction on outline input)
+        scaled: boolean, //1 bit scaled or not,
+        gradientLevelCount: u8 //3 bit fill gradient level (same as fill)
+      }
+      //if font composit and shadowed:
+      shadow: {
+        blur: u8, //5 bit (blur radius 0-31, lets restrict it in input).
+        scaled: boolean, //1 bit scaled or not,
+        x: f16, //9 bit outline size (-25.6-25.5 lets add such restriction on outline input),
+        y: f16, //9 bit outline size (-25.6-25.5 lets add such restriction on outline input),
+      }
+    },
+    charCount: u16, //16 bit char count
+    //then we need to serialize char data one by one:
+    characters: {
+        charcode: u32, //32bit - char code ther can be like ascii and unicode symbols
+        bundleId: u32, //32bit - bundle id (in case if it stored in current bundle there will be 0, in other case id of bundle that should be loaded to display char, for now there are will be short numbers for locla binaries,  thay will be changed during project export for proper bundle ids for now we can mark them as localy generated ids for char binaries) 
+        offset: u32, //32bit - offset where data about char stored
+        size: u32 //32bit - size of data
+    }[],
+    - then after chars we store chardata, in case of non-main binaries it will contain only that section:
+    characterData: {
+        array of font levels that shoud be serialized:
+        fontLevels: {
+            size: u8, //7 bits fort font size
+            quad: {
+                x: u16 // 12bit offset in atlas x,
+                y: u16 // 12bit offset in atlas y,
+                width: u16 // 9bit width of glyph,
+                height: u16 // 9bit height of glyph,
+            },
+            offset {
+                advance: f16,//9 bit outline size (-25.6-25.5 lets add such restriction on outline input),
+                x: f16, //9 bit outline size (-25.6-25.5 lets add such restriction on outline input),
+                y: f16, //9 bit outline size (-25.6-25.5 lets add such restriction on outline input),
+            },
+            //if font composit and gradients presented
+            gradientLervels: {
+                quad: {
+                    x: u16 // 12bit offset in atlas x,
+                    y: u16 // 12bit offset in atlas y,
+                    width: u16 // 9bit width of glyph,
+                    height: u16 // 9bit height of glyph,
+                }
+            }[],
+            //if font composit and outline presented (in case if gradient level 0 this array should contain singel item)
+            gradientLevels: {
+                quad: {
+                    x: u16 // 12bit offset in atlas x,
+                    y: u16 // 12bit offset in atlas y,
+                    width: u16 // 9bit width of glyph,
+                    height: u16 // 9bit height of glyph,
+                }
+            }[]
+            //if font composit and shadow presented (in case of outline presented it should contain 2 items shadow for glyph and shadow for outline.)
+            shadow: {
+                quad: {
+                    x: u16 // 12bit offset in atlas x,
+                    y: u16 // 12bit offset in atlas y,
+                    width: u16 // 9bit width of glyph,
+                    height: u16 // 9bit height of glyph,
+                }
+            }[],
+            //if font composit and inner shadow presented 
+            innerShadow: {
+                quad: {
+                    x: u16 // 12bit offset in atlas x,
+                    y: u16 // 12bit offset in atlas y,
+                    width: u16 // 9bit width of glyph,
+                    height: u16 // 9bit height of glyph,
+                }
+            }
+        }[];
+        array of kernings:
+        kernings: {
+            char: u32 //32bit - char code ther can be like ascii and unicode symbols
+            offset: f16 // i8 (-128 - 127) * 0.1 (we need to add restriction from -12.8 to 12.7) 
+        }[]
+    }[];
+}
+
+
+
+
+   
+
+   
+     - array of char info should be seriaized:

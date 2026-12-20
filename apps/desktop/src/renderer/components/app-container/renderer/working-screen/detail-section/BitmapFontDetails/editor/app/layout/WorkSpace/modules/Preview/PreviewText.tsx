@@ -4,6 +4,7 @@ import Typography from '@mui/material/Typography'
 import React, { FunctionComponent, useEffect, useState } from 'react'
 import UnitField from 'src/app/components/UnitField'
 import { setPreviewText, usePreviewScale, usePreviewText } from 'src/store/legend'
+import { MAX_FONT_SIZE, MIN_FONT_SIZE } from 'src/store/legend/fontSizeLimits'
 
 interface PreviewTextProps {
   fontSize: number
@@ -49,7 +50,7 @@ const PreviewText: FunctionComponent<PreviewTextProps> = ({ fontSize, onFontSize
       </Box>
       <Box sx={{ px: 2, mt: 1, display: 'flex', alignItems: 'center', gap: 1 }}>
         <Box sx={{ flex: '0 0 82px' }}>
-          <UnitField label='Font Size' value={fontSize} min={1} max={255} onChange={(size) => onFontSizeChange(Math.max(1, Math.min(255, Math.round(size))))} />
+          <UnitField label='Font Size' value={fontSize} min={MIN_FONT_SIZE} max={MAX_FONT_SIZE} onChange={(size) => onFontSizeChange(Math.max(MIN_FONT_SIZE, Math.min(MAX_FONT_SIZE, Math.round(size))))} />
         </Box>
         <Typography variant='caption' sx={{ minWidth: 38, textAlign: 'right', ml: 'auto' }}>{`${Math.round(previewScale * 100)}%`}</Typography>
         <Box

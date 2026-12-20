@@ -300,7 +300,7 @@ export function resetGlyphPages(): void {
 
 /**
  * Reset failed glyph positions (glyphs not in packed set).
- * Zero-size glyphs (e.g., space) get page=0 — valid BMFont page index.
+ * Zero-size glyphs (e.g., space) get page=0 — a valid atlas page index.
  * Normal failed glyphs get page=-1 — unassigned sentinel.
  */
 export function resetFailedGlyphPositions(packedLetters: Set<string>): void {
@@ -311,7 +311,7 @@ export function resetFailedGlyphPositions(packedLetters: Set<string>): void {
         const g = glyphs[letter]
         glyphStore$.glyphs[letter].x.set(0)
         glyphStore$.glyphs[letter].y.set(0)
-        // Zero-size glyphs (e.g., space) get page=0 — valid BMFont page index
+        // Zero-size glyphs (e.g., space) get page=0 — a valid atlas page index
         // Normal failed glyphs get page=-1 — unassigned sentinel
         glyphStore$.glyphs[letter].page.set(
           g.width === 0 && g.height === 0 ? 0 : -1,

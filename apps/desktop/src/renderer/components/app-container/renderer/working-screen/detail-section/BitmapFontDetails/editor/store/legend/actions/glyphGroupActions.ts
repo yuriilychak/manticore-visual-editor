@@ -1,6 +1,7 @@
 import { batch } from '@legendapp/state'
 
-import { createGlyphGroup, getGroupsText, type GlyphGroup,normalizeGroups, updateGroupText as replaceGroupText } from '../glyphGroups'
+import { createGlyphGroup, getGroupsText, hasCharsetCapacity, type GlyphGroup,normalizeGroups, updateGroupText as replaceGroupText } from '../glyphGroups'
+import { MAX_FONT_SIZE, MIN_FONT_SIZE } from '../fontSizeLimits'
 import { projectStore$, setGlyphGroups } from '../projectStore'
 import { setFontSizeRange } from '../stores/styleStore'
 
@@ -17,7 +18,8 @@ function commit(groups: GlyphGroup[], changedGroupName?: string): void {
 export function addGlyphGroup(name: string): void {
   const groups = projectStore$.glyphGroups.get()
   const trimmed = name.trim()
-  if (!trimmed || groups.some((group) => group.name.toLowerCase() === trimmed.toLowerCase())) return
+  if (!trimmed || (trimmed !== 'Latin' && !hasCharsetCapacity(groups)) ||
+      groups.some((group) => group.name.toLowerCase() === trimmed.toLowerCase())) return
   setGlyphGroups([...groups, { ...createGlyphGroup(trimmed, ''), pendingApply: true }])
 }
 
@@ -34,7 +36,7 @@ export function removeGlyphGroup(name: string): void {
 export function applyGlyphGroup(name: string, draft: GlyphGroup): GlyphGroup | undefined {
   const groups = projectStore$.glyphGroups.get()
   const current = groups.find((group) => group.name === name)
-  if (!current || !Number.isFinite(draft.size) || draft.size < 1 || draft.size > 255 ||
+  if (!current || !Number.isFinite(draft.size) || draft.size < MIN_FONT_SIZE || draft.size > MAX_FONT_SIZE ||
       !Number.isFinite(draft.lineHeight) || draft.lineHeight <= 0 || !Number.isFinite(draft.sharp)) return undefined
   const withText = replaceGroupText(groups, name, draft.text)
   const next = normalizeGroups(withText.map((group) => group.name === name
@@ -61,7 +63,7 @@ export function setGlyphGroupText(name: string, text: string): void {
 
 export function updateGlyphGroup(name: string, changes: Partial<Pick<GlyphGroup, 'fontSourceIndex' | 'size' | 'lineHeight' | 'sharp' | 'useOwnAtlas'>>): void {
   if (name === 'Latin' && changes.useOwnAtlas !== undefined) changes = { ...changes, useOwnAtlas: false }
-  if (changes.size !== undefined) changes = { ...changes, size: Math.max(1, Math.min(255, Math.round(changes.size))) }
+  if (changes.size !== undefined) changes = { ...changes, size: Math.max(MIN_FONT_SIZE, Math.min(MAX_FONT_SIZE, Math.round(changes.size))) }
   const previous = projectStore$.glyphGroups.get().find((group) => group.name === name)
   const groups = projectStore$.glyphGroups.get().map((group) => group.name === name ? { ...group, ...changes } : group)
   setGlyphGroups(normalizeGroups(groups))

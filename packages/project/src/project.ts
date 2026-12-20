@@ -1,4 +1,4 @@
-import { cp, mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import { AssetType } from './asset-type';
@@ -191,40 +191,202 @@ export async function loadProjectBitmapFontData(projectPath: string, id: number)
   }
 }
 
+export interface BitmapFontGenerationStatus {
+  hasProject: boolean;
+  projectVersion: number;
+  generatedVersion: number | null;
+}
+
+const bitmapFontVersionPath = (projectPath: string, id: number) =>
+  path.join(projectPath, 'src', 'assets', String(id).padStart(5, '0'), 'version.json');
+
+async function readBitmapFontVersions(
+  projectPath: string,
+  id: number
+): Promise<Pick<BitmapFontGenerationStatus, 'projectVersion' | 'generatedVersion'>> {
+  try {
+    const value: unknown = JSON.parse(await readFile(bitmapFontVersionPath(projectPath, id), 'utf8'));
+    const versions = value as Record<string, unknown> | null;
+    const projectVersion = versions?.projectVersion;
+    const generatedVersion = versions?.generatedVersion;
+    if (
+      !versions ||
+      typeof versions !== 'object' ||
+      Array.isArray(versions) ||
+      typeof projectVersion !== 'number' ||
+      !Number.isSafeInteger(projectVersion) ||
+      projectVersion < 1 ||
+      (generatedVersion !== null &&
+        (typeof generatedVersion !== 'number' ||
+          !Number.isSafeInteger(generatedVersion) ||
+          generatedVersion < 1 ||
+          generatedVersion > projectVersion))
+    )
+      throw new Error('Bitmap font version metadata is invalid.');
+    return { projectVersion, generatedVersion: generatedVersion as number | null };
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { projectVersion: 1, generatedVersion: null };
+    throw error;
+  }
+}
+
+export async function loadProjectBitmapFontStatus(
+  projectPath: string,
+  id: number
+): Promise<BitmapFontGenerationStatus> {
+  const data = await loadProjectBitmapFontData(projectPath, id);
+  if (data === null) return { hasProject: false, projectVersion: 0, generatedVersion: null };
+  return { hasProject: true, ...(await readBitmapFontVersions(projectPath, id)) };
+}
+
 export interface BitmapFontImageAsset {
   fileName: string;
   buffer: Uint8Array;
 }
 
-export async function saveProjectBitmapFontData(projectPath: string, id: number, data: Uint8Array, images?: BitmapFontImageAsset[]): Promise<void> {
+export async function saveProjectBitmapFontData(
+  projectPath: string,
+  id: number,
+  data: Uint8Array,
+  images?: BitmapFontImageAsset[]
+): Promise<void> {
   if (!Number.isInteger(id) || id < 0 || id > MAX_U16) throw new Error('Bitmap font ID is invalid.');
   const config = await ProjectConfigProxy.load(projectPath);
   if (!config.content.some((item) => item.id === id && item.type === AssetType.BitmapFont))
     throw new Error('Bitmap font is not in the project.');
   const assetPath = path.join(projectPath, 'src', 'assets', String(id).padStart(5, '0'));
   await mkdir(assetPath, { recursive: true });
+  const previousData = await loadProjectBitmapFontData(projectPath, id);
+  const previous =
+    previousData === null
+      ? { projectVersion: 0, generatedVersion: null }
+      : await readBitmapFontVersions(projectPath, id);
+  let imagesChanged = false;
   if (images) {
     const imagePath = path.join(assetPath, 'image-glyphs');
     await mkdir(imagePath, { recursive: true });
     const names = new Set<string>();
+    const existingNames = await readdir(imagePath);
     for (const [index, image] of images.entries()) {
       const safeName = path.basename(image.fileName).replace(/[^a-zA-Z0-9._-]/g, '_') || 'image';
       const name = `${String(index).padStart(5, '0')}-${safeName}`;
       names.add(name);
+      const existing = await readFile(path.join(imagePath, name)).catch((error: NodeJS.ErrnoException) => {
+        if (error.code === 'ENOENT') return null;
+        throw error;
+      });
+      if (!existing?.equals(Buffer.from(image.buffer))) imagesChanged = true;
       await writeFile(path.join(imagePath, name), image.buffer);
     }
-    for (const name of await readdir(imagePath)) {
-      if (!names.has(name)) await rm(path.join(imagePath, name), { force: true });
+    for (const name of existingNames) {
+      if (!names.has(name)) {
+        imagesChanged = true;
+        await rm(path.join(imagePath, name), { force: true });
+      }
     }
   }
+  const projectChanged = previousData === null || !Buffer.from(previousData).equals(Buffer.from(data)) || imagesChanged;
   await writeFile(path.join(assetPath, 'project.sbf'), data);
+  const projectVersion = previous.projectVersion + (projectChanged ? 1 : 0);
+  await writeFile(
+    bitmapFontVersionPath(projectPath, id),
+    `${JSON.stringify({ projectVersion, generatedVersion: previous.generatedVersion }, null, 2)}\n`,
+    'utf8'
+  );
+}
+
+export async function markProjectBitmapFontGenerated(
+  projectPath: string,
+  id: number,
+  generatedVersion: number
+): Promise<void> {
+  const status = await loadProjectBitmapFontStatus(projectPath, id);
+  if (!status.hasProject) throw new Error('Bitmap font project has not been saved.');
+  if (!Number.isSafeInteger(generatedVersion) || generatedVersion < 1 || generatedVersion > status.projectVersion)
+    throw new Error('Generated bitmap font version is invalid.');
+  await writeFile(
+    bitmapFontVersionPath(projectPath, id),
+    `${JSON.stringify({ projectVersion: status.projectVersion, generatedVersion }, null, 2)}\n`,
+    'utf8'
+  );
+}
+
+export interface BitmapFontGeneratedFile {
+  name: string;
+  data: Uint8Array;
+}
+
+export async function saveProjectBitmapFontGeneration(
+  projectPath: string,
+  id: number,
+  projectVersion: number,
+  files: BitmapFontGeneratedFile[]
+): Promise<BitmapFontGenerationStatus> {
+  const status = await loadProjectBitmapFontStatus(projectPath, id);
+  if (!status.hasProject || status.projectVersion !== projectVersion)
+    throw new Error('Bitmap font settings changed during generation. Generate again.');
+  const names = new Set<string>();
+  for (const file of files) {
+    if (!/^font(?:-[1-9][0-9]*)?\.(?:mbf|png|dxt5|etc2)$/.test(file.name) || names.has(file.name) || !file.data?.length)
+      throw new Error('Generated bitmap font file is invalid.');
+    names.add(file.name);
+  }
+  if (!names.has('font.mbf') || !names.has('font.png') || !names.has('font.dxt5') || !names.has('font.etc2'))
+    throw new Error('Generated bitmap font is incomplete.');
+  const sideIds = [...names].flatMap((name) => {
+    const match = /^font-([1-9][0-9]*)\.mbf$/.exec(name);
+    return match ? [Number(match[1])] : [];
+  });
+  if (
+    sideIds.length > 64 ||
+    sideIds.some(
+      (side) =>
+        !Number.isSafeInteger(side) ||
+        side > 64 ||
+        !names.has(`font-${side}.png`) ||
+        !names.has(`font-${side}.dxt5`) ||
+        !names.has(`font-${side}.etc2`)
+    ) ||
+    files.length !== (sideIds.length + 1) * 4
+  )
+    throw new Error('Generated bitmap font partitions are incomplete.');
+  const assetPath = path.join(projectPath, 'src', 'assets', String(id).padStart(5, '0'));
+  const generated = path.join(assetPath, 'generated');
+  const temporary = await mkdtemp(path.join(assetPath, '.generated-'));
+  try {
+    for (const file of files) await writeFile(path.join(temporary, file.name), file.data);
+    const latest = await loadProjectBitmapFontStatus(projectPath, id);
+    if (latest.projectVersion !== projectVersion)
+      throw new Error('Bitmap font settings changed during generation. Generate again.');
+    const previous = `${temporary}-previous`;
+    let hadPrevious = false;
+    try {
+      await rename(generated, previous);
+      hadPrevious = true;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    }
+    try {
+      await rename(temporary, generated);
+      await markProjectBitmapFontGenerated(projectPath, id, projectVersion);
+    } catch (error) {
+      await rm(generated, { recursive: true, force: true });
+      if (hadPrevious) await rename(previous, generated);
+      throw error;
+    }
+    if (hadPrevious) await rm(previous, { recursive: true, force: true }).catch(() => undefined);
+  } finally {
+    await rm(temporary, { recursive: true, force: true });
+  }
+  return loadProjectBitmapFontStatus(projectPath, id);
 }
 
 export async function getProjectAssetFolderPath(projectPath: string, id: number): Promise<string | null> {
   if (!Number.isInteger(id) || id < 0 || id > MAX_U16) return null;
   const config = await ProjectConfigProxy.load(projectPath);
   const item = config.content.find((content) => content.id === id);
-  if (!item || ![AssetType.Image, AssetType.Font, AssetType.TextureAtlas, AssetType.BitmapFont].includes(item.type)) return null;
+  if (!item || ![AssetType.Image, AssetType.Font, AssetType.TextureAtlas, AssetType.BitmapFont].includes(item.type))
+    return null;
 
   const folderPath = path.join(projectPath, 'src', 'assets', String(id).padStart(5, '0'));
   try {
@@ -604,7 +766,10 @@ export async function deleteProjectContent(projectPath: string, ids: readonly nu
     .filter(
       (item) =>
         deletedIds.has(item.id) &&
-        (item.type === AssetType.Image || item.type === AssetType.Font || item.type === AssetType.TextureAtlas || item.type === AssetType.BitmapFont)
+        (item.type === AssetType.Image ||
+          item.type === AssetType.Font ||
+          item.type === AssetType.TextureAtlas ||
+          item.type === AssetType.BitmapFont)
     )
     .map((item) => path.join(projectPath, 'src', 'assets', String(item.id).padStart(5, '0')));
   await deleteImportAssetFiles(assetPaths);
@@ -633,11 +798,7 @@ export async function renameProjectTextureAtlas(
   return (await ProjectConfigProxy.load(projectPath)).renameTextureAtlas(id, name);
 }
 
-export async function renameProjectBitmapFont(
-  projectPath: string,
-  id: number,
-  name: string
-): Promise<ProjectContent> {
+export async function renameProjectBitmapFont(projectPath: string, id: number, name: string): Promise<ProjectContent> {
   return (await ProjectConfigProxy.load(projectPath)).renameBitmapFont(id, name);
 }
 

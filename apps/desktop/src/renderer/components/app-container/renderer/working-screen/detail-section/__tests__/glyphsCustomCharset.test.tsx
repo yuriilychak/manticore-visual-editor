@@ -17,6 +17,7 @@ jest.mock('src/store/legend', () => {
   let groups = [makeGroup('Latin', 'ABC')]
   return {
     CHARSET_PRESETS: { Latin: 'ABC' },
+    MAX_ADDITIONAL_CHARSETS: 64,
     useGlyphGroups: () => groups,
     useFontResources: () => [],
     addGlyphGroup: jest.fn((name: string) => {

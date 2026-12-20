@@ -19,10 +19,13 @@ export {
   loadProjectFontDetails,
   loadProjectFontSource,
   loadProjectBitmapFontData,
+  loadProjectBitmapFontStatus,
   loadProjectImageMetadata,
   loadProjectImageSource,
   saveProjectImageInfo,
   saveProjectBitmapFontData,
+  saveProjectBitmapFontGeneration,
+  markProjectBitmapFontGenerated,
   loadProjectSpritesheets,
   loadProjectTextureAtlas,
   moveProjectBundle,
@@ -38,7 +41,7 @@ export {
   saveProjectTextureAtlas,
   saveProjectSpritesheets
 } from './project';
-export type { BitmapFontImageAsset, ImportProjectAsset, ImportProjectAssetResult } from './project';
+export type { BitmapFontGeneratedFile, BitmapFontGenerationStatus, BitmapFontImageAsset, ImportProjectAsset, ImportProjectAssetResult } from './project';
 export type {
   ProjectConfig,
   ProjectContent,

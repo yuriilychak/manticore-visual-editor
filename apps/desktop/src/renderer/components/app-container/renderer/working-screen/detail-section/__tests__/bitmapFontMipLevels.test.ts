@@ -7,6 +7,7 @@ test('mip levels only appear after the range spans a power of two', () => {
   expect(getMipSizes(72, 10, 200)).toEqual([18, 36, 72, 144])
   expect(getMipSizes(72, 9, 255)).toEqual([9, 18, 36, 72, 144])
   expect(getMipSizes(73, 9, 255)).toEqual([9, 18, 37, 73, 146])
+  expect(getMipSizes(24, 1, 128)).toEqual([6, 12, 24, 48, 96])
 })
 
 test('font family chooses the nearest raster size', () => {
