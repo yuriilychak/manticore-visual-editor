@@ -14,7 +14,7 @@ import {
 import { getProjectText, projectStore$, setGlyphGroups, setProjectText } from '../projectStore'
 import type { FontGlyphData, ImageGlyphData } from '../types'
 
-import { packStyle, throttlePack } from './packingActions'
+import { packStyle, refreshImageGlyph, throttlePack } from './packingActions'
 
 // Types
 
@@ -305,7 +305,10 @@ export function applyImageGlyphConfig(index: number, config: ImageGlyphConfig): 
   })
   const charsetChanged = config.selected && ensureImageGlyphCharacters()
   if (charsetChanged) return
-  if (needsRender) void packStyle()
+  if (needsRender) {
+    void refreshImageGlyph(index)
+    if (previous.selected && !config.selected) throttlePack()
+  }
   else if (needsPack) throttlePack()
 }
 
@@ -351,13 +354,13 @@ export function setImageGlyphScale(index: number, scale: number): void {
   glyph.scale.set(nextScale)
   glyph.fontWidth.set(Math.round(image.naturalWidth * nextScale))
   glyph.fontHeight.set(Math.round(image.naturalHeight * nextScale))
-  void packStyle()
+  void refreshImageGlyph(index)
 }
 
 export function setImageGlyphEffectFlags(index: number, flags: number): void {
   if (!glyphStore$.imageGlyphs[index].get()) return
   glyphStore$.imageGlyphs[index].effectFlags.set(flags & 15)
-  void packStyle()
+  void refreshImageGlyph(index)
 }
 
 export function findImageGlyphIndex(letter: string): number {

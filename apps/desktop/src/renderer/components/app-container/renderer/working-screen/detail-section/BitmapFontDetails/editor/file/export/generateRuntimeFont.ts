@@ -32,8 +32,10 @@ export async function generateRuntimeFont(
   const { size, sizeRange, composit } = styleStore$.outputFont.get();
   const groups = projectStore$.glyphGroups.get();
   const sizes = getMipSizes(size, sizeRange[0], sizeRange[1]);
-  onProgress('Building font atlases', 0, 4);
-  const { levels, atlases } = await buildFontFamily(project, sizes, groups);
+  onProgress(`Building font atlases for ${sizes.length} font sizes`, 0, 4);
+  const { levels, atlases } = await buildFontFamily(project, sizes, groups, undefined, (stage, done, total) => {
+    onProgress(stage, done / total, 4);
+  });
   const sideCount = atlases.length - 1;
   if (sideCount > 64) throw new Error('A runtime font supports at most 64 side atlases.');
   const pages = getAtlasPageByLetter(groups);
@@ -90,7 +92,7 @@ export async function generateRuntimeFont(
     sideBinaryIds: Array.from({ length: sideCount }, (_, index) => index + 1),
     glyphs
   });
-  onProgress('Encoding font textures', 1, 4);
+  onProgress(`Preparing texture encoders for ${atlases.length} atlas pages`, 1, 4);
   const [compressor, clusterizer] = await Promise.all([createTextureCompressor(), createTextureAtlasClusterizer()]);
   const files: GeneratedRuntimeFile[] = [
     { name: 'font.mbf', data: font.main },
@@ -98,6 +100,9 @@ export async function generateRuntimeFont(
   ];
   try {
     for (const [page, atlas] of atlases.entries()) {
+      const pageLabel = `Atlas ${page + 1}/${atlases.length} (${atlas.width} × ${atlas.height} px)`;
+      const pageProgress = (step: number) => 1 + ((page + step / 4) / atlases.length) * 2;
+      onProgress(`${pageLabel}: reading pixels`, pageProgress(0), 4);
       const canvas = new OffscreenCanvas(Math.max(4, atlas.width), Math.max(4, atlas.height));
       const context = canvas.getContext('2d');
       if (!context) throw new Error('Could not read the generated font atlas.');
@@ -124,20 +129,23 @@ export async function generateRuntimeFont(
               sprites.set(`${quad.x}:${quad.y}:${quad.width}:${quad.height}`, { ...quad, scaleFix: true });
         }
       if (sprites.size) {
+        onProgress(`${pageLabel}: expanding ${sprites.size} glyph edges`, pageProgress(1), 4);
         await clusterizer.applyColorMargins(pixels.data, canvas.width, [...sprites.values()]);
         context.putImageData(pixels, 0, 0);
       }
       const stem = page === 0 ? 'font' : `font-${page}`;
+      onProgress(`${pageLabel}: encoding PNG`, pageProgress(2), 4);
       files.push({
         name: `${stem}.png`,
         data: new Uint8Array(await (await canvas.convertToBlob({ type: 'image/png' })).arrayBuffer())
       });
       const rgba = new Uint8Array(pixels.data);
-      for (const format of ['dxt5', 'etc2'] as const) {
+      for (const [formatIndex, format] of (['dxt5', 'etc2'] as const).entries()) {
+        onProgress(`${pageLabel}: compressing ${format.toUpperCase()}`, pageProgress(2 + formatIndex), 4);
         const result = await compressor.compress(format, { pixels: rgba, width: canvas.width, height: canvas.height });
         files.push({ name: `${stem}.${format}`, data: result.data });
       }
-      onProgress('Encoding font textures', 1 + ((page + 1) / atlases.length) * 2, 4);
+      onProgress(`${pageLabel}: complete`, 1 + ((page + 1) / atlases.length) * 2, 4);
     }
   } finally {
     clusterizer.terminate();

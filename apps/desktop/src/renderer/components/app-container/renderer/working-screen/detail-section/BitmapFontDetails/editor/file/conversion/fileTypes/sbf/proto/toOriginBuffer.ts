@@ -1,5 +1,5 @@
 import type { Project } from 'src/types/project'
-import { uint8ArrayToArrayBuffer } from '@snowb/project-codec'
+import { uint8ArrayToArrayBuffer } from 'src/file/conversion/bufferUtils'
 
 import { IProject } from './1.3.0/project'
 

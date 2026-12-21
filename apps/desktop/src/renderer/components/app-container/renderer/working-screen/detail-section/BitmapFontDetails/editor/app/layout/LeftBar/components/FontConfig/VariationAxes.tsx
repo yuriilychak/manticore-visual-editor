@@ -5,15 +5,13 @@ import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import { FunctionComponent, useCallback, useMemo } from 'react'
 import {
-  setVariationAxisValue,
-  setVariationSettings,
   useFontResources,
-  useFontVariationSettings,
 } from 'src/store/legend'
+import { setFontDraft, useFontDraft } from 'src/store/legend/stores/fontDraftStore'
 
 const VariationAxes: FunctionComponent = () => {
   const fonts = useFontResources()
-  const variationSettings = useFontVariationSettings()
+  const { variationSettings } = useFontDraft()
 
   const mainFont = fonts.length > 0 ? fonts[0] : null
   const axes = mainFont?.variationAxes
@@ -21,16 +19,16 @@ const VariationAxes: FunctionComponent = () => {
 
   const handleAxisChange = useCallback(
     (tag: string) => (_event: Event, value: number | number[]) => {
-      setVariationAxisValue(tag, value as number)
+      setFontDraft({ variationSettings: { ...variationSettings, [tag]: value as number } })
     },
-    [],
+    [variationSettings],
   )
 
   const handleInstanceSelect = useCallback(
     (value: string) => {
       const idx = Number(value)
       if (instances && instances[idx]) {
-        setVariationSettings(instances[idx].coordinates)
+        setFontDraft({ variationSettings: { ...instances[idx].coordinates } })
       }
     },
     [instances],

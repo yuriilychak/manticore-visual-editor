@@ -1,7 +1,6 @@
-import littera from './littera'
 import sbf from './sbf'
 import { ConversionFileItem } from './type'
 
-const conversionList: ConversionFileItem[] = [sbf, littera]
+const conversionList: ConversionFileItem[] = [sbf]
 
 export default conversionList

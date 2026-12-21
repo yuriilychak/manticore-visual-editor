@@ -1,6 +1,7 @@
 import React, { FunctionComponent, useEffect, useRef, useState } from 'react'
 import UnitField from 'src/app/components/UnitField'
 import { MAX_FONT_SIZE, MIN_FONT_SIZE } from 'src/store/legend/fontSizeLimits'
+import { registerPendingDraft } from 'src/store/legend/pendingDrafts'
 import {
   addGlyphGroup,
   applyGlyphGroup,
@@ -57,6 +58,14 @@ const GlyphGroupFields: FunctionComponent<{ group: GlyphGroup; focusOnAdd: boole
     draft.useOwnAtlas !== group.useOwnAtlas
   const canApply = dirty && Number.isFinite(draft.size) && draft.size >= MIN_FONT_SIZE && draft.size <= MAX_FONT_SIZE &&
     Number.isFinite(draft.lineHeight) && draft.lineHeight > 0 && Number.isFinite(draft.sharp)
+
+  useEffect(() => {
+    if (!canApply) return
+    return registerPendingDraft(`group:${group.name}`, () => {
+      const applied = applyGlyphGroup(group.name, draft)
+      if (applied) setDraft(applied)
+    })
+  }, [canApply, draft, group.name])
 
   const handleInput = (event: React.ChangeEvent<HTMLTextAreaElement>): void => {
     const value = event.target.value

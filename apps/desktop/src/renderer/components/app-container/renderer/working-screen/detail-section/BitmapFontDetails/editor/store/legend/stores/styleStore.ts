@@ -20,7 +20,7 @@ import {
   type StrokeData,
 } from 'src/types/style'
 import type { VariationAxis, VariationInstance } from 'src/types/variableFont'
-import { base64ToArrayBuffer } from '@snowb/project-codec'
+import { base64ToArrayBuffer } from 'src/file/conversion/bufferUtils'
 import { createAdaptedFont, type AdaptedFont } from '@snowb/font-core'
 import {
   getFontBaselinesFromCanvas,

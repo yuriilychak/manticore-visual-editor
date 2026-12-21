@@ -69,6 +69,37 @@ let lastPackedPages: { keys: Array<string | null>; inputs: string[]; results: Pa
 let pendingGroupChanges: Set<string> | null = null
 let packIsScheduled = false
 let regeneratingAtlasNames: Set<string> | null = null
+let applyingBatch = false
+let deferredFullRender = false
+const deferredGroups = new Set<string>()
+let deferredPack = false
+const deferredImageIndices = new Set<number>()
+const imageRenderTasks = new Map<string, Promise<{ canvas: OffscreenCanvas; padding: number }>>()
+
+export function isApplyingPackingBatch(): boolean { return applyingBatch }
+
+export function applyPackingBatch(apply: () => void): void {
+  applyingBatch = true
+  try {
+    apply()
+  } finally {
+    applyingBatch = false
+    if (deferredFullRender || deferredGroups.size > 1 || (deferredGroups.size > 0 && deferredImageIndices.size > 0)) void packStyle()
+    else if (deferredGroups.size === 1) void packStyle(deferredGroups.values().next().value)
+    else if (deferredImageIndices.size) {
+      const indices = new Set(deferredImageIndices)
+      void refreshImageGlyphEffects(indices).then(() => {
+        if ([...indices].some((index) => glyphStore$.imageGlyphs[index]?.selected.get())) throttlePack()
+      }).catch((error: unknown) => {
+        console.error('[Packing] Failed to render image glyphs:', error)
+      })
+    } else if (deferredPack) throttlePack()
+    deferredFullRender = false
+    deferredGroups.clear()
+    deferredPack = false
+    deferredImageIndices.clear()
+  }
+}
 
 function atlasNamesForGroups(names: ReadonlySet<string>, groups: GlyphGroup[]): Set<string> {
   return new Set(Array.from(names, (name) => {
@@ -109,6 +140,7 @@ export function destroyPackingEngine(): void {
     render.canvas.height = 0
   }
   baseGroupRenders.clear()
+  imageRenderTasks.clear()
   if (packingEngine) {
     packingEngine.cancelPacking()
     packingEngine.destroy()
@@ -608,6 +640,11 @@ export async function renderGlyphGroups(scale = 1, signal?: AbortSignal, changed
 }
 
 export async function packStyle(changedGroupName?: string): Promise<void> {
+  if (applyingBatch) {
+    if (changedGroupName) deferredGroups.add(changedGroupName)
+    else deferredFullRender = true
+    return
+  }
   if (changedGroupName) pendingRenderGroups.add(changedGroupName)
   else {
     pendingRenderGroups.clear()
@@ -629,38 +666,8 @@ export async function packStyle(changedGroupName?: string): Promise<void> {
 
   try {
     if (!changedGroups) {
-      const imageGlyphs = glyphStore$.imageGlyphs.get()
-      const style = styleStore$.style.get()
-      const renderedImages = await Promise.all(imageGlyphs.map((glyph) => glyph.rawSource
-        ? renderImageGlyphEffectsAsync(glyph.rawSource, glyph.effectFlags, style, glyph.scale)
-        : null))
+      await refreshImageGlyphEffects(undefined, signal)
       if (signal.aborted) return
-      const previewUrls = await Promise.all(renderedImages.map(async (rendered) => rendered
-        ? URL.createObjectURL(await rendered.canvas.convertToBlob())
-        : null))
-      if (signal.aborted) {
-        previewUrls.forEach((url) => { if (url) URL.revokeObjectURL(url) })
-        return
-      }
-      batch(() => {
-        imageGlyphs.forEach((glyph, index) => {
-          const rendered = renderedImages[index]
-          if (!rendered) return
-          const { canvas, padding } = rendered
-          const previousSrc = glyph.src
-          glyphStore$.imageGlyphs[index].set({
-            ...glyphStore$.imageGlyphs[index].get(),
-            source: opaqueObject(canvas),
-            src: previewUrls[index] ?? '',
-            width: canvas.width,
-            height: canvas.height,
-            trimOffsetLeft: Math.round(glyph.naturalTrimOffsetLeft * glyph.scale) + padding,
-            trimOffsetTop: Math.round(glyph.naturalTrimOffsetTop * glyph.scale) + padding,
-          })
-          if (previousSrc?.startsWith('blob:')) URL.revokeObjectURL(previousSrc)
-        })
-        incrementGlyphDataVersion()
-      })
     }
     const { canvas, glyphs } = await renderGlyphGroups(1, signal, changedGroups)
     if (signal.aborted) return
@@ -678,10 +685,56 @@ export async function packStyle(changedGroupName?: string): Promise<void> {
   }
 }
 
+async function refreshImageGlyphEffects(indices?: ReadonlySet<number>, signal?: AbortSignal): Promise<void> {
+  const images = glyphStore$.imageGlyphs.get()
+  const style = styleStore$.style.get()
+  const updates = await Promise.all(images.flatMap((glyph, index) => {
+    if (!glyph.rawSource || (indices && !indices.has(index))) return []
+    const task = renderImageGlyphEffectsAsync(glyph.rawSource, glyph.effectFlags, style, glyph.scale)
+    if (imageRenderTasks.get(glyph.uid) === task && glyph.source) return []
+    imageRenderTasks.set(glyph.uid, task)
+    return [task.then(async ({ canvas, padding }) => ({ index, glyph, task, canvas, padding,
+      url: URL.createObjectURL(await canvas.convertToBlob()) }))]
+  }))
+  if (signal?.aborted) {
+    updates.forEach(({ url }) => URL.revokeObjectURL(url))
+    return
+  }
+  batch(() => {
+    updates.forEach(({ index, glyph, task, canvas, padding, url }) => {
+      if (imageRenderTasks.get(glyph.uid) !== task || glyphStore$.imageGlyphs[index].uid.get() !== glyph.uid) {
+        URL.revokeObjectURL(url)
+        return
+      }
+      const previousSrc = glyphStore$.imageGlyphs[index].src.get()
+      glyphStore$.imageGlyphs[index].set({ ...glyphStore$.imageGlyphs[index].get(), source: opaqueObject(canvas),
+        src: url, width: canvas.width, height: canvas.height,
+        trimOffsetLeft: Math.round(glyph.naturalTrimOffsetLeft * glyph.scale) + padding,
+        trimOffsetTop: Math.round(glyph.naturalTrimOffsetTop * glyph.scale) + padding })
+      if (previousSrc?.startsWith('blob:')) URL.revokeObjectURL(previousSrc)
+    })
+    if (updates.length) incrementGlyphDataVersion()
+  })
+}
+
+export async function refreshImageGlyph(index: number): Promise<void> {
+  if (applyingBatch) {
+    deferredImageIndices.add(index)
+    return
+  }
+  await refreshImageGlyphEffects(new Set([index]))
+  if (glyphStore$.imageGlyphs[index]?.selected.get()) throttlePack()
+}
+
 const THROTTLE_INTERVAL = 300
 const DEBOUNCE_DELAY = 200
 
 export function throttlePack(changedGroups?: ReadonlySet<string>): void {
+  if (applyingBatch) {
+    deferredPack = true
+    if (changedGroups) changedGroups.forEach((name) => deferredGroups.add(name))
+    return
+  }
   if (!packIsScheduled) pendingGroupChanges = changedGroups ? new Set(changedGroups) : null
   else if (!changedGroups) pendingGroupChanges = null
   else changedGroups.forEach((name) => pendingGroupChanges?.add(name))

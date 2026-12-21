@@ -1,5 +1,5 @@
 import type { Project } from 'src/types/project'
-import { ensureUint8Array } from '@snowb/project-codec'
+import { ensureUint8Array } from 'src/file/conversion/bufferUtils'
 
 import { IProject, Project as ProjectProto } from './1.3.0/project'
 

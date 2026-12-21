@@ -33,7 +33,7 @@ function whiteMask(size: number) {
   return canvas
 }
 
-test('three gradient stops produce three independent white alpha masks', async () => {
+test('three gradient stops use a solid middle layer and opposite alpha ramps', async () => {
   const { gradientLayer } = await import('../BitmapFontDetails/editor/file/export/buildCompositAtlases')
   const fill = {
     type: 1,
@@ -47,10 +47,13 @@ test('three gradient stops produce three independent white alpha masks', async (
   }
   const layers = [0, 1, 2].map((index) => gradientLayer(whiteMask(16) as unknown as HTMLCanvasElement, fill, index))
   const alpha = (layer: number, x: number) => layers[layer].getContext('2d')!.getImageData(x, 8, 1, 1).data[3]
-  expect(alpha(0, 1)).toBeGreaterThan(alpha(1, 1))
-  expect(alpha(1, 8)).toBeGreaterThan(alpha(0, 8))
-  expect(alpha(1, 8)).toBeGreaterThan(alpha(2, 8))
-  expect(alpha(2, 14)).toBeGreaterThan(alpha(1, 14))
+  expect(alpha(1, 1)).toBe(255)
+  expect(alpha(1, 8)).toBe(255)
+  expect(alpha(1, 14)).toBe(255)
+  expect(alpha(0, 1)).toBeGreaterThan(alpha(0, 8))
+  expect(alpha(0, 8)).toBeGreaterThanOrEqual(alpha(0, 14))
+  expect(alpha(2, 14)).toBeGreaterThan(alpha(2, 8))
+  expect(alpha(2, 8)).toBeGreaterThanOrEqual(alpha(2, 1))
   for (const layer of layers) {
     const pixels = layer.getContext('2d')!.getImageData(0, 8, 16, 1).data
     const index = Array.from({ length: 16 }, (_, x) => x).find((x) => pixels[x * 4 + 3] > 128)!
@@ -146,8 +149,8 @@ test('a three-stop text fill packs three tintable sprites', async () => {
   const result = await buildCompositAtlases([level], [createGlyphGroup('Latin', 'A')], 72)
   const layers = result.levels[0].glyphList[0].layers!
   expect(layers).toHaveLength(3)
-  expect(layers.map((layer) => layer.color)).toEqual(['#f00', '#0f0', '#00f'])
-  expect(layers.every((layer) => layer.effect === 'fill' && layer.blend === 'additive')).toBe(true)
+  expect(layers.map((layer) => layer.color)).toEqual(['#0f0', '#00f', '#f00'])
+  expect(layers.every((layer) => layer.effect === 'fill' && layer.blend === 'normal')).toBe(true)
   expect(new Set(layers.map((layer) => layer.sprite)).size).toBe(3)
 })
 

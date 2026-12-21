@@ -33,9 +33,11 @@ const BitmapFontDetails: FC<{ item: ProjectContent }> = ({ item }) => {
   const [generationOpen, setGenerationOpen] = useState(false);
   const [generationStage, setGenerationStage] = useState('');
   const [generationProgress, setGenerationProgress] = useState(0);
+  const [generationSeconds, setGenerationSeconds] = useState(0);
   const [generationError, setGenerationError] = useState<string | null>(null);
   const [generationDone, setGenerationDone] = useState(false);
   const generationStarted = useRef(false);
+  const generationStartedAt = useRef(0);
   const generationVersion = useRef(0);
   const [savedProject, setSavedProject] = useState<{
     id: number;
@@ -50,6 +52,12 @@ const BitmapFontDetails: FC<{ item: ProjectContent }> = ({ item }) => {
     status.generatedVersion !== status.projectVersion;
   const saveGeneration = useRef(0);
   const appRef = useRef<BitmapFontAppHandle>(null);
+
+  useEffect(() => {
+    if (!generationOpen || generationDone || generationError) return;
+    const timer = window.setInterval(() => setGenerationSeconds(Math.floor((Date.now() - generationStartedAt.current) / 1000)), 1000);
+    return () => window.clearInterval(timer);
+  }, [generationOpen, generationDone, generationError]);
 
   useEffect(() => {
     let cancelled = false;
@@ -126,8 +134,10 @@ const BitmapFontDetails: FC<{ item: ProjectContent }> = ({ item }) => {
     if (!status?.hasProject) return;
     generationVersion.current = status.projectVersion;
     generationStarted.current = false;
+    generationStartedAt.current = Date.now();
     setGenerationStage('Loading saved bitmap font');
     setGenerationProgress(0);
+    setGenerationSeconds(0);
     setGenerationError(null);
     setGenerationDone(false);
     setGenerationOpen(true);
@@ -233,7 +243,13 @@ const BitmapFontDetails: FC<{ item: ProjectContent }> = ({ item }) => {
           <Typography variant="body2" sx={{ mb: 2 }}>
             {generationStage}
           </Typography>
-          <LinearProgress variant="determinate" value={generationProgress} />
+          <LinearProgress variant={generationProgress > 0 || generationDone ? 'determinate' : 'indeterminate'} value={generationProgress} />
+          {!generationDone && !generationError && (
+            <Typography color="text.secondary" variant="caption" sx={{ display: 'block', mt: 1 }}>
+              Elapsed: {Math.floor(generationSeconds / 60)}:{String(generationSeconds % 60).padStart(2, '0')}
+              {generationProgress > 0 ? ` · ${generationProgress}%` : ''}
+            </Typography>
+          )}
           {generationError && (
             <Alert severity="error" sx={{ mt: 2 }}>
               {generationError}
@@ -296,6 +312,9 @@ const BitmapFontDetails: FC<{ item: ProjectContent }> = ({ item }) => {
           )}
           <Button disabled={saving} onClick={closeEditor}>
             {t('common.cancel')}
+          </Button>
+          <Button disabled={saving || !editorReady} onClick={() => appRef.current?.applyAll()}>
+            Apply All
           </Button>
           <Button
             disabled={saving || !editorReady}

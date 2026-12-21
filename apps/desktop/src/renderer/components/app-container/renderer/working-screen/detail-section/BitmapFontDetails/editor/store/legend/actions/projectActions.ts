@@ -15,6 +15,7 @@ import {
 } from '../projectStore'
 import { layoutStore$, resetLayoutStore } from '../stores/layoutStore'
 import { resetEffectDraft } from '../stores/effectDraftStore'
+import { resetFontDraft } from '../stores/fontDraftStore'
 import {
   getMainFamily,
   getOpentype,
@@ -38,6 +39,7 @@ import {
   destroyPackingEngine,
   initPackingEngine,
   packStyle,
+  isApplyingPackingBatch,
 } from './packingActions'
 
 export interface ProjectInitData {
@@ -171,6 +173,7 @@ let styleDebounceTimer: number | null = null
 export function setupAutoRunListeners(): void {
   cleanupListeners()
   resetEffectDraft()
+  resetFontDraft()
 
   // Font changes - requires glyph regeneration
   const unsubscribeFontSize = styleStore$.style.font.size.onChange(() => {
@@ -244,6 +247,10 @@ export function setupAutoRunListeners(): void {
 }
 
 function debouncedStyleChange(): void {
+  if (isApplyingPackingBatch()) {
+    void packStyle()
+    return
+  }
   if (styleDebounceTimer) {
     window.clearTimeout(styleDebounceTimer)
   }

@@ -37,7 +37,7 @@ import {
   initializeImageGlyphSources,
   serializeProject,
 } from 'src/store/legend/persistence'
-import { uint8ArrayToArrayBuffer } from '@snowb/project-codec'
+import { uint8ArrayToArrayBuffer } from 'src/file/conversion/bufferUtils'
 
 // Database schema types
 interface WorkspaceMeta {

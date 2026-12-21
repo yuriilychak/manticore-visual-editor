@@ -13,7 +13,7 @@
 import { batch, opaqueObject } from '@legendapp/state'
 import { FontCache, TrimInfo } from '@snowb/browser-core'
 import { type AdaptedFont,createAdaptedFont } from '@snowb/font-core'
-import { uint8ArrayToArrayBuffer } from '@snowb/project-codec'
+import { uint8ArrayToArrayBuffer } from 'src/file/conversion/bufferUtils'
 import { DEFAULT_FONT_SIZE, MAX_FONT_SIZE, MIN_FONT_SIZE } from '../fontSizeLimits'
 import type { IProject } from 'src/file/conversion/fileTypes/sbf/proto/1.3.0/project'
 

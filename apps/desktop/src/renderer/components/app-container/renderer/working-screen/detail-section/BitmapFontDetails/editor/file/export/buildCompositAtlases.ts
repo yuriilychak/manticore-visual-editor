@@ -59,7 +59,10 @@ export function gradientLayer(mask: CanvasSource, fill: FillRenderConfig, index:
   const ctx = canvas.getContext('2d')!
   ctx.drawImage(mask, 0, 0)
   const stops = fill.gradient.palette
-  const palette = stops.map((stop, stopIndex) => ({ offset: stop.offset, color: stopIndex === index ? white : transparent }))
+  const base = Math.floor((stops.length - 1) / 2)
+  if (index === base) return maskFrom(mask)
+  const palette = stops.map((stop, stopIndex) => ({ offset: stop.offset,
+    color: (index > base ? stopIndex >= index : stopIndex <= index) ? white : transparent }))
   ctx.globalCompositeOperation = 'destination-in'
   ctx.fillStyle = getCanvasStyle(ctx, 0, 0, canvas.width, canvas.height, { ...fill, type: 1, gradient: { ...fill.gradient, palette } })
   ctx.fillRect(0, 0, canvas.width, canvas.height)
@@ -69,7 +72,9 @@ export function gradientLayer(mask: CanvasSource, fill: FillRenderConfig, index:
 function queueGradientLayer(mask: CanvasSource, fill: FillRenderConfig, index: number, pending: Promise<void>[], parallel: boolean): OffscreenCanvas {
   if (!parallel) return gradientLayer(mask, fill, index)
   const canvas = new OffscreenCanvas(mask.width, mask.height)
-  const gradient = { type: fill.gradient.type, angle: fill.gradient.angle, offsets: fill.gradient.palette.map((stop) => stop.offset), index }
+  const base = Math.floor((fill.gradient.palette.length - 1) / 2)
+  if (index === base) return maskFrom(mask)
+  const gradient = { type: fill.gradient.type, angle: fill.gradient.angle, offsets: fill.gradient.palette.map((stop) => stop.offset), index, base }
   pending.push(renderCompositMask(mask, 'gradient', 0, 0, 0, gradient).then((bitmap) => {
     if (bitmap) {
       canvas.getContext('2d')!.drawImage(bitmap, 0, 0)
@@ -152,17 +157,23 @@ function queueInnerShadowMask(mask: CanvasSource, blur: number, offsetX: number,
 
 function addFillLayers(sprites: Sprite[], spriteIndex: SpriteIndex, mask: CanvasSource, fill: FillRenderConfig, effect: 'fill' | 'stroke', page: number, xOffset: number, yOffset: number, pending: Promise<void>[], parallel: boolean): CompositeGlyphLayer[] {
   const added: CompositeGlyphLayer[] = []
-  const colors = fill.type === 1 ? fill.gradient.palette.map((stop) => stop.color) : [fill.type === 2 ? undefined : fill.color]
-  colors.forEach((color, index) => {
+  const stops = fill.type === 1 ? fill.gradient.palette : []
+  const base = Math.floor((stops.length - 1) / 2)
+  const indices = fill.type === 1
+    ? [base, ...stops.map((_, index) => index).filter((index) => index > base),
+      ...stops.map((_, index) => index).filter((index) => index < base).reverse()]
+    : [0]
+  indices.forEach((index) => {
+    const color = fill.type === 1 ? stops[index].color : fill.type === 2 ? undefined : fill.color
     const canvas = fill.type === 1 ? queueGradientLayer(mask, fill, index, pending, parallel) : fill.type === 2 ? imageLayer(mask, fill, effect) : mask
     let sprite = findSprite(spriteIndex, canvas, page)
     if (sprite < 0) {
       sprite = sprites.length
       pushSprite(sprites, spriteIndex, { canvas, page, layer: { effect, sprite, page, x: 0, y: 0, width: canvas.width, height: canvas.height,
-        xOffset, yOffset, color, blend: fill.type === 1 ? 'additive' : 'normal' } })
+        xOffset, yOffset, color, blend: 'normal' } })
     }
     added.push({ effect, sprite, page, x: 0, y: 0, width: canvas.width, height: canvas.height,
-      xOffset, yOffset, color, blend: fill.type === 1 ? 'additive' : 'normal' })
+      xOffset, yOffset, color, blend: 'normal' })
   })
   return added
 }

@@ -1,7 +1,7 @@
 import type { CanvasSource } from 'src/store/legend/types'
 
 type Kind = 'blur' | 'innerShadow' | 'gradient'
-type GradientJob = { type: number; angle: number; offsets: number[]; index: number }
+type GradientJob = { type: number; angle: number; offsets: number[]; index: number; base: number }
 type Job = {
   source: CanvasSource
   kind: Kind

@@ -7,7 +7,7 @@ type Request = {
   blur: number
   offsetX: number
   offsetY: number
-  gradient?: { type: number; angle: number; offsets: number[]; index: number }
+  gradient?: { type: number; angle: number; offsets: number[]; index: number; base: number }
 }
 
 self.onmessage = ({ data }: MessageEvent<Request>) => {
@@ -38,7 +38,9 @@ self.onmessage = ({ data }: MessageEvent<Request>) => {
       const paint = gradient.type === 0
         ? ctx.createLinearGradient(start.x, start.y, end.x, end.y)
         : ctx.createRadialGradient(centerX, centerY, 0, centerX, centerY, radius)
-      gradient.offsets.forEach((offset, index) => paint.addColorStop(offset, index === gradient.index ? 'rgba(255,255,255,1)' : 'rgba(255,255,255,0)'))
+      gradient.offsets.forEach((offset, index) => paint.addColorStop(offset,
+        (gradient.index > gradient.base ? index >= gradient.index : index <= gradient.index)
+          ? 'rgba(255,255,255,1)' : 'rgba(255,255,255,0)'))
       ctx.fillStyle = paint
       ctx.fillRect(0, 0, canvas.width, canvas.height)
     } else {

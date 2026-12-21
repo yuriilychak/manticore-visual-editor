@@ -1,6 +1,6 @@
 import ImageGlyphWorker from '../../workers/ImageGlyph.worker?worker'
 
-import { IMAGE_FILL, IMAGE_SHADOW, IMAGE_STROKE } from './imageGlyphEffects'
+import { IMAGE_FILL, IMAGE_INNER_SHADOW, IMAGE_SHADOW, IMAGE_STROKE } from './imageGlyphEffects'
 import { getPatternImage } from './stores/styleSetterFactory'
 import type { StyleData } from './stores/styleStore'
 import type { CanvasSource } from './types'
@@ -84,7 +84,13 @@ export function renderImageGlyphEffectsAsync(raw: CanvasSource, flags: number, s
     sourceId = ++nextSourceId
     sourceIds.set(raw, sourceId)
   }
-  const key = JSON.stringify([sourceId, raw.width, raw.height, flags, scale, style.fill, style.stroke, style.shadow, style.innerShadow])
+  const key = JSON.stringify([sourceId, raw.width, raw.height, flags, scale,
+    flags & IMAGE_FILL ? style.fill : null,
+    flags & IMAGE_STROKE ? style.stroke : null,
+    flags & IMAGE_SHADOW ? style.shadow : null,
+    flags & IMAGE_INNER_SHADOW ? style.innerShadow : null,
+    flags & IMAGE_FILL && style.fill.type === 2 ? getPatternImage('fill')?.src : null,
+    flags & IMAGE_STROKE && style.stroke.type === 2 ? getPatternImage('stroke')?.src : null])
   const hit = cache.get(key)
   if (hit) {
     cache.delete(key)

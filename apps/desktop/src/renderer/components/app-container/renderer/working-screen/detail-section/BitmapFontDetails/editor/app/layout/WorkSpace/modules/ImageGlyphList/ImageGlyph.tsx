@@ -1,4 +1,4 @@
-import React, { FunctionComponent, useState } from 'react'
+import React, { FunctionComponent, useEffect, useState } from 'react'
 import UnitField from 'src/app/components/UnitField'
 import { darkBgPixel } from 'src/app/theme/bgPixel'
 import {
@@ -8,6 +8,7 @@ import {
   useImageGlyph,
 } from 'src/store/legend'
 import { IMAGE_FILL, IMAGE_INNER_SHADOW, IMAGE_SHADOW, IMAGE_STROKE } from 'src/store/legend/imageGlyphEffects'
+import { registerPendingDraft } from 'src/store/legend/pendingDrafts'
 
 import CheckIcon from '@mui/icons-material/Check'
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline'
@@ -63,6 +64,11 @@ const ImageGlyph: FunctionComponent<ImageGlyphProps> = ({ index }) => {
     draft.effectFlags !== glyph.effectFlags
   const canApply = dirty && Number.isFinite(draft.scale) && draft.scale >= 0.01 && draft.scale <= 10 &&
     Number.isFinite(draft.xOffset) && Number.isFinite(draft.yOffset)
+
+  useEffect(() => {
+    if (!canApply) return
+    return registerPendingDraft(`image:${glyph.uid ?? index}`, () => applyImageGlyphConfig(index, draft))
+  }, [canApply, draft, glyph.uid, index])
 
   return (
     <Box

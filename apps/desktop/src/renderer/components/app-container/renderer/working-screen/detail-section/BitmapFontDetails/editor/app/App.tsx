@@ -29,6 +29,7 @@ import { deserializeProject, initializeImageGlyphSources } from 'src/store/legen
 import { loadGradientPresets } from 'src/store/legend/stores/gradientPresetStore';
 import { loadWorkspaceToLegendState } from 'src/utils/persistence';
 import { generateRuntimeFont, type GeneratedRuntimeFile } from 'src/file/export/generateRuntimeFont';
+import { applyAllDrafts } from 'src/store/legend/pendingDrafts';
 
 import CssBaseline from '@mui/material/CssBaseline';
 import { StyledEngineProvider, ThemeProvider } from '@mui/material/styles';
@@ -47,6 +48,7 @@ export type EmbeddedBitmapFontProject = {
 export type BitmapFontAppHandle = {
   save: () => Promise<void>;
   generate: (onProgress: (stage: string, done: number, total: number) => void) => Promise<GeneratedRuntimeFile[]>;
+  applyAll: () => void;
 };
 
 type AppProps = {
@@ -82,7 +84,7 @@ const App = forwardRef<BitmapFontAppHandle, AppProps>(function App(
     );
     await onSave(encode(project as unknown as Project), images);
   }, [onSave]);
-  useImperativeHandle(ref, () => ({ save, generate: generateRuntimeFont }), [save]);
+  useImperativeHandle(ref, () => ({ save, generate: generateRuntimeFont, applyAll: applyAllDrafts }), [save]);
 
   useEffect(() => {
     if (waitingForProject) return;
@@ -102,6 +104,7 @@ const App = forwardRef<BitmapFontAppHandle, AppProps>(function App(
           FontCache.instance.clear();
           resetStyleStore();
           if (data) {
+            if (strictFonts) onLoadingStage?.('Restoring saved font settings and glyphs');
             const decoded = conversion(data) as DecodedProject;
             if (decoded.style?.font) decoded.style.font.fonts = [];
             await deserializeProject(decoded);
@@ -109,8 +112,9 @@ const App = forwardRef<BitmapFontAppHandle, AppProps>(function App(
             await initializeImageGlyphSources();
           }
           if (cancelled) return;
-          for (const { id, name: fontName, buffer } of fonts) {
+          for (const [index, { id, name: fontName, buffer }] of fonts.entries()) {
             if (cancelled) return;
+            if (strictFonts) onLoadingStage?.(`Loading font source ${index + 1}/${fonts.length}: ${fontName}`);
             try {
               const normalized = normalizeFontSource(buffer);
               const fontBuffer = isTtcFile(normalized) ? extractTtfFromTtc(normalized, 0) : normalized;
@@ -125,10 +129,11 @@ const App = forwardRef<BitmapFontAppHandle, AppProps>(function App(
           }
           if (cancelled) return;
           const previousPackVersion = glyphStore$.packing.packCanvasesVersion.get();
-          if (strictFonts) onLoadingStage?.('Packing glyph atlas');
+          if (strictFonts) onLoadingStage?.('Rendering glyphs and packing the source atlas');
           await packStyle();
           if (cancelled) return;
           if (strictFonts) {
+            onLoadingStage?.('Waiting for source atlas pages to finish packing');
             const deadline = Date.now() + 120_000;
             while (glyphStore$.packing.packCanvasesVersion.get() <= previousPackVersion ||
               glyphStore$.packing.isPacking.get() || glyphStore$.packing.isRenderingGlyphs.get()) {

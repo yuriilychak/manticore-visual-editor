@@ -1,9 +1,6 @@
 import { applyEffectDraft, effectDraft$, fillDraftActions, resetEffectDraft, setEffectDraft, setEffectEnabled } from '../BitmapFontDetails/editor/store/legend/stores/effectDraftStore'
 import { resetStyleStore, setFontSize, setFontSizeRange, setOutputFontSize, styleStore$ } from '../BitmapFontDetails/editor/store/legend/stores/styleStore'
 
-jest.mock('@snowb/project-codec', () => ({
-  base64ToArrayBuffer: () => new ArrayBuffer(0),
-}))
 jest.mock('@snowb/font-core', () => ({
   getFontBaselinesFromCanvas: () => ({ lineHeight: 1.25, middle: 0, hanging: 0, top: 0, alphabetic: 0, ideographic: 0, bottom: 0 }),
 }))

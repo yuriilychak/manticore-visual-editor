@@ -1,5 +1,3 @@
-import { getVersionNumber } from '@snowb/project-codec'
-
 import { CheckFunction } from '../type'
 import { CURRENT_VERSION } from './proto'
 
@@ -44,7 +42,7 @@ export function getVersion(buffer: unknown): number {
   }
 
   const versionBytes = filePrefix.slice(-3)
-  return getVersionNumber(Array.from(versionBytes))
+  return versionBytes[0] * 1000000 + versionBytes[1] * 1000 + versionBytes[2]
 }
 
 /**
