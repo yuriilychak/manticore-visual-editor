@@ -9,6 +9,9 @@ import {
 } from 'maxrects-packer/rectangles'
 import { autoPackerWorkerPool } from 'src/utils/AutoPackerWorkerPool'
 
+import type { CanvasSource } from '../store/legend/types'
+import type { GlyphDraw, PreviewRequest } from '../workers/AutoPacker.worker'
+
 /** A small semaphore for scheduling packing workers. */
 class Semaphore {
   private queue: Array<() => void> = []
@@ -72,6 +75,12 @@ export interface TextRectangle {
 
 export type { PackingProgressCallback }
 export type PackingResult = AtlasPackingResult<TextRectangle>
+export type PreviewPackingResult = PackingResult & { bitmap?: ImageBitmap }
+export interface PreviewPageInput {
+  sources: CanvasSource[]
+  draws: Array<GlyphDraw | null>
+  padding: number
+}
 
 interface PackingTask {
   id: string
@@ -139,7 +148,8 @@ export class PackingEngine {
   async startPacking(
     pageGroups: TextRectangle[][],
     onProgress?: PackingProgressCallback,
-  ): Promise<PackingResult[]> {
+    previewPages?: PreviewPageInput[],
+  ): Promise<PreviewPackingResult[]> {
     this.cancelPacking()
 
     this.abortController = new AbortController()
@@ -167,7 +177,7 @@ export class PackingEngine {
         throw new Error('Packing cancelled')
       }
 
-      const results = await this.autoPackPages(pageGroups, onProgress, signal)
+      const results = await this.autoPackPages(pageGroups, onProgress, signal, previewPages)
 
       this.stats.duration = Date.now() - startTime
       this.stats.successfulPages = results.filter(
@@ -188,6 +198,7 @@ export class PackingEngine {
 
       return results
     } catch (error) {
+      this.cancelPacking()
       this.handleError(error as Error, 'startPacking')
       throw error
     } finally {
@@ -242,49 +253,58 @@ export class PackingEngine {
     pageGroups: TextRectangle[][],
     onProgress?: PackingProgressCallback,
     signal?: AbortSignal,
-  ): Promise<PackingResult[]> {
-    const results: PackingResult[] = []
+    previewPages?: PreviewPageInput[],
+  ): Promise<PreviewPackingResult[]> {
+    const results: PreviewPackingResult[] = []
+    const completedBitmaps = new Set<ImageBitmap>()
     const packingId = this.currentPackingId!
     let completedPages = 0
 
     const batchSize = pageGroups.length === 1 ? 1 : 4
 
-    for (
-      let batchStart = 0;
-      batchStart < pageGroups.length;
-      batchStart += batchSize
-    ) {
-      if (this.currentPackingId !== packingId || signal?.aborted) {
-        throw new Error('Packing cancelled')
+    try {
+      for (
+        let batchStart = 0;
+        batchStart < pageGroups.length;
+        batchStart += batchSize
+      ) {
+        if (this.currentPackingId !== packingId || signal?.aborted) {
+          throw new Error('Packing cancelled')
+        }
+
+        const batchEnd = Math.min(batchStart + batchSize, pageGroups.length)
+        const batchPromises: Promise<PreviewPackingResult>[] = []
+
+        for (let pageIndex = batchStart; pageIndex < batchEnd; pageIndex++) {
+          const promise = this.packPageWithWorker(
+            pageIndex,
+            pageGroups[pageIndex],
+            packingId,
+            signal,
+            previewPages?.[pageIndex],
+          ).then((result) => {
+            if (result.bitmap) completedBitmaps.add(result.bitmap)
+            completedPages++
+            onProgress?.(completedPages, pageGroups.length)
+            return result
+          })
+
+          batchPromises.push(promise)
+        }
+
+        const batchResults = await Promise.all(batchPromises)
+        results.push(...batchResults)
+
+        if (batchEnd < pageGroups.length) {
+          await new Promise((resolve) => setTimeout(resolve, 10))
+        }
       }
 
-      const batchEnd = Math.min(batchStart + batchSize, pageGroups.length)
-      const batchPromises: Promise<PackingResult>[] = []
-
-      for (let pageIndex = batchStart; pageIndex < batchEnd; pageIndex++) {
-        const promise = this.packPageWithWorker(
-          pageIndex,
-          pageGroups[pageIndex],
-          packingId,
-          signal,
-        ).then((result) => {
-          completedPages++
-          onProgress?.(completedPages, pageGroups.length)
-          return result
-        })
-
-        batchPromises.push(promise)
-      }
-
-      const batchResults = await Promise.all(batchPromises)
-      results.push(...batchResults)
-
-      if (batchEnd < pageGroups.length) {
-        await new Promise((resolve) => setTimeout(resolve, 10))
-      }
+      return results.sort((a, b) => a.pageIndex - b.pageIndex)
+    } catch (error) {
+      completedBitmaps.forEach((bitmap) => bitmap.close())
+      throw error
     }
-
-    return results.sort((a, b) => a.pageIndex - b.pageIndex)
   }
 
   /**
@@ -295,7 +315,8 @@ export class PackingEngine {
     pageGlyphs: TextRectangle[],
     packingId: string,
     signal?: AbortSignal,
-  ): Promise<PackingResult> {
+    preview?: PreviewPageInput,
+  ): Promise<PreviewPackingResult> {
     if (pageGlyphs.length === 0) {
       return {
         pageIndex,
@@ -306,9 +327,8 @@ export class PackingEngine {
     }
 
     // Filter zero-size glyphs before sending to worker
-    const filteredGlyphs = pageGlyphs.filter(
-      ({ width, height }) => !!(width && height),
-    )
+    const filteredIndices = pageGlyphs.flatMap(({ width, height }, index) => width && height ? [index] : [])
+    const filteredGlyphs = filteredIndices.map((index) => pageGlyphs[index])
 
     // B4: If all glyphs were filtered out, return empty result
     if (filteredGlyphs.length === 0) {
@@ -320,10 +340,12 @@ export class PackingEngine {
       }
     }
 
+    const bitmaps = await Promise.all((preview?.sources ?? []).map((source) => createImageBitmap(source)))
     await this.workerSemaphore.acquire()
 
     // B2: Check cancellation after acquiring semaphore
     if (this.currentPackingId !== packingId || signal?.aborted) {
+      bitmaps.forEach((bitmap) => bitmap.close())
       this.workerSemaphore.release()
       return {
         pageIndex,
@@ -339,9 +361,10 @@ export class PackingEngine {
     try {
       worker = await autoPackerWorkerPool.getWorkerAsync()
 
-      const workPromise = new Promise<PackingResult>((resolve, reject) => {
+      const workPromise = new Promise<PreviewPackingResult>((resolve, reject) => {
         const messageHandler = (event: MessageEvent) => {
           if (this.currentPackingId !== packingId) {
+            ;(event.data as { bitmap?: ImageBitmap })?.bitmap?.close()
             return
           }
 
@@ -351,7 +374,8 @@ export class PackingEngine {
             return
           }
 
-          const data = event.data as TextRectangle[]
+          const response = event.data as { rectangles: TextRectangle[]; bitmap: ImageBitmap }
+          const data = response.rectangles
 
           let maxWidth = 0
           let maxHeight = 0
@@ -366,6 +390,7 @@ export class PackingEngine {
             rectangles: data,
             width: maxWidth,
             height: maxHeight,
+            bitmap: response.bitmap,
           })
         }
 
@@ -395,7 +420,13 @@ export class PackingEngine {
         this.packingTasks.set(taskId, task)
         this.activeWorkers.add(worker!)
 
-        worker!.postMessage(filteredGlyphs)
+        const request: PreviewRequest = {
+          rectangles: filteredGlyphs,
+          sources: bitmaps,
+          draws: filteredIndices.map((index) => preview?.draws[index] ?? null),
+          padding: preview?.padding ?? 0,
+        }
+        worker!.postMessage(request, bitmaps)
       })
 
       const result = await workPromise
@@ -408,6 +439,7 @@ export class PackingEngine {
 
       return result
     } catch (error) {
+      bitmaps.forEach((bitmap) => bitmap.close())
       const task = this.packingTasks.get(taskId)
       if (task) {
         if (isPackingCancelled(error)) {

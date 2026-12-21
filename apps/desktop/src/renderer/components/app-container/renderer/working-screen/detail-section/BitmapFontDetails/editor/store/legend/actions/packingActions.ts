@@ -5,8 +5,7 @@ import {
   getFontGlyphsProgressive,
   type GlyphRenderConfig,
 } from '@snowb/font-renderer'
-import { composeCanvas, type DrawCommand } from 'src/utils/canvasComposition'
-import { PackingEngine, isPackingCancelled as isCancelError } from 'src/utils/PackingEngine'
+import { isPackingCancelled as isCancelError, PackingEngine, type PreviewPageInput } from 'src/utils/PackingEngine'
 
 import { MAX_ATLAS_SIZE } from '../atlasLimits'
 import { DEBUG_CONFIG, PERFORMANCE_THRESHOLDS } from '../config'
@@ -15,7 +14,6 @@ import {
   batchUpdateGlyphInfo,
   batchUpdateGlyphPositions,
   getGlyphForLetter,
-  getGlyphList,
   getPackCanvases,
   getRectangleList,
   getSourceCanvas,
@@ -55,7 +53,7 @@ import {
   styleStore$,
 } from '../stores/styleStore'
 import { setPackFailed, setSize } from '../stores/uiStore'
-import type { CanvasSource, GlyphInfoUpdate, ImageGlyphData, TextRectangle } from '../types'
+import type { CanvasSource, GlyphInfoUpdate, TextRectangle } from '../types'
 
 let packingEngine: PackingEngine | null = null
 let packingAbortController: AbortController | null = null
@@ -241,10 +239,12 @@ async function executePacking(
 
     const changedIndices = pageGroups.flatMap((_, index) => reusedPages.has(index) ? [] : [index])
     const results = changedIndices.length > 0
-      ? await engine.startPacking(changedIndices.map((index) => pageGroups[index]))
+      ? await engine.startPacking(changedIndices.map((index) => pageGroups[index]), undefined,
+          changedIndices.map((index) => buildPreviewPageInput(pageGroups[index])))
       : []
 
-    if (packingAbortController?.signal.aborted) {
+    if (signal?.aborted) {
+      results.forEach((result) => result.bitmap?.close())
       return
     }
 
@@ -255,8 +255,10 @@ async function executePacking(
       const result = packedByIndex.get(pageIndex)!
       return { pageIndex, list: result.rectangles, maxWidth: result.width, maxHeight: result.height }
     })
+    const bitmaps = new Map(changedIndices.flatMap((pageIndex, index) =>
+      results[index].bitmap ? [[pageIndex, results[index].bitmap!] as const] : []))
 
-    const completed = await processPackingResults(pageResults, pageGroups.length, signal, reusedPages)
+    const completed = await processPackingResults(pageResults, pageGroups.length, signal, reusedPages, bitmaps)
     if (completed && !signal?.aborted) {
       lastPackedPages = { keys: pageKeys, inputs: pageInputs, results: pageResults }
     } else if (!signal?.aborted) {
@@ -275,29 +277,69 @@ async function executePacking(
   }
 }
 
+function buildPreviewPageInput(rectangles: TextRectangle[]): PreviewPageInput {
+  const sourceCanvas = getSourceCanvas()
+  const images = new Map(glyphStore$.imageGlyphs.get().map((image) => [image.uid, image]))
+  const sources: CanvasSource[] = []
+  const sourceIndex = (source: CanvasSource): number => {
+    let index = sources.indexOf(source)
+    if (index < 0) {
+      index = sources.length
+      sources.push(source)
+    }
+    return index
+  }
+  const draws = rectangles.map((rectangle) => {
+    const glyph = rectangle.type === 'image' && rectangle.uid
+      ? images.get(rectangle.uid)
+      : getGlyphForLetter(rectangle.letter)
+    if (!glyph || glyph.width <= 0 || glyph.height <= 0) return null
+    if (glyph.type === 'image') {
+      const source = glyph.source
+      if (!source) return null
+      return { source: sourceIndex(source), sx: 0, sy: 0, sw: source.width, sh: source.height,
+        dw: glyph.width, dh: glyph.height }
+    }
+    if (!sourceCanvas) return null
+    return { source: sourceIndex(sourceCanvas), sx: glyph.canvasX, sy: glyph.canvasY,
+      sw: glyph.width, sh: glyph.height, dw: glyph.width, dh: glyph.height }
+  })
+  return { sources, draws, padding: layoutStore$.layout.padding.get() }
+}
+
 async function processPackingResults(
   pageResults: PageResult[],
   pageCount: number,
   signal?: AbortSignal,
   reusedPages = new Map<number, PageResult>(),
+  bitmaps = new Map<number, ImageBitmap>(),
 ): Promise<boolean> {
-  const previousCanvases = getPackCanvases()
-  assignGlyphPositions(pageResults)
-  calculateAndSetDimensions(pageResults)
-  if (reusedPages.size > 0 && previousCanvases.some((canvas) =>
-    canvas.width !== layoutStore$.layout.packWidth.get() || canvas.height !== layoutStore$.layout.packHeight.get())) {
-    regeneratingAtlasNames = null
+  try {
+    for (const page of pageResults) {
+      if (!reusedPages.has(page.pageIndex) && page.list.length > 0 && !bitmaps.has(page.pageIndex)) {
+        throw new Error(`Missing preview bitmap for page ${page.pageIndex}`)
+      }
+    }
+    const previousCanvases = getPackCanvases()
+    assignGlyphPositions(pageResults)
+    calculateAndSetDimensions(pageResults)
+    if (reusedPages.size > 0 && previousCanvases.some((canvas) =>
+      canvas.width !== layoutStore$.layout.packWidth.get() || canvas.height !== layoutStore$.layout.packHeight.get())) {
+      regeneratingAtlasNames = null
+    }
+    if (layoutStore$.layout.packWidth.get() > MAX_ATLAS_SIZE) {
+      setPackCanvases([])
+      setPackFailed(true)
+      return false
+    }
+    await generatePageCanvases(pageCount, signal, reusedPages, bitmaps)
+    if (signal?.aborted) return false
+    handleFailedGlyphs(pageResults)
+    updateUIState(pageResults, pageCount)
+    return true
+  } finally {
+    bitmaps.forEach((bitmap) => bitmap.close())
   }
-  if (layoutStore$.layout.packWidth.get() > MAX_ATLAS_SIZE) {
-    setPackCanvases([])
-    setPackFailed(true)
-    return false
-  }
-  await generatePageCanvases(pageCount, signal, reusedPages)
-  if (signal?.aborted) return false
-  handleFailedGlyphs(pageResults)
-  updateUIState(pageResults, pageCount)
-  return true
 }
 
 function assignGlyphPositions(
@@ -352,47 +394,22 @@ function calculateAndSetDimensions(
   setPackSize(squareSize, squareSize)
 }
 
-async function generatePageCanvases(pageCount: number, signal?: AbortSignal, reusedPages = new Map<number, PageResult>()): Promise<void> {
+async function generatePageCanvases(pageCount: number, signal?: AbortSignal, reusedPages = new Map<number, PageResult>(), bitmaps = new Map<number, ImageBitmap>()): Promise<void> {
   const layout = layoutStore$.layout.get()
-  const sourceCanvas = getSourceCanvas()
-  const { padding } = layout
-  const text = getProjectText()
-  const glyphList = getGlyphList(text)
   const previousCanvases = getPackCanvases()
 
-  const canvases = await Promise.all(Array.from({ length: pageCount }, async (_, pageIndex) => {
+  const canvases = Array.from({ length: pageCount }, (_, pageIndex) => {
     const previous = previousCanvases[pageIndex]
     if (reusedPages.has(pageIndex) && previous?.width === layout.packWidth && previous.height === layout.packHeight) {
       return previous
     }
-    const pageGlyphs = glyphList.filter((glyph) => glyph.page === pageIndex)
-    const sources: CanvasSource[] = []
-    const commands: DrawCommand[] = []
-    const sourceIndex = (source: CanvasSource): number => {
-      let index = sources.indexOf(source)
-      if (index < 0) {
-        index = sources.length
-        sources.push(source)
-      }
-      return index
+    const canvas = new OffscreenCanvas(layout.packWidth, layout.packHeight)
+    const bitmap = bitmaps.get(pageIndex)
+    if (bitmap || (reusedPages.has(pageIndex) && previous)) {
+      canvas.getContext('2d')?.drawImage(bitmap ?? previous!, 0, 0)
     }
-    pageGlyphs.forEach((glyph) => {
-      if (glyph.type === 'image') {
-        // Use glyph directly — it's already the correct ImageGlyphData
-        // from getGlyphList → getGlyphForLetter → findImageGlyph
-        const source = (glyph as ImageGlyphData).source
-        if (source && glyph.width > 0 && glyph.height > 0) {
-          commands.push({ source: sourceIndex(source), sx: 0, sy: 0, sw: source.width, sh: source.height,
-            dx: glyph.x + padding, dy: glyph.y + padding, dw: glyph.width, dh: glyph.height })
-        }
-      } else if (sourceCanvas && glyph.canvasX !== undefined) {
-        commands.push({ source: sourceIndex(sourceCanvas), sx: glyph.canvasX, sy: glyph.canvasY,
-          sw: glyph.width, sh: glyph.height, dx: glyph.x + padding, dy: glyph.y + padding,
-          dw: glyph.width, dh: glyph.height })
-      }
-    })
-    return composeCanvas(layout.packWidth, layout.packHeight, sources, commands, true)
-  }))
+    return canvas
+  })
 
   if (signal?.aborted) return
 

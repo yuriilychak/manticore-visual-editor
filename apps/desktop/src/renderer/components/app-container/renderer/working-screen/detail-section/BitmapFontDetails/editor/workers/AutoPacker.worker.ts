@@ -1,29 +1,16 @@
-import { type PackableRectangle, packAuto } from 'maxrects-packer/rectangles'
+import { packAndRenderPreview, type PreviewRequest } from './previewAtlas';
 
-interface Rectangle extends PackableRectangle {
-  width: number
-  height: number
-  x: number
-  y: number
-  letter: string
-}
+export type { GlyphDraw, PreviewRequest } from './previewAtlas';
 
-
-const ctx: Worker = self as unknown as Worker
-ctx.addEventListener(
-  'message',
-  async function converter(msg) {
-    try {
-      const { data } = msg
-      if (data.length <= 0) {
-        ctx.postMessage([])
-      } else {
-        const list = await packAuto(data as Rectangle[])
-        ctx.postMessage(list)
-      }
-    } catch (e) {
-      ctx.postMessage({ error: String(e) })
-    }
-  },
-  false,
-)
+const ctx: Worker = self as unknown as Worker;
+ctx.addEventListener('message', async ({ data }: MessageEvent<PreviewRequest>) => {
+  try {
+    const { rectangles, canvas } = await packAndRenderPreview(data);
+    const bitmap = canvas.transferToImageBitmap();
+    ctx.postMessage({ rectangles, bitmap }, [bitmap]);
+  } catch (error) {
+    ctx.postMessage({ error: error instanceof Error ? error.message : String(error) });
+  } finally {
+    data.sources.forEach((source) => source.close());
+  }
+});
