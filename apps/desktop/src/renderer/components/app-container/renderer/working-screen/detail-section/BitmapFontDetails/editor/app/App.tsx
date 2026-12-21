@@ -1,14 +1,22 @@
 import type { BitmapFontImageAsset } from '@manticore/project';
 import { FontCache } from '@snowb/browser-core';
+import { getMipSizes } from '@snowb/export-core';
 import { extractTtfFromTtc, isTtcFile } from '@snowb/font-core/ttc';
 import { SnackbarProvider } from 'notistack';
 import { forwardRef, useCallback, useEffect, useImperativeHandle } from 'react';
 import conversion from 'src/file/conversion';
 import { encode } from 'src/file/conversion';
-import { type GeneratedRuntimeFile,generateRuntimeFont } from 'src/file/export/generateRuntimeFont';
+import { buildFontFamily } from 'src/file/export/buildFontFamily';
+import { type GeneratedRuntimeFile, generateRuntimeFont } from 'src/file/export/generateRuntimeFont';
+import {
+  captureGlyphLayerCache,
+  setRestoredGlyphLayerCache,
+  type StoredGlyphLayerCache
+} from 'src/file/export/glyphLayerCache';
 import {
   addFont,
   cleanupListeners,
+  getExportProjectData,
   getPackCanvases,
   glyphStore$,
   initializeProject,
@@ -17,6 +25,7 @@ import {
   isInitializing,
   layoutStore$,
   packStyle,
+  projectStore$,
   resetStyleStore,
   serializeProject,
   setInitializing,
@@ -63,7 +72,17 @@ type AppProps = {
 };
 
 const App = forwardRef<BitmapFontAppHandle, AppProps>(function App(
-  { embeddedProject, isLoading, loadingLabel, onReady, onError, onLoadingStage, onSave, strictFonts, waitingForProject },
+  {
+    embeddedProject,
+    isLoading,
+    loadingLabel,
+    onReady,
+    onError,
+    onLoadingStage,
+    onSave,
+    strictFonts,
+    waitingForProject
+  },
   ref
 ): React.JSX.Element {
   const save = useCallback(async () => {
@@ -78,6 +97,11 @@ const App = forwardRef<BitmapFontAppHandle, AppProps>(function App(
       throw new Error('Wait for atlas packing to finish before saving.');
     }
     const project = serializeProject();
+    const exported = getExportProjectData();
+    const { size, sizeRange } = exported.outputFont!;
+    const sizes = getMipSizes(size, sizeRange![0], sizeRange![1]);
+    const family = await buildFontFamily(exported, sizes, projectStore$.glyphGroups.get());
+    project.extensions.glyphLayerCache = captureGlyphLayerCache(family, sizes);
     const images = project.glyphImages.flatMap((glyph) =>
       glyph.buffer && glyph.buffer.length > 0 ? [{ fileName: glyph.fileName || 'image', buffer: glyph.buffer }] : []
     );
@@ -92,10 +116,12 @@ const App = forwardRef<BitmapFontAppHandle, AppProps>(function App(
     // Initialize store asynchronously
     const init = async () => {
       if (cancelled) return;
+      setRestoredGlyphLayerCache(null);
       initLegendState();
       loadGradientPresets();
       try {
         if (embeddedProject) {
+          let savedLayerCache: StoredGlyphLayerCache | null = null;
           const { name, fonts, data } = embeddedProject;
           if (cancelled) return;
           await initializeProject({ name, deferPack: true });
@@ -105,6 +131,7 @@ const App = forwardRef<BitmapFontAppHandle, AppProps>(function App(
           if (data) {
             if (strictFonts) onLoadingStage?.('Restoring saved font settings and glyphs');
             const decoded = conversion(data) as DecodedProject;
+            savedLayerCache = decoded.extensions?.glyphLayerCache ?? null;
             if (decoded.style?.font) decoded.style.font.fonts = [];
             await deserializeProject(decoded);
             if (cancelled) return;
@@ -121,12 +148,17 @@ const App = forwardRef<BitmapFontAppHandle, AppProps>(function App(
             } catch (error) {
               console.error(`[App] Failed to load bitmap font source ${fontName}:`, error);
               if (strictFonts) {
-                onError?.(new Error(`Could not load font "${fontName}": ${error instanceof Error ? error.message : String(error)}`));
+                onError?.(
+                  new Error(
+                    `Could not load font "${fontName}": ${error instanceof Error ? error.message : String(error)}`
+                  )
+                );
                 return;
               }
             }
           }
           if (cancelled) return;
+          setRestoredGlyphLayerCache(savedLayerCache);
           const previousPackVersion = glyphStore$.packing.packCanvasesVersion.get();
           if (strictFonts) onLoadingStage?.('Rendering glyphs and packing the source atlas');
           await packStyle();
@@ -134,8 +166,11 @@ const App = forwardRef<BitmapFontAppHandle, AppProps>(function App(
           if (strictFonts) {
             onLoadingStage?.('Waiting for source atlas pages to finish packing');
             const deadline = Date.now() + 120_000;
-            while (glyphStore$.packing.packCanvasesVersion.get() <= previousPackVersion ||
-              glyphStore$.packing.isPacking.get() || glyphStore$.packing.isRenderingGlyphs.get()) {
+            while (
+              glyphStore$.packing.packCanvasesVersion.get() <= previousPackVersion ||
+              glyphStore$.packing.isPacking.get() ||
+              glyphStore$.packing.isRenderingGlyphs.get()
+            ) {
               if (cancelled) return;
               if (uiStore$.ui.packFailed.get()) throw new Error('Bitmap font atlas packing failed.');
               if (Date.now() > deadline) throw new Error('Timed out waiting for bitmap font atlas packing.');

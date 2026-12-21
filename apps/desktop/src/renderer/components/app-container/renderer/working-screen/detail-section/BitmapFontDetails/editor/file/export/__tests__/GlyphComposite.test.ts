@@ -4,21 +4,16 @@ import { CompositeGlyphEffect } from '@snowb/export-core';
 
 import { GlyphComposite } from '../GlyphComposite';
 
-Object.defineProperty(globalThis, 'OffscreenCanvas', { value: createCanvas, configurable: true });
-
 test('bakes tinted layers in order at their glyph offsets', () => {
-  const mask = createCanvas(1, 1);
-  mask.getContext('2d').fillStyle = '#fff';
-  mask.getContext('2d').fillRect(0, 0, 1, 1);
   const composite = new GlyphComposite(
     3,
     1,
     new Map([
-      [CompositeGlyphEffect.Shadow, new Map([[0, '#0000ff']])],
-      [CompositeGlyphEffect.Fill, new Map([[0, '#ff0000']])]
+      [CompositeGlyphEffect.Shadow, new Map([[0, 0x0000ffff]])],
+      [CompositeGlyphEffect.Fill, new Map([[0, 0xff0000ff]])]
     ])
   );
-  const pixels = new Uint8Array(mask.getContext('2d').getImageData(0, 0, 1, 1).data);
+  const pixels = new Uint8Array([255, 255, 255, 255]);
   composite.add(
     CompositeGlyphEffect.Shadow,
     { sprite: 0, x: 0, y: 0, width: 1, height: 1, xOffset: 0, yOffset: 0 },
@@ -31,4 +26,74 @@ test('bakes tinted layers in order at their glyph offsets', () => {
   );
   expect([...composite.effects.keys()]).toEqual([CompositeGlyphEffect.Shadow, CompositeGlyphEffect.Fill]);
   expect(Array.from(composite.bake())).toEqual([0, 0, 255, 255, 255, 0, 0, 255, 0, 0, 0, 0]);
+});
+
+test('composites translucent front pixels over opaque back pixels', () => {
+  const composite = new GlyphComposite(1, 1, new Map([[CompositeGlyphEffect.Fill, new Map([[1, 0xff000080]])]]));
+  composite.add(
+    CompositeGlyphEffect.Image,
+    { sprite: 0, x: 0, y: 0, width: 1, height: 1, xOffset: 0, yOffset: 0 },
+    new Uint8Array([0, 0, 255, 255])
+  );
+  composite.add(
+    CompositeGlyphEffect.Fill,
+    { sprite: 1, x: 0, y: 0, width: 1, height: 1, xOffset: 0, yOffset: 0 },
+    new Uint8Array([255, 255, 255, 255])
+  );
+  const [red, green, blue, alpha] = composite.bake();
+  expect(red).toBeGreaterThanOrEqual(127);
+  expect(red).toBeLessThanOrEqual(128);
+  expect(green).toBe(0);
+  expect(blue).toBeGreaterThanOrEqual(127);
+  expect(blue).toBeLessThanOrEqual(128);
+  expect(alpha).toBe(255);
+});
+
+test('rounds fractional offsets to the nearest output pixel', () => {
+  const composite = new GlyphComposite(2, 1);
+  composite.add(
+    CompositeGlyphEffect.Fill,
+    { sprite: 0, x: 0, y: 0, width: 1, height: 1, xOffset: 0.5, yOffset: 0 },
+    new Uint8Array([255, 0, 0, 255])
+  );
+  const pixels = composite.bake();
+  expect(pixels[3]).toBe(0);
+  expect(pixels[7]).toBe(255);
+});
+
+test('matches canvas composition for a translucent tint at a fractional offset', () => {
+  const composite = new GlyphComposite(3, 2, new Map([[CompositeGlyphEffect.Fill, new Map([[1, 0xff000080]])]]));
+  const blue = new Uint8Array([
+    0, 0, 255, 255, 0, 0, 255, 255, 0, 0, 255, 255, 0, 0, 255, 255, 0, 0, 255, 255, 0, 0, 255, 255
+  ]);
+  const white = new Uint8Array([255, 255, 255, 255]);
+  composite.add(
+    CompositeGlyphEffect.Image,
+    { sprite: 0, x: 0, y: 0, width: 3, height: 2, xOffset: 0, yOffset: 0 },
+    blue
+  );
+  composite.add(
+    CompositeGlyphEffect.Fill,
+    { sprite: 1, x: 0, y: 0, width: 1, height: 1, xOffset: 0.5, yOffset: 0.5 },
+    white
+  );
+
+  const reference = createCanvas(3, 2);
+  const context = reference.getContext('2d');
+  const base = createCanvas(3, 2);
+  const baseContext = base.getContext('2d');
+  const basePixels = baseContext.createImageData(3, 2);
+  basePixels.data.set(blue);
+  baseContext.putImageData(basePixels, 0, 0);
+  context.drawImage(base, 0, 0);
+  const tint = createCanvas(1, 1);
+  const tintContext = tint.getContext('2d');
+  tintContext.fillStyle = 'rgba(255,0,0,0.5)';
+  tintContext.fillRect(0, 0, 1, 1);
+  context.drawImage(tint, 0.5, 0.5);
+  const expected = context.getImageData(0, 0, 3, 2).data;
+  const actual = composite.bake();
+  for (let index = 0; index < expected.length; index++) {
+    expect(Math.abs(actual[index] - expected[index])).toBeLessThanOrEqual(2);
+  }
 });

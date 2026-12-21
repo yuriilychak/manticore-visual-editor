@@ -2,11 +2,11 @@ import { type PackableRectangle, tryPackAuto } from 'maxrects-packer/rectangles'
 
 import { MAX_ATLAS_SIZE } from '../../store/legend/atlasLimits';
 import type { CanvasSource } from '../../store/legend/types';
-import { composeCanvas, type DrawCommand } from '../../utils/canvasComposition';
+import { composeCanvas, type CompositionSource, type DrawCommand } from '../../utils/canvasComposition';
 
 export interface GlyphAtlasRectangle extends PackableRectangle {
   page: number;
-  source: CanvasSource;
+  source: CompositionSource;
   sourceX: number;
   sourceY: number;
   pixelWidth: number;
@@ -44,7 +44,7 @@ export async function packGlyphRectangles<T extends GlyphAtlasRectangle>(
     pages.map(({ placed, size }, page) => {
       const previous = reuse?.pages.has(page) ? reuse.atlases[page] : undefined;
       if (previous && previous.width === size && previous.height === size) return previous;
-      const sources: CanvasSource[] = [];
+      const sources: CompositionSource[] = [];
       const commands: DrawCommand[] = [];
       for (const rectangle of placed) {
         let source = sources.indexOf(rectangle.source);

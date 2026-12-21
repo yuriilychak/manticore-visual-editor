@@ -2,6 +2,7 @@ import type { ExportProjectData } from '@snowb/export-core';
 
 import { getAtlasNames, getAtlasPageByLetter, type GlyphGroup } from '../../store/legend/glyphGroups';
 import type { CanvasSource } from '../../store/legend/types';
+import type { PixelSource } from '../../utils/canvasComposition';
 
 import { type GlyphAtlasRectangle, packGlyphRectangles } from './packGlyphRectangles';
 import type { GlyphPixelSource } from './renderMipLevel';
@@ -16,7 +17,8 @@ export async function combineMipAtlases(
   levels: Array<ExportProjectData & { glyphPixelSources?: ReadonlyMap<string, GlyphPixelSource> }>,
   groups: GlyphGroup[],
   imageSources: ReadonlyArray<ReadonlyMap<string, CanvasSource>> = [],
-  reuse?: { atlases: CanvasSource[]; pages: ReadonlySet<number> }
+  reuse?: { atlases: CanvasSource[]; pages: ReadonlySet<number> },
+  bakedPixels: ReadonlyArray<ReadonlyMap<string, PixelSource>> = []
 ): Promise<{ levels: ExportProjectData[]; atlas: CanvasSource; atlases: CanvasSource[]; atlasNames: string[] }> {
   const atlasNames = getAtlasNames(groups);
   const pageByLetter = getAtlasPageByLetter(groups);
@@ -27,7 +29,8 @@ export async function combineMipAtlases(
       if (glyph.width <= 0 || glyph.height <= 0) return;
       const pixelSource = level.glyphPixelSources?.get(glyph.letter);
       const imageSource = imageSources[levelIndex]?.get(glyph.letter);
-      const source = pixelSource?.canvas ?? imageSource ?? level.packCanvases?.[glyph.page];
+      const bakedSource = bakedPixels[levelIndex]?.get(glyph.letter);
+      const source = bakedSource ?? pixelSource?.canvas ?? imageSource ?? level.packCanvases?.[glyph.page];
       if (!source) throw new Error(`Missing atlas page for glyph ${glyph.letter}`);
       rectangles.push({
         level: levelIndex,
@@ -39,8 +42,8 @@ export async function combineMipAtlases(
         height: glyph.height + padding * 2,
         padding,
         source,
-        sourceX: pixelSource?.x ?? (imageSource ? 0 : glyph.x + padding),
-        sourceY: pixelSource?.y ?? (imageSource ? 0 : glyph.y + padding),
+        sourceX: bakedSource ? 0 : (pixelSource?.x ?? (imageSource ? 0 : glyph.x + padding)),
+        sourceY: bakedSource ? 0 : (pixelSource?.y ?? (imageSource ? 0 : glyph.y + padding)),
         pixelWidth: glyph.width,
         pixelHeight: glyph.height,
         sourceWidth: imageSource && !pixelSource ? imageSource.width : glyph.width,

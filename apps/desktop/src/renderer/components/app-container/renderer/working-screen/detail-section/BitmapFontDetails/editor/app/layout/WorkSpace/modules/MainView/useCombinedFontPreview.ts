@@ -1,4 +1,4 @@
-import { getMipSizes, type CompositeGlyphEffect, type ExportProjectData } from '@snowb/export-core'
+import { type CompositeGlyphEffect, type ExportProjectData, getMipSizes } from '@snowb/export-core'
 import { useEffect, useRef, useState } from 'react'
 import { buildFontFamily } from 'src/file/export/buildFontFamily'
 import { getExportProjectData, useCurrentProject, useGlyphGroups, useIsPacking, useIsRenderingGlyphs, useOutputFont, usePackCanvases, usePackFailed } from 'src/store/legend'
@@ -9,7 +9,7 @@ export interface CombinedFontPreview {
   atlas: CanvasSource
   atlases: CanvasSource[]
   atlasNames: string[]
-  tints: ReadonlyMap<CompositeGlyphEffect, ReadonlyMap<number, string>>
+  tints: ReadonlyMap<CompositeGlyphEffect, ReadonlyMap<number, number>>
   levels: ExportProjectData[]
   sizes: number[]
 }

@@ -1,8 +1,14 @@
 import type { CanvasSource } from '../store/legend/types';
-import type { DrawCommand } from '../workers/CanvasComposition.worker';
+import type { DrawCommand, PixelSource } from '../workers/CanvasComposition.worker';
 import CanvasCompositionWorker from '../workers/CanvasComposition.worker?worker';
 
-export type { DrawCommand };
+export type { DrawCommand, PixelSource };
+
+export type CompositionSource = CanvasSource | PixelSource;
+
+function isPixelSource(source: CompositionSource | ImageBitmap): source is PixelSource {
+  return 'pixels' in source;
+}
 
 interface WorkerSlot {
   worker: Worker;
@@ -11,7 +17,7 @@ interface WorkerSlot {
 
 const workers: WorkerSlot[] = [];
 let nextId = 0;
-const canvasIds = new WeakMap<CanvasSource, number>();
+const canvasIds = new WeakMap<CompositionSource, number>();
 let nextCanvasId = 0;
 const cache = new Map<string, Promise<OffscreenCanvas>>();
 const MAX_CACHE_PIXELS = 16 * 1024 * 1024;
@@ -59,7 +65,7 @@ function getWorker(): WorkerSlot {
 export function composeCanvas(
   width: number,
   height: number,
-  sources: CanvasSource[],
+  sources: CompositionSource[],
   commands: DrawCommand[],
   useCache = false
 ): Promise<OffscreenCanvas> {
@@ -88,13 +94,14 @@ export function composeCanvas(
   }
   const task = new Promise<OffscreenCanvas>((resolve, reject) => {
     const id = ++nextId;
-    void Promise.all(sources.map((source) => createImageBitmap(source)))
-      .then((bitmaps) => {
+    void Promise.all(sources.map((source) => (isPixelSource(source) ? source : createImageBitmap(source))))
+      .then((prepared) => {
+        const bitmaps = prepared.filter((source): source is ImageBitmap => !isPixelSource(source));
         let slot: WorkerSlot | undefined;
         try {
           slot = getWorker();
           slot.requests.set(id, { resolve, reject });
-          slot.worker.postMessage({ id, width, height, sources: bitmaps, commands }, bitmaps);
+          slot.worker.postMessage({ id, width, height, sources: prepared, commands }, bitmaps);
         } catch (error) {
           slot?.requests.delete(id);
           bitmaps.forEach((bitmap) => bitmap.close());

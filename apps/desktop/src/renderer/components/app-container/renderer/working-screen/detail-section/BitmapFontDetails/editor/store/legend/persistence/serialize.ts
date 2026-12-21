@@ -16,6 +16,7 @@ import type {
   IStyle,
   IUi,
 } from 'src/file/conversion/projectData'
+import type { StoredGlyphLayerCache } from 'src/file/export/glyphLayerCache'
 
 import { MAX_ATLAS_SIZE } from '../atlasLimits'
 import { glyphStore$ } from '../glyphStore'
@@ -53,6 +54,7 @@ export interface SerializableProject extends IProject {
   globalAdjustMetric: IMetric
   ui: IUi
   extensions: {
+    glyphLayerCache?: StoredGlyphLayerCache | null
     outputFontSize: number
     outputLineHeight: number
     minFontSize: number

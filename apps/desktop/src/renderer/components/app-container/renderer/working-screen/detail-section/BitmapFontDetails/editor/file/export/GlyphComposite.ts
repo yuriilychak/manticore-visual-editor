@@ -12,7 +12,7 @@ export class GlyphComposite {
   constructor(
     readonly width: number,
     readonly height: number,
-    readonly tints: ReadonlyMap<CompositeGlyphEffect, ReadonlyMap<number, string>> = new Map()
+    readonly tints: ReadonlyMap<CompositeGlyphEffect, ReadonlyMap<number, number>> = new Map()
   ) {}
 
   add(effect: CompositeGlyphEffect, layer: CompositeGlyphLayer, pixels: Uint8Array): void {
@@ -25,26 +25,57 @@ export class GlyphComposite {
     layers.push({ layer: { ...layer }, pixels });
   }
 
-  /** Paint effects in display order, then return the baked glyph as RGBA bytes. */
+  /** Composite front to back into the glyph's known pixel bounds. */
   bake(): Uint8Array {
-    if (this.width <= 0 || this.height <= 0) return new Uint8Array();
-    const canvas = new OffscreenCanvas(this.width, this.height);
-    const context = canvas.getContext('2d', { willReadFrequently: true })!;
-    for (const [effect, layers] of this.effects)
-      for (const { layer, pixels } of layers) {
-        const source = new OffscreenCanvas(layer.width, layer.height);
-        const sourceContext = source.getContext('2d')!;
-        const image = sourceContext.createImageData(layer.width, layer.height);
-        image.data.set(pixels);
-        sourceContext.putImageData(image, 0, 0);
-        const color = this.tints.get(effect)?.get(layer.sprite);
-        if (color) {
-          sourceContext.globalCompositeOperation = 'source-in';
-          sourceContext.fillStyle = color;
-          sourceContext.fillRect(0, 0, layer.width, layer.height);
+    const output = new Uint8Array(this.width * this.height * 4);
+    const effects = [...this.effects];
+    for (let effectIndex = effects.length - 1; effectIndex >= 0; effectIndex--) {
+      const [effect, layers] = effects[effectIndex];
+      for (let layerIndex = layers.length - 1; layerIndex >= 0; layerIndex--) {
+        const { layer, pixels } = layers[layerIndex];
+        const tint = this.tints.get(effect)?.get(layer.sprite);
+        const { xOffset, yOffset, width, height } = layer;
+        const offsetX = Math.round(xOffset);
+        const offsetY = Math.round(yOffset);
+        const minX = Math.max(0, offsetX);
+        const minY = Math.max(0, offsetY);
+        const maxX = Math.min(this.width, offsetX + width);
+        const maxY = Math.min(this.height, offsetY + height);
+        for (let y = minY; y < maxY; y++) {
+          for (let x = minX; x < maxX; x++) {
+            const destination = (y * this.width + x) * 4;
+            const frontAlpha = output[destination + 3] / 255;
+            if (frontAlpha === 1) continue;
+            const source = ((y - offsetY) * width + x - offsetX) * 4;
+            let backAlpha = pixels[source + 3] / 255;
+            if (backAlpha === 0) continue;
+            let backRed = 0;
+            let backGreen = 0;
+            let backBlue = 0;
+            if (tint === undefined) {
+              backRed = pixels[source] * backAlpha;
+              backGreen = pixels[source + 1] * backAlpha;
+              backBlue = pixels[source + 2] * backAlpha;
+            }
+            if (tint !== undefined) {
+              backAlpha *= (tint & 255) / 255;
+              backRed = (tint >>> 24) * backAlpha;
+              backGreen = ((tint >>> 16) & 255) * backAlpha;
+              backBlue = ((tint >>> 8) & 255) * backAlpha;
+            }
+            if (backAlpha === 0) continue;
+            const remaining = 1 - frontAlpha;
+            const alpha = frontAlpha + backAlpha * remaining;
+            output[destination] = Math.round((output[destination] * frontAlpha + backRed * remaining) / alpha);
+            output[destination + 1] = Math.round(
+              (output[destination + 1] * frontAlpha + backGreen * remaining) / alpha
+            );
+            output[destination + 2] = Math.round((output[destination + 2] * frontAlpha + backBlue * remaining) / alpha);
+            output[destination + 3] = Math.round(alpha * 255);
+          }
         }
-        context.drawImage(source, layer.xOffset, layer.yOffset);
       }
-    return new Uint8Array(context.getImageData(0, 0, this.width, this.height).data);
+    }
+    return output;
   }
 }

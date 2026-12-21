@@ -1,4 +1,6 @@
 /** Stored bitmap font project data, independent of its file encoding. */
+import type { StoredGlyphLayerCache } from '../export/glyphLayerCache';
+
 export interface IMetric {
   xAdvance?: number | null;
   xOffset?: number | null;
@@ -113,6 +115,7 @@ export interface IUi {
 }
 
 export interface IExtensions {
+  glyphLayerCache?: StoredGlyphLayerCache | null;
   outputFontSize?: number | null;
   outputLineHeight?: number | null;
   minFontSize?: number | null;

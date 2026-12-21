@@ -44,7 +44,7 @@ jest.mock('../BitmapFontDetails/editor/utils/canvasComposition', () => ({
   composeCanvas: async (
     width: number,
     height: number,
-    sources: ReturnType<typeof createCanvas>[],
+    sources: Array<ReturnType<typeof createCanvas> | { pixels: Uint8Array; width: number; height: number }>,
     commands: Array<{
       source: number;
       sx: number;
@@ -59,18 +59,26 @@ jest.mock('../BitmapFontDetails/editor/utils/canvasComposition', () => ({
   ) => {
     const canvas = createCanvas(width, height);
     const context = canvas.getContext('2d');
-    for (const command of commands)
-      context.drawImage(
-        sources[command.source],
-        command.sx,
-        command.sy,
-        command.sw,
-        command.sh,
-        command.dx,
-        command.dy,
-        command.dw,
-        command.dh
-      );
+    for (const command of commands) {
+      const source = sources[command.source];
+      if ('pixels' in source) {
+        const image = context.createImageData(source.width, source.height);
+        image.data.set(source.pixels);
+        context.putImageData(image, command.dx, command.dy);
+      } else {
+        context.drawImage(
+          source,
+          command.sx,
+          command.sy,
+          command.sw,
+          command.sh,
+          command.dx,
+          command.dy,
+          command.dw,
+          command.dh
+        );
+      }
+    }
     return canvas;
   }
 }));
@@ -307,7 +315,9 @@ test('a three-stop text fill packs three tintable sprites', async () => {
   const result = await buildCompositAtlases([level], [createGlyphGroup('Latin', 'A')], 72);
   const layers = glyphLayers(result.levels[0].glyphList[0]);
   expect(layers).toHaveLength(3);
-  expect(layers.map((layer) => result.tints.get(layer.effect)?.get(layer.sprite))).toEqual(['#0f0', '#00f', '#f00']);
+  expect(layers.map((layer) => result.tints.get(layer.effect)?.get(layer.sprite))).toEqual([
+    0x00ff00ff, 0x0000ffff, 0xff0000ff
+  ]);
   expect(layers.every((layer) => layer.effect === CompositeGlyphEffect.Fill)).toBe(true);
   expect(new Set(layers.map((layer) => layer.sprite)).size).toBe(3);
 });

@@ -8,6 +8,7 @@ import { styleStore$ } from 'src/store/legend/stores/styleStore';
 import type { CanvasSource } from 'src/store/legend/types';
 
 import { buildCompositAtlases } from './buildCompositAtlases';
+import { buildCachedFontFamily, isUsableGlyphLayerCache, takeRestoredGlyphLayerCache } from './glyphLayerCache';
 import { type ImageMipSource, renderMipLevel } from './renderMipLevel';
 
 export async function buildFontFamily(
@@ -18,6 +19,15 @@ export async function buildFontFamily(
   onProgress?: (stage: string, done: number, total: number) => void
 ) {
   const baseSize = projectData.outputFont?.size ?? projectData.style.font.size;
+  const restored = takeRestoredGlyphLayerCache();
+  if (isUsableGlyphLayerCache(restored, sizes, projectData)) {
+    try {
+      onProgress?.('Restoring saved glyph layers', 0, 1);
+      return await buildCachedFontFamily(restored, projectData, groups, !styleStore$.outputFont.composit.get(), reuse);
+    } catch (error) {
+      console.warn('[Font] Saved glyph layers could not be restored; rendering them again.', error);
+    }
+  }
   const renderedLevels: ExportProjectData[] = [];
   const images = getGlyphList(projectStore$.current.text.get()).filter((glyph) => glyph.type === 'image');
   const style = styleStore$.style.get();

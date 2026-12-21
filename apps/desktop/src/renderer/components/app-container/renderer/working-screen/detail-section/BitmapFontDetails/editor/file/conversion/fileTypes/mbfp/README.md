@@ -12,4 +12,6 @@ This is editor project data. Runtime bitmap font exports use a separate format.
 
 Each `Uint8Array` or `ArrayBuffer` in the project data becomes a JSON object of the form `{ "$binary": [offset, length] }`. The offset is relative to the beginning of the binary section. Decoding restores these fields as `Uint8Array` values.
 
+The optional `extensions.glyphLayerCache` stores rendered effect layers for every generated size. Sprite pixel buffers are stored once and referenced by sprite ID from each glyph. Older projects without this cache render glyphs normally when opened.
+
 The codec is in [codec.ts](codec.ts). Change the version byte when changing this layout.

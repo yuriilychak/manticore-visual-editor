@@ -11,6 +11,7 @@ import useDrag from 'src/app/hooks/useDrag'
 import useWheel from 'src/app/hooks/useWheel'
 import { zoomAtPoint } from 'src/app/hooks/zoomAtPoint'
 import { darkBgPixel, lightBgPixel } from 'src/app/theme/bgPixel'
+import { tintToCss } from 'src/file/export/packedTint'
 import type { FontGlyphData, ImageGlyphData } from 'src/store/legend'
 import {
   clearSelection,
@@ -422,9 +423,9 @@ const PreviewCanvas: FunctionComponent<{ font: CombinedFontPreview | null; error
               tinted = new OffscreenCanvas(layer.width, layer.height)
               const tintCtx = tinted.getContext('2d')!
               tintCtx.drawImage(atlas, layer.x, layer.y, layer.width, layer.height, 0, 0, layer.width, layer.height)
-              if (tint) {
+              if (tint !== undefined) {
                 tintCtx.globalCompositeOperation = 'source-in'
-                tintCtx.fillStyle = tint
+                tintCtx.fillStyle = tintToCss(tint)
                 tintCtx.fillRect(0, 0, layer.width, layer.height)
               }
               tintedSprites.set(key, tinted)

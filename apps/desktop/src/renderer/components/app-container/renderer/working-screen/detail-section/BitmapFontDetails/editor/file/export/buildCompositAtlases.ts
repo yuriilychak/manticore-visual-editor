@@ -22,6 +22,7 @@ import { combineMipAtlases } from './combineMipAtlases';
 import { renderCompositMask } from './compositMaskWorkers';
 import { fillOutlineInterior } from './fillOutlineInterior';
 import { GlyphComposite } from './GlyphComposite';
+import { packTint } from './packedTint';
 import { type GlyphAtlasRectangle, packGlyphRectangles } from './packGlyphRectangles';
 
 type Sprite = { canvas: CanvasSource; layer: CompositeGlyphLayer; page: number };
@@ -40,7 +41,7 @@ function appendEffectLayers(
 }
 
 function setTint(
-  tints: Map<CompositeGlyphEffect, Map<number, string>>,
+  tints: Map<CompositeGlyphEffect, Map<number, number>>,
   effect: CompositeGlyphEffect,
   sprite: number,
   color: string
@@ -50,7 +51,7 @@ function setTint(
     colors = new Map();
     tints.set(effect, colors);
   }
-  colors.set(sprite, color);
+  if (!colors.has(sprite)) colors.set(sprite, packTint(color));
 }
 
 function findSprite(index: SpriteIndex, canvas: CanvasSource, page: number): number {
@@ -237,7 +238,7 @@ function queueInnerShadowMask(
 function addFillLayers(
   sprites: Sprite[],
   spriteIndex: SpriteIndex,
-  tints: Map<CompositeGlyphEffect, Map<number, string>>,
+  tints: Map<CompositeGlyphEffect, Map<number, number>>,
   mask: CanvasSource,
   fill: FillRenderConfig,
   effect: CompositeGlyphEffect.Fill | CompositeGlyphEffect.Stroke,
@@ -337,7 +338,7 @@ export async function buildCompositAtlases(
   const atlasNames = getAtlasNames(groups);
   const pageByLetter = getAtlasPageByLetter(groups);
   const sprites: Sprite[] = [];
-  const tints = new Map<CompositeGlyphEffect, Map<number, string>>();
+  const tints = new Map<CompositeGlyphEffect, Map<number, number>>();
   const spriteIndex: SpriteIndex = new WeakMap();
   const pendingMaskRenders: Promise<void>[] = [];
   const parallel = levels.reduce((count, level) => count + level.glyphList.length, 0) >= 16;
@@ -557,21 +558,22 @@ export async function buildCompositAtlases(
   );
 
   if (baked) {
-    const bakedLevels = levels.map((level, levelIndex) => ({
-      ...level,
-      glyphPixelSources: new Map(
-        level.glyphList.flatMap((glyph, glyphIndex) => {
-          if (!glyph.width || !glyph.height) return [];
-          const canvas = new OffscreenCanvas(glyph.width, glyph.height);
-          const context = canvas.getContext('2d')!;
-          const image = context.createImageData(glyph.width, glyph.height);
-          image.data.set(composites[levelIndex][glyphIndex].bake());
-          context.putImageData(image, 0, 0);
-          return [[glyph.letter, { canvas, x: 0, y: 0 }] as const];
-        })
-      )
-    }));
-    return { ...(await combineMipAtlases(bakedLevels, groups, [], reuse)), composites, tints };
+    const bakedPixels = levels.map(
+      (level, levelIndex) =>
+        new Map(
+          level.glyphList.flatMap((glyph, glyphIndex) =>
+            glyph.width && glyph.height
+              ? [
+                  [
+                    glyph.letter,
+                    { pixels: composites[levelIndex][glyphIndex].bake(), width: glyph.width, height: glyph.height }
+                  ] as const
+                ]
+              : []
+          )
+        )
+    );
+    return { ...(await combineMipAtlases(levels, groups, [], reuse, bakedPixels)), composites, tints };
   }
 
   const rectangles: Rect[] = sprites.map((sprite, index) => ({
