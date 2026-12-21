@@ -1,29 +1,73 @@
 # Manticore Visual Editor
 
-Desktop visual editor for the Manticore 2.0 engine.
+Desktop asset editor for the Manticore 2.0 engine. It organizes project content, prepares texture atlases and spritesheets, and generates runtime bitmap fonts.
 
-## Development
+## What the editor does
 
-Requires Node.js 20.19+ (or 22.12+).
+- Create and open folder-based projects; organize assets into folders, bundles, and texture atlases.
+- Import image and font files, inspect image metadata, and edit image polygons and meshes.
+- Pack images into texture atlases and generate PNG, ETC2, and DXT5 output.
+- Configure spritesheet characters, skins, animations, and frames for an atlas.
+- Design bitmap fonts from imported font sources and generate runtime font and atlas files.
+
+## Requirements
+
+- Node.js 20.19+ or 22.12+ and npm (the repository uses npm workspaces and `package-lock.json`).
+- Rust with the `wasm32-unknown-unknown` target and `wasm-pack` for builds that compile texture and mesh algorithms to WebAssembly.
+- Linux x64 for the configured AppImage packaging target.
+
+## Get started
+
+From the repository root:
 
 ```bash
-npm install
+npm ci
 npm run dev
 ```
 
-`npm run dev` starts three coordinated processes:
+`npm run dev` prepares the project asset worker and mesh WASM modules, then starts Vite for the React renderer, a worker build watcher, a Rollup watcher for Electron's main and preload processes, and Electron. The renderer has hot reload; Electron restarts when the main process changes. The development window opens DevTools.
 
-- Vite serves the React renderer with hot-module replacement.
-- Rollup watches and rebuilds Electron's main and preload processes.
-- Electronmon restarts Electron whenever that main-process bundle changes.
+In the app, choose **New Project** to create a project folder or **Open Project** to open an existing one. Import images or fonts into the project, then add an atlas or bitmap font inside a bundle to prepare output assets.
+
+## Project data
+
+Projects are directories on disk. A new project starts with `src/config.json`, which stores its name and content tree, plus a default bundle. Imported and generated assets live under `src/assets/` in numbered directories. Atlas generation writes `atlas.png`, `atlas.etc2`, and `atlas.dxt5` with preview files; bitmap font generation writes a runtime `.mbf` and corresponding atlas files. Keep the project directory together when moving or backing it up.
+
+## Repository layout
+
+| Path | Purpose |
+| --- | --- |
+| `apps/desktop` | Electron main/preload processes and React renderer |
+| `packages/project` | Project persistence, asset import, and the asset worker |
+| `packages/texture` | Atlas packing, image processing, compression, and Rust/WASM algorithms |
+| `packages/bitmap-fonts` | Font parsing, rendering, and runtime export support |
+
+Texture packages generally split browser-facing TypeScript code into `adapter/` and CPU-intensive Rust/WASM code into `core/`. The bitmap font editor UI itself lives in the desktop renderer. See [texture package notes](packages/texture/README.md) and [bitmap font notes](packages/bitmap-fonts/README.md) for details.
 
 ## Build and checks
 
+Run these from the repository root:
+
 ```bash
-npm run build
-npm run check
+npm run check         # workspace check scripts, including TypeScript and Rust checks
+npm run lint          # workspace lint scripts
+npm run test          # workspace test scripts
+npm run format:check  # check Prettier formatting
+npm run build         # build workspaces in dependency order
+```
+
+To run a script for one workspace, use `npm run <script> --workspace <package-name>` if that workspace defines it. For example, `npm run test --workspace @manticore/desktop` runs the desktop Jest suite.
+
+To package the desktop app on Linux x64:
+
+```bash
 npm run dist --workspace @manticore/desktop
 ```
 
-Turbo runs workspace tasks; the desktop build writes the renderer and Electron bundles to `apps/desktop/dist`.
-`npm run dist --workspace @manticore/desktop` creates a Linux x64 AppImage in `apps/desktop/release`.
+This writes the AppImage to `apps/desktop/release/`. Build output goes to `apps/desktop/dist/` and package-specific `dist/` or WASM output directories.
+
+For code conventions and test placement, see [CONTRIBUTING.md](CONTRIBUTING.md). For Codex and other coding agents, see [AGENTS.md](AGENTS.md).
+
+## License
+
+The project uses the [MIT license](LICENSE). The migrated bitmap font support packages include their own [license notice](packages/bitmap-fonts/LICENSE).

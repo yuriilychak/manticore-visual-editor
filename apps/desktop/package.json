@@ -6,14 +6,15 @@
   "main": "dist/main.cjs",
   "scripts": {
     "prepare:mesh-wasm": "npm --workspace ray-casting run build && npm --workspace delaunay-triangulation run build",
-    "predev": "npm --workspace @manticore/project run build:worker && npm run prepare:mesh-wasm",
+    "predev": "npm --workspace @manticore/project run build:worker && npm --workspace maxrects-packer-algo run build && npm run prepare:mesh-wasm",
     "dev": "concurrently -k -n vite,worker,main,electron -c cyan,blue,magenta,green \"vite --host 127.0.0.1\" \"npm --workspace @manticore/project run dev:worker\" \"rollup --config rollup.config.mjs --watch\" \"wait-on tcp:5173 file:dist/main.cjs && electronmon dist/main.cjs\"",
-    "prebuild": "npm --workspace @manticore/project run build:worker && npm run prepare:mesh-wasm",
+    "prebuild": "npm --workspace @manticore/project run build:worker && npm --workspace maxrects-packer-algo run build && npm run prepare:mesh-wasm",
     "build": "vite build && rollup --config rollup.config.mjs",
     "dist": "npm run build && electron-builder --linux --x64",
     "dist:dir": "npm run build && electron-builder --dir",
     "check": "tsc --noEmit",
     "lint": "eslint src vite.config.ts rollup.config.mjs",
+    "pretest": "npm --workspace maxrects-packer-algo run build",
     "test": "jest --config jest.config.mjs --runInBand",
     "test:coverage": "jest --config jest.config.mjs --coverage --runInBand",
     "clean": "rimraf dist release"

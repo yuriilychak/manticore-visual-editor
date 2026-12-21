@@ -1,5 +1,5 @@
-import { type PackableRectangle,packAuto } from 'maxrects-packer/rectangles'
 import type { ExportGlyphData, ExportProjectData } from '@snowb/export-core'
+import { type PackableRectangle, tryPackAuto } from 'maxrects-packer/rectangles'
 import { renderGlyphGroups } from 'src/store/legend/actions/packingActions'
 import { MAX_ATLAS_SIZE } from 'src/store/legend/atlasLimits'
 import { getGlyphList } from 'src/store/legend/glyphStore'
@@ -62,10 +62,12 @@ export async function renderMipLevel(base: ExportProjectData, size: number, imag
     const next: MipRectangle[][] = []
     for (const group of queue) {
       if (group.length === 0) continue
-      const rectangles = packAuto(group)
-      const side = Math.max(...rectangles.map((rect) => Math.max(rect.x + rect.width, rect.y + rect.height)))
-      const pageSize = 2 ** Math.ceil(Math.log2(Math.max(1, side)))
-      if (pageSize <= MAX_ATLAS_SIZE) {
+      const oversized = group.find((rect) => rect.width > MAX_ATLAS_SIZE || rect.height > MAX_ATLAS_SIZE)
+      if (oversized) throw new Error(`Glyph ${oversized.letter} is too large for the maximum atlas size`)
+      const rectangles = await tryPackAuto(group)
+      if (rectangles) {
+        const side = Math.max(...rectangles.map((rect) => Math.max(rect.x + rect.width, rect.y + rect.height)))
+        const pageSize = 2 ** Math.ceil(Math.log2(Math.max(1, side)))
         packed.push({ rectangles, size: pageSize })
       } else if (group.length > 1) {
         const half = Math.ceil(group.length / 2)

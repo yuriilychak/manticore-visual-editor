@@ -1,0 +1,4 @@
+interface:
+  display_name: "Rust to WebAssembly"
+  short_description: "Coarse-grained Wasm modules that stay small"
+  default_prompt: "$rust-wasm Compile our Rust image library to WebAssembly and call it from the Vite app"

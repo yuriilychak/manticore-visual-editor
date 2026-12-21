@@ -1,0 +1,4 @@
+interface:
+  display_name: "Rust Ownership"
+  short_description: "Satisfy the borrow checker without cloning everything"
+  default_prompt: "$rust-ownership cannot borrow self.entries as mutable because it is also borrowed as immutable, fix it properly"

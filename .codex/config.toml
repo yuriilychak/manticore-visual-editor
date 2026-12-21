@@ -1,0 +1,10 @@
+# Project defaults for Codex CLI and IDE in a trusted checkout.
+# Keep edits inside the workspace. Protected paths and actions outside it
+# still require review.
+sandbox_mode = "workspace-write"
+approval_policy = "on-request"
+approvals_reviewer = "auto_review"
+
+[sandbox_workspace_write]
+# Let routine dependency installation and build tools reach registries.
+network_access = true

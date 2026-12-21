@@ -1,0 +1,4 @@
+interface:
+  display_name: "React Performance"
+  short_description: "Profile the interaction, then fix the fan-out"
+  default_prompt: "$react-performance Typing in the search box lags on the orders page; profile it and fix the re-renders"

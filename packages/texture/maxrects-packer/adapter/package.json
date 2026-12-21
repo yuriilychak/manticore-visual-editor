@@ -1,22 +1,19 @@
 {
   "name": "maxrects-packer",
   "version": "3.0.0",
-  "description": "WASM-accelerated 2D bin packer with WebWorker parallelism",
+  "description": "Single-threaded WASM atlas rectangle packer",
   "license": "MIT",
-  "main": "../../../lib/maxrects-packer.js",
-  "module": "../../../lib/maxrects-packer.js",
-  "types": "../../../lib/maxrects-packer.d.ts",
+  "main": "../../../../lib/maxrects-packer.js",
+  "module": "../../../../lib/maxrects-packer.js",
+  "types": "../../../../lib/maxrects-packer.d.ts",
   "exports": {
     ".": {
-      "import": "../../../lib/maxrects-packer.js",
-      "types": "../../../lib/maxrects-packer.d.ts"
+      "import": "../../../../lib/maxrects-packer.js",
+      "types": "../../../../lib/maxrects-packer.d.ts"
     },
     "./rectangles": {
-      "import": "../../../lib/maxrects-packer.js",
-      "types": "../../../lib/maxrects-packer.d.ts"
-    },
-    "./worker": {
-      "import": "../../../lib/maxrects-packer.worker.js"
+      "import": "../../../../lib/maxrects-packer.js",
+      "types": "../../../../lib/maxrects-packer.d.ts"
     }
   },
   "scripts": {

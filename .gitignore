@@ -2,7 +2,8 @@ node_modules
 dist
 .agent
 .aws
-.codex
+.codex/*
+!.codex/config.toml
 .turbo
 .history
 .vscode

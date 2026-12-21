@@ -5,6 +5,7 @@ export default {
   coverageDirectory: 'coverage',
   setupFilesAfterEnv: ['<rootDir>/src/renderer/setupTests.ts'],
   moduleNameMapper: {
+    '^\\./wasm_asset$': '<rootDir>/src/renderer/__mocks__/maxrectsWasmAsset.ts',
     '^(\\.{1,2}/.*)\\.js$': '$1',
     '^@manticore/project$': '<rootDir>/../../packages/project/src/index.ts',
     '^@manticore/project/(.*)$': '<rootDir>/../../packages/project/src/$1.ts',

@@ -1,10 +1,10 @@
-import { type PackableRectangle,packAuto } from 'maxrects-packer/rectangles'
 import type { ExportProjectData } from '@snowb/export-core'
+import { type PackableRectangle, tryPackAuto } from 'maxrects-packer/rectangles'
 
 import { MAX_ATLAS_SIZE } from '../../store/legend/atlasLimits'
 import { getAtlasNames, getAtlasPageByLetter, type GlyphGroup } from '../../store/legend/glyphGroups'
-import { composeCanvas, type DrawCommand } from '../../utils/canvasComposition'
 import type { CanvasSource } from '../../store/legend/types'
+import { composeCanvas, type DrawCommand } from '../../utils/canvasComposition'
 
 interface GlyphRectangle extends PackableRectangle {
   level: number
@@ -37,13 +37,14 @@ export async function combineMipAtlases(levels: ExportProjectData[], groups: Gly
     })
   })
 
-  const packedPages = rectanglesByPage.map((rectangles, page) => {
+  const packedPages = await Promise.all(rectanglesByPage.map(async (rectangles, page) => {
     const totalArea = rectangles.reduce((sum, item) => sum + item.width * item.height, 0)
     if (totalArea > MAX_ATLAS_SIZE * MAX_ATLAS_SIZE ||
         rectangles.some((item) => item.width > MAX_ATLAS_SIZE || item.height > MAX_ATLAS_SIZE)) {
       throw new Error(`${atlasNames[page]} glyphs cannot fit in one ${MAX_ATLAS_SIZE} × ${MAX_ATLAS_SIZE} px atlas.`)
     }
-    const placed = rectangles.length ? packAuto(rectangles) : []
+    const placed = rectangles.length ? await tryPackAuto(rectangles) : []
+    if (!placed) throw new Error(`${atlasNames[page]} glyphs cannot fit in one ${MAX_ATLAS_SIZE} × ${MAX_ATLAS_SIZE} px atlas.`)
     const side = placed.length
       ? Math.max(...placed.map((item) => Math.max(item.x + item.width, item.y + item.height)))
       : 1
@@ -52,7 +53,7 @@ export async function combineMipAtlases(levels: ExportProjectData[], groups: Gly
       throw new Error(`${atlasNames[page]} glyphs need a ${size} × ${size} px atlas, exceeding the ${MAX_ATLAS_SIZE} px limit.`)
     }
     return { rectangles: placed, size }
-  })
+  }))
 
   const largestAtlasSize = Math.max(...packedPages.map((page) => page.size))
   const positions = new Map<string, { x: number; y: number; page: number }>()

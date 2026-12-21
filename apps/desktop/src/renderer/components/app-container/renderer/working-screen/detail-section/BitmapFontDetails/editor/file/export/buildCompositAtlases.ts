@@ -1,18 +1,19 @@
-import { getCanvasStyle } from '@snowb/font-core'
-import { getFontGlyphs, type FillRenderConfig } from '@snowb/font-renderer'
 import { type CompositeGlyphLayer, type ExportProjectData } from '@snowb/export-core'
-import { type PackableRectangle, packAuto } from 'maxrects-packer/rectangles'
+import { getCanvasStyle } from '@snowb/font-core'
+import { type FillRenderConfig,getFontGlyphs } from '@snowb/font-renderer'
+import { type PackableRectangle, tryPackAuto } from 'maxrects-packer/rectangles'
 import { createStyleConfig, toGlyphRenderConfig } from 'src/store/legend/actions/packingActions'
 import { MAX_ATLAS_SIZE } from 'src/store/legend/atlasLimits'
 import { getAtlasNames, getAtlasPageByLetter, type GlyphGroup } from 'src/store/legend/glyphGroups'
 import { getGlyphList } from 'src/store/legend/glyphStore'
 import { createStrokeMask, IMAGE_FILL, IMAGE_INNER_SHADOW, IMAGE_SHADOW, IMAGE_STROKE, scaleImageBicubic, scaleImageEffectStyle } from 'src/store/legend/imageGlyphEffects'
 import { projectStore$ } from 'src/store/legend/projectStore'
-import { styleStore$ } from 'src/store/legend/stores/styleStore'
 import { getPatternImage } from 'src/store/legend/stores/styleSetterFactory'
+import { styleStore$ } from 'src/store/legend/stores/styleStore'
 import type { CanvasSource, ImageGlyphData } from 'src/store/legend/types'
-import { fillOutlineInterior } from './fillOutlineInterior'
+
 import { renderCompositMask } from './compositMaskWorkers'
+import { fillOutlineInterior } from './fillOutlineInterior'
 
 type Sprite = { canvas: CanvasSource; layer: CompositeGlyphLayer; page: number }
 type Rect = PackableRectangle & { sprite: number }
@@ -302,11 +303,12 @@ export async function buildCompositAtlases(levels: ExportProjectData[], groups: 
 
   await Promise.all(pendingMaskRenders)
 
-  const atlases = atlasNames.map((name, page) => {
+  const atlases = await Promise.all(atlasNames.map(async (name, page) => {
     const rectangles: Rect[] = sprites.flatMap((sprite, index) => sprite.page === page
       ? [{ sprite: index, x: 0, y: 0, width: sprite.canvas.width + 4, height: sprite.canvas.height + 4 }]
       : [])
-    const placed = rectangles.length ? packAuto(rectangles) : []
+    const placed = rectangles.length ? await tryPackAuto(rectangles) : []
+    if (!placed) throw new Error(`${name} composit layers exceed the ${MAX_ATLAS_SIZE}px atlas limit`)
     const side = Math.max(1, ...placed.map((item) => Math.max(item.x + item.width, item.y + item.height)))
     const size = 2 ** Math.ceil(Math.log2(side))
     if (size > MAX_ATLAS_SIZE) throw new Error(`${name} composit layers exceed the ${MAX_ATLAS_SIZE}px atlas limit`)
@@ -319,7 +321,7 @@ export async function buildCompositAtlases(levels: ExportProjectData[], groups: 
       ctx.drawImage(sprite.canvas, rect.x + 2, rect.y + 2)
     })
     return canvas
-  })
+  }))
   const largest = Math.max(...atlases.map((canvas) => canvas.width))
   glyphLayers.flat(2).forEach((layer) => {
     layer.x = sprites[layer.sprite].layer.x
