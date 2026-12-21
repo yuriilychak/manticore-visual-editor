@@ -3,7 +3,7 @@
 This document records the intended runtime format and the choices still open.
 The preview Generate action now writes local main/side binaries and PNG, DXT5,
 and ETC2 atlases into the asset's `generated` folder. Bundle ID remapping and
-the game loader remain separate work. The editor's `project.sbf` is a separate
+the game loader remain separate work. The editor's `project.mbfp` is a separate
 format. The legacy BMFont exporters have been removed.
 
 ## Rendering model

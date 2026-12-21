@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from '@jest/globals';
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -32,17 +32,6 @@ test('saves bitmap font editor data per asset and removes it with the asset', as
   expect(await loadProjectBitmapFontData(projectPath, second.id)).toBeNull();
   await deleteProjectContent(projectPath, [first.id]);
   await expect(loadProjectBitmapFontData(projectPath, first.id)).rejects.toThrow('Bitmap font is not in the project.');
-});
-
-test('reports an unsupported legacy bitmap font project instead of treating it as empty', async () => {
-  tempRoot = await mkdtemp(path.join(tmpdir(), 'manticore-bitmap-font-'));
-  projectPath = path.join(tempRoot, 'Example');
-  await createProject(projectPath, 'Example');
-  const font = await createProjectBitmapFont(projectPath, 2, 'Legacy');
-  const assetPath = path.join(projectPath, 'src', 'assets', String(font.id).padStart(5, '0'));
-  await mkdir(assetPath, { recursive: true });
-  await writeFile(path.join(assetPath, 'project.sbf'), new Uint8Array([1]));
-  await expect(loadProjectBitmapFontData(projectPath, font.id)).rejects.toThrow('unsupported legacy');
 });
 
 test('saves original image glyph files and removes deleted images on the next save', async () => {

@@ -186,15 +186,7 @@ export async function loadProjectBitmapFontData(projectPath: string, id: number)
     const content = await readFile(path.join(projectPath, 'src', 'assets', String(id).padStart(5, '0'), 'project.mbfp'));
     return content.buffer.slice(content.byteOffset, content.byteOffset + content.byteLength);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-      try {
-        await readFile(path.join(projectPath, 'src', 'assets', String(id).padStart(5, '0'), 'project.sbf'));
-      } catch (legacyError) {
-        if ((legacyError as NodeJS.ErrnoException).code === 'ENOENT') return null;
-        throw legacyError;
-      }
-      throw new Error('This bitmap font uses the unsupported legacy project.sbf format.');
-    }
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
     throw error;
   }
 }
