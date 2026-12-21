@@ -1,19 +1,27 @@
 import {
+  CompositeGlyphEffect,
   getMipSizes,
   getRuntimeGlyphMetrics,
   getRuntimeKerning,
-  writeRuntimeFont,
   type RuntimeGlyph,
-  type RuntimeLayer
-} from '@snowb/export-core';
-import { createTextureCompressor } from 'texture-compressor';
-import { createTextureAtlasClusterizer, type TextureAtlasSprite } from 'texture-atlas-clusterizer';
+  type RuntimeLayer,
+  writeRuntimeFont} from '@snowb/export-core';
 import { getExportProjectData } from 'src/store/legend';
 import { getAtlasPageByLetter } from 'src/store/legend/glyphGroups';
 import { projectStore$ } from 'src/store/legend/projectStore';
 import { styleStore$ } from 'src/store/legend/stores/styleStore';
+import { createTextureAtlasClusterizer, type TextureAtlasSprite } from 'texture-atlas-clusterizer';
+import { createTextureCompressor } from 'texture-compressor';
 
 import { buildFontFamily } from './buildFontFamily';
+
+const RUNTIME_EFFECTS = {
+  [CompositeGlyphEffect.Fill]: 'fill',
+  [CompositeGlyphEffect.Stroke]: 'outline',
+  [CompositeGlyphEffect.Shadow]: 'shadow',
+  [CompositeGlyphEffect.InnerShadow]: 'innerShadow',
+  [CompositeGlyphEffect.Image]: 'image'
+} as const;
 
 export interface GeneratedRuntimeFile {
   name: string;
@@ -54,16 +62,19 @@ export async function generateRuntimeFont(
         if (!glyph || glyph.letter !== first.letter) throw new Error('Glyph order changed between size levels.');
         const { advance, xOffset, yOffset } = getRuntimeGlyphMetrics(level, glyph);
         const layers: RuntimeLayer[] =
-          glyph.layers?.map((layer) => ({
-            kind: layer.effect === 'stroke' ? 'outline' : layer.effect,
-            blend: layer.blend,
-            x: layer.x,
-            y: layer.y,
-            width: layer.width,
-            height: layer.height,
-            xOffset: xOffset + layer.xOffset,
-            yOffset: yOffset + layer.yOffset
-          })) ??
+          (glyph.effects
+            ? Array.from(glyph.effects, ([effect, effectLayers]) =>
+                effectLayers.map((layer) => ({
+                  kind: RUNTIME_EFFECTS[effect],
+                  x: layer.x,
+                  y: layer.y,
+                  width: layer.width,
+                  height: layer.height,
+                  xOffset: xOffset + layer.xOffset,
+                  yOffset: yOffset + layer.yOffset
+                }))
+              ).flat()
+            : undefined) ??
           (glyph.width && glyph.height
             ? [
                 {
@@ -113,7 +124,16 @@ export async function generateRuntimeFont(
         for (const glyph of level.glyphList) {
           if ((pages.get(glyph.letter) ?? 0) !== page) continue;
           const quads =
-            glyph.layers?.map((layer) => ({ x: layer.x, y: layer.y, width: layer.width, height: layer.height })) ??
+            (glyph.effects
+              ? Array.from(glyph.effects.values()).flatMap((layers) =>
+                  layers.map((layer) => ({
+                    x: layer.x,
+                    y: layer.y,
+                    width: layer.width,
+                    height: layer.height
+                  }))
+                )
+              : undefined) ??
             (glyph.width && glyph.height
               ? [
                   {

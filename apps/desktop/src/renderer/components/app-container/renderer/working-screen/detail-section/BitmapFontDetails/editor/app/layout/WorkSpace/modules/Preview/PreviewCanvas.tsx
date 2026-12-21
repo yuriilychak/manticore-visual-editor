@@ -361,7 +361,7 @@ const PreviewCanvas: FunctionComponent<{ font: CombinedFontPreview | null; error
       return index
     }
     data.list.forEach((item) => {
-      if (outputFont.composit && mipGlyphs?.get(item.letter)?.layers?.length) return
+      if (outputFont.composit && mipGlyphs?.get(item.letter)?.effects?.size) return
       if (item.glyph.type === 'image') {
         const imageGlyph = item.glyph as ImageGlyphData
         if (imageGlyph.source && imageGlyph.width > 0 && imageGlyph.height > 0) {
@@ -411,23 +411,24 @@ const PreviewCanvas: FunctionComponent<{ font: CombinedFontPreview | null; error
         const tintedSprites = new Map<string, OffscreenCanvas>()
         data.list.forEach((item) => {
           const glyph = mipGlyphs?.get(item.letter)
-          for (const layer of glyph?.layers ?? []) {
-            const atlas = font.atlases[layer.page]
+          if (!glyph) return
+          for (const [effect, layers] of glyph.effects ?? []) for (const layer of layers) {
+            const atlas = font.atlases[glyph.page]
             if (!atlas || !layer.width || !layer.height) continue
-            const key = `${layer.page}:${layer.sprite}:${layer.color ?? ''}`
+            const tint = font.tints.get(effect)?.get(layer.sprite)
+            const key = `${glyph.page}:${layer.sprite}:${tint ?? ''}`
             let tinted = tintedSprites.get(key)
             if (!tinted) {
               tinted = new OffscreenCanvas(layer.width, layer.height)
               const tintCtx = tinted.getContext('2d')!
               tintCtx.drawImage(atlas, layer.x, layer.y, layer.width, layer.height, 0, 0, layer.width, layer.height)
-              if (layer.color) {
+              if (tint) {
                 tintCtx.globalCompositeOperation = 'source-in'
-                tintCtx.fillStyle = layer.color
+                tintCtx.fillStyle = tint
                 tintCtx.fillRect(0, 0, layer.width, layer.height)
               }
               tintedSprites.set(key, tinted)
             }
-            ctx.globalCompositeOperation = layer.blend === 'additive' ? 'lighter' : layer.blend === 'overlay' ? 'overlay' : 'source-over'
             ctx.drawImage(tinted, item.x - data.xOffset + layer.xOffset * layerScale,
               item.y - data.yOffset + drawYOffset + layer.yOffset * layerScale,
               layer.width * layerScale, layer.height * layerScale)

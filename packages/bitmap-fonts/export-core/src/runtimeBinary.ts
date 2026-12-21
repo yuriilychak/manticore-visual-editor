@@ -1,11 +1,9 @@
 import { getMipSizes } from './mipLevels.js'
 
 export type RuntimeLayerKind = 'fill' | 'outline' | 'shadow' | 'innerShadow' | 'image'
-export type RuntimeBlend = 'normal' | 'additive' | 'overlay'
 
 export interface RuntimeLayer {
   kind: RuntimeLayerKind
-  blend?: RuntimeBlend
   x: number
   y: number
   width: number
@@ -49,7 +47,6 @@ const MAGIC = [0x4d, 0x42, 0x46, 0x31] // MBF1
 const FORMAT_VERSION = 1
 const HEADER_SIZE = 6
 const KIND: Record<RuntimeLayerKind, number> = { fill: 0, outline: 1, shadow: 2, innerShadow: 3, image: 4 }
-const BLEND: Record<RuntimeBlend, number> = { normal: 0, additive: 1, overlay: 2 }
 
 class Bytes {
   readonly data: number[] = []
@@ -119,7 +116,7 @@ function record(glyph: RuntimeGlyph, levelCount: number, indexByCodePoint: Map<n
     bits.unsigned(level.layers.length, 8)
     for (const layer of level.layers) {
       bits.unsigned(KIND[layer.kind], 3)
-      bits.unsigned(BLEND[layer.blend ?? 'normal'], 2)
+      bits.unsigned(0, 2) // Reserved blend bits; all layers use source-over.
       bits.unsigned(integer(layer.x, 0, 4095, 'Atlas x'), 12)
       bits.unsigned(integer(layer.y, 0, 4095, 'Atlas y'), 12)
       bits.unsigned(integer(layer.width, 0, 1023, 'Quad width'), 10)

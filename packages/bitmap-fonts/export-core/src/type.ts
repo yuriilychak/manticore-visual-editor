@@ -41,21 +41,25 @@ export interface ExportGlyphData {
   trimOffsetLeft: number
   adjustMetric: MetricData
   kerning: Record<string, number>
-  layers?: CompositeGlyphLayer[]
+  effects?: Map<CompositeGlyphEffect, CompositeGlyphLayer[]>
+}
+
+export enum CompositeGlyphEffect {
+  Fill = 0,
+  Stroke = 1,
+  Shadow = 2,
+  InnerShadow = 3,
+  Image = 4
 }
 
 export interface CompositeGlyphLayer {
-  effect: 'fill' | 'stroke' | 'shadow' | 'innerShadow' | 'image'
   sprite: number
-  page: number
   x: number
   y: number
   width: number
   height: number
   xOffset: number
   yOffset: number
-  color?: string
-  blend?: 'normal' | 'additive' | 'overlay'
 }
 
 /**

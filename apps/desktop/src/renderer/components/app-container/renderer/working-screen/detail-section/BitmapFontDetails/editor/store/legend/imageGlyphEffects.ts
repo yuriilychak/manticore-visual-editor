@@ -196,7 +196,7 @@ export function renderImageGlyphEffects(raw: CanvasSource, flags: number, style:
       fillCtx.fillStyle = getCanvasStyle(fillCtx, 0, 0, image.width, image.height, style.fill, (patterns?.fill ?? getPatternImage('fill')) as HTMLImageElement | null)
       fillCtx.fillRect(0, 0, image.width, image.height)
       ctx.save()
-      ctx.globalCompositeOperation = 'overlay'
+      ctx.globalCompositeOperation = 'source-over'
       ctx.drawImage(fill, padding, padding)
       ctx.restore()
     }
