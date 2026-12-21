@@ -11,6 +11,13 @@ struct Rect {
 }
 
 impl Rect {
+    fn to_rect(self, width: u16, height: u16) -> Self {
+        Self {
+            width,
+            height,
+            ..self
+        }
+    }
     fn right(self) -> u16 {
         self.x + self.width
     }
@@ -222,12 +229,7 @@ fn pack_fixed(items: &[Item], size: u16, allow_rotation: bool) -> PackResult {
                     region.x,
                     index,
                     rotated,
-                    Rect {
-                        x: region.x,
-                        y: region.y,
-                        width,
-                        height,
-                    },
+                    region.to_rect(width, height),
                 );
                 if best.as_ref().is_none_or(|current| {
                     (score, region.y, region.x) < (current.0, current.1, current.2)
