@@ -1,8 +1,34 @@
 import { expect, test } from '@jest/globals';
 import { createCanvas } from '@napi-rs/canvas';
-import { CompositeGlyphEffect } from '@snowb/export-core';
+import { CompositeGlyphEffect, CompositeGlyphLayer } from '@snowb/export-core';
 
 import { GlyphComposite } from '../GlyphComposite';
+
+test('stores layer coordinates in Uint16 words and preserves signed fractional offsets', () => {
+  const layer = new CompositeGlyphLayer({
+    sprite: 7,
+    x: 12,
+    y: 34,
+    width: 56,
+    height: 78,
+    xOffset: -2.5,
+    yOffset: 0.5
+  });
+  expect(layer.toObject()).toEqual({
+    sprite: 7,
+    x: 12,
+    y: 34,
+    width: 56,
+    height: 78,
+    xOffset: -2.5,
+    yOffset: 0.5
+  });
+  layer.x = 4096;
+  expect(layer.clone().x).toBe(4096);
+  expect(() => {
+    layer.x = 65536;
+  }).toThrow(RangeError);
+});
 
 test('bakes tinted layers in order at their glyph offsets', () => {
   const composite = new GlyphComposite(

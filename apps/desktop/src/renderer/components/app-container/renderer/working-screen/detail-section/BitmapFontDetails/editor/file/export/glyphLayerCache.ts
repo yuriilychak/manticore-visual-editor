@@ -1,6 +1,7 @@
 import {
   type CompositeGlyphEffect,
-  type CompositeGlyphLayer,
+  CompositeGlyphLayer,
+  type CompositeGlyphLayerData,
   type ExportGlyphData,
   type ExportProjectData
 } from '@snowb/export-core';
@@ -13,7 +14,7 @@ import { GlyphComposite } from './GlyphComposite';
 import { type GlyphAtlasRectangle, packGlyphRectangles } from './packGlyphRectangles';
 
 interface StoredGlyph extends Omit<ExportGlyphData, 'effects'> {
-  effects: Array<[CompositeGlyphEffect, CompositeGlyphLayer[]]>;
+  effects: Array<[CompositeGlyphEffect, CompositeGlyphLayerData[]]>;
 }
 
 interface StoredLevel {
@@ -70,9 +71,9 @@ export function captureGlyphLayerCache(family: FamilyWithComposites, sizes: numb
                   height: layer.height,
                   pixels
                 });
-              return { ...layer };
+              return layer.toObject();
             })
-          ] as [CompositeGlyphEffect, CompositeGlyphLayer[]]
+          ] as [CompositeGlyphEffect, CompositeGlyphLayerData[]]
       );
       return { ...data, effects };
     })
@@ -142,7 +143,9 @@ export async function buildCachedFontFamily(
     globalAdjustMetric: { ...level.globalAdjustMetric },
     glyphList: level.glyphs.map(({ effects, ...glyph }) => ({
       ...glyph,
-      effects: new Map(effects.map(([effect, layers]) => [effect, layers.map((layer) => ({ ...layer }))]))
+      effects: new Map(
+        effects.map(([effect, layers]) => [effect, layers.map((layer) => new CompositeGlyphLayer(layer))])
+      )
     })),
     packCanvases: []
   }));
@@ -196,10 +199,13 @@ export async function buildCachedFontFamily(
       effects: new Map(
         Array.from(glyph.effects ?? [], ([effect, layers]) => [
           effect,
-          layers.map((layer) => ({
-            ...layer,
-            ...positions.get(layer.sprite)
-          }))
+          layers.map(
+            (layer) =>
+              new CompositeGlyphLayer({
+                ...layer.toObject(),
+                ...positions.get(layer.sprite)
+              })
+          )
         ])
       )
     })),

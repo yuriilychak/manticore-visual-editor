@@ -1,4 +1,4 @@
-import { CompositeGlyphEffect, type CompositeGlyphLayer, type ExportProjectData } from '@snowb/export-core';
+import { CompositeGlyphEffect, CompositeGlyphLayer, type ExportProjectData } from '@snowb/export-core';
 import { getCanvasStyle } from '@snowb/font-core';
 import { type FillRenderConfig, getFontGlyphs } from '@snowb/font-renderer';
 import { createStyleConfig, toGlyphRenderConfig } from 'src/store/legend/actions/packingActions';
@@ -276,7 +276,7 @@ function addFillLayers(
       pushSprite(sprites, spriteIndex, {
         canvas,
         page,
-        layer: {
+        layer: new CompositeGlyphLayer({
           sprite,
           x: 0,
           y: 0,
@@ -284,19 +284,21 @@ function addFillLayers(
           height: canvas.height,
           xOffset,
           yOffset
-        }
+        })
       });
     }
     if (color) setTint(tints, effect, sprite, color);
-    added.push({
-      sprite,
-      x: 0,
-      y: 0,
-      width: canvas.width,
-      height: canvas.height,
-      xOffset,
-      yOffset
-    });
+    added.push(
+      new CompositeGlyphLayer({
+        sprite,
+        x: 0,
+        y: 0,
+        width: canvas.width,
+        height: canvas.height,
+        xOffset,
+        yOffset
+      })
+    );
   });
   return added;
 }
@@ -378,7 +380,7 @@ export async function buildCompositAtlases(
         pushSprite(sprites, spriteIndex, {
           canvas: source,
           page,
-          layer: {
+          layer: new CompositeGlyphLayer({
             sprite,
             x: 0,
             y: 0,
@@ -386,7 +388,7 @@ export async function buildCompositAtlases(
             height: source.height,
             xOffset: fillX,
             yOffset: fillY
-          }
+          })
         });
         imageLayer = sprites[sprite].layer;
         if (image.effectFlags & IMAGE_STROKE) {
@@ -450,7 +452,7 @@ export async function buildCompositAtlases(
             pushSprite(sprites, spriteIndex, {
               canvas,
               page,
-              layer: {
+              layer: new CompositeGlyphLayer({
                 sprite,
                 x: 0,
                 y: 0,
@@ -458,16 +460,16 @@ export async function buildCompositAtlases(
                 height: canvas.height,
                 xOffset: x + shadow.offsetX - radius,
                 yOffset: y + shadow.offsetY - radius
-              }
+              })
             });
           }
           const sourceLayer = sprites[sprite].layer;
           appendEffectLayers(effects, CompositeGlyphEffect.Shadow, [
-            {
-              ...sourceLayer,
+            new CompositeGlyphLayer({
+              ...sourceLayer.toObject(),
               xOffset: x + shadow.offsetX - radius,
               yOffset: y + shadow.offsetY - radius
-            }
+            })
           ]);
           setTint(tints, CompositeGlyphEffect.Shadow, sprite, shadow.color);
         }
@@ -522,7 +524,7 @@ export async function buildCompositAtlases(
         pushSprite(sprites, spriteIndex, {
           canvas,
           page,
-          layer: {
+          layer: new CompositeGlyphLayer({
             sprite,
             x: 0,
             y: 0,
@@ -530,7 +532,7 @@ export async function buildCompositAtlases(
             height: canvas.height,
             xOffset: fillX,
             yOffset: fillY
-          }
+          })
         });
         setTint(tints, CompositeGlyphEffect.InnerShadow, sprite, inner.color);
         appendEffectLayers(effects, CompositeGlyphEffect.InnerShadow, [sprites[sprite].layer]);

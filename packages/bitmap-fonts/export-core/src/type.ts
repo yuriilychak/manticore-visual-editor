@@ -52,7 +52,7 @@ export enum CompositeGlyphEffect {
   Image = 4
 }
 
-export interface CompositeGlyphLayer {
+export interface CompositeGlyphLayerData {
   sprite: number
   x: number
   y: number
@@ -60,6 +60,86 @@ export interface CompositeGlyphLayer {
   height: number
   xOffset: number
   yOffset: number
+}
+
+export class CompositeGlyphLayer {
+  private readonly values = new Uint16Array(9)
+  private readonly view = new DataView(this.values.buffer)
+
+  constructor(data: CompositeGlyphLayerData) {
+    this.sprite = data.sprite
+    this.x = data.x
+    this.y = data.y
+    this.width = data.width
+    this.height = data.height
+    this.xOffset = data.xOffset
+    this.yOffset = data.yOffset
+  }
+
+  private setWord(index: number, value: number): void {
+    if (!Number.isInteger(value) || value < 0 || value > 0xffff)
+      throw new RangeError('Composite glyph layer value is outside Uint16 range')
+    this.values[index] = value
+  }
+
+  get sprite(): number {
+    return this.values[0]
+  }
+  set sprite(value: number) {
+    this.setWord(0, value)
+  }
+  get x(): number {
+    return this.values[1]
+  }
+  set x(value: number) {
+    this.setWord(1, value)
+  }
+  get y(): number {
+    return this.values[2]
+  }
+  set y(value: number) {
+    this.setWord(2, value)
+  }
+  get width(): number {
+    return this.values[3]
+  }
+  set width(value: number) {
+    this.setWord(3, value)
+  }
+  get height(): number {
+    return this.values[4]
+  }
+  set height(value: number) {
+    this.setWord(4, value)
+  }
+  get xOffset(): number {
+    return this.view.getFloat32(10, true)
+  }
+  set xOffset(value: number) {
+    this.view.setFloat32(10, value, true)
+  }
+  get yOffset(): number {
+    return this.view.getFloat32(14, true)
+  }
+  set yOffset(value: number) {
+    this.view.setFloat32(14, value, true)
+  }
+
+  toObject(): CompositeGlyphLayerData {
+    return {
+      sprite: this.sprite,
+      x: this.x,
+      y: this.y,
+      width: this.width,
+      height: this.height,
+      xOffset: this.xOffset,
+      yOffset: this.yOffset
+    }
+  }
+
+  clone(): CompositeGlyphLayer {
+    return new CompositeGlyphLayer(this.toObject())
+  }
 }
 
 /**
