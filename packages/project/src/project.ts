@@ -183,10 +183,18 @@ export async function loadProjectBitmapFontData(projectPath: string, id: number)
   if (!config.content.some((item) => item.id === id && item.type === AssetType.BitmapFont))
     throw new Error('Bitmap font is not in the project.');
   try {
-    const content = await readFile(path.join(projectPath, 'src', 'assets', String(id).padStart(5, '0'), 'project.sbf'));
+    const content = await readFile(path.join(projectPath, 'src', 'assets', String(id).padStart(5, '0'), 'project.mbfp'));
     return content.buffer.slice(content.byteOffset, content.byteOffset + content.byteLength);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      try {
+        await readFile(path.join(projectPath, 'src', 'assets', String(id).padStart(5, '0'), 'project.sbf'));
+      } catch (legacyError) {
+        if ((legacyError as NodeJS.ErrnoException).code === 'ENOENT') return null;
+        throw legacyError;
+      }
+      throw new Error('This bitmap font uses the unsupported legacy project.sbf format.');
+    }
     throw error;
   }
 }
@@ -286,7 +294,7 @@ export async function saveProjectBitmapFontData(
     }
   }
   const projectChanged = previousData === null || !Buffer.from(previousData).equals(Buffer.from(data)) || imagesChanged;
-  await writeFile(path.join(assetPath, 'project.sbf'), data);
+  await writeFile(path.join(assetPath, 'project.mbfp'), data);
   const projectVersion = previous.projectVersion + (projectChanged ? 1 : 0);
   await writeFile(
     bitmapFontVersionPath(projectPath, id),

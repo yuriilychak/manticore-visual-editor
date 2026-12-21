@@ -1,7 +1,7 @@
 /**
  * Project type for file conversion compatibility
  *
- * This is a plain data interface matching the protobuf IProject structure.
+ * This is a plain data interface for project files.
  * Used by encode/decode/conversion code. NOT an observable store type.
  */
 import type { LayoutData } from 'src/store/legend/stores/layoutStore'

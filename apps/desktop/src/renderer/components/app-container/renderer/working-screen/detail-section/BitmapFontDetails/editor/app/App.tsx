@@ -5,7 +5,7 @@ import { SnackbarProvider } from 'notistack';
 import { forwardRef, useCallback, useEffect, useImperativeHandle } from 'react';
 import conversion from 'src/file/conversion';
 import { encode } from 'src/file/conversion';
-import type { Project } from 'src/store';
+import { type GeneratedRuntimeFile,generateRuntimeFont } from 'src/file/export/generateRuntimeFont';
 import {
   addFont,
   cleanupListeners,
@@ -24,12 +24,11 @@ import {
   uiStore$
 } from 'src/store/legend';
 import { MAX_ATLAS_SIZE } from 'src/store/legend/atlasLimits';
+import { applyAllDrafts } from 'src/store/legend/pendingDrafts';
 import type { DecodedProject } from 'src/store/legend/persistence';
 import { deserializeProject, initializeImageGlyphSources } from 'src/store/legend/persistence';
 import { loadGradientPresets } from 'src/store/legend/stores/gradientPresetStore';
 import { loadWorkspaceToLegendState } from 'src/utils/persistence';
-import { generateRuntimeFont, type GeneratedRuntimeFile } from 'src/file/export/generateRuntimeFont';
-import { applyAllDrafts } from 'src/store/legend/pendingDrafts';
 
 import CssBaseline from '@mui/material/CssBaseline';
 import { StyledEngineProvider, ThemeProvider } from '@mui/material/styles';
@@ -82,7 +81,7 @@ const App = forwardRef<BitmapFontAppHandle, AppProps>(function App(
     const images = project.glyphImages.flatMap((glyph) =>
       glyph.buffer && glyph.buffer.length > 0 ? [{ fileName: glyph.fileName || 'image', buffer: glyph.buffer }] : []
     );
-    await onSave(encode(project as unknown as Project), images);
+    await onSave(encode(project), images);
   }, [onSave]);
   useImperativeHandle(ref, () => ({ save, generate: generateRuntimeFont, applyAll: applyAllDrafts }), [save]);
 

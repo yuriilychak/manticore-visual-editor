@@ -1,11 +1,11 @@
 /**
  * Legend State Deserialization Module
  *
- * Converts Protocol Buffer decoded data back to Legend State store format.
+ * Converts decoded project data back to Legend State store format.
  * This handles loading saved projects and initializing Legend State stores.
  *
  * Key responsibilities:
- * - Convert plain objects from Protocol Buffer to Legend State observables
+ * - Convert plain project objects to Legend State observables
  * - Restore Map objects from Record format
  * - Handle font resources with fontkit parsing
  * - Initialize pattern texture images
@@ -14,9 +14,9 @@ import { batch, opaqueObject } from '@legendapp/state'
 import { FontCache, TrimInfo } from '@snowb/browser-core'
 import { type AdaptedFont,createAdaptedFont } from '@snowb/font-core'
 import { uint8ArrayToArrayBuffer } from 'src/file/conversion/bufferUtils'
-import { DEFAULT_FONT_SIZE, MAX_FONT_SIZE, MIN_FONT_SIZE } from '../fontSizeLimits'
-import type { IProject } from 'src/file/conversion/fileTypes/sbf/proto/1.3.0/project'
+import type { IProject } from 'src/file/conversion/projectData'
 
+import { DEFAULT_FONT_SIZE, MAX_FONT_SIZE, MIN_FONT_SIZE } from '../fontSizeLimits'
 import { getGroupsText, includeCharactersInLatin, parseGlyphGroups } from '../glyphGroups'
 import {
   createFontGlyph,
@@ -49,7 +49,7 @@ import type { FontGlyphData, ImageGlyphData } from '../types'
 
 /**
  * Normalize a buffer to ArrayBuffer.
- * Handles both Uint8Array (from raw protobuf) and ArrayBuffer (from toOriginBuffer conversion).
+ * Handles both Uint8Array and ArrayBuffer values.
  */
 function normalizeToArrayBuffer(input: Uint8Array | ArrayBuffer): ArrayBuffer {
   if (input instanceof ArrayBuffer) return input
@@ -61,7 +61,7 @@ function normalizeToArrayBuffer(input: Uint8Array | ArrayBuffer): ArrayBuffer {
 // ============================================================================
 
 /**
- * Decoded project data from Protocol Buffer
+ * Decoded project data.
  */
 export interface DecodedProject extends Partial<IProject> {
   id?: number
@@ -557,9 +557,9 @@ async function deserializeStyle(
  * Deserialize project data and initialize Legend State stores
  *
  * This is the main entry point for deserialization.
- * Takes decoded Protocol Buffer data and initializes all Legend State stores.
+ * Takes decoded project data and initializes all Legend State stores.
  *
- * @param data - Decoded project data from Protocol Buffer
+ * @param data - Decoded project data
  */
 export async function deserializeProject(data: DecodedProject): Promise<void> {
   console.log(`[Deserialize] Processing: ${data.name ?? 'Unnamed'}`)
@@ -567,7 +567,7 @@ export async function deserializeProject(data: DecodedProject): Promise<void> {
   try {
     let groups = parseGlyphGroups(data.extensions?.glyphGroups, data.text ?? '')
     // Deserialize style (async due to font loading)
-    // Note: Protocol Buffer types use `| null` while our helpers use `| undefined`
+    // Stored data may contain null while our helpers use undefined.
     // Type assertions are safe here as the structure is compatible
     const style = await deserializeStyle(
       data.style as Parameters<typeof deserializeStyle>[0],

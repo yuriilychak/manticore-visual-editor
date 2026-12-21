@@ -42,7 +42,6 @@
     "i18next-http-backend": "^3.0.2",
     "image-polygonizer": "file:../../packages/texture/image-polygonizer/adapter",
     "notistack": "^3.0.1",
-    "protobufjs": "^7.6.3",
     "ray-casting": "file:../../packages/texture/ray-casting/adapter",
     "react": "^19.1.1",
     "react-color": "^2.19.3",

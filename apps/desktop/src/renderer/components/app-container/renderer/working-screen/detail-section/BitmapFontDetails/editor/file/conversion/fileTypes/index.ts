@@ -1,6 +1,6 @@
-import sbf from './sbf'
+import mbfp from './mbfp'
 import { ConversionFileItem } from './type'
 
-const conversionList: ConversionFileItem[] = [sbf]
+const conversionList: ConversionFileItem[] = [mbfp]
 
 export default conversionList

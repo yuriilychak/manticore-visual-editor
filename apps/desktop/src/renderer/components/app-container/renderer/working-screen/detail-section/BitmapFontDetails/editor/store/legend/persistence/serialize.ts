@@ -1,7 +1,7 @@
 /**
  * Legend State Serialization Module
  *
- * Converts Legend State store data to Protocol Buffer compatible format.
+ * Converts Legend State store data to a serializable project structure.
  * Legend State .get() returns plain JS objects, so no deep conversion needed.
  */
 import type {
@@ -15,7 +15,7 @@ import type {
   IShadow,
   IStyle,
   IUi,
-} from 'src/file/conversion/fileTypes/sbf/proto/1.3.0/project'
+} from 'src/file/conversion/projectData'
 
 import { MAX_ATLAS_SIZE } from '../atlasLimits'
 import { glyphStore$ } from '../glyphStore'
@@ -40,14 +40,14 @@ import type { FontGlyphData, ImageGlyphData } from '../types'
 // ============================================================================
 
 /**
- * Serializable project data (Protocol Buffer compatible)
+ * Serializable project data.
  */
 export interface SerializableProject extends IProject {
   id: number
   name: string
   text: string
   glyphs: Record<string, IGlyphFont>
-  glyphImages: IGlyphImage[]
+  glyphImages: Array<IGlyphImage & { buffer: Uint8Array }>
   style: IStyle
   layout: ILayout
   globalAdjustMetric: IMetric
@@ -121,7 +121,7 @@ function serializeGlyphs(
 /**
  * Serialize a single image glyph
  */
-function serializeImageGlyph(imageGlyph: ImageGlyphData): IGlyphImage {
+function serializeImageGlyph(imageGlyph: ImageGlyphData): IGlyphImage & { buffer: Uint8Array } {
   return {
     letter: imageGlyph.letter,
     adjustMetric: serializeMetric(imageGlyph.adjustMetric),
@@ -141,7 +141,7 @@ function serializeImageGlyph(imageGlyph: ImageGlyphData): IGlyphImage {
 /**
  * Serialize all image glyphs
  */
-function serializeImageGlyphs(imageGlyphs: ImageGlyphData[]): IGlyphImage[] {
+function serializeImageGlyphs(imageGlyphs: ImageGlyphData[]): Array<IGlyphImage & { buffer: Uint8Array }> {
   return imageGlyphs.map(serializeImageGlyph)
 }
 
@@ -195,7 +195,7 @@ function serializeFill(fill: FillData): IFill {
 
 /**
  * Serialize stroke data (extends fill with stroke-specific properties).
- * Returns IFill because the protobuf schema stores stroke as Fill message
+ * Stroke shares the fill data structure in the stored project.
  * with additional fields (width, lineCap, lineJoin, strokeType).
  */
 function serializeStroke(stroke: StrokeData): IFill {
@@ -304,7 +304,7 @@ function serializeUi(): IUi {
  * Serialize the current project state from Legend State stores
  *
  * This is the main entry point for serialization.
- * Gathers data from all Legend State stores and converts to Protocol Buffer format.
+ * Gathers data from all Legend State stores for project file encoding.
  */
 export function serializeProject(): SerializableProject {
   if (layoutStore$.layout.packWidth.get() > MAX_ATLAS_SIZE) {

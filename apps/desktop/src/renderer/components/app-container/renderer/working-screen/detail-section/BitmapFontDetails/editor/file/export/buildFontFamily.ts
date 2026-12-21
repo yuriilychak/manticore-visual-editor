@@ -7,8 +7,8 @@ import { projectStore$ } from 'src/store/legend/projectStore'
 import { styleStore$ } from 'src/store/legend/stores/styleStore'
 import type { CanvasSource } from 'src/store/legend/types'
 
-import { combineMipAtlases } from './combineMipAtlases'
 import { buildCompositAtlases } from './buildCompositAtlases'
+import { combineMipAtlases } from './combineMipAtlases'
 import { type ImageMipSource, renderMipLevel } from './renderMipLevel'
 
 export async function buildFontFamily(projectData: ExportProjectData, sizes: number[], groups: GlyphGroup[] = projectStore$.glyphGroups.get(), reuse?: { atlases: CanvasSource[]; pages: ReadonlySet<number> }, onProgress?: (stage: string, done: number, total: number) => void) {
@@ -38,6 +38,6 @@ export async function buildFontFamily(projectData: ExportProjectData, sizes: num
   }
   onProgress?.(`Combining ${sizes.length} font sizes into atlas pages`, sizes.length, sizes.length + 1)
   return styleStore$.outputFont.composit.get()
-    ? buildCompositAtlases(renderedLevels, groups, baseSize)
+    ? buildCompositAtlases(renderedLevels.map((level) => ({ ...level, glyphPixelSources: undefined })), groups, baseSize)
     : combineMipAtlases(renderedLevels, groups, imageSources, reuse)
 }

@@ -1,6 +1,6 @@
 import conversionList from './fileTypes'
 
-export { encode } from './fileTypes/sbf'
+export { encode } from './fileTypes/mbfp'
 
 function conversion(inputFile: unknown) {
   const converter = conversionList.find((item) => item.check(inputFile))

@@ -1,21 +1,20 @@
 // cspell:words Dexie
 import Dexie, { type Table } from 'dexie'
-import conversion from 'src/file/conversion'
-import encodeProject from 'src/file/conversion/fileTypes/sbf/proto/encodeProject'
-import { createPrefix } from 'src/file/conversion/fileTypes/sbf/utils'
+import conversion, { encode } from 'src/file/conversion'
+import { uint8ArrayToArrayBuffer } from 'src/file/conversion/bufferUtils'
 import {
-  DEFAULT_PROJECT_TEXT,
   addProject,
   cancelAllOperations,
   cleanupListeners,
   clearAllImageGlyphs,
+  DEFAULT_PROJECT_TEXT,
   ensureSpaceGlyph,
   getActiveId,
   getNamedList,
   hasProject,
-  initPackingEngine,
   initializeGlyphsFromText,
   initializeWorkspaceFromData,
+  initPackingEngine,
   packStyle,
   resetGlyphStore,
   resetLayoutStore,
@@ -32,12 +31,11 @@ import {
 } from 'src/store/legend'
 import {
   type DecodedProject,
-  type SerializableProject,
   deserializeProject,
   initializeImageGlyphSources,
+  type SerializableProject,
   serializeProject,
 } from 'src/store/legend/persistence'
-import { uint8ArrayToArrayBuffer } from 'src/file/conversion/bufferUtils'
 
 // Database schema types
 interface WorkspaceMeta {
@@ -49,7 +47,7 @@ interface WorkspaceMeta {
 
 interface ProjectData {
   id: number // Primary key
-  data: Uint8Array // Protobuf-encoded project
+  data: Uint8Array // Serialized bitmap font project
   name: string // For indexing/querying
   lastModified: number
 }
@@ -87,14 +85,7 @@ const db = new SnowBambooDatabase()
  */
 function encodeLegendProject(project: SerializableProject): Uint8Array {
   try {
-    const prefix = createPrefix()
-    const payload = encodeProject(project as any)
-    const buffer = new Uint8Array(prefix.byteLength + payload.byteLength)
-
-    buffer.set(prefix, 0)
-    buffer.set(payload, prefix.byteLength)
-
-    return buffer
+    return encode(project)
   } catch (error) {
     throw new Error(
       `Failed to encode project: ${error instanceof Error ? error.message : 'Unknown error'}`,
@@ -150,7 +141,7 @@ export async function loadWorkspaceToLegendState(): Promise<boolean> {
     const decodedProjects: DecodedProject[] = []
     for (const projectData of projectDataList) {
       try {
-        // Decode protobuf to Project object
+        // Decode the saved project data
         const project = conversion(
           uint8ArrayToArrayBuffer(projectData.data),
         ) as DecodedProject
