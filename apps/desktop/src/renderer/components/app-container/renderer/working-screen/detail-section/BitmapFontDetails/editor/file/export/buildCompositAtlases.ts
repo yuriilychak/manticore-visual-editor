@@ -1,5 +1,6 @@
 import { CompositeGlyphEffect, CompositeGlyphLayer, type ExportProjectData } from '@snowb/export-core';
 import { gradientGlyphPixels } from '@snowb/export-core/compositor-wasm';
+import { packGlyphPixels, unpackGlyphPixels } from '@snowb/export-core/packed-glyph-pixels';
 import { getCanvasStyle } from '@snowb/font-core';
 import { type FillRenderConfig, getFontGlyphs } from '@snowb/font-renderer';
 import { createStyleConfig, toGlyphRenderConfig } from 'src/store/legend/actions/packingActions';
@@ -103,13 +104,14 @@ export async function gradientLayer(
   const context = canvas.getContext('2d');
   if (!source || !context) throw new Error('Could not read composite gradient mask');
   const pixels = new Uint8Array(source.getImageData(0, 0, mask.width, mask.height).data);
-  const result = await gradientGlyphPixels(
-    { pixels, width: mask.width, height: mask.height },
+  const packed = await gradientGlyphPixels(
+    packGlyphPixels({ pixels, width: mask.width, height: mask.height }),
     fill.gradient.type,
     fill.gradient.angle,
     fill.gradient.palette.map((stop) => stop.offset),
     index
   );
+  const result = unpackGlyphPixels(packed);
   const image = context.createImageData(mask.width, mask.height);
   image.data.set(result.pixels);
   context.putImageData(image, 0, 0);

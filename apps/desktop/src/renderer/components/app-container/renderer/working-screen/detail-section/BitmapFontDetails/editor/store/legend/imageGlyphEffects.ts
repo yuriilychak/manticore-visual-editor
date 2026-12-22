@@ -1,4 +1,5 @@
 import { blurGlyphPixels, outlineGlyphPixels } from '@snowb/export-core/compositor-wasm'
+import { packGlyphPixels, unpackGlyphPixels } from '@snowb/export-core/packed-glyph-pixels'
 import { getCanvasStyle } from '@snowb/font-core'
 
 import { getPatternImage } from './stores/styleSetterFactory'
@@ -95,10 +96,11 @@ async function createEffectMask(raw: CanvasSource, amount: number, effect: 'outl
   const sourceCtx = raw.getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null
   if (!sourceCtx) throw new Error('Could not read glyph pixels for the effect')
   const source = sourceCtx.getImageData(0, 0, raw.width, raw.height)
-  const result = await (effect === 'outline' ? outlineGlyphPixels : blurGlyphPixels)(
-    { pixels: new Uint8Array(source.data), width: raw.width, height: raw.height },
+  const packed = await (effect === 'outline' ? outlineGlyphPixels : blurGlyphPixels)(
+    packGlyphPixels({ pixels: new Uint8Array(source.data), width: raw.width, height: raw.height }),
     amount,
   )
+  const result = unpackGlyphPixels(packed)
   const canvas = createImageCanvas(result.width, result.height)
   const context = canvas.getContext('2d')
   if (!context) throw new Error('Could not create a glyph effect canvas')

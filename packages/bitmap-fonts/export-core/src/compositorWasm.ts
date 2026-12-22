@@ -1,3 +1,8 @@
+import { packGlyphPixels, unpackGlyphPixels, type PackedGlyphPixels } from './packedGlyphPixels';
+
+export { packGlyphPixels, unpackGlyphPixels } from './packedGlyphPixels';
+export type { PackedGlyphPixels } from './packedGlyphPixels';
+
 export interface AtlasSource {
   pixels: Uint8Array;
   width: number;
@@ -5,13 +10,8 @@ export interface AtlasSource {
 }
 
 export interface PackedAtlas {
-  size: number;
-  pixels: Uint8Array;
+  atlas: PackedGlyphPixels;
   positions: Array<{ index: number; x: number; y: number }>;
-}
-
-export interface OutlinedPixels extends AtlasSource {
-  padding: number;
 }
 
 interface CompositorExports extends WebAssembly.Exports {
@@ -67,31 +67,29 @@ async function getWasm(): Promise<CompositorExports> {
 }
 
 /** Stamps an upright glyph around a circular offset and returns its outer outline. */
-export async function outlineGlyphPixels(source: AtlasSource, outlineWidth: number): Promise<OutlinedPixels> {
+export async function outlineGlyphPixels(source: PackedGlyphPixels, outlineWidth: number): Promise<PackedGlyphPixels> {
   return renderGlyphEffectPixels(source, outlineWidth, 'outline');
 }
 
 /** Returns a Gaussian blurred alpha mask with transparent padding. */
-export async function blurGlyphPixels(source: AtlasSource, blur: number): Promise<OutlinedPixels> {
+export async function blurGlyphPixels(source: PackedGlyphPixels, blur: number): Promise<PackedGlyphPixels> {
   return renderGlyphEffectPixels(source, blur, 'blur');
 }
 
 /** Generates a white alpha mask for one composite gradient stop. */
 export async function gradientGlyphPixels(
-  source: AtlasSource,
+  source: PackedGlyphPixels,
   kind: number,
   angle: number,
   offsets: number[],
   index: number
-): Promise<AtlasSource> {
+): Promise<PackedGlyphPixels> {
+  const decoded = unpackGlyphPixels(source);
   if (
-    !Number.isInteger(source.width) ||
-    !Number.isInteger(source.height) ||
-    source.width < 1 ||
-    source.height < 1 ||
-    source.width > 4096 ||
-    source.height > 4096 ||
-    source.pixels.length !== source.width * source.height * 4 ||
+    decoded.width < 1 ||
+    decoded.height < 1 ||
+    decoded.width > 4096 ||
+    decoded.height > 4096 ||
     (kind !== 0 && kind !== 1) ||
     !Number.isFinite(angle) ||
     offsets.length < 1 ||
@@ -107,20 +105,20 @@ export async function gradientGlyphPixels(
     throw new RangeError('Invalid composite gradient');
   const stops = new Float32Array(offsets);
   const wasm = await getWasm();
-  const inputLength = source.pixels.length;
+  const inputLength = decoded.pixels.length;
   const offsetsLength = stops.byteLength;
   const inputPointer = wasm.alloc(inputLength);
   const offsetsPointer = wasm.alloc(offsetsLength);
   const outputPointer = wasm.alloc(inputLength);
   try {
     const memory = new Uint8Array(wasm.memory.buffer);
-    memory.set(source.pixels, inputPointer);
+    memory.set(decoded.pixels, inputPointer);
     memory.set(new Uint8Array(stops.buffer), offsetsPointer);
     const status = wasm.gradient_rgba_packed(
       inputPointer,
       inputLength,
-      source.width,
-      source.height,
+      decoded.width,
+      decoded.height,
       kind,
       Math.fround(angle),
       offsetsPointer,
@@ -130,11 +128,11 @@ export async function gradientGlyphPixels(
       inputLength
     );
     if (status !== 0) throw new Error(`Composite gradient generation failed (${status})`);
-    return {
-      pixels: new Uint8Array(wasm.memory.buffer, outputPointer, inputLength).slice(),
-      width: source.width,
-      height: source.height
-    };
+    return packGlyphPixels({
+      pixels: new Uint8Array(wasm.memory.buffer, outputPointer, inputLength),
+      width: decoded.width,
+      height: decoded.height
+    });
   } finally {
     wasm.dealloc(outputPointer, inputLength);
     wasm.dealloc(offsetsPointer, offsetsLength);
@@ -143,10 +141,11 @@ export async function gradientGlyphPixels(
 }
 
 async function renderGlyphEffectPixels(
-  source: AtlasSource,
+  packed: PackedGlyphPixels,
   amount: number,
   effect: 'outline' | 'blur'
-): Promise<OutlinedPixels> {
+): Promise<PackedGlyphPixels> {
+  const source = unpackGlyphPixels(packed);
   if (
     !Number.isInteger(source.width) ||
     !Number.isInteger(source.height) ||
@@ -182,7 +181,7 @@ async function renderGlyphEffectPixels(
       outputLength
     );
     if (status !== 0) throw new Error(`Glyph effect generation failed (${status})`);
-    return { pixels: new Uint8Array(wasm.memory.buffer, outputPointer, outputLength).slice(), width, height, padding };
+    return packGlyphPixels({ pixels: new Uint8Array(wasm.memory.buffer, outputPointer, outputLength), width, height });
   } finally {
     wasm.dealloc(outputPointer, outputLength);
     wasm.dealloc(inputPointer, source.pixels.length);
@@ -190,9 +189,10 @@ async function renderGlyphEffectPixels(
 }
 
 /** Packs the sources and composes one atlas in a single Rust call. */
-export async function packAndComposePixels(sources: AtlasSource[]): Promise<PackedAtlas | null> {
+export async function packAndComposePixels(sources: PackedGlyphPixels[]): Promise<PackedAtlas | null> {
   if (sources.length > 32768) throw new RangeError('Too many bitmap font atlas sources');
-  const pixelLength = sources.reduce((total, source) => {
+  const decoded = sources.map(unpackGlyphPixels);
+  const pixelLength = decoded.reduce((total, source) => {
     if (
       !Number.isInteger(source.width) ||
       !Number.isInteger(source.height) ||
@@ -219,7 +219,7 @@ export async function packAndComposePixels(sources: AtlasSource[]): Promise<Pack
     const view = new DataView(wasm.memory.buffer);
     view.setUint16(inputPointer, sources.length, true);
     let pixelOffset = 0;
-    sources.forEach((source, index) => {
+    decoded.forEach((source, index) => {
       const offset = inputPointer + 2 + index * 8;
       view.setUint16(offset, source.width, true);
       view.setUint16(offset + 2, source.height, true);
@@ -246,8 +246,12 @@ export async function packAndComposePixels(sources: AtlasSource[]): Promise<Pack
         y: result.getUint16(offset + 4, true)
       });
     }
-    const pixels = new Uint8Array(wasm.memory.buffer, outputPointer + positionsLength, size * size * 4).slice();
-    return { size, pixels, positions };
+    const atlas = packGlyphPixels({
+      pixels: new Uint8Array(wasm.memory.buffer, outputPointer + positionsLength, size * size * 4),
+      width: size,
+      height: size
+    });
+    return { atlas, positions };
   } finally {
     if (outputPointer) wasm.dealloc(outputPointer, outputLength);
     if (inputPointer) wasm.dealloc(inputPointer, inputLength);

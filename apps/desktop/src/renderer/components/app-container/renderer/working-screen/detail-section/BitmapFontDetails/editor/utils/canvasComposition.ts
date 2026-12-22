@@ -1,4 +1,4 @@
-import type { AtlasSource } from '@snowb/export-core/compositor-wasm';
+import { type PackedGlyphPixels, packGlyphPixels, unpackGlyphPixels } from '@snowb/export-core/packed-glyph-pixels';
 
 import type { CanvasSource } from '../store/legend/types';
 import CanvasCompositionWorker from '../workers/CanvasComposition.worker?worker';
@@ -29,12 +29,13 @@ function isPixelSource(source: CompositionSource): source is PixelSource {
   return 'pixels' in source;
 }
 
-function prepareSource(item: AtlasItem): AtlasSource {
+function prepareSource(item: AtlasItem): PackedGlyphPixels {
   const { source, sourceX, sourceY, width, height } = item;
   if (![sourceX, sourceY, width, height].every((value) => Number.isInteger(value) && value >= 0))
     throw new RangeError('Invalid atlas source rectangle');
   if (isPixelSource(source)) {
-    if (sourceX === 0 && sourceY === 0 && width === source.width && height === source.height) return source;
+    if (sourceX === 0 && sourceY === 0 && width === source.width && height === source.height)
+      return packGlyphPixels(source);
     const pixels = new Uint8Array(width * height * 4);
     const columns = Math.max(0, Math.min(width, source.width - sourceX));
     const rows = Math.max(0, Math.min(height, source.height - sourceY));
@@ -42,13 +43,13 @@ function prepareSource(item: AtlasItem): AtlasSource {
       const start = ((sourceY + row) * source.width + sourceX) * 4;
       pixels.set(source.pixels.subarray(start, start + columns * 4), row * width * 4);
     }
-    return { width, height, pixels };
+    return packGlyphPixels({ width, height, pixels });
   }
   const context = source.getContext('2d', { willReadFrequently: true }) as
     CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
   if (!context) throw new Error('Could not read atlas source pixels');
   const image = context.getImageData(sourceX, sourceY, width, height);
-  return { width, height, pixels: new Uint8Array(image.data.buffer) };
+  return packGlyphPixels({ width, height, pixels: new Uint8Array(image.data.buffer) });
 }
 
 interface WorkerSlot {
@@ -71,28 +72,36 @@ function createWorker(): WorkerSlot {
     data
   }: MessageEvent<{
     id: number;
-    size?: number;
+    atlas?: PackedGlyphPixels;
     positions?: PackedAtlasPage['positions'];
-    pixels?: Uint8Array;
     error?: string;
   }>) => {
     const request = slot.requests.get(data.id);
     if (!request) return;
     slot.requests.delete(data.id);
-    if (data.error || !data.pixels || !data.size || !data.positions) {
+    if (data.error || !data.atlas || !data.positions) {
       request.reject(new Error(data.error ?? 'Atlas worker returned an incomplete result'));
       return;
     }
-    const atlas = new OffscreenCanvas(data.size, data.size);
+    let packed: ReturnType<typeof unpackGlyphPixels>;
+    try {
+      packed = unpackGlyphPixels(data.atlas);
+      if (packed.width !== packed.height || packed.width < 1 || packed.width > 4096)
+        throw new RangeError('Invalid packed atlas dimensions');
+    } catch (error) {
+      request.reject(error instanceof Error ? error : new Error(String(error)));
+      return;
+    }
+    const atlas = new OffscreenCanvas(packed.width, packed.height);
     const context = atlas.getContext('2d');
     if (!context) {
       request.reject(new Error('Could not create atlas canvas'));
       return;
     }
-    const image = context.createImageData(data.size, data.size);
-    image.data.set(data.pixels);
+    const image = context.createImageData(packed.width, packed.height);
+    image.data.set(packed.pixels);
     context.putImageData(image, 0, 0);
-    request.resolve({ atlas, size: data.size, positions: data.positions });
+    request.resolve({ atlas, size: packed.width, positions: data.positions });
   };
   slot.worker.onerror = (event) => {
     for (const request of slot.requests.values()) request.reject(new Error(event.message));
@@ -138,7 +147,10 @@ export function packAtlasPage(items: AtlasItem[]): Promise<PackedAtlasPage> {
       const sources = items.map(prepareSource);
       slot = getWorker();
       slot.requests.set(id, { resolve, reject });
-      slot.worker.postMessage({ id, sources });
+      slot.worker.postMessage(
+        { id, sources },
+        sources.map((source) => source.buffer as ArrayBuffer)
+      );
     } catch (error) {
       slot?.requests.delete(id);
       reject(error instanceof Error ? error : new Error(String(error)));

@@ -5,7 +5,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./compositor-wasm": "./src/compositorWasm.ts"
+    "./compositor-wasm": "./src/compositorWasm.ts",
+    "./packed-glyph-pixels": "./src/packedGlyphPixels.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

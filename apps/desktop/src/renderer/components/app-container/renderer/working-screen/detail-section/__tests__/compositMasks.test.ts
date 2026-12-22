@@ -31,15 +31,29 @@ jest.mock('../BitmapFontDetails/editor/store/legend/actions/packingActions', () 
   toGlyphRenderConfig: jest.fn()
 }));
 jest.mock('@snowb/font-renderer', () => ({ getFontGlyphs: jest.fn() }));
-jest.mock('@snowb/export-core/compositor-wasm', () => ({
-  gradientGlyphPixels: jest.fn(async (source: { pixels: Uint8Array; width: number; height: number }) => {
-    const pixels = new Uint8Array(source.pixels.length);
-    for (let offset = 0; offset < pixels.length; offset += 4) {
-      pixels.set([255, 255, 255, source.pixels[offset + 3]], offset);
-    }
-    return { pixels, width: source.width, height: source.height };
-  })
-}));
+jest.mock('@snowb/export-core/compositor-wasm', () => {
+  const unpackGlyphPixels = (packed: Uint8Array) => ({
+    width: packed[0] | (packed[1] << 8),
+    height: packed[2] | (packed[3] << 8),
+    pixels: packed.subarray(4)
+  });
+  const packGlyphPixels = (source: { pixels: Uint8Array; width: number; height: number }) => {
+    const packed = new Uint8Array(source.pixels.length + 4);
+    packed.set([source.width & 255, source.width >> 8, source.height & 255, source.height >> 8]);
+    packed.set(source.pixels, 4);
+    return packed;
+  };
+  return {
+    gradientGlyphPixels: jest.fn(async (packed: Uint8Array) => {
+      const source = unpackGlyphPixels(packed);
+      const pixels = new Uint8Array(source.pixels.length);
+      for (let offset = 0; offset < pixels.length; offset += 4) {
+        pixels.set([255, 255, 255, source.pixels[offset + 3]], offset);
+      }
+      return packGlyphPixels({ pixels, width: source.width, height: source.height });
+    })
+  };
+});
 jest.mock('src/store/legend/glyphStore', () => ({ getGlyphList: jest.fn(() => []) }));
 jest.mock('src/store/legend/imageGlyphEffects', () => ({
   createStrokeMask: jest.fn(),

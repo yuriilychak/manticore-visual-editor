@@ -4,8 +4,21 @@ import { IMAGE_FILL, IMAGE_SHADOW, IMAGE_STROKE, renderImageGlyphEffects, scaleI
 import type { StyleData } from '../BitmapFontDetails/editor/store/legend/stores/styleStore'
 
 jest.mock('@snowb/font-core', () => ({ getCanvasStyle: (_ctx: unknown, _x: number, _y: number, _w: number, _h: number, config: { color: string }) => config.color }))
-jest.mock('@snowb/export-core/compositor-wasm', () => ({
-  blurGlyphPixels: async (source: { pixels: Uint8Array; width: number; height: number }, blur: number) => {
+jest.mock('@snowb/export-core/compositor-wasm', () => {
+  const unpackGlyphPixels = (packed: Uint8Array) => ({
+    width: packed[0] | packed[1] << 8,
+    height: packed[2] | packed[3] << 8,
+    pixels: packed.subarray(4),
+  })
+  const packGlyphPixels = (source: { pixels: Uint8Array; width: number; height: number }) => {
+    const packed = new Uint8Array(source.pixels.length + 4)
+    packed.set([source.width & 255, source.width >> 8, source.height & 255, source.height >> 8])
+    packed.set(source.pixels, 4)
+    return packed
+  }
+  return {
+  blurGlyphPixels: async (packed: Uint8Array, blur: number) => {
+    const source = unpackGlyphPixels(packed)
     const padding = Math.ceil(blur * 3)
     const width = source.width + padding * 2
     const height = source.height + padding * 2
@@ -13,9 +26,10 @@ jest.mock('@snowb/export-core/compositor-wasm', () => ({
     for (let y = 0; y < source.height; y++) for (let x = 0; x < source.width; x++) {
       pixels[((y + padding) * width + x + padding) * 4 + 3] = source.pixels[(y * source.width + x) * 4 + 3]
     }
-    return { pixels, width, height, padding }
+    return packGlyphPixels({ pixels, width, height })
   },
-  outlineGlyphPixels: async (source: { pixels: Uint8Array; width: number; height: number }, outlineWidth: number) => {
+  outlineGlyphPixels: async (packed: Uint8Array, outlineWidth: number) => {
+    const source = unpackGlyphPixels(packed)
     const padding = Math.ceil(outlineWidth)
     const width = source.width + padding * 2
     const height = source.height + padding * 2
@@ -28,9 +42,10 @@ jest.mock('@snowb/export-core/compositor-wasm', () => ({
         pixels[index] = Math.max(pixels[index], alpha)
       }
     }
-    return { pixels, width, height, padding }
+    return packGlyphPixels({ pixels, width, height })
   }
-}))
+  }
+})
 jest.mock('../BitmapFontDetails/editor/store/legend/stores/styleSetterFactory', () => ({ getPatternImage: () => null }))
 
 test('image fill overlays its colors and stroke expands the drawable source', async () => {
