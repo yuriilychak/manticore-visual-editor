@@ -1,5 +1,6 @@
 import type { ExportProjectData } from '@snowb/export-core';
 
+import { ATLAS_PADDING } from '../../store/legend/atlasLimits';
 import { getAtlasNames, getAtlasPageByLetter, type GlyphGroup } from '../../store/legend/glyphGroups';
 import type { CanvasSource } from '../../store/legend/types';
 import type { PixelSource } from '../../utils/canvasComposition';
@@ -16,7 +17,6 @@ interface GlyphRectangle extends GlyphAtlasRectangle {
 export async function combineMipAtlases(
   levels: Array<ExportProjectData & { glyphPixelSources?: ReadonlyMap<string, GlyphPixelSource> }>,
   groups: GlyphGroup[],
-  imageSources: ReadonlyArray<ReadonlyMap<string, CanvasSource>> = [],
   reuse?: { atlases: CanvasSource[]; pages: ReadonlySet<number> },
   bakedPixels: ReadonlyArray<ReadonlyMap<string, PixelSource>> = []
 ): Promise<{ levels: ExportProjectData[]; atlas: CanvasSource; atlases: CanvasSource[]; atlasNames: string[] }> {
@@ -24,13 +24,12 @@ export async function combineMipAtlases(
   const pageByLetter = getAtlasPageByLetter(groups);
   const rectangles: GlyphRectangle[] = [];
   levels.forEach((level, levelIndex) => {
-    const { padding } = level.layout;
+    const sourcePadding = level.layout.padding;
     level.glyphList.forEach((glyph, glyphIndex) => {
       if (glyph.width <= 0 || glyph.height <= 0) return;
       const pixelSource = level.glyphPixelSources?.get(glyph.letter);
-      const imageSource = imageSources[levelIndex]?.get(glyph.letter);
       const bakedSource = bakedPixels[levelIndex]?.get(glyph.letter);
-      const source = bakedSource ?? pixelSource?.canvas ?? imageSource ?? level.packCanvases?.[glyph.page];
+      const source = bakedSource ?? pixelSource?.canvas ?? level.packCanvases?.[glyph.page];
       if (!source) throw new Error(`Missing atlas page for glyph ${glyph.letter}`);
       rectangles.push({
         level: levelIndex,
@@ -38,16 +37,13 @@ export async function combineMipAtlases(
         page: pageByLetter.get(glyph.letter) ?? 0,
         x: 0,
         y: 0,
-        width: glyph.width + padding * 2,
-        height: glyph.height + padding * 2,
-        padding,
+        width: glyph.width + ATLAS_PADDING * 2,
+        height: glyph.height + ATLAS_PADDING * 2,
         source,
-        sourceX: bakedSource ? 0 : (pixelSource?.x ?? (imageSource ? 0 : glyph.x + padding)),
-        sourceY: bakedSource ? 0 : (pixelSource?.y ?? (imageSource ? 0 : glyph.y + padding)),
+        sourceX: bakedSource ? 0 : (pixelSource?.x ?? glyph.x + sourcePadding),
+        sourceY: bakedSource ? 0 : (pixelSource?.y ?? glyph.y + sourcePadding),
         pixelWidth: glyph.width,
-        pixelHeight: glyph.height,
-        sourceWidth: imageSource && !pixelSource ? imageSource.width : glyph.width,
-        sourceHeight: imageSource && !pixelSource ? imageSource.height : glyph.height
+        pixelHeight: glyph.height
       });
     });
   });
@@ -69,7 +65,13 @@ export async function combineMipAtlases(
         const position = positions.get(`${levelIndex}:${glyphIndex}`);
         return { ...glyph, ...position, page: position?.page ?? pageByLetter.get(glyph.letter) ?? 0 };
       }),
-      layout: { ...level.layout, page: atlases.length, packWidth: largest, packHeight: largest },
+      layout: {
+        ...level.layout,
+        padding: ATLAS_PADDING,
+        page: atlases.length,
+        packWidth: largest,
+        packHeight: largest
+      },
       ui: { width: largest, height: largest },
       packCanvases: atlases
     }))

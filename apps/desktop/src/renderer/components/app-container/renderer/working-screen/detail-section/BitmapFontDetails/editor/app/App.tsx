@@ -21,7 +21,6 @@ import {
   glyphStore$,
   initializeProject,
   initLegendState,
-  initPackingEngine,
   isInitializing,
   layoutStore$,
   packStyle,
@@ -37,12 +36,10 @@ import { applyAllDrafts } from 'src/store/legend/pendingDrafts';
 import type { DecodedProject } from 'src/store/legend/persistence';
 import { deserializeProject, initializeImageGlyphSources } from 'src/store/legend/persistence';
 import { loadGradientPresets } from 'src/store/legend/stores/gradientPresetStore';
-import { loadWorkspaceToLegendState } from 'src/utils/persistence';
 
 import CssBaseline from '@mui/material/CssBaseline';
 import { StyledEngineProvider, ThemeProvider } from '@mui/material/styles';
 
-import DynamicTitle from './components/DynamicTitle';
 import Wrap from './layout/Wrap';
 import { normalizeFontSource } from './normalizeFontSource';
 import theme from './theme';
@@ -110,7 +107,7 @@ const App = forwardRef<BitmapFontAppHandle, AppProps>(function App(
   useImperativeHandle(ref, () => ({ save, generate: generateRuntimeFont, applyAll: applyAllDrafts }), [save]);
 
   useEffect(() => {
-    if (waitingForProject) return;
+    if (waitingForProject || !embeddedProject) return;
     let cancelled = false;
 
     // Initialize store asynchronously
@@ -120,85 +117,68 @@ const App = forwardRef<BitmapFontAppHandle, AppProps>(function App(
       initLegendState();
       loadGradientPresets();
       try {
-        if (embeddedProject) {
-          let savedLayerCache: StoredGlyphLayerCache | null = null;
-          const { name, fonts, data } = embeddedProject;
-          if (cancelled) return;
-          await initializeProject({ name, deferPack: true });
-          if (cancelled) return;
-          FontCache.instance.clear();
-          resetStyleStore();
-          if (data) {
-            if (strictFonts) onLoadingStage?.('Restoring saved font settings and glyphs');
-            const decoded = conversion(data) as DecodedProject;
-            savedLayerCache = decoded.extensions?.glyphLayerCache ?? null;
-            if (decoded.style?.font) decoded.style.font.fonts = [];
-            await deserializeProject(decoded);
-            if (cancelled) return;
-            await initializeImageGlyphSources();
-          }
-          if (cancelled) return;
-          for (const [index, { id, name: fontName, buffer }] of fonts.entries()) {
-            if (cancelled) return;
-            if (strictFonts) onLoadingStage?.(`Loading font source ${index + 1}/${fonts.length}: ${fontName}`);
-            try {
-              const normalized = normalizeFontSource(buffer);
-              const fontBuffer = isTtcFile(normalized) ? extractTtfFromTtc(normalized, 0) : normalized;
-              await addFont(fontBuffer, { name: fontName, index: id });
-            } catch (error) {
-              console.error(`[App] Failed to load bitmap font source ${fontName}:`, error);
-              if (strictFonts) {
-                onError?.(
-                  new Error(
-                    `Could not load font "${fontName}": ${error instanceof Error ? error.message : String(error)}`
-                  )
-                );
-                return;
-              }
-            }
-          }
-          if (cancelled) return;
-          setRestoredGlyphLayerCache(savedLayerCache);
-          const previousPackVersion = glyphStore$.packing.packCanvasesVersion.get();
-          if (strictFonts) onLoadingStage?.('Rendering glyphs and packing the source atlas');
-          await packStyle();
-          if (cancelled) return;
-          if (strictFonts) {
-            onLoadingStage?.('Waiting for source atlas pages to finish packing');
-            const deadline = Date.now() + 120_000;
-            while (
-              glyphStore$.packing.packCanvasesVersion.get() <= previousPackVersion ||
-              glyphStore$.packing.isPacking.get() ||
-              glyphStore$.packing.isRenderingGlyphs.get()
-            ) {
-              if (cancelled) return;
-              if (uiStore$.ui.packFailed.get()) throw new Error('Bitmap font atlas packing failed.');
-              if (Date.now() > deadline) throw new Error('Timed out waiting for bitmap font atlas packing.');
-              await new Promise((resolve) => window.setTimeout(resolve, 50));
-            }
-            if (uiStore$.ui.packFailed.get() || getPackCanvases().length === 0)
-              throw new Error('Bitmap font atlas packing failed.');
-          }
-          if (cancelled) return;
-          setupAutoRunListeners();
-          setInitializing(false);
-          onReady?.();
-          return;
-        }
-        // Try to restore from IndexedDB
-        const loaded = await loadWorkspaceToLegendState();
-
+        let savedLayerCache: StoredGlyphLayerCache | null = null;
+        const { name, fonts, data } = embeddedProject;
         if (cancelled) return;
-
-        if (!loaded) {
-          // No saved data, initialize default project
-          await initializeProject();
-        } else {
-          // Restored project needs packing before listeners
-          initPackingEngine();
-          await packStyle();
-          setupAutoRunListeners();
+        await initializeProject({ name, deferPack: true });
+        if (cancelled) return;
+        FontCache.instance.clear();
+        resetStyleStore();
+        if (data) {
+          if (strictFonts) onLoadingStage?.('Restoring saved font settings and glyphs');
+          const decoded = conversion(data) as DecodedProject;
+          savedLayerCache = decoded.extensions?.glyphLayerCache ?? null;
+          if (decoded.style?.font) decoded.style.font.fonts = [];
+          await deserializeProject(decoded);
+          if (cancelled) return;
+          await initializeImageGlyphSources();
         }
+        if (cancelled) return;
+        for (const [index, { id, name: fontName, buffer }] of fonts.entries()) {
+          if (cancelled) return;
+          if (strictFonts) onLoadingStage?.(`Loading font source ${index + 1}/${fonts.length}: ${fontName}`);
+          try {
+            const normalized = normalizeFontSource(buffer);
+            const fontBuffer = isTtcFile(normalized) ? extractTtfFromTtc(normalized, 0) : normalized;
+            await addFont(fontBuffer, { name: fontName, index: id });
+          } catch (error) {
+            console.error(`[App] Failed to load bitmap font source ${fontName}:`, error);
+            if (strictFonts) {
+              onError?.(
+                new Error(
+                  `Could not load font "${fontName}": ${error instanceof Error ? error.message : String(error)}`
+                )
+              );
+              return;
+            }
+          }
+        }
+        if (cancelled) return;
+        setRestoredGlyphLayerCache(savedLayerCache);
+        const previousPackVersion = glyphStore$.packing.packCanvasesVersion.get();
+        if (strictFonts) onLoadingStage?.('Rendering glyphs and packing the source atlas');
+        await packStyle();
+        if (cancelled) return;
+        if (strictFonts) {
+          onLoadingStage?.('Waiting for source atlas pages to finish packing');
+          const deadline = Date.now() + 120_000;
+          while (
+            glyphStore$.packing.packCanvasesVersion.get() <= previousPackVersion ||
+            glyphStore$.packing.isPacking.get() ||
+            glyphStore$.packing.isRenderingGlyphs.get()
+          ) {
+            if (cancelled) return;
+            if (uiStore$.ui.packFailed.get()) throw new Error('Bitmap font atlas packing failed.');
+            if (Date.now() > deadline) throw new Error('Timed out waiting for bitmap font atlas packing.');
+            await new Promise((resolve) => window.setTimeout(resolve, 50));
+          }
+          if (uiStore$.ui.packFailed.get() || getPackCanvases().length === 0)
+            throw new Error('Bitmap font atlas packing failed.');
+        }
+        if (cancelled) return;
+        setupAutoRunListeners();
+        setInitializing(false);
+        onReady?.();
       } catch (error) {
         if (cancelled) return;
         console.error('[App] Failed to initialize store:', error);
@@ -235,13 +215,7 @@ const App = forwardRef<BitmapFontAppHandle, AppProps>(function App(
             vertical: 'top'
           }}
         >
-          {!embeddedProject && !waitingForProject && <DynamicTitle />}
-          <Wrap
-            embedded={Boolean(embeddedProject || waitingForProject)}
-            isLoading={isLoading}
-            loadingLabel={loadingLabel}
-            renderEditor={!waitingForProject}
-          />
+          <Wrap isLoading={isLoading} loadingLabel={loadingLabel} renderEditor={!waitingForProject} />
         </SnackbarProvider>
       </ThemeProvider>
     </StyledEngineProvider>

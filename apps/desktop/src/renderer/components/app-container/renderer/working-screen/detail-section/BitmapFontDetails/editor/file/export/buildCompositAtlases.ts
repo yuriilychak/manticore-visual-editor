@@ -2,6 +2,7 @@ import { CompositeGlyphEffect, CompositeGlyphLayer, type ExportProjectData } fro
 import { getCanvasStyle } from '@snowb/font-core';
 import { type FillRenderConfig, getFontGlyphs } from '@snowb/font-renderer';
 import { createStyleConfig, toGlyphRenderConfig } from 'src/store/legend/actions/packingActions';
+import { ATLAS_PADDING } from 'src/store/legend/atlasLimits';
 import { getAtlasNames, getAtlasPageByLetter, type GlyphGroup } from 'src/store/legend/glyphGroups';
 import { getGlyphList } from 'src/store/legend/glyphStore';
 import {
@@ -575,7 +576,7 @@ export async function buildCompositAtlases(
           )
         )
     );
-    return { ...(await combineMipAtlases(levels, groups, [], reuse, bakedPixels)), composites, tints };
+    return { ...(await combineMipAtlases(levels, groups, reuse, bakedPixels)), composites, tints };
   }
 
   const rectangles: Rect[] = sprites.map((sprite, index) => ({
@@ -583,19 +584,18 @@ export async function buildCompositAtlases(
     page: sprite.page,
     x: 0,
     y: 0,
-    width: sprite.canvas.width + 4,
-    height: sprite.canvas.height + 4,
-    source: sprite.canvas,
+    width: sprite.canvas.width + ATLAS_PADDING * 2,
+    height: sprite.canvas.height + ATLAS_PADDING * 2,
+    source: { pixels: spritePixels[index], width: sprite.canvas.width, height: sprite.canvas.height },
     sourceX: 0,
     sourceY: 0,
     pixelWidth: sprite.canvas.width,
-    pixelHeight: sprite.canvas.height,
-    padding: 2
+    pixelHeight: sprite.canvas.height
   }));
   const { atlases, placed, largest } = await packGlyphRectangles(rectangles, atlasNames);
   placed.forEach((rect) => {
-    sprites[rect.sprite].layer.x = rect.x + 2;
-    sprites[rect.sprite].layer.y = rect.y + 2;
+    sprites[rect.sprite].layer.x = rect.x + ATLAS_PADDING;
+    sprites[rect.sprite].layer.y = rect.y + ATLAS_PADDING;
   });
   glyphEffects.forEach((glyphs) =>
     glyphs.forEach((effects) =>

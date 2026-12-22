@@ -5,7 +5,8 @@ import {
   getRuntimeKerning,
   type RuntimeGlyph,
   type RuntimeLayer,
-  writeRuntimeFont} from '@snowb/export-core';
+  writeRuntimeFont
+} from '@snowb/export-core';
 import { getExportProjectData } from 'src/store/legend';
 import { getAtlasPageByLetter } from 'src/store/legend/glyphGroups';
 import { projectStore$ } from 'src/store/legend/projectStore';
@@ -14,6 +15,7 @@ import { createTextureAtlasClusterizer, type TextureAtlasSprite } from 'texture-
 import { createTextureCompressor } from 'texture-compressor';
 
 import { buildFontFamily } from './buildFontFamily';
+import { extendRuntimeLayer } from './extendRuntimeLayer';
 
 const RUNTIME_EFFECTS = {
   [CompositeGlyphEffect.Fill]: 'fill',
@@ -88,7 +90,7 @@ export async function generateRuntimeFont(
                 }
               ]
             : []);
-        return { advance, xOffset: 0, yOffset: 0, layers };
+        return { advance, xOffset: 0, yOffset: 0, layers: layers.map(extendRuntimeLayer) };
       }),
       kerning: kerningByFirst.get(first.letter.codePointAt(0)!) ?? []
     };
@@ -146,7 +148,7 @@ export async function generateRuntimeFont(
               : []);
           for (const quad of quads)
             if (quad.width && quad.height)
-              sprites.set(`${quad.x}:${quad.y}:${quad.width}:${quad.height}`, { ...quad, scaleFix: true });
+              sprites.set(`${quad.x}:${quad.y}:${quad.width}:${quad.height}`, { ...quad, scaleFix: false });
         }
       if (sprites.size) {
         onProgress(`${pageLabel}: expanding ${sprites.size} glyph edges`, pageProgress(1), 4);

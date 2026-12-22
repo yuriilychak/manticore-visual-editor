@@ -10,7 +10,6 @@
  * glyphStore, etc.). This store only manages project metadata and selection.
  */
 import { batch, observable, observe } from '@legendapp/state'
-import { deleteProject as deleteProjectFromDB } from 'src/utils/persistence'
 
 // ============================================================================
 // Type Definitions
@@ -141,34 +140,6 @@ export function addProject(project: Partial<ProjectMeta> = {}): {
   })
 
   return { status: 0, id }
-}
-
-/**
- * Remove a project by ID (metadata only — does NOT handle data switching).
- * @deprecated Use `removeLegendProject()` from `src/utils/persistence` instead.
- * Direct use will skip saving the current project and switching store data
- * when removing the active project.
- * @internal Retained for backward compatibility.
- */
-export function removeProject(id: number): void {
-  const namedList = getNamedList().filter((item) => item.id !== id)
-
-  // Cannot remove the last project
-  if (namedList.length === 0) {
-    return
-  }
-
-  batch(() => {
-    // Select another project first
-    workspaceStore$.workspace.activeId.set(namedList[0].id)
-    // Delete the project from list
-    workspaceStore$.workspace.projectList[id].delete()
-  })
-
-  // Delete from IndexedDB to prevent accumulation
-  deleteProjectFromDB(id).catch((error) => {
-    console.error(`Failed to delete project ${id} from database:`, error)
-  })
 }
 
 /**

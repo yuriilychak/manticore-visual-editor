@@ -6,6 +6,7 @@ import {
   type ExportProjectData
 } from '@snowb/export-core';
 
+import { ATLAS_PADDING } from '../../store/legend/atlasLimits';
 import { getAtlasNames, getAtlasPageByLetter, type GlyphGroup } from '../../store/legend/glyphGroups';
 import type { CanvasSource } from '../../store/legend/types';
 
@@ -165,7 +166,7 @@ export async function buildCachedFontFamily(
           )
         )
     );
-    const result = await combineMipAtlases(levels, groups, [], reuse, bakedPixels);
+    const result = await combineMipAtlases(levels, groups, reuse, bakedPixels);
     return { ...result, composites, tints };
   }
   const pageByLetter = getAtlasPageByLetter(groups);
@@ -180,17 +181,16 @@ export async function buildCachedFontFamily(
     page: spritePages.get(sprite.id) ?? 0,
     x: 0,
     y: 0,
-    width: sprite.width + 4,
-    height: sprite.height + 4,
+    width: sprite.width + ATLAS_PADDING * 2,
+    height: sprite.height + ATLAS_PADDING * 2,
     source: sprite,
     sourceX: 0,
     sourceY: 0,
     pixelWidth: sprite.width,
-    pixelHeight: sprite.height,
-    padding: 2
+    pixelHeight: sprite.height
   }));
   const { atlases, placed, largest } = await packGlyphRectangles(rectangles, atlasNames);
-  const positions = new Map(placed.map((rect) => [rect.sprite, { x: rect.x + 2, y: rect.y + 2 }]));
+  const positions = new Map(placed.map((rect) => [rect.sprite, { x: rect.x + ATLAS_PADDING, y: rect.y + ATLAS_PADDING }]));
   const packedLevels = levels.map((level) => ({
     ...level,
     glyphList: level.glyphList.map((glyph) => ({

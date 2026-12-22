@@ -23,6 +23,7 @@
       "@snowb/font-core/ttc": ["../../packages/bitmap-fonts/font-core/src/ttc.ts"],
       "@snowb/font-renderer": ["../../packages/bitmap-fonts/font-renderer/src/index.ts"],
       "@snowb/export-core": ["../../packages/bitmap-fonts/export-core/src/index.ts"],
+      "@snowb/export-core/compositor-wasm": ["../../packages/bitmap-fonts/export-core/src/compositorWasm.ts"],
       "atlas-packer": ["../../packages/texture/atlas-packer/src/index.ts"],
       "polygon-pack": ["../../packages/texture/polygon-pack/adapter/src/index.ts"],
       "texture-compressor": ["../../packages/texture/texture-compressor/adapter/src/index.ts"],

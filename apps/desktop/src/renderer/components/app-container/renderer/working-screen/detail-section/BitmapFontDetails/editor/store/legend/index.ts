@@ -176,7 +176,6 @@ export {
   hasProject,
   selectProject,
   addProject,
-  removeProject,
   setProjectName as setWorkspaceProjectName,
   updateProjectMeta,
   observeActiveProject,

@@ -18,7 +18,7 @@ import type {
 } from 'src/file/conversion/projectData'
 import type { StoredGlyphLayerCache } from 'src/file/export/glyphLayerCache'
 
-import { MAX_ATLAS_SIZE } from '../atlasLimits'
+import { ATLAS_PADDING, MAX_ATLAS_SIZE } from '../atlasLimits'
 import { glyphStore$ } from '../glyphStore'
 import { projectStore$ } from '../projectStore'
 import { layoutStore$ } from '../stores/layoutStore'
@@ -276,7 +276,7 @@ function serializeStyle(): IStyle {
  */
 function serializeLayout(): ILayout {
   return {
-    padding: 4,
+    padding: ATLAS_PADDING,
     spacing: 1,
     page: 1,
     noTrim: false,

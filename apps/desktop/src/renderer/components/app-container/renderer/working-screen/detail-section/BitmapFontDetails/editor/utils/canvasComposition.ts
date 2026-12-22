@@ -1,46 +1,98 @@
+import type { AtlasSource } from '@snowb/export-core/compositor-wasm';
+
 import type { CanvasSource } from '../store/legend/types';
-import type { DrawCommand, PixelSource } from '../workers/CanvasComposition.worker';
 import CanvasCompositionWorker from '../workers/CanvasComposition.worker?worker';
 
-export type { DrawCommand, PixelSource };
+export interface PixelSource {
+  pixels: Uint8Array;
+  width: number;
+  height: number;
+}
 
 export type CompositionSource = CanvasSource | PixelSource;
 
-function isPixelSource(source: CompositionSource | ImageBitmap): source is PixelSource {
+export interface AtlasItem {
+  source: CompositionSource;
+  sourceX: number;
+  sourceY: number;
+  width: number;
+  height: number;
+}
+
+export interface PackedAtlasPage {
+  atlas: OffscreenCanvas;
+  size: number;
+  positions: Array<{ index: number; x: number; y: number }>;
+}
+
+function isPixelSource(source: CompositionSource): source is PixelSource {
   return 'pixels' in source;
+}
+
+function prepareSource(item: AtlasItem): AtlasSource {
+  const { source, sourceX, sourceY, width, height } = item;
+  if (![sourceX, sourceY, width, height].every((value) => Number.isInteger(value) && value >= 0))
+    throw new RangeError('Invalid atlas source rectangle');
+  if (isPixelSource(source)) {
+    if (sourceX === 0 && sourceY === 0 && width === source.width && height === source.height) return source;
+    const pixels = new Uint8Array(width * height * 4);
+    const columns = Math.max(0, Math.min(width, source.width - sourceX));
+    const rows = Math.max(0, Math.min(height, source.height - sourceY));
+    for (let row = 0; row < rows; row++) {
+      const start = ((sourceY + row) * source.width + sourceX) * 4;
+      pixels.set(source.pixels.subarray(start, start + columns * 4), row * width * 4);
+    }
+    return { width, height, pixels };
+  }
+  const context = source.getContext('2d', { willReadFrequently: true }) as
+    CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
+  if (!context) throw new Error('Could not read atlas source pixels');
+  const image = context.getImageData(sourceX, sourceY, width, height);
+  return { width, height, pixels: new Uint8Array(image.data.buffer) };
 }
 
 interface WorkerSlot {
   worker: Worker;
-  requests: Map<number, { resolve: (canvas: OffscreenCanvas) => void; reject: (error: Error) => void }>;
+  requests: Map<number, { resolve: (result: PackedAtlasPage) => void; reject: (error: Error) => void }>;
 }
 
 const workers: WorkerSlot[] = [];
 let nextId = 0;
-const canvasIds = new WeakMap<CompositionSource, number>();
-let nextCanvasId = 0;
-const cache = new Map<string, Promise<OffscreenCanvas>>();
-const MAX_CACHE_PIXELS = 16 * 1024 * 1024;
+const sourceIds = new WeakMap<CompositionSource, number>();
+let nextSourceId = 0;
+const cache = new Map<string, Promise<PackedAtlasPage>>();
 const cacheWeights = new Map<string, number>();
+const MAX_CACHE_PIXELS = 16 * 1024 * 1024;
 let cachedPixels = 0;
 
 function createWorker(): WorkerSlot {
   const slot: WorkerSlot = { worker: new CanvasCompositionWorker(), requests: new Map() };
-  slot.worker.onmessage = ({ data }: MessageEvent<{ id: number; bitmap?: ImageBitmap; error?: string }>) => {
+  slot.worker.onmessage = ({
+    data
+  }: MessageEvent<{
+    id: number;
+    size?: number;
+    positions?: PackedAtlasPage['positions'];
+    pixels?: Uint8Array;
+    error?: string;
+  }>) => {
     const request = slot.requests.get(data.id);
-    if (!request) {
-      data.bitmap?.close();
-      return;
-    }
+    if (!request) return;
     slot.requests.delete(data.id);
-    if (data.error || !data.bitmap) {
-      request.reject(new Error(data.error ?? 'Canvas composition worker returned no bitmap'));
+    if (data.error || !data.pixels || !data.size || !data.positions) {
+      request.reject(new Error(data.error ?? 'Atlas worker returned an incomplete result'));
       return;
     }
-    const canvas = new OffscreenCanvas(data.bitmap.width, data.bitmap.height);
-    canvas.getContext('2d')?.drawImage(data.bitmap, 0, 0);
-    data.bitmap.close();
-    request.resolve(canvas);
+    const atlas = new OffscreenCanvas(data.size, data.size);
+    const context = atlas.getContext('2d');
+    if (!context) {
+      request.reject(new Error('Could not create atlas canvas'));
+      return;
+    }
+    const image = context.createImageData(data.size, data.size);
+    image.data.set(data.pixels);
+    context.putImageData(image, 0, 0);
+    request.resolve({ atlas, size: data.size, positions: data.positions });
   };
   slot.worker.onerror = (event) => {
     for (const request of slot.requests.values()) request.reject(new Error(event.message));
@@ -62,74 +114,58 @@ function getWorker(): WorkerSlot {
   return workers.length < limit ? createWorker() : leastBusy!;
 }
 
-export function composeCanvas(
-  width: number,
-  height: number,
-  sources: CompositionSource[],
-  commands: DrawCommand[],
-  useCache = false
-): Promise<OffscreenCanvas> {
-  const key = useCache
-    ? JSON.stringify([
-        width,
-        height,
-        sources.map((source) => {
-          let id = canvasIds.get(source);
-          if (!id) {
-            id = ++nextCanvasId;
-            canvasIds.set(source, id);
-          }
-          return [id, source.width, source.height];
-        }),
-        commands
-      ])
-    : '';
-  if (useCache) {
-    const hit = cache.get(key);
-    if (hit) {
-      cache.delete(key);
-      cache.set(key, hit);
-      return hit;
-    }
+export function packAtlasPage(items: AtlasItem[]): Promise<PackedAtlasPage> {
+  const key = JSON.stringify(
+    items.map(({ source, sourceX, sourceY, width, height }) => {
+      let id = sourceIds.get(source);
+      if (!id) {
+        id = ++nextSourceId;
+        sourceIds.set(source, id);
+      }
+      return [id, source.width, source.height, sourceX, sourceY, width, height];
+    })
+  );
+  const hit = cache.get(key);
+  if (hit) {
+    cache.delete(key);
+    cache.set(key, hit);
+    return hit;
   }
-  const task = new Promise<OffscreenCanvas>((resolve, reject) => {
+  const task = new Promise<PackedAtlasPage>((resolve, reject) => {
     const id = ++nextId;
-    void Promise.all(sources.map((source) => (isPixelSource(source) ? source : createImageBitmap(source))))
-      .then((prepared) => {
-        const bitmaps = prepared.filter((source): source is ImageBitmap => !isPixelSource(source));
-        let slot: WorkerSlot | undefined;
-        try {
-          slot = getWorker();
-          slot.requests.set(id, { resolve, reject });
-          slot.worker.postMessage({ id, width, height, sources: prepared, commands }, bitmaps);
-        } catch (error) {
-          slot?.requests.delete(id);
-          bitmaps.forEach((bitmap) => bitmap.close());
-          reject(error instanceof Error ? error : new Error(String(error)));
+    let slot: WorkerSlot | undefined;
+    try {
+      const sources = items.map(prepareSource);
+      slot = getWorker();
+      slot.requests.set(id, { resolve, reject });
+      slot.worker.postMessage({ id, sources });
+    } catch (error) {
+      slot?.requests.delete(id);
+      reject(error instanceof Error ? error : new Error(String(error)));
+    }
+  })
+    .then((result) => {
+      if (cache.get(key) === task) {
+        const weight = result.size * result.size;
+        cacheWeights.set(key, weight);
+        cachedPixels += weight;
+        while (cachedPixels > MAX_CACHE_PIXELS) {
+          const oldest = cache.keys().next().value!;
+          cache.delete(oldest);
+          cachedPixels -= cacheWeights.get(oldest) ?? 0;
+          cacheWeights.delete(oldest);
         }
-      })
-      .catch((reason: unknown) => {
-        reject(reason instanceof Error ? reason : new Error(String(reason)));
-      });
-  }).catch((error: unknown) => {
-    if (useCache && cache.get(key) === task) {
-      cache.delete(key);
-      cachedPixels -= cacheWeights.get(key) ?? 0;
-      cacheWeights.delete(key);
-    }
-    throw error;
-  });
-  const pixels = width * height;
-  if (useCache && pixels <= MAX_CACHE_PIXELS) {
-    cache.set(key, task);
-    cacheWeights.set(key, pixels);
-    cachedPixels += pixels;
-    while (cachedPixels > MAX_CACHE_PIXELS) {
-      const oldest = cache.keys().next().value!;
-      cache.delete(oldest);
-      cachedPixels -= cacheWeights.get(oldest) ?? 0;
-      cacheWeights.delete(oldest);
-    }
-  }
+      }
+      return result;
+    })
+    .catch((error: unknown) => {
+      if (cache.get(key) === task) {
+        cache.delete(key);
+        cachedPixels -= cacheWeights.get(key) ?? 0;
+        cacheWeights.delete(key);
+      }
+      throw error;
+    });
+  cache.set(key, task);
   return task;
 }

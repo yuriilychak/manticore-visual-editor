@@ -1,5 +1,6 @@
 //! Fixed and automatically sized atlas packing. Dimensions and positions use 12-bit wire fields;
 //! stored rectangle fields and edges use u16; areas use wider arithmetic.
+#[cfg(feature = "wasm")]
 use wasm_bindgen::prelude::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -297,7 +298,7 @@ fn encode(packed: PackResult) -> Vec<u8> {
 /// Input: repeated [width:12 bits, height:12 bits] (zero means 4096).
 /// Output: flags (bit 0 = overflow), count:u16, then
 /// [index:15 bits + rotation:1 bit, x:12 bits, y:12 bits] for every placed rectangle.
-#[wasm_bindgen]
+#[cfg_attr(feature = "wasm", wasm_bindgen)]
 pub fn pack_atlas_fixed(data: &[u8], size: u16, allow_rotation: bool) -> Vec<u8> {
     if size == 0 || size > 4096 {
         return vec![2, 0, 0];
@@ -309,13 +310,17 @@ pub fn pack_atlas_fixed(data: &[u8], size: u16, allow_rotation: bool) -> Vec<u8>
 }
 
 /// Find the smallest power-of-two square that fits the input, without rotation.
-#[wasm_bindgen]
+#[cfg_attr(feature = "wasm", wasm_bindgen)]
 pub fn pack_atlas_auto(data: &[u8]) -> Vec<u8> {
     let Some(items) = parse_items(data) else {
         return vec![2, 0, 0];
     };
+    encode(pack_auto_items(&items))
+}
+
+fn pack_auto_items(items: &[Item]) -> PackResult {
     if items.is_empty() {
-        return vec![0, 0, 0];
+        return PackResult { placements: Vec::new(), overflow: false };
     }
     let area: u64 = items
         .iter()
@@ -334,12 +339,27 @@ pub fn pack_atlas_auto(data: &[u8]) -> Vec<u8> {
     while size <= 4096 {
         let packed = pack_fixed(&items, size as u16, false);
         if !packed.overflow {
-            return encode(packed);
+            return packed;
         }
         last_attempt = Some(packed);
         size *= 2;
     }
-    encode(last_attempt.unwrap_or_else(|| pack_fixed(&items, 4096, false)))
+    last_attempt.unwrap_or_else(|| pack_fixed(&items, 4096, false))
+}
+
+/** Rust entry point for atlas consumers that share this packing algorithm. */
+pub fn pack_auto_positions(dimensions: &[(u16, u16)]) -> Option<Vec<(usize, u16, u16)>> {
+    if dimensions.len() > 32768 || dimensions.iter().any(|&(width, height)| width == 0 || height == 0 || width > 4096 || height > 4096) {
+        return None;
+    }
+    let items: Vec<Item> = dimensions.iter().enumerate().map(|(id, &(width, height))| Item {
+        id: id as u16,
+        width,
+        height,
+    }).collect();
+    let packed = pack_auto_items(&items);
+    if packed.overflow { return None; }
+    Some(packed.placements.into_iter().map(|item| (item.id as usize, item.x, item.y)).collect())
 }
 
 #[cfg(test)]

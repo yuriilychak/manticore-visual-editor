@@ -4,10 +4,12 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./compositor-wasm": "./src/compositorWasm.ts"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "build:wasm": "RUSTFLAGS='-C target-feature=+simd128' cargo build --manifest-path core/Cargo.toml --target wasm32-unknown-unknown --release"
   },
   "dependencies": {
     "@snowb/font-core": "1.3.0"

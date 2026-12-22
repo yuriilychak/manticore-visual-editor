@@ -1,51 +1,55 @@
-import Box from '@mui/material/Box'
-import { FunctionComponent } from 'react'
+import { FunctionComponent } from 'react';
 
-import LeftBar from '../LeftBar'
-import RightBar from '../RightBar'
-import WorkSpace from '../WorkSpace'
-import LoadingLayout from './LoadingLayout'
-import UpdateToast from './UpdateToast'
+import Box from '@mui/material/Box';
+
+import LeftBar from '../LeftBar';
+import RightBar from '../RightBar';
+import WorkSpace from '../WorkSpace';
+import LoadingLayout from './LoadingLayout';
 
 type WrapProps = {
-  embedded?: boolean
-  isLoading?: boolean
-  loadingLabel?: string
-  renderEditor?: boolean
-}
+  isLoading?: boolean;
+  loadingLabel?: string;
+  renderEditor?: boolean;
+};
 
-const Wrap: FunctionComponent<WrapProps> = ({ embedded = false, isLoading = false, loadingLabel, renderEditor = true }) => {
+const Wrap: FunctionComponent<WrapProps> = ({ isLoading = false, loadingLabel, renderEditor = true }) => {
   return (
     <Box sx={{ height: '100%', position: 'relative', width: '100%' }}>
-      {renderEditor && <Box
-        sx={{
-          width: '100%',
-          height: '100%',
-          display: 'flex',
-          flexDirection: 'column',
-          visibility: isLoading ? 'hidden' : 'visible',
-        }}
-      >
-        {!embedded && <UpdateToast />}
+      {renderEditor && (
         <Box
           sx={{
+            width: '100%',
+            height: '100%',
             display: 'flex',
-            flex: 1,
-            position: 'relative',
-            height: 0,
-            overflow: 'hidden',
-            gap: '4px',
-            p: '4px',
+            flexDirection: 'column',
+            visibility: isLoading ? 'hidden' : 'visible'
           }}
         >
-          <LeftBar />
-          <WorkSpace embedded={embedded} />
-          <RightBar />
+          <Box
+            sx={{
+              display: 'flex',
+              flex: 1,
+              position: 'relative',
+              height: 0,
+              overflow: 'hidden',
+              gap: '4px',
+              p: '4px'
+            }}
+          >
+            <LeftBar />
+            <WorkSpace />
+            <RightBar />
+          </Box>
         </Box>
-      </Box>}
-      {isLoading && <Box sx={{ inset: 0, position: 'absolute' }}><LoadingLayout label={loadingLabel} /></Box>}
+      )}
+      {isLoading && (
+        <Box sx={{ inset: 0, position: 'absolute' }}>
+          <LoadingLayout label={loadingLabel} />
+        </Box>
+      )}
     </Box>
-  )
-}
+  );
+};
 
-export default Wrap
+export default Wrap;

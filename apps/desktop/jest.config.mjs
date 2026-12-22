@@ -13,6 +13,7 @@ export default {
     '^@snowb/font-core$': '<rootDir>/../../packages/bitmap-fonts/font-core/src/index.ts',
     '^@snowb/font-core/ttc$': '<rootDir>/../../packages/bitmap-fonts/font-core/src/ttc.ts',
     '^@snowb/font-renderer$': '<rootDir>/../../packages/bitmap-fonts/font-renderer/src/index.ts',
+    '^@snowb/export-core/compositor-wasm$': '<rootDir>/../../packages/bitmap-fonts/export-core/src/compositorWasm.ts',
     '^maxrects-packer/rectangles$': '<rootDir>/../../packages/texture/maxrects-packer/adapter/src/rectangles.ts',
     '^src/(.*)$': '<rootDir>/src/renderer/components/app-container/renderer/working-screen/detail-section/BitmapFontDetails/editor/$1',
     '^image-polygonizer$': '<rootDir>/src/renderer/__mocks__/image-polygonizer.ts',

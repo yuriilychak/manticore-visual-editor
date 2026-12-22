@@ -7,6 +7,8 @@
  */
 import { batch, observable } from '@legendapp/state'
 
+import { ATLAS_PADDING } from '../atlasLimits'
+
 // ============================================================================
 // Type Definitions
 // ============================================================================
@@ -34,7 +36,7 @@ export interface LayoutStoreState {
 
 function createDefaultLayout(): LayoutData {
   return {
-    padding: 4,
+    padding: ATLAS_PADDING,
     spacing: 1,
     page: 1,
     packWidth: 512,
@@ -107,7 +109,7 @@ export function getPackingParams(): {
   padding: number
 } {
   return {
-    padding: 4,
+    padding: ATLAS_PADDING,
   }
 }
 
@@ -133,7 +135,7 @@ export function initializeLayoutStore(data: Partial<LayoutData>): void {
   layoutStore$.layout.set({
     ...currentLayout,
     ...data,
-    padding: 4,
+    padding: ATLAS_PADDING,
     spacing: 1,
     page: 1,
   })

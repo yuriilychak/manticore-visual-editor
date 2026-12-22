@@ -37,14 +37,24 @@ import { scaleImageEffectStyle } from 'src/store/legend/imageGlyphEffects'
 import { renderImageGlyphEffectsAsync } from 'src/store/legend/imageGlyphWorker'
 import { styleStore$ } from 'src/store/legend/stores/styleStore'
 import type { CanvasSource } from 'src/store/legend/types'
-import { composeCanvas, type DrawCommand } from 'src/utils/canvasComposition'
 
 import Box from '@mui/material/Box'
 import CircularProgress from '@mui/material/CircularProgress'
 
 import type { CombinedFontPreview } from '../MainView/useCombinedFontPreview'
-
 import LetterList from './LetterList'
+
+interface PreviewDrawCommand {
+  source: number
+  sx: number
+  sy: number
+  sw: number
+  sh: number
+  dx: number
+  dy: number
+  dw: number
+  dh: number
+}
 
 interface PreviewData {
   lines: number
@@ -335,8 +345,6 @@ const PreviewCanvas: FunctionComponent<{ font: CombinedFontPreview | null; error
     if (!canvas || !canCompose || !data) {
       return
     }
-    let cancelled = false
-    queueMicrotask(() => { if (!cancelled) setCompositionLoading(true) })
     const ctx = canvas.getContext('2d')
     if (!ctx) {
       return
@@ -352,7 +360,7 @@ const PreviewCanvas: FunctionComponent<{ font: CombinedFontPreview | null; error
     canvas.style.height = `${data.height}px`
 
     const sources: CanvasSource[] = []
-    const commands: DrawCommand[] = []
+    const commands: PreviewDrawCommand[] = []
     const sourceIndex = (source: CanvasSource): number => {
       let index = sources.indexOf(source)
       if (index < 0) {
@@ -403,82 +411,76 @@ const PreviewCanvas: FunctionComponent<{ font: CombinedFontPreview | null; error
       }
     })
 
-    void composeCanvas(canvas.width, canvas.height, sources, commands, true).then((composed) => {
-      if (cancelled) return
-      ctx.clearRect(0, 0, canvas.width, canvas.height)
-      ctx.drawImage(composed, 0, 0)
-      if (outputFont.composit && font) {
-        const layerScale = fontSize / (selectedMipSize ?? outputFont.size)
-        const tintedSprites = new Map<string, OffscreenCanvas>()
-        data.list.forEach((item) => {
-          const glyph = mipGlyphs?.get(item.letter)
-          if (!glyph) return
-          for (const [effect, layers] of glyph.effects ?? []) for (const layer of layers) {
-            const atlas = font.atlases[glyph.page]
-            if (!atlas || !layer.width || !layer.height) continue
-            const tint = font.tints.get(effect)?.get(layer.sprite)
-            const key = `${glyph.page}:${layer.sprite}:${tint ?? ''}`
-            let tinted = tintedSprites.get(key)
-            if (!tinted) {
-              tinted = new OffscreenCanvas(layer.width, layer.height)
-              const tintCtx = tinted.getContext('2d')!
-              tintCtx.drawImage(atlas, layer.x, layer.y, layer.width, layer.height, 0, 0, layer.width, layer.height)
-              if (tint !== undefined) {
-                tintCtx.globalCompositeOperation = 'source-in'
-                tintCtx.fillStyle = tintToCss(tint)
-                tintCtx.fillRect(0, 0, layer.width, layer.height)
-              }
-              tintedSprites.set(key, tinted)
+    ctx.clearRect(0, 0, canvas.width, canvas.height)
+    for (const command of commands) {
+      ctx.drawImage(sources[command.source], command.sx, command.sy, command.sw, command.sh,
+        command.dx, command.dy, command.dw, command.dh)
+    }
+    if (outputFont.composit && font) {
+      const layerScale = fontSize / (selectedMipSize ?? outputFont.size)
+      const tintedSprites = new Map<string, OffscreenCanvas>()
+      data.list.forEach((item) => {
+        const glyph = mipGlyphs?.get(item.letter)
+        if (!glyph) return
+        for (const [effect, layers] of glyph.effects ?? []) for (const layer of layers) {
+          const atlas = font.atlases[glyph.page]
+          if (!atlas || !layer.width || !layer.height) continue
+          const tint = font.tints.get(effect)?.get(layer.sprite)
+          const key = `${glyph.page}:${layer.sprite}:${tint ?? ''}`
+          let tinted = tintedSprites.get(key)
+          if (!tinted) {
+            tinted = new OffscreenCanvas(layer.width, layer.height)
+            const tintCtx = tinted.getContext('2d')!
+            tintCtx.drawImage(atlas, layer.x, layer.y, layer.width, layer.height, 0, 0, layer.width, layer.height)
+            if (tint !== undefined) {
+              tintCtx.globalCompositeOperation = 'source-in'
+              tintCtx.fillStyle = tintToCss(tint)
+              tintCtx.fillRect(0, 0, layer.width, layer.height)
             }
-            ctx.drawImage(tinted, item.x - data.xOffset + layer.xOffset * layerScale,
-              item.y - data.yOffset + drawYOffset + layer.yOffset * layerScale,
-              layer.width * layerScale, layer.height * layerScale)
+            tintedSprites.set(key, tinted)
           }
-        })
-        ctx.globalCompositeOperation = 'source-over'
-      }
-      if (isShowBaselines) {
-        for (let index = 0; index < data.lines; index += 1) {
-          ;[middle, hanging, top, alphabetic, ideographic, bottom].forEach(
-            (baseLine) => {
-              const baseY = Math.round(
-                (baseLine - minBaseLine) * sizeRatio + index * lh,
-              )
-              ctx.beginPath()
-              ctx.moveTo(-data.xOffset, baseY + 0.5 - data.yOffset + drawYOffset)
-              ctx.lineTo(data.width, baseY + 0.5 - data.yOffset + drawYOffset)
-              if (baseLine === minBaseLine || baseLine === maxBaseLine) {
-                ctx.strokeStyle = 'rgba(0,0,0,1)'
-                ctx.setLineDash([])
-              } else {
-                ctx.strokeStyle = 'rgba(0,0,0,0.5)'
-                ctx.setLineDash([10, 3, 2, 3])
-              }
-              ctx.stroke()
-            },
-          )
-          ctx.beginPath()
-          ctx.moveTo(-data.xOffset + 0.5, index * lh - data.yOffset + drawYOffset)
-          ctx.lineTo(
-            -data.xOffset + 0.5,
-            index * lh -
-              data.yOffset +
-              (maxBaseLine - minBaseLine) * sizeRatio +
-              drawYOffset,
-          )
-          ctx.strokeStyle = 'rgba(0,0,0,1)'
-          ctx.setLineDash([])
-          ctx.stroke()
+          ctx.drawImage(tinted, item.x - data.xOffset + layer.xOffset * layerScale,
+            item.y - data.yOffset + drawYOffset + layer.yOffset * layerScale,
+            layer.width * layerScale, layer.height * layerScale)
         }
+      })
+      ctx.globalCompositeOperation = 'source-over'
+    }
+    if (isShowBaselines) {
+      for (let index = 0; index < data.lines; index += 1) {
+        ;[middle, hanging, top, alphabetic, ideographic, bottom].forEach(
+          (baseLine) => {
+            const baseY = Math.round(
+              (baseLine - minBaseLine) * sizeRatio + index * lh,
+            )
+            ctx.beginPath()
+            ctx.moveTo(-data.xOffset, baseY + 0.5 - data.yOffset + drawYOffset)
+            ctx.lineTo(data.width, baseY + 0.5 - data.yOffset + drawYOffset)
+            if (baseLine === minBaseLine || baseLine === maxBaseLine) {
+              ctx.strokeStyle = 'rgba(0,0,0,1)'
+              ctx.setLineDash([])
+            } else {
+              ctx.strokeStyle = 'rgba(0,0,0,0.5)'
+              ctx.setLineDash([10, 3, 2, 3])
+            }
+            ctx.stroke()
+          },
+        )
+        ctx.beginPath()
+        ctx.moveTo(-data.xOffset + 0.5, index * lh - data.yOffset + drawYOffset)
+        ctx.lineTo(
+          -data.xOffset + 0.5,
+          index * lh -
+            data.yOffset +
+            (maxBaseLine - minBaseLine) * sizeRatio +
+            drawYOffset,
+        )
+        ctx.strokeStyle = 'rgba(0,0,0,1)'
+        ctx.setLineDash([])
+        ctx.stroke()
       }
-      setCompositionLoading(false)
-    }).catch((reason: unknown) => {
-      if (!cancelled) {
-        console.error('[Preview] Failed to compose canvas:', reason)
-        setCompositionLoading(false)
-      }
-    })
-    return () => { cancelled = true }
+    }
+    setCompositionLoading(false)
   }, [
     alphabetic,
     bottom,
@@ -499,7 +501,6 @@ const PreviewCanvas: FunctionComponent<{ font: CombinedFontPreview | null; error
     mipGlyphs,
     outputFont.composit,
     padding,
-    previewScale,
     selectedMipSize,
     sizeRatio,
     top,
