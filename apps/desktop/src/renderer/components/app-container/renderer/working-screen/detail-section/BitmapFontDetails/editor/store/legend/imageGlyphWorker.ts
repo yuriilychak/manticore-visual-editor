@@ -106,7 +106,7 @@ export function renderImageGlyphEffectsAsync(raw: CanvasSource, flags: number, s
     throw error
   })
   const estimatedPadding = Math.ceil(Math.max(flags & IMAGE_STROKE ? style.stroke.width : 0,
-    flags & IMAGE_SHADOW ? style.shadow.blur * 2 + Math.max(Math.abs(style.shadow.offsetX), Math.abs(style.shadow.offsetY)) : 0))
+    flags & IMAGE_SHADOW ? Math.fround(Math.fround(Math.max(0, style.shadow.blur)) * 3) + Math.max(Math.abs(style.shadow.offsetX), Math.abs(style.shadow.offsetY)) : 0))
   const pixels = (Math.max(1, Math.round(raw.width * scale)) + estimatedPadding * 2) *
     (Math.max(1, Math.round(raw.height * scale)) + estimatedPadding * 2)
   if (pixels <= MAX_CACHE_PIXELS) {

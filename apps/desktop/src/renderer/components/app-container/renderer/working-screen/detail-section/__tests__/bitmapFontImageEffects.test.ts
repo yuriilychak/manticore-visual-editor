@@ -1,12 +1,39 @@
 import { createCanvas } from '@napi-rs/canvas'
 
-import { IMAGE_FILL, IMAGE_STROKE, renderImageGlyphEffects, scaleImageBicubic, scaleImageEffectStyle } from '../BitmapFontDetails/editor/store/legend/imageGlyphEffects'
+import { IMAGE_FILL, IMAGE_SHADOW, IMAGE_STROKE, renderImageGlyphEffects, scaleImageBicubic, scaleImageEffectStyle } from '../BitmapFontDetails/editor/store/legend/imageGlyphEffects'
 import type { StyleData } from '../BitmapFontDetails/editor/store/legend/stores/styleStore'
 
 jest.mock('@snowb/font-core', () => ({ getCanvasStyle: (_ctx: unknown, _x: number, _y: number, _w: number, _h: number, config: { color: string }) => config.color }))
+jest.mock('@snowb/export-core/compositor-wasm', () => ({
+  blurGlyphPixels: async (source: { pixels: Uint8Array; width: number; height: number }, blur: number) => {
+    const padding = Math.ceil(blur * 3)
+    const width = source.width + padding * 2
+    const height = source.height + padding * 2
+    const pixels = new Uint8Array(width * height * 4)
+    for (let y = 0; y < source.height; y++) for (let x = 0; x < source.width; x++) {
+      pixels[((y + padding) * width + x + padding) * 4 + 3] = source.pixels[(y * source.width + x) * 4 + 3]
+    }
+    return { pixels, width, height, padding }
+  },
+  outlineGlyphPixels: async (source: { pixels: Uint8Array; width: number; height: number }, outlineWidth: number) => {
+    const padding = Math.ceil(outlineWidth)
+    const width = source.width + padding * 2
+    const height = source.height + padding * 2
+    const pixels = new Uint8Array(width * height * 4)
+    for (let y = 0; y < source.height; y++) for (let x = 0; x < source.width; x++) {
+      const alpha = source.pixels[(y * source.width + x) * 4 + 3]
+      if (!alpha) continue
+      for (let dy = -padding; dy <= padding; dy++) for (let dx = -padding; dx <= padding; dx++) {
+        const index = ((y + padding + dy) * width + x + padding + dx) * 4 + 3
+        pixels[index] = Math.max(pixels[index], alpha)
+      }
+    }
+    return { pixels, width, height, padding }
+  }
+}))
 jest.mock('../BitmapFontDetails/editor/store/legend/stores/styleSetterFactory', () => ({ getPatternImage: () => null }))
 
-test('image fill overlays its colors and stroke expands the drawable source', () => {
+test('image fill overlays its colors and stroke expands the drawable source', async () => {
   const originalCanvas = Object.getOwnPropertyDescriptor(globalThis, 'OffscreenCanvas')
   class MockOffscreenCanvas {
     constructor(width: number, height: number) {
@@ -26,7 +53,7 @@ test('image fill overlays its colors and stroke expands the drawable source', ()
       innerShadow: { blur: 1, offsetX: 0, offsetY: 0, scaleWithFont: false },
     } as StyleData
 
-    const { canvas, padding } = renderImageGlyphEffects(raw as unknown as HTMLCanvasElement, IMAGE_FILL | IMAGE_STROKE, style)
+    const { canvas, padding } = await renderImageGlyphEffects(raw as unknown as HTMLCanvasElement, IMAGE_FILL | IMAGE_STROKE, style)
     const ctx = canvas.getContext('2d')!
     const center = ctx.getImageData(1 + padding, 1 + padding, 1, 1).data
     const outline = ctx.getImageData(padding, 1 + padding, 1, 1).data
@@ -37,10 +64,15 @@ test('image fill overlays its colors and stroke expands the drawable source', ()
     expect(center[0]).toBeGreaterThan(center[1])
     expect(outline[1]).toBeGreaterThan(outline[0])
 
-    const scaled = renderImageGlyphEffects(raw as unknown as HTMLCanvasElement, IMAGE_STROKE, style, 2)
+    const scaled = await renderImageGlyphEffects(raw as unknown as HTMLCanvasElement, IMAGE_STROKE, style, 2)
     expect(scaled.canvas.width).toBe(8)
     expect(scaled.padding).toBe(1)
     expect(scaled.canvas.getContext('2d')!.getImageData(3, 3, 1, 1).data[3]).toBeGreaterThan(0)
+
+    const shadowStyle = { ...style, shadow: { ...style.shadow, color: '#0000ff', blur: 0, offsetX: 1 } }
+    const shadowed = await renderImageGlyphEffects(raw as unknown as HTMLCanvasElement, IMAGE_SHADOW, shadowStyle)
+    const shadowPixel = shadowed.canvas.getContext('2d')!.getImageData(1 + shadowed.padding + 1, 1 + shadowed.padding, 1, 1).data
+    expect(shadowPixel[2]).toBeGreaterThan(200)
 
     const transparentEdge = createCanvas(2, 1)
     const edgeCtx = transparentEdge.getContext('2d')
@@ -62,8 +94,8 @@ test('image fill overlays its colors and stroke expands the drawable source', ()
 
     const fixedStroke = { ...style, stroke: { ...style.stroke, width: 4, scaleWithFont: false } }
     const proportionalStroke = { ...fixedStroke, stroke: { ...fixedStroke.stroke, scaleWithFont: true } }
-    const fixed = renderImageGlyphEffects(raw as unknown as HTMLCanvasElement, IMAGE_STROKE, scaleImageEffectStyle(fixedStroke, 0.5), 0.5)
-    const proportional = renderImageGlyphEffects(raw as unknown as HTMLCanvasElement, IMAGE_STROKE, scaleImageEffectStyle(proportionalStroke, 0.5), 0.5)
+    const fixed = await renderImageGlyphEffects(raw as unknown as HTMLCanvasElement, IMAGE_STROKE, scaleImageEffectStyle(fixedStroke, 0.5), 0.5)
+    const proportional = await renderImageGlyphEffects(raw as unknown as HTMLCanvasElement, IMAGE_STROKE, scaleImageEffectStyle(proportionalStroke, 0.5), 0.5)
     expect(fixed.canvas.width).toBe(10)
     expect(proportional.canvas.width).toBe(6)
   } finally {

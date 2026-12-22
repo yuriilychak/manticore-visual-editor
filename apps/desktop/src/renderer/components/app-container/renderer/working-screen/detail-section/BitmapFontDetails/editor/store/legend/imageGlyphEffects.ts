@@ -1,4 +1,6 @@
+import { blurGlyphPixels, outlineGlyphPixels } from '@snowb/export-core/compositor-wasm'
 import { getCanvasStyle } from '@snowb/font-core'
+
 import { getPatternImage } from './stores/styleSetterFactory'
 import type { StyleData } from './stores/styleStore'
 import type { CanvasSource } from './types'
@@ -89,93 +91,57 @@ export function scaleImageBicubic(raw: CanvasSource, scale: number): CanvasSourc
   return result
 }
 
-export function createStrokeMask(raw: CanvasSource, padding: number, width: number, height: number, strokeWidth: number, strokeType: number): OffscreenCanvas {
-  const mask = createImageCanvas(width, height)
-  const ctx = mask.getContext('2d', { willReadFrequently: true })
-  if (!ctx) return mask
-  ctx.drawImage(raw, padding, padding)
-  const original = ctx.getImageData(0, 0, width, height)
-  const outline = ctx.createImageData(width, height)
-  const outerRadius = strokeType === 2 ? 0 : Math.max(1, Math.ceil(strokeType === 1 ? strokeWidth / 2 : strokeWidth))
-  const innerRadius = strokeType === 0 ? 0 : Math.max(1, Math.ceil(strokeType === 1 ? strokeWidth / 2 : strokeWidth))
-  const alphaAt = (x: number, y: number): number =>
-    x < 0 || y < 0 || x >= width || y >= height ? 0 : original.data[(y * width + x) * 4 + 3]
-  const outerAlpha = new Uint8ClampedArray(width * height)
-  let filteredOutline = false
-
-  if (outerRadius > 0) {
-    const shadowCanvas = createImageCanvas(width, height)
-    const shadowCtx = shadowCanvas.getContext('2d', { willReadFrequently: true })
-    if (shadowCtx && 'filter' in shadowCtx) {
-      const directions = new Set<string>()
-      for (let angle = 0; angle < 360; angle += 22.5) {
-        const radians = angle * Math.PI / 180
-        const dx = Math.round(Math.cos(radians) * outerRadius)
-        const dy = Math.round(Math.sin(radians) * outerRadius)
-        if (dx === 0 && dy === 0) continue
-        directions.add(`${dx},${dy}`)
-      }
-      for (const direction of directions) {
-        const [dx, dy] = direction.split(',').map(Number)
-        shadowCtx.clearRect(0, 0, width, height)
-        shadowCtx.filter = `drop-shadow(${dx}px ${dy}px 0px #000)`
-        shadowCtx.drawImage(raw, padding, padding)
-        shadowCtx.filter = 'none'
-        const pixels = shadowCtx.getImageData(0, 0, width, height).data
-        for (let index = 0; index < outerAlpha.length; index++) {
-          const alpha = pixels[index * 4 + 3]
-          outerAlpha[index] = Math.max(outerAlpha[index], alpha)
-          if (alpha > original.data[index * 4 + 3]) filteredOutline = true
-        }
-      }
-    }
-  }
-
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      const center = alphaAt(x, y)
-      let outer = filteredOutline ? outerAlpha[y * width + x] : center
-      let inner = center
-      const radius = Math.max(filteredOutline ? 0 : outerRadius, innerRadius)
-      for (let dy = -radius; dy <= radius; dy++) {
-        for (let dx = -radius; dx <= radius; dx++) {
-          const distance = dx * dx + dy * dy
-          if (outerRadius && !filteredOutline && distance <= outerRadius * outerRadius) outer = Math.max(outer, alphaAt(x + dx, y + dy))
-          if (innerRadius && distance <= innerRadius * innerRadius) inner = Math.min(inner, alphaAt(x + dx, y + dy))
-        }
-      }
-      outline.data[(y * width + x) * 4 + 3] = Math.max(outer - center, center - inner)
-    }
-  }
-  ctx.clearRect(0, 0, width, height)
-  ctx.putImageData(outline, 0, 0)
-  return mask
+async function createEffectMask(raw: CanvasSource, amount: number, effect: 'outline' | 'shadow'): Promise<OffscreenCanvas> {
+  const sourceCtx = raw.getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null
+  if (!sourceCtx) throw new Error('Could not read glyph pixels for the effect')
+  const source = sourceCtx.getImageData(0, 0, raw.width, raw.height)
+  const result = await (effect === 'outline' ? outlineGlyphPixels : blurGlyphPixels)(
+    { pixels: new Uint8Array(source.data), width: raw.width, height: raw.height },
+    amount,
+  )
+  const canvas = createImageCanvas(result.width, result.height)
+  const context = canvas.getContext('2d')
+  if (!context) throw new Error('Could not create a glyph effect canvas')
+  const image = context.createImageData(result.width, result.height)
+  image.data.set(result.pixels)
+  context.putImageData(image, 0, 0)
+  return canvas
 }
 
-export function renderImageGlyphEffects(raw: CanvasSource, flags: number, style: StyleData, scale = 1, patterns?: { fill: ImageBitmap | null; stroke: ImageBitmap | null }): { canvas: CanvasSource; padding: number } {
+export function createStrokeMask(raw: CanvasSource, strokeWidth: number): Promise<OffscreenCanvas> {
+  return createEffectMask(raw, strokeWidth, 'outline')
+}
+
+export function createShadowMask(raw: CanvasSource, blur: number): Promise<OffscreenCanvas> {
+  return createEffectMask(raw, blur, 'shadow')
+}
+
+export async function renderImageGlyphEffects(raw: CanvasSource, flags: number, style: StyleData, scale = 1, patterns?: { fill: ImageBitmap | null; stroke: ImageBitmap | null }): Promise<{ canvas: CanvasSource; padding: number }> {
   const image = scaleImageBicubic(raw, scale)
   if (flags === 0) return { canvas: image, padding: 0 }
   const strokeWidth = flags & IMAGE_STROKE ? Math.max(0, style.stroke.width) : 0
   const shadow = flags & IMAGE_SHADOW ? style.shadow : null
-  const padding = Math.ceil(Math.max(strokeWidth, shadow ? shadow.blur * 2 + Math.max(Math.abs(shadow.offsetX), Math.abs(shadow.offsetY)) : 0))
+  const padding = Math.ceil(Math.max(strokeWidth, shadow ? Math.fround(Math.fround(Math.max(0, shadow.blur)) * 3) + Math.max(Math.abs(shadow.offsetX), Math.abs(shadow.offsetY)) : 0))
   const canvas = createImageCanvas(image.width + padding * 2, image.height + padding * 2)
   const ctx = canvas.getContext('2d')
   if (!ctx) return { canvas: image, padding: 0 }
 
   if (shadow) {
-    ctx.save()
-    ctx.shadowColor = shadow.color
-    ctx.shadowBlur = shadow.blur
-    ctx.shadowOffsetX = shadow.offsetX
-    ctx.shadowOffsetY = shadow.offsetY
-    ctx.drawImage(image, padding, padding)
-    ctx.restore()
-    ctx.clearRect(padding, padding, image.width, image.height)
+    const shadowBlur = Math.max(0, shadow.blur)
+    const shadowPadding = Math.ceil(Math.fround(Math.fround(shadowBlur) * 3))
+    const shadowLayer = await createShadowMask(image, shadowBlur)
+    const shadowCtx = shadowLayer.getContext('2d')
+    if (shadowCtx) {
+      shadowCtx.globalCompositeOperation = 'source-in'
+      shadowCtx.fillStyle = shadow.color
+      shadowCtx.fillRect(0, 0, shadowLayer.width, shadowLayer.height)
+      ctx.drawImage(shadowLayer, padding - shadowPadding + shadow.offsetX, padding - shadowPadding + shadow.offsetY)
+    }
   }
 
   let strokeLayer: OffscreenCanvas | null = null
   if (strokeWidth > 0) {
-    strokeLayer = createStrokeMask(image, padding, canvas.width, canvas.height, strokeWidth, style.stroke.strokeType)
+    strokeLayer = await createStrokeMask(image, strokeWidth)
     const strokeCtx = strokeLayer.getContext('2d')
     if (strokeCtx) {
       strokeCtx.globalCompositeOperation = 'source-in'
@@ -184,7 +150,7 @@ export function renderImageGlyphEffects(raw: CanvasSource, flags: number, style:
     }
   }
 
-  if (strokeLayer && style.stroke.strokeType === 0) ctx.drawImage(strokeLayer, 0, 0)
+  if (strokeLayer) ctx.drawImage(strokeLayer, padding - Math.ceil(strokeWidth), padding - Math.ceil(strokeWidth))
   ctx.drawImage(image, padding, padding)
 
   if (flags & IMAGE_FILL) {
@@ -201,8 +167,6 @@ export function renderImageGlyphEffects(raw: CanvasSource, flags: number, style:
       ctx.restore()
     }
   }
-
-  if (strokeLayer && style.stroke.strokeType !== 0) ctx.drawImage(strokeLayer, 0, 0)
 
   if (flags & IMAGE_INNER_SHADOW) applyWorkerInnerShadow(canvas, style.innerShadow)
   return { canvas, padding }

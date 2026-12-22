@@ -10,6 +10,10 @@ export interface PackedAtlas {
   positions: Array<{ index: number; x: number; y: number }>;
 }
 
+export interface OutlinedPixels extends AtlasSource {
+  padding: number;
+}
+
 interface CompositorExports extends WebAssembly.Exports {
   memory: WebAssembly.Memory;
   alloc: (length: number) => number;
@@ -19,6 +23,29 @@ interface CompositorExports extends WebAssembly.Exports {
     inputLength: number,
     resultPointer: number,
     resultLength: number
+  ) => number;
+  outline_rgba_packed: (
+    inputPointer: number,
+    inputLength: number,
+    width: number,
+    height: number,
+    outlineWidth: number,
+    outputPointer: number,
+    outputLength: number
+  ) => number;
+  blur_rgba_packed: CompositorExports['outline_rgba_packed'];
+  gradient_rgba_packed: (
+    inputPointer: number,
+    inputLength: number,
+    width: number,
+    height: number,
+    kind: number,
+    angle: number,
+    offsetsPointer: number,
+    offsetsLength: number,
+    index: number,
+    outputPointer: number,
+    outputLength: number
   ) => number;
 }
 
@@ -37,6 +64,129 @@ async function getWasm(): Promise<CompositorExports> {
       throw error;
     });
   return wasmPromise;
+}
+
+/** Stamps an upright glyph around a circular offset and returns its outer outline. */
+export async function outlineGlyphPixels(source: AtlasSource, outlineWidth: number): Promise<OutlinedPixels> {
+  return renderGlyphEffectPixels(source, outlineWidth, 'outline');
+}
+
+/** Returns a Gaussian blurred alpha mask with transparent padding. */
+export async function blurGlyphPixels(source: AtlasSource, blur: number): Promise<OutlinedPixels> {
+  return renderGlyphEffectPixels(source, blur, 'blur');
+}
+
+/** Generates a white alpha mask for one composite gradient stop. */
+export async function gradientGlyphPixels(
+  source: AtlasSource,
+  kind: number,
+  angle: number,
+  offsets: number[],
+  index: number
+): Promise<AtlasSource> {
+  if (
+    !Number.isInteger(source.width) ||
+    !Number.isInteger(source.height) ||
+    source.width < 1 ||
+    source.height < 1 ||
+    source.width > 4096 ||
+    source.height > 4096 ||
+    source.pixels.length !== source.width * source.height * 4 ||
+    (kind !== 0 && kind !== 1) ||
+    !Number.isFinite(angle) ||
+    offsets.length < 1 ||
+    offsets.length > 256 ||
+    !Number.isInteger(index) ||
+    index < 0 ||
+    index >= offsets.length ||
+    offsets.some(
+      (offset, position) =>
+        !Number.isFinite(offset) || offset < 0 || offset > 1 || (position > 0 && offset < offsets[position - 1])
+    )
+  )
+    throw new RangeError('Invalid composite gradient');
+  const stops = new Float32Array(offsets);
+  const wasm = await getWasm();
+  const inputLength = source.pixels.length;
+  const offsetsLength = stops.byteLength;
+  const inputPointer = wasm.alloc(inputLength);
+  const offsetsPointer = wasm.alloc(offsetsLength);
+  const outputPointer = wasm.alloc(inputLength);
+  try {
+    const memory = new Uint8Array(wasm.memory.buffer);
+    memory.set(source.pixels, inputPointer);
+    memory.set(new Uint8Array(stops.buffer), offsetsPointer);
+    const status = wasm.gradient_rgba_packed(
+      inputPointer,
+      inputLength,
+      source.width,
+      source.height,
+      kind,
+      Math.fround(angle),
+      offsetsPointer,
+      stops.length,
+      index,
+      outputPointer,
+      inputLength
+    );
+    if (status !== 0) throw new Error(`Composite gradient generation failed (${status})`);
+    return {
+      pixels: new Uint8Array(wasm.memory.buffer, outputPointer, inputLength).slice(),
+      width: source.width,
+      height: source.height
+    };
+  } finally {
+    wasm.dealloc(outputPointer, inputLength);
+    wasm.dealloc(offsetsPointer, offsetsLength);
+    wasm.dealloc(inputPointer, inputLength);
+  }
+}
+
+async function renderGlyphEffectPixels(
+  source: AtlasSource,
+  amount: number,
+  effect: 'outline' | 'blur'
+): Promise<OutlinedPixels> {
+  if (
+    !Number.isInteger(source.width) ||
+    !Number.isInteger(source.height) ||
+    source.width < 1 ||
+    source.height < 1 ||
+    source.width > 4096 ||
+    source.height > 4096 ||
+    source.pixels.length !== source.width * source.height * 4 ||
+    !Number.isFinite(amount) ||
+    amount < 0 ||
+    amount > 1024
+  )
+    throw new RangeError('Invalid glyph effect source or amount');
+  const radius = Math.fround(amount);
+  const padding = Math.ceil(effect === 'blur' ? Math.fround(radius * 3) : radius);
+  const width = source.width + padding * 2;
+  const height = source.height + padding * 2;
+  if (width > 4096 || height > 4096) throw new RangeError('Glyph effect is too large');
+  const outputLength = width * height * 4;
+  const wasm = await getWasm();
+  const inputPointer = wasm.alloc(source.pixels.length);
+  const outputPointer = wasm.alloc(outputLength);
+  try {
+    new Uint8Array(wasm.memory.buffer).set(source.pixels, inputPointer);
+    const render = effect === 'blur' ? wasm.blur_rgba_packed : wasm.outline_rgba_packed;
+    const status = render(
+      inputPointer,
+      source.pixels.length,
+      source.width,
+      source.height,
+      radius,
+      outputPointer,
+      outputLength
+    );
+    if (status !== 0) throw new Error(`Glyph effect generation failed (${status})`);
+    return { pixels: new Uint8Array(wasm.memory.buffer, outputPointer, outputLength).slice(), width, height, padding };
+  } finally {
+    wasm.dealloc(outputPointer, outputLength);
+    wasm.dealloc(inputPointer, source.pixels.length);
+  }
 }
 
 /** Packs the sources and composes one atlas in a single Rust call. */

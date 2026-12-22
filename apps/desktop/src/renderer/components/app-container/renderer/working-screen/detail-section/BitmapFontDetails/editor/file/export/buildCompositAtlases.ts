@@ -1,4 +1,5 @@
 import { CompositeGlyphEffect, CompositeGlyphLayer, type ExportProjectData } from '@snowb/export-core';
+import { gradientGlyphPixels } from '@snowb/export-core/compositor-wasm';
 import { getCanvasStyle } from '@snowb/font-core';
 import { type FillRenderConfig, getFontGlyphs } from '@snowb/font-renderer';
 import { createStyleConfig, toGlyphRenderConfig } from 'src/store/legend/actions/packingActions';
@@ -6,6 +7,7 @@ import { ATLAS_PADDING } from 'src/store/legend/atlasLimits';
 import { getAtlasNames, getAtlasPageByLetter, type GlyphGroup } from 'src/store/legend/glyphGroups';
 import { getGlyphList } from 'src/store/legend/glyphStore';
 import {
+  createShadowMask,
   createStrokeMask,
   IMAGE_FILL,
   IMAGE_INNER_SHADOW,
@@ -72,7 +74,6 @@ function pushSprite(sprites: Sprite[], index: SpriteIndex, sprite: Sprite): numb
 }
 
 const white = 'rgba(255,255,255,1)';
-const transparent = 'rgba(255,255,255,0)';
 
 function maskFrom(source: CanvasSource): OffscreenCanvas {
   const canvas = new OffscreenCanvas(source.width, source.height);
@@ -91,24 +92,27 @@ function crop(source: CanvasSource, x: number, y: number, width: number, height:
   return canvas;
 }
 
-export function gradientLayer(mask: CanvasSource, fill: FillRenderConfig, index: number): OffscreenCanvas {
+export async function gradientLayer(
+  mask: CanvasSource,
+  fill: FillRenderConfig,
+  index: number
+): Promise<OffscreenCanvas> {
   const canvas = new OffscreenCanvas(mask.width, mask.height);
-  const ctx = canvas.getContext('2d')!;
-  ctx.drawImage(mask, 0, 0);
-  const stops = fill.gradient.palette;
-  const base = Math.floor((stops.length - 1) / 2);
-  if (index === base) return maskFrom(mask);
-  const palette = stops.map((stop, stopIndex) => ({
-    offset: stop.offset,
-    color: (index > base ? stopIndex >= index : stopIndex <= index) ? white : transparent
-  }));
-  ctx.globalCompositeOperation = 'destination-in';
-  ctx.fillStyle = getCanvasStyle(ctx, 0, 0, canvas.width, canvas.height, {
-    ...fill,
-    type: 1,
-    gradient: { ...fill.gradient, palette }
-  });
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  const source = mask.getContext('2d', { willReadFrequently: true }) as
+    CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
+  const context = canvas.getContext('2d');
+  if (!source || !context) throw new Error('Could not read composite gradient mask');
+  const pixels = new Uint8Array(source.getImageData(0, 0, mask.width, mask.height).data);
+  const result = await gradientGlyphPixels(
+    { pixels, width: mask.width, height: mask.height },
+    fill.gradient.type,
+    fill.gradient.angle,
+    fill.gradient.palette.map((stop) => stop.offset),
+    index
+  );
+  const image = context.createImageData(mask.width, mask.height);
+  image.data.set(result.pixels);
+  context.putImageData(image, 0, 0);
   return canvas;
 }
 
@@ -116,31 +120,13 @@ function queueGradientLayer(
   mask: CanvasSource,
   fill: FillRenderConfig,
   index: number,
-  pending: Promise<void>[],
-  parallel: boolean
+  pending: Promise<void>[]
 ): OffscreenCanvas {
-  if (!parallel) return gradientLayer(mask, fill, index);
   const canvas = new OffscreenCanvas(mask.width, mask.height);
-  const base = Math.floor((fill.gradient.palette.length - 1) / 2);
-  if (index === base) return maskFrom(mask);
-  const gradient = {
-    type: fill.gradient.type,
-    angle: fill.gradient.angle,
-    offsets: fill.gradient.palette.map((stop) => stop.offset),
-    index,
-    base
-  };
   pending.push(
-    renderCompositMask(mask, 'gradient', 0, 0, 0, gradient)
-      .then((bitmap) => {
-        if (bitmap) {
-          canvas.getContext('2d')!.drawImage(bitmap, 0, 0);
-          bitmap.close();
-        } else canvas.getContext('2d')!.drawImage(gradientLayer(mask, fill, index), 0, 0);
-      })
-      .catch(() => {
-        canvas.getContext('2d')!.drawImage(gradientLayer(mask, fill, index), 0, 0);
-      })
+    gradientLayer(mask, fill, index).then((layer) => {
+      canvas.getContext('2d')!.drawImage(layer, 0, 0);
+    })
   );
   return canvas;
 }
@@ -246,8 +232,7 @@ function addFillLayers(
   page: number,
   xOffset: number,
   yOffset: number,
-  pending: Promise<void>[],
-  parallel: boolean
+  pending: Promise<void>[]
 ): CompositeGlyphLayer[] {
   const added: CompositeGlyphLayer[] = [];
   const stops = fill.type === 1 ? fill.gradient.palette : [];
@@ -267,7 +252,7 @@ function addFillLayers(
     const color = fill.type === 1 ? stops[index].color : fill.type === 2 ? undefined : fill.color;
     const canvas =
       fill.type === 1
-        ? queueGradientLayer(mask, fill, index, pending, parallel)
+        ? queueGradientLayer(mask, fill, index, pending)
         : fill.type === 2
           ? imageLayer(mask, fill, effect === CompositeGlyphEffect.Fill ? 'fill' : 'stroke')
           : mask;
@@ -354,13 +339,13 @@ export async function buildCompositAtlases(
     level.glyphList.map(() => new Map<CompositeGlyphEffect, CompositeGlyphLayer[]>())
   );
 
-  levels.forEach((level, levelIndex) => {
+  for (const [levelIndex, level] of levels.entries()) {
     const size = level.outputFont?.size ?? level.style.font.size;
     const scale = size / baseSize;
     const imageStyle = scaleImageEffectStyle(styleStore$.style.get(), scale);
     const textRenders = new Map<string, ReturnType<typeof renderTextMasks>>();
-    level.glyphList.forEach((glyph, glyphIndex) => {
-      if (!glyph.width || !glyph.height) return;
+    for (const [glyphIndex, glyph] of level.glyphList.entries()) {
+      if (!glyph.width || !glyph.height) continue;
       const page = pageByLetter.get(glyph.letter) ?? 0;
       const group = groups.find((item) => item.text.includes(glyph.letter));
       const config = toGlyphRenderConfig(createStyleConfig(group, scale));
@@ -392,18 +377,9 @@ export async function buildCompositAtlases(
           })
         });
         imageLayer = sprites[sprite].layer;
-        if (image.effectFlags & IMAGE_STROKE) {
-          const radius = Math.max(1, Math.ceil(imageStyle.stroke.width));
-          strokeMask = maskFrom(
-            createStrokeMask(
-              source,
-              radius,
-              source.width + radius * 2,
-              source.height + radius * 2,
-              imageStyle.stroke.width,
-              imageStyle.stroke.strokeType
-            )
-          );
+        if (image.effectFlags & IMAGE_STROKE && imageStyle.stroke.width > 0) {
+          const radius = Math.ceil(imageStyle.stroke.width);
+          strokeMask = maskFrom(await createStrokeMask(source, imageStyle.stroke.width));
           strokeX = fillX - radius;
           strokeY = fillY - radius;
         }
@@ -422,7 +398,7 @@ export async function buildCompositAtlases(
           textRenders.set(groupKey, rendered);
         }
         const fill = extractTextMask(glyph.letter, rendered.fill);
-        if (!fill) return;
+        if (!fill) continue;
         fillMask = fill.canvas;
         fillX = glyph.trimOffsetLeft - fill.trimOffsetLeft;
         fillY = glyph.trimOffsetTop - fill.trimOffsetTop;
@@ -435,7 +411,7 @@ export async function buildCompositAtlases(
           }
         }
       }
-      if (!fillMask) return;
+      if (!fillMask) continue;
       if (strokeMask) fillOutlineInterior(strokeMask, fillMask, fillX - strokeX, fillY - strokeY);
       const effects = glyphEffects[levelIndex][glyphIndex];
       const shadow = image ? imageStyle.shadow : config.shadow;
@@ -445,8 +421,14 @@ export async function buildCompositAtlases(
           [shadowFill, fillX, fillY],
           ...(strokeMask ? [[strokeMask, strokeX, strokeY]] : [])
         ] as Array<[CanvasSource, number, number]>) {
-          const canvas = shadow.blur > 0 ? queueBlurMask(mask, shadow.blur, pendingMaskRenders, parallel) : mask;
-          const radius = shadow.blur > 0 ? Math.ceil(shadow.blur * 3) : 0;
+          const canvas =
+            shadow.blur > 0
+              ? image
+                ? await createShadowMask(mask, shadow.blur)
+                : queueBlurMask(mask, shadow.blur, pendingMaskRenders, parallel)
+              : mask;
+          const radius =
+            shadow.blur > 0 ? Math.ceil(image ? Math.fround(Math.fround(shadow.blur) * 3) : shadow.blur * 3) : 0;
           let sprite = shadow.blur > 0 ? -1 : findSprite(spriteIndex, mask, page);
           if (sprite < 0) {
             sprite = sprites.length;
@@ -489,8 +471,7 @@ export async function buildCompositAtlases(
               page,
               strokeX,
               strokeY,
-              pendingMaskRenders,
-              parallel
+              pendingMaskRenders
             )
           : [];
       appendEffectLayers(effects, CompositeGlyphEffect.Stroke, strokeLayers);
@@ -506,8 +487,7 @@ export async function buildCompositAtlases(
           page,
           fillX,
           fillY,
-          pendingMaskRenders,
-          parallel
+          pendingMaskRenders
         );
         appendEffectLayers(effects, CompositeGlyphEffect.Fill, fillLayers);
       }
@@ -538,8 +518,8 @@ export async function buildCompositAtlases(
         setTint(tints, CompositeGlyphEffect.InnerShadow, sprite, inner.color);
         appendEffectLayers(effects, CompositeGlyphEffect.InnerShadow, [sprites[sprite].layer]);
       }
-    });
-  });
+    }
+  }
 
   await Promise.all(pendingMaskRenders);
 

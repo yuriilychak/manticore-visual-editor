@@ -1,14 +1,12 @@
 import type { CanvasSource } from 'src/store/legend/types'
 
-type Kind = 'blur' | 'innerShadow' | 'gradient'
-type GradientJob = { type: number; angle: number; offsets: number[]; index: number; base: number }
+type Kind = 'blur' | 'innerShadow'
 type Job = {
   source: CanvasSource
   kind: Kind
   blur: number
   offsetX: number
   offsetY: number
-  gradient?: GradientJob
   resolve: (bitmap: ImageBitmap) => void
   reject: (error: Error) => void
 }
@@ -43,7 +41,7 @@ function drain(): void {
         return
       }
       try {
-        slot.worker.postMessage({ id: ++nextId, source, kind: job.kind, blur: job.blur, offsetX: job.offsetX, offsetY: job.offsetY, gradient: job.gradient }, [source])
+        slot.worker.postMessage({ id: ++nextId, source, kind: job.kind, blur: job.blur, offsetX: job.offsetX, offsetY: job.offsetY }, [source])
       } catch (error) {
         source.close()
         failPool(error instanceof Error ? error : new Error(String(error)))
@@ -90,10 +88,10 @@ function ensurePool(): Promise<boolean> {
   return poolPromise
 }
 
-export async function renderCompositMask(source: CanvasSource, kind: Kind, blur: number, offsetX = 0, offsetY = 0, gradient?: GradientJob): Promise<ImageBitmap | null> {
+export async function renderCompositMask(source: CanvasSource, kind: Kind, blur: number, offsetX = 0, offsetY = 0): Promise<ImageBitmap | null> {
   if (unavailable || !await ensurePool() || unavailable) return null
   return new Promise<ImageBitmap>((resolve, reject) => {
-    queue.push({ source, kind, blur, offsetX, offsetY, gradient, resolve, reject })
+    queue.push({ source, kind, blur, offsetX, offsetY, resolve, reject })
     drain()
   })
 }

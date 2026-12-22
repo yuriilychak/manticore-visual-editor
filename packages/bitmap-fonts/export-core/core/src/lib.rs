@@ -1,3 +1,11 @@
+mod gradient;
+mod outline;
+mod shadow;
+
+use gradient::gradient_rgba;
+use outline::outline_rgba;
+use shadow::blur_rgba;
+
 struct Source<'a> {
     pixels: &'a [u8],
     width: usize,
@@ -170,6 +178,101 @@ pub unsafe extern "C" fn pack_compose_packed(
     result[4..8].copy_from_slice(&(output.len() as u32).to_le_bytes());
     result[8..12].copy_from_slice(&(atlas.size as u32).to_le_bytes());
     std::mem::forget(output);
+    0
+}
+
+/// Renders a separate RGBA outline from glyph pixels into a caller-owned output buffer.
+/// The source is placed at ceil(outline_width) pixels from each edge.
+/// Returns 0 on success or 2 for invalid dimensions, style, or buffers.
+/// # Safety
+/// `input_pointer` addresses `input_length` bytes and `output_pointer` addresses `output_length` bytes.
+#[no_mangle]
+pub unsafe extern "C" fn outline_rgba_packed(
+    input_pointer: *const u8,
+    input_length: usize,
+    width: usize,
+    height: usize,
+    outline_width: f32,
+    output_pointer: *mut u8,
+    output_length: usize,
+) -> i32 {
+    if input_pointer.is_null() || output_pointer.is_null() {
+        return 2;
+    }
+    let input = std::slice::from_raw_parts(input_pointer, input_length);
+    let Some(outline) = outline_rgba(input, width, height, outline_width) else {
+        return 2;
+    };
+    if outline.len() != output_length {
+        return 2;
+    }
+    std::slice::from_raw_parts_mut(output_pointer, output_length).copy_from_slice(&outline);
+    0
+}
+
+/// Blurs source alpha into a caller-owned, padded RGBA buffer.
+/// # Safety
+/// `input_pointer` addresses `input_length` bytes and `output_pointer` addresses `output_length` bytes.
+#[no_mangle]
+pub unsafe extern "C" fn blur_rgba_packed(
+    input_pointer: *const u8,
+    input_length: usize,
+    width: usize,
+    height: usize,
+    blur: f32,
+    output_pointer: *mut u8,
+    output_length: usize,
+) -> i32 {
+    if input_pointer.is_null() || output_pointer.is_null() {
+        return 2;
+    }
+    let input = std::slice::from_raw_parts(input_pointer, input_length);
+    let Some(shadow) = blur_rgba(input, width, height, blur) else {
+        return 2;
+    };
+    if shadow.len() != output_length {
+        return 2;
+    }
+    std::slice::from_raw_parts_mut(output_pointer, output_length).copy_from_slice(&shadow);
+    0
+}
+
+/// Renders one composite gradient level into a caller-owned RGBA buffer.
+/// # Safety
+/// The input, stop, and output pointers address their declared lengths.
+#[no_mangle]
+pub unsafe extern "C" fn gradient_rgba_packed(
+    input_pointer: *const u8,
+    input_length: usize,
+    width: usize,
+    height: usize,
+    kind: u32,
+    angle: f32,
+    offsets_pointer: *const u8,
+    offsets_length: usize,
+    index: usize,
+    output_pointer: *mut u8,
+    output_length: usize,
+) -> i32 {
+    if input_pointer.is_null() || offsets_pointer.is_null() || output_pointer.is_null() {
+        return 2;
+    }
+    let input = std::slice::from_raw_parts(input_pointer, input_length);
+    if !(1..=256).contains(&offsets_length) {
+        return 2;
+    }
+    let offset_bytes = std::slice::from_raw_parts(offsets_pointer, offsets_length * 4);
+    let offsets: Vec<f32> = offset_bytes
+        .chunks_exact(4)
+        .map(|bytes| f32::from_le_bytes(bytes.try_into().unwrap()))
+        .collect();
+    let Some(gradient) = gradient_rgba(input, width, height, kind, angle, &offsets, index) else {
+        return 2;
+    };
+    if gradient.len() != output_length {
+        return 2;
+    }
+    std::slice::from_raw_parts_mut(output_pointer, output_length).copy_from_slice(&gradient);
     0
 }
 

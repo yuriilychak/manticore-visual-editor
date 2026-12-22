@@ -11,12 +11,12 @@ interface Request {
   strokePattern: ImageBitmap | null
 }
 
-self.onmessage = ({ data }: MessageEvent<Request>) => {
+self.onmessage = async ({ data }: MessageEvent<Request>) => {
   const { id, source, flags, scale, style, fillPattern, strokePattern } = data
   try {
     const raw = new OffscreenCanvas(source.width, source.height)
     raw.getContext('2d', { willReadFrequently: true })!.drawImage(source, 0, 0)
-    const result = renderImageGlyphEffects(raw, flags, style as StyleData, scale, {
+    const result = await renderImageGlyphEffects(raw, flags, style as StyleData, scale, {
       fill: fillPattern,
       stroke: strokePattern,
     })

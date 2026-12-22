@@ -1,6 +1,7 @@
 import { expect, jest, test } from '@jest/globals';
 import { createCanvas } from '@napi-rs/canvas';
 import { CompositeGlyphEffect, type ExportGlyphData, type ExportProjectData } from '@snowb/export-core';
+import { gradientGlyphPixels } from '@snowb/export-core/compositor-wasm';
 import { getFontGlyphs } from '@snowb/font-renderer';
 import { TextDecoder, TextEncoder } from 'node:util';
 
@@ -11,6 +12,7 @@ import {
 import { createGlyphGroup } from '../BitmapFontDetails/editor/store/legend/glyphGroups';
 import { getGlyphList } from '../BitmapFontDetails/editor/store/legend/glyphStore';
 import {
+  createShadowMask,
   createStrokeMask,
   scaleImageBicubic,
   scaleImageEffectStyle
@@ -21,15 +23,27 @@ Object.defineProperty(globalThis, 'TextEncoder', { value: TextEncoder, configura
 Object.defineProperty(globalThis, 'TextDecoder', { value: TextDecoder, configurable: true });
 
 const glyphLayers = (glyph: ExportGlyphData) =>
-  Array.from(glyph.effects ?? [], ([effect, layers]) => layers.map((layer) => ({ ...layer, effect }))).flat();
+  Array.from(glyph.effects ?? [], ([effect, layers]) =>
+    layers.map((layer) => ({ ...layer.toObject(), effect }))
+  ).flat();
 jest.mock('../BitmapFontDetails/editor/store/legend/actions/packingActions', () => ({
   createStyleConfig: jest.fn(),
   toGlyphRenderConfig: jest.fn()
 }));
 jest.mock('@snowb/font-renderer', () => ({ getFontGlyphs: jest.fn() }));
+jest.mock('@snowb/export-core/compositor-wasm', () => ({
+  gradientGlyphPixels: jest.fn(async (source: { pixels: Uint8Array; width: number; height: number }) => {
+    const pixels = new Uint8Array(source.pixels.length);
+    for (let offset = 0; offset < pixels.length; offset += 4) {
+      pixels.set([255, 255, 255, source.pixels[offset + 3]], offset);
+    }
+    return { pixels, width: source.width, height: source.height };
+  })
+}));
 jest.mock('src/store/legend/glyphStore', () => ({ getGlyphList: jest.fn(() => []) }));
 jest.mock('src/store/legend/imageGlyphEffects', () => ({
   createStrokeMask: jest.fn(),
+  createShadowMask: jest.fn(),
   IMAGE_FILL: 1,
   IMAGE_STROKE: 2,
   IMAGE_SHADOW: 4,
@@ -41,6 +55,31 @@ jest.mock('src/store/legend/projectStore', () => ({ projectStore$: { current: { 
 jest.mock('src/store/legend/stores/styleStore', () => ({ styleStore$: { style: { get: () => ({}) } } }));
 jest.mock('src/store/legend/stores/styleSetterFactory', () => ({ getPatternImage: jest.fn() }));
 jest.mock('../BitmapFontDetails/editor/utils/canvasComposition', () => ({
+  packAtlasPage: async (
+    items: Array<{
+      source: { pixels: Uint8Array; width: number; height: number };
+      width: number;
+      height: number;
+    }>
+  ) => {
+    const size = Math.max(
+      1,
+      items.reduce((sum, item) => sum + item.width + 4, 0),
+      ...items.map((item) => item.height + 4)
+    );
+    const atlas = createCanvas(size, size);
+    const context = atlas.getContext('2d');
+    let x = 2;
+    const positions = items.map((item, index) => {
+      const image = context.createImageData(item.width, item.height);
+      image.data.set(item.source.pixels);
+      context.putImageData(image, x, 2);
+      const position = { index, x: x - 2, y: 0 };
+      x += item.width + 4;
+      return position;
+    });
+    return { atlas, size, positions };
+  },
   composeCanvas: async (
     width: number,
     height: number,
@@ -91,7 +130,7 @@ function whiteMask(size: number) {
   return canvas;
 }
 
-test('three gradient stops use a solid middle layer and opposite alpha ramps', async () => {
+test('three gradient levels send geometry and stop indices to Rust', async () => {
   const { gradientLayer } = await import('../BitmapFontDetails/editor/file/export/buildCompositAtlases');
   const fill = {
     type: 1,
@@ -107,15 +146,20 @@ test('three gradient stops use a solid middle layer and opposite alpha ramps', a
     },
     patternTexture: { repetition: 'repeat', scale: 1 }
   };
-  const layers = [0, 1, 2].map((index) => gradientLayer(whiteMask(16) as unknown as HTMLCanvasElement, fill, index));
+  const layers = await Promise.all(
+    [0, 1, 2].map((index) => gradientLayer(whiteMask(16) as unknown as HTMLCanvasElement, fill, index))
+  );
   const alpha = (layer: number, x: number) => layers[layer].getContext('2d')!.getImageData(x, 8, 1, 1).data[3];
+  expect(
+    jest.mocked(gradientGlyphPixels).mock.calls.map(([, kind, angle, offsets, index]) => [kind, angle, offsets, index])
+  ).toEqual([
+    [0, 0, [0, 0.5, 1], 0],
+    [0, 0, [0, 0.5, 1], 1],
+    [0, 0, [0, 0.5, 1], 2]
+  ]);
   expect(alpha(1, 1)).toBe(255);
-  expect(alpha(1, 8)).toBe(255);
-  expect(alpha(1, 14)).toBe(255);
-  expect(alpha(0, 1)).toBeGreaterThan(alpha(0, 8));
-  expect(alpha(0, 8)).toBeGreaterThanOrEqual(alpha(0, 14));
-  expect(alpha(2, 14)).toBeGreaterThan(alpha(2, 8));
-  expect(alpha(2, 8)).toBeGreaterThanOrEqual(alpha(2, 1));
+  expect(alpha(0, 8)).toBe(255);
+  expect(alpha(2, 14)).toBe(255);
   for (const layer of layers) {
     const pixels = layer.getContext('2d')!.getImageData(0, 8, 16, 1).data;
     const index = Array.from({ length: 16 }, (_, x) => x).find((x) => pixels[x * 4 + 3] > 128)!;
@@ -217,7 +261,7 @@ test('baked atlas uses the same image glyph layers', async () => {
   expect(glyph.effects).toBeUndefined();
   const pixel = (
     result.atlas.getContext('2d') as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D
-  ).getImageData(glyph.x, glyph.y, 1, 1).data;
+  ).getImageData(glyph.x + result.levels[0].layout.padding, glyph.y + result.levels[0].layout.padding, 1, 1).data;
   expect(Array.from(pixel)).toEqual([239, 0, 0, 255]);
 });
 
@@ -424,7 +468,7 @@ test('image outline and its shadow contain an opaque white glyph interior', asyn
       { type: 'image', letter: '★', selected: true, rawSource: source, scale: 1, effectFlags: 2 | 4 }
     ] as never);
   jest.mocked(scaleImageBicubic).mockImplementation((canvas) => canvas);
-  jest.mocked(createStrokeMask).mockReturnValue(border as never);
+  jest.mocked(createStrokeMask).mockResolvedValue(border as never);
   jest.mocked(scaleImageEffectStyle).mockReturnValue({
     stroke: { type: 0, color: '#00f', width: 1, strokeType: 0 },
     shadow: { color: '#000', blur: 0, offsetX: 0, offsetY: 0 }
@@ -450,6 +494,35 @@ test('image outline and its shadow contain an opaque white glyph interior', asyn
     result.atlas.getContext('2d') as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D
   ).getImageData(outline.x + 3, outline.y + 3, 1, 1).data;
   expect(pixel).toEqual(new Uint8ClampedArray([255, 255, 255, 255]));
+});
+
+test('image shadow blur uses the Rust mask path during composite export', async () => {
+  const { buildCompositAtlases } = await import('../BitmapFontDetails/editor/file/export/buildCompositAtlases');
+  const source = whiteMask(4);
+  jest
+    .mocked(getGlyphList)
+    .mockReturnValue([
+      { type: 'image', letter: '★', selected: true, rawSource: source, scale: 1, effectFlags: 4 }
+    ] as never);
+  jest.mocked(scaleImageBicubic).mockImplementation((canvas) => canvas);
+  jest.mocked(createShadowMask).mockResolvedValue(whiteMask(10) as never);
+  jest.mocked(scaleImageEffectStyle).mockReturnValue({
+    shadow: { color: '#000', blur: 1, offsetX: 2, offsetY: 0 }
+  } as never);
+  const level = {
+    outputFont: { size: 72, lineHeight: 90 },
+    style: { font: { size: 72 } },
+    layout: { page: 1, padding: 0, spacing: 1 },
+    glyphList: [{ letter: '★', width: 4, height: 4 }],
+    packCanvases: []
+  } as unknown as ExportProjectData;
+  const result = await buildCompositAtlases([level], [createGlyphGroup('Latin', '★')], 72);
+  expect(createShadowMask).toHaveBeenCalledWith(expect.anything(), 1);
+  const shadow = glyphLayers(result.levels[0].glyphList[0]).find(
+    (layer) => layer.effect === CompositeGlyphEffect.Shadow
+  )!;
+  expect(shadow.width).toBe(10);
+  expect(shadow.xOffset).toBe(-1);
 });
 
 test('text outline keeps a filled interior and draws before the fill', async () => {
