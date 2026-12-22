@@ -5,6 +5,7 @@ import Box from '@mui/material/Box';
 import LeftBar from '../LeftBar';
 import RightBar from '../RightBar';
 import WorkSpace from '../WorkSpace';
+
 import LoadingLayout from './LoadingLayout';
 
 type WrapProps = {
