@@ -1,4 +1,6 @@
 import { packGlyphPixels, unpackGlyphPixels, type PackedGlyphPixels } from './packedGlyphPixels';
+import { writeRuntimeFont, type RuntimeFont, type RuntimeFontBinaries } from './runtimeBinary';
+import type { ExportGlyphData, ExportProjectData } from './type';
 
 export { packGlyphPixels, unpackGlyphPixels } from './packedGlyphPixels';
 export type { PackedGlyphPixels } from './packedGlyphPixels';
@@ -14,16 +16,102 @@ export interface PackedAtlas {
   positions: Array<{ index: number; x: number; y: number }>;
 }
 
+export interface BakedGlyphAtlas {
+  atlas: PackedGlyphPixels;
+  placements: Array<{
+    glyphId: number;
+    x: number;
+    y: number;
+    xOffset: number;
+    yOffset: number;
+    width: number;
+    height: number;
+  }>;
+}
+
+export interface BakedGlyphLevelAtlas {
+  atlas: PackedGlyphPixels;
+  placements: Array<BakedGlyphAtlas['placements'][number] & { level: number }>;
+}
+
 interface CompositorExports extends WebAssembly.Exports {
   memory: WebAssembly.Memory;
   alloc: (length: number) => number;
   dealloc: (pointer: number, length: number) => void;
+  calculate_runtime_metrics_packed: (
+    inputPointer: number,
+    inputLength: number,
+    outputPointer: number,
+    outputLength: number
+  ) => number;
+  combine_runtime_kerning_packed: CompositorExports['calculate_runtime_metrics_packed'];
+  write_runtime_font_packed: (
+    inputPointer: number,
+    inputLength: number,
+    resultPointer: number,
+    resultLength: number
+  ) => number;
+  bake_composite_glyphs_packed: CompositorExports['write_runtime_font_packed'];
+  scale_image_raster_packed: (
+    inputPointer: number,
+    inputLength: number,
+    factor: number,
+    resultPointer: number,
+    resultLength: number
+  ) => number;
+  create_basic_glyph_binary_packed: (
+    inputPointer: number,
+    inputLength: number,
+    glyphId: number,
+    resultPointer: number,
+    resultLength: number
+  ) => number;
+  build_glyph_binary_packed: (
+    inputPointer: number,
+    inputLength: number,
+    resultPointer: number,
+    resultLength: number
+  ) => number;
+  validate_glyph_binary_packed: (inputPointer: number, inputLength: number) => number;
+  extract_baked_glyph_packed: (
+    inputPointer: number,
+    inputLength: number,
+    level: number,
+    resultPointer: number,
+    resultLength: number
+  ) => number;
+  extract_preview_draw_list_packed: (
+    inputPointer: number,
+    inputLength: number,
+    resultPointer: number,
+    resultLength: number
+  ) => number;
+  apply_glyph_changes_packed: (
+    inputPointer: number,
+    inputLength: number,
+    resultPointer: number,
+    resultLength: number
+  ) => number;
+  pack_baked_glyph_levels_packed: (
+    inputPointer: number,
+    inputLength: number,
+    resultPointer: number,
+    resultLength: number
+  ) => number;
   pack_compose_packed: (
     inputPointer: number,
     inputLength: number,
     resultPointer: number,
     resultLength: number
   ) => number;
+  pack_compose_with_padding_packed: (
+    inputPointer: number,
+    inputLength: number,
+    padding: number,
+    resultPointer: number,
+    resultLength: number
+  ) => number;
+  pack_baked_glyphs_packed: CompositorExports['pack_compose_packed'];
   outline_rgba_packed: (
     inputPointer: number,
     inputLength: number,
@@ -34,6 +122,44 @@ interface CompositorExports extends WebAssembly.Exports {
     outputLength: number
   ) => number;
   blur_rgba_packed: CompositorExports['outline_rgba_packed'];
+  blur_composite_mask_packed: CompositorExports['outline_rgba_packed'];
+  inner_shadow_rgba_packed: (
+    inputPointer: number,
+    inputLength: number,
+    width: number,
+    height: number,
+    blur: number,
+    offsetX: number,
+    offsetY: number,
+    outputPointer: number,
+    outputLength: number
+  ) => number;
+  apply_inner_shadow_rgba_packed: (
+    inputPointer: number,
+    inputLength: number,
+    width: number,
+    height: number,
+    blur: number,
+    offsetX: number,
+    offsetY: number,
+    color: number,
+    outputPointer: number,
+    outputLength: number
+  ) => number;
+  fill_pattern_rgba_packed: (
+    maskPointer: number,
+    maskLength: number,
+    width: number,
+    height: number,
+    patternPointer: number,
+    patternLength: number,
+    patternWidth: number,
+    patternHeight: number,
+    scale: number,
+    repetition: number,
+    outputPointer: number,
+    outputLength: number
+  ) => number;
   gradient_rgba_packed: (
     inputPointer: number,
     inputLength: number,
@@ -50,6 +176,20 @@ interface CompositorExports extends WebAssembly.Exports {
 }
 
 const WASM_URL = new URL('../core/target/wasm32-unknown-unknown/release/bitmap_font_compositor.wasm', import.meta.url);
+const RUNTIME_METRIC_FIELDS = [
+  'width',
+  'height',
+  'font width',
+  'trim left',
+  'trim top',
+  'glyph advance adjustment',
+  'glyph x adjustment',
+  'glyph y adjustment',
+  'group y offset',
+  'global advance adjustment',
+  'global x adjustment',
+  'global y adjustment'
+] as const;
 let wasmPromise: Promise<CompositorExports> | null = null;
 
 async function getWasm(): Promise<CompositorExports> {
@@ -66,6 +206,956 @@ async function getWasm(): Promise<CompositorExports> {
   return wasmPromise;
 }
 
+/** Scales a basic RGBA image in Rust and returns another packed raster. */
+export async function scaleImageRaster(source: PackedGlyphPixels, factor: number): Promise<PackedGlyphPixels> {
+  const input = unpackGlyphPixels(source);
+  if (
+    !Number.isFinite(factor) ||
+    factor <= 0 ||
+    input.width < 1 ||
+    input.height < 1 ||
+    input.width > 4096 ||
+    input.height > 4096
+  )
+    throw new RangeError('Invalid scaled image dimensions');
+  const wasm = await getWasm();
+  const inputPointer = wasm.alloc(source.length);
+  const resultPointer = wasm.alloc(8);
+  let outputPointer = 0;
+  let outputLength = 0;
+  try {
+    new Uint8Array(wasm.memory.buffer, inputPointer, source.length).set(source);
+    if (wasm.scale_image_raster_packed(inputPointer, source.length, factor, resultPointer, 8) !== 0)
+      throw new Error('Rust image scaling failed');
+    const result = new DataView(wasm.memory.buffer, resultPointer, 8);
+    outputPointer = result.getUint32(0, true);
+    outputLength = result.getUint32(4, true);
+    const output = new Uint8Array(wasm.memory.buffer, outputPointer, outputLength).slice();
+    unpackGlyphPixels(output);
+    return output;
+  } finally {
+    if (outputPointer) wasm.dealloc(outputPointer, outputLength);
+    wasm.dealloc(resultPointer, 8);
+    wasm.dealloc(inputPointer, source.length);
+  }
+}
+
+/** Calculates all runtime glyph advances and offsets in one Rust/WASM call. */
+export async function calculateRuntimeGlyphMetrics(
+  records: ReadonlyArray<{ level: ExportProjectData; glyph: ExportGlyphData }>
+): Promise<Array<{ advance: number; xOffset: number; yOffset: number }>> {
+  if (records.length > 0xffff) throw new RangeError('Too many runtime glyph metric records');
+  if (records.length === 0) return [];
+  const inputLength = records.length * 104;
+  const outputLength = records.length * 24;
+  const wasm = await getWasm();
+  const inputPointer = wasm.alloc(inputLength);
+  const outputPointer = wasm.alloc(outputLength);
+  try {
+    const view = new DataView(wasm.memory.buffer);
+    records.forEach(({ level, glyph }, index) => {
+      const offset = inputPointer + index * 104;
+      const visible = glyph.width > 0 && glyph.height > 0;
+      const values = [
+        glyph.width,
+        glyph.height,
+        glyph.fontWidth,
+        visible ? glyph.trimOffsetLeft : 0,
+        visible ? glyph.trimOffsetTop : 0,
+        glyph.adjustMetric.xAdvance,
+        glyph.adjustMetric.xOffset,
+        glyph.adjustMetric.yOffset,
+        glyph.groupYOffset ?? 0,
+        level.globalAdjustMetric.xAdvance,
+        level.globalAdjustMetric.xOffset,
+        level.globalAdjustMetric.yOffset
+      ];
+      values.forEach((value, field) => {
+        if (!Number.isFinite(value) || (field < 2 && value < 0)) {
+          const size = level.outputFont?.size ?? level.style?.font.size ?? 'unknown';
+          throw new RangeError(
+            `Runtime glyph ${glyph.letter ?? index} at ${size} px has invalid ${RUNTIME_METRIC_FIELDS[field]}: ${value}`
+          );
+        }
+        view.setFloat64(offset + field * 8, value, true);
+      });
+      view.setUint8(offset + 96, glyph.type === 'image' ? 1 : 0);
+    });
+    const status = wasm.calculate_runtime_metrics_packed(inputPointer, inputLength, outputPointer, outputLength);
+    if (status !== 0) throw new RangeError('Invalid runtime glyph metrics');
+    const result = new DataView(wasm.memory.buffer);
+    return records.map((_, index) => {
+      const offset = outputPointer + index * 24;
+      return {
+        advance: result.getFloat64(offset, true),
+        xOffset: result.getFloat64(offset + 8, true),
+        yOffset: result.getFloat64(offset + 16, true)
+      };
+    });
+  } finally {
+    wasm.dealloc(outputPointer, outputLength);
+    wasm.dealloc(inputPointer, inputLength);
+  }
+}
+
+export interface RuntimeKerningPair {
+  first: number;
+  target: number;
+  amount: number;
+}
+
+/** Combines ordered manual overrides and source-font pair values in Rust. */
+export async function combineRuntimeKerning(
+  manual: readonly RuntimeKerningPair[],
+  source: readonly RuntimeKerningPair[]
+): Promise<Map<number, Array<{ target: number; amount: number }>>> {
+  const count = manual.length + source.length;
+  if (count > 1_000_000) throw new RangeError('Too many runtime kerning pairs');
+  const inputLength = 8 + count * 16;
+  const outputLength = 4 + count * 16;
+  const wasm = await getWasm();
+  const inputPointer = wasm.alloc(inputLength);
+  const outputPointer = wasm.alloc(outputLength);
+  try {
+    const view = new DataView(wasm.memory.buffer);
+    view.setUint32(inputPointer, manual.length, true);
+    view.setUint32(inputPointer + 4, source.length, true);
+    [...manual, ...source].forEach(({ first, target, amount }, index) => {
+      if (
+        !Number.isInteger(first) ||
+        first < 0 ||
+        first > 0x10ffff ||
+        !Number.isInteger(target) ||
+        target < 0 ||
+        target > 0x10ffff ||
+        !Number.isFinite(amount)
+      )
+        throw new RangeError('Invalid runtime kerning pair');
+      const offset = inputPointer + 8 + index * 16;
+      view.setUint32(offset, first, true);
+      view.setUint32(offset + 4, target, true);
+      view.setFloat64(offset + 8, amount, true);
+    });
+    if (wasm.combine_runtime_kerning_packed(inputPointer, inputLength, outputPointer, outputLength) !== 0)
+      throw new RangeError('Invalid runtime kerning data');
+    const result = new DataView(wasm.memory.buffer);
+    const resultCount = result.getUint32(outputPointer, true);
+    if (resultCount > count) throw new Error('Invalid runtime kerning result count');
+    const pairs = new Map<number, Array<{ target: number; amount: number }>>();
+    for (let index = 0; index < resultCount; index++) {
+      const offset = outputPointer + 4 + index * 16;
+      const first = result.getUint32(offset, true);
+      const outgoing = pairs.get(first) ?? [];
+      outgoing.push({ target: result.getUint32(offset + 4, true), amount: result.getFloat64(offset + 8, true) });
+      pairs.set(first, outgoing);
+    }
+    return pairs;
+  } finally {
+    wasm.dealloc(outputPointer, outputLength);
+    wasm.dealloc(inputPointer, inputLength);
+  }
+}
+
+/** Creates an opaque, versioned editor glyph from packed basic raster pixels. */
+export async function createBasicGlyphBinary(glyphId: number, raster: PackedGlyphPixels): Promise<Uint8Array> {
+  if (!Number.isInteger(glyphId) || glyphId < 0 || glyphId > 0x10ffff || (glyphId >= 0xd800 && glyphId <= 0xdfff))
+    throw new RangeError('Glyph ID must be a Unicode scalar');
+  unpackGlyphPixels(raster);
+  const wasm = await getWasm();
+  const inputPointer = wasm.alloc(raster.length);
+  const resultPointer = wasm.alloc(8);
+  let outputPointer = 0;
+  let outputLength = 0;
+  try {
+    new Uint8Array(wasm.memory.buffer).set(raster, inputPointer);
+    const status = wasm.create_basic_glyph_binary_packed(inputPointer, raster.length, glyphId, resultPointer, 8);
+    if (status !== 0) throw new RangeError('Could not create basic glyph binary');
+    const result = new DataView(wasm.memory.buffer);
+    outputPointer = result.getUint32(resultPointer, true);
+    outputLength = result.getUint32(resultPointer + 4, true);
+    if (outputLength < 36 || outputPointer + outputLength > wasm.memory.buffer.byteLength)
+      throw new Error('Invalid glyph binary result');
+    return new Uint8Array(wasm.memory.buffer, outputPointer, outputLength).slice();
+  } finally {
+    if (outputPointer) wasm.dealloc(outputPointer, outputLength);
+    wasm.dealloc(resultPointer, 8);
+    wasm.dealloc(inputPointer, raster.length);
+  }
+}
+
+/** Builds one opaque glyph from a versioned GBRQ full-state request. */
+export async function buildGlyphBinary(request: Uint8Array): Promise<Uint8Array> {
+  if (request.length < 20) throw new RangeError('Invalid glyph build request');
+  const wasm = await getWasm();
+  const inputPointer = wasm.alloc(request.length);
+  const resultPointer = wasm.alloc(8);
+  let outputPointer = 0;
+  let outputLength = 0;
+  try {
+    new Uint8Array(wasm.memory.buffer).set(request, inputPointer);
+    const status = wasm.build_glyph_binary_packed(inputPointer, request.length, resultPointer, 8);
+    if (status !== 0) throw new RangeError('Could not build glyph binary');
+    const result = new DataView(wasm.memory.buffer);
+    outputPointer = result.getUint32(resultPointer, true);
+    outputLength = result.getUint32(resultPointer + 4, true);
+    if (outputLength < 36 || outputPointer + outputLength > wasm.memory.buffer.byteLength)
+      throw new Error('Invalid glyph build result');
+    return new Uint8Array(wasm.memory.buffer, outputPointer, outputLength).slice();
+  } finally {
+    if (outputPointer) wasm.dealloc(outputPointer, outputLength);
+    wasm.dealloc(resultPointer, 8);
+    wasm.dealloc(inputPointer, request.length);
+  }
+}
+
+/** Creates basic glyph binaries in one MCHG/WASM call and preserves the caller's order. */
+export async function createBasicGlyphBinaries(
+  glyphs: Array<{ glyphId: number; raster: PackedGlyphPixels }>
+): Promise<Uint8Array[]> {
+  if (glyphs.length > 0xffff) throw new RangeError('Too many basic glyphs in one batch');
+  if (glyphs.length === 0) return [];
+  const ordered = [...glyphs].sort((a, b) => a.glyphId - b.glyphId);
+  for (const [index, glyph] of ordered.entries()) {
+    if (
+      !Number.isInteger(glyph.glyphId) ||
+      glyph.glyphId < 0 ||
+      glyph.glyphId > 0x10ffff ||
+      (glyph.glyphId >= 0xd800 && glyph.glyphId <= 0xdfff) ||
+      (index > 0 && glyph.glyphId === ordered[index - 1].glyphId)
+    )
+      throw new RangeError('Basic glyph IDs must be unique Unicode scalars');
+    unpackGlyphPixels(glyph.raster);
+  }
+  const length = 16 + ordered.length * 12 + ordered.reduce((total, glyph) => total + glyph.raster.length, 0);
+  if (length > 0xffffffff) throw new RangeError('Basic glyph batch is too large');
+  const batch = new Uint8Array(length);
+  const view = new DataView(batch.buffer);
+  batch.set([77, 67, 72, 71]); // MCHG
+  view.setUint16(4, 1, true);
+  view.setUint16(6, ordered.length, true);
+  view.setUint32(8, length, true);
+  let offset = 16 + ordered.length * 12;
+  ordered.forEach(({ glyphId, raster }, index) => {
+    const entry = 16 + index * 12;
+    view.setUint32(entry, glyphId, true);
+    view.setUint16(entry + 4, 1, true); // REPLACE_BASIC_RASTER
+    view.setUint32(entry + 8, raster.length, true);
+    batch.set(raster, offset);
+    offset += raster.length;
+  });
+  const changed = await applyGlyphChanges([], batch);
+  if (changed.length !== glyphs.length || changed.some((glyph) => !glyph.binary))
+    throw new Error('Incomplete basic glyph batch result');
+  const binaries = new Map(changed.map(({ glyphId, binary }) => [glyphId, binary]));
+  return glyphs.map(({ glyphId }) => {
+    const binary = binaries.get(glyphId);
+    if (!binary) throw new Error('Missing basic glyph batch result');
+    return binary;
+  });
+}
+
+/** Checks the complete glyph binary in Rust without decoding its sections in JavaScript. */
+export async function isValidGlyphBinary(binary: Uint8Array): Promise<boolean> {
+  const wasm = await getWasm();
+  const pointer = wasm.alloc(binary.length);
+  try {
+    new Uint8Array(wasm.memory.buffer).set(binary, pointer);
+    return wasm.validate_glyph_binary_packed(pointer, binary.length) === 0;
+  } finally {
+    wasm.dealloc(pointer, binary.length);
+  }
+}
+
+/** Reads the baked pixels needed to draw one glyph while leaving its other sections opaque. */
+export async function getBakedGlyphPreview(
+  binary: Uint8Array,
+  level = 0
+): Promise<{ xOffset: number; yOffset: number; pixels: PackedGlyphPixels }> {
+  if (!Number.isInteger(level) || level < 0 || level > 0xffff) throw new RangeError('Invalid glyph level');
+  const wasm = await getWasm();
+  const inputPointer = wasm.alloc(binary.length);
+  const resultPointer = wasm.alloc(8);
+  let outputPointer = 0;
+  let outputLength = 0;
+  try {
+    new Uint8Array(wasm.memory.buffer).set(binary, inputPointer);
+    if (wasm.extract_baked_glyph_packed(inputPointer, binary.length, level, resultPointer, 8) !== 0)
+      throw new RangeError('Glyph has no baked preview at the requested level');
+    const result = new DataView(wasm.memory.buffer);
+    outputPointer = result.getUint32(resultPointer, true);
+    outputLength = result.getUint32(resultPointer + 4, true);
+    if (outputLength < 8 || outputPointer + outputLength > wasm.memory.buffer.byteLength)
+      throw new Error('Invalid baked glyph result');
+    const output = new Uint8Array(wasm.memory.buffer, outputPointer, outputLength).slice();
+    const view = new DataView(output.buffer);
+    const pixels = output.subarray(4);
+    unpackGlyphPixels(pixels);
+    return { xOffset: view.getInt16(0, true), yOffset: view.getInt16(2, true), pixels };
+  } finally {
+    if (outputPointer) wasm.dealloc(outputPointer, outputLength);
+    wasm.dealloc(resultPointer, 8);
+    wasm.dealloc(inputPointer, binary.length);
+  }
+}
+
+export interface GlyphPreviewDrawCommand {
+  kind: 'basic' | 'outline' | 'shadow';
+  x: number;
+  y: number;
+  color: Uint8Array;
+  pixels: PackedGlyphPixels;
+}
+
+/** Returns ordered canvas draw commands without exposing glyph section offsets. */
+export async function getGlyphPreviewDrawList(binary: Uint8Array): Promise<GlyphPreviewDrawCommand[]> {
+  const wasm = await getWasm();
+  const inputPointer = wasm.alloc(binary.length);
+  const resultPointer = wasm.alloc(8);
+  let outputPointer = 0;
+  let outputLength = 0;
+  try {
+    new Uint8Array(wasm.memory.buffer).set(binary, inputPointer);
+    if (wasm.extract_preview_draw_list_packed(inputPointer, binary.length, resultPointer, 8) !== 0)
+      throw new RangeError('Invalid glyph preview draw list');
+    const result = new DataView(wasm.memory.buffer);
+    outputPointer = result.getUint32(resultPointer, true);
+    outputLength = result.getUint32(resultPointer + 4, true);
+    if (outputLength < 12 || outputPointer + outputLength > wasm.memory.buffer.byteLength)
+      throw new Error('Invalid glyph preview draw list result');
+    const output = new Uint8Array(wasm.memory.buffer, outputPointer, outputLength).slice();
+    const view = new DataView(output.buffer);
+    if (
+      String.fromCharCode(...output.subarray(0, 4)) !== 'GLDR' ||
+      view.getUint16(4, true) !== 1 ||
+      view.getUint32(8, true) !== outputLength ||
+      view.getUint16(6, true) < 1 ||
+      view.getUint16(6, true) > 3
+    )
+      throw new Error('Invalid glyph preview draw list header');
+    const commands: GlyphPreviewDrawCommand[] = [];
+    let offset = 12;
+    for (let index = 0; index < view.getUint16(6, true); index++) {
+      if (offset + 20 > outputLength) throw new Error('Truncated glyph preview draw command');
+      const kind = view.getUint16(offset, true);
+      const length = view.getUint32(offset + 16, true);
+      if (
+        (kind !== 1 && kind !== 2 && kind !== 3) ||
+        view.getUint16(offset + 2, true) !== 0 ||
+        offset + 20 + length > outputLength
+      )
+        throw new Error('Invalid glyph preview draw command');
+      const pixels = output.subarray(offset + 20, offset + 20 + length);
+      unpackGlyphPixels(pixels);
+      commands.push({
+        kind: kind === 1 ? 'basic' : kind === 2 ? 'outline' : 'shadow',
+        x: view.getFloat32(offset + 4, true),
+        y: view.getFloat32(offset + 8, true),
+        color: output.subarray(offset + 12, offset + 16),
+        pixels
+      });
+      offset += 20 + length;
+    }
+    if (offset !== outputLength) throw new Error('Trailing glyph preview draw bytes');
+    return commands;
+  } finally {
+    if (outputPointer) wasm.dealloc(outputPointer, outputLength);
+    wasm.dealloc(resultPointer, 8);
+    wasm.dealloc(inputPointer, binary.length);
+  }
+}
+
+export type AppliedGlyphChange = { glyphId: number; binary: Uint8Array } | { glyphId: number; binary: null };
+
+/** Applies an outline setting to one opaque glyph through the versioned change batch. */
+export async function setGlyphOutline(
+  binary: Uint8Array,
+  glyphId: number,
+  outline: { width: number; color: Uint8Array }
+): Promise<Uint8Array> {
+  if (
+    !Number.isInteger(glyphId) ||
+    glyphId < 0 ||
+    glyphId > 0x10ffff ||
+    (glyphId >= 0xd800 && glyphId <= 0xdfff) ||
+    !Number.isFinite(outline.width) ||
+    outline.width < 0 ||
+    outline.width > 1024 ||
+    outline.color.length !== 4
+  )
+    throw new RangeError('Invalid glyph outline');
+  const batch = new Uint8Array(36);
+  const view = new DataView(batch.buffer);
+  batch.set([77, 67, 72, 71]); // MCHG
+  view.setUint16(4, 1, true);
+  view.setUint16(6, 1, true);
+  view.setUint32(8, batch.length, true);
+  view.setUint32(16, glyphId, true);
+  view.setUint16(20, 4, true); // SET_OUTLINE
+  view.setUint32(24, 8, true);
+  view.setFloat32(28, outline.width, true);
+  batch.set(outline.color, 32);
+  const changed = await applyGlyphChanges([binary], batch);
+  if (changed.length !== 1 || changed[0].glyphId !== glyphId || !changed[0].binary)
+    throw new Error('Incomplete glyph outline result');
+  return changed[0].binary;
+}
+
+/** Applies a shadow setting to one opaque glyph through the versioned change batch. */
+export async function setGlyphShadow(
+  binary: Uint8Array,
+  glyphId: number,
+  shadow: { blur: number; offsetX: number; offsetY: number; color: Uint8Array }
+): Promise<Uint8Array> {
+  if (
+    !Number.isInteger(glyphId) ||
+    glyphId < 0 ||
+    glyphId > 0x10ffff ||
+    (glyphId >= 0xd800 && glyphId <= 0xdfff) ||
+    !Number.isFinite(shadow.blur) ||
+    shadow.blur < 0 ||
+    shadow.blur > 1024 ||
+    !Number.isFinite(shadow.offsetX) ||
+    Math.abs(shadow.offsetX) > 2048 ||
+    !Number.isFinite(shadow.offsetY) ||
+    Math.abs(shadow.offsetY) > 2048 ||
+    shadow.color.length !== 4
+  )
+    throw new RangeError('Invalid glyph shadow');
+  const batch = new Uint8Array(48);
+  const view = new DataView(batch.buffer);
+  batch.set([77, 67, 72, 71]); // MCHG
+  view.setUint16(4, 1, true);
+  view.setUint16(6, 1, true);
+  view.setUint32(8, batch.length, true);
+  view.setUint32(16, glyphId, true);
+  view.setUint16(20, 5, true); // SET_SHADOW
+  view.setUint32(24, 20, true);
+  view.setFloat32(28, shadow.blur, true);
+  view.setFloat32(32, shadow.offsetX, true);
+  view.setFloat32(36, shadow.offsetY, true);
+  batch.set(shadow.color, 40);
+  view.setUint32(44, 1, true);
+  const changed = await applyGlyphChanges([binary], batch);
+  if (changed.length !== 1 || changed[0].glyphId !== glyphId || !changed[0].binary)
+    throw new Error('Incomplete glyph shadow result');
+  return changed[0].binary;
+}
+
+/** Stores an inner shadow in MGLY and rebuilds its baked preview in Rust. */
+export async function setGlyphInnerShadow(
+  binary: Uint8Array,
+  glyphId: number,
+  shadow: { blur: number; offsetX: number; offsetY: number; color: Uint8Array } | null
+): Promise<Uint8Array> {
+  if (
+    !Number.isInteger(glyphId) ||
+    glyphId < 0 ||
+    glyphId > 0x10ffff ||
+    (glyphId >= 0xd800 && glyphId <= 0xdfff) ||
+    (shadow &&
+      (!Number.isFinite(shadow.blur) ||
+        shadow.blur < 0 ||
+        shadow.blur > 1024 ||
+        !Number.isFinite(shadow.offsetX) ||
+        Math.abs(shadow.offsetX) > 2048 ||
+        !Number.isFinite(shadow.offsetY) ||
+        Math.abs(shadow.offsetY) > 2048 ||
+        shadow.color.length !== 4))
+  )
+    throw new RangeError('Invalid glyph inner shadow');
+  const batch = new Uint8Array(48);
+  const view = new DataView(batch.buffer);
+  batch.set([77, 67, 72, 71]); // MCHG
+  view.setUint16(4, 1, true);
+  view.setUint16(6, 1, true);
+  view.setUint32(8, batch.length, true);
+  view.setUint32(16, glyphId, true);
+  view.setUint16(20, 12, true); // SET_INNER_SHADOW
+  view.setUint32(24, 20, true);
+  if (shadow) {
+    view.setFloat32(28, shadow.blur, true);
+    view.setFloat32(32, shadow.offsetX, true);
+    view.setFloat32(36, shadow.offsetY, true);
+    batch.set(shadow.color, 40);
+    view.setUint32(44, 1, true);
+  }
+  const changed = await applyGlyphChanges([binary], batch);
+  if (changed.length !== 1 || changed[0].glyphId !== glyphId || !changed[0].binary)
+    throw new Error('Incomplete glyph inner shadow result');
+  return changed[0].binary;
+}
+
+/** Stores decoded pattern pixels in MGLY and bakes them over the basic mask. */
+export async function setGlyphPatternFill(
+  binary: Uint8Array,
+  glyphId: number,
+  pattern: { scale: number; repetition: number; raster: Uint8Array } | null
+): Promise<Uint8Array> {
+  if (
+    !Number.isInteger(glyphId) ||
+    glyphId < 0 ||
+    glyphId > 0x10ffff ||
+    (glyphId >= 0xd800 && glyphId <= 0xdfff) ||
+    (pattern &&
+      (!Number.isFinite(pattern.scale) ||
+        pattern.scale <= 0 ||
+        pattern.scale > 4096 ||
+        !Number.isInteger(pattern.repetition) ||
+        pattern.repetition < 0 ||
+        pattern.repetition > 3))
+  )
+    throw new RangeError('Invalid glyph pattern fill');
+  const payloadLength = pattern ? 12 + pattern.raster.length : 4;
+  const batch = new Uint8Array(28 + payloadLength);
+  const view = new DataView(batch.buffer);
+  batch.set([77, 67, 72, 71]); // MCHG
+  view.setUint16(4, 1, true);
+  view.setUint16(6, 1, true);
+  view.setUint32(8, batch.length, true);
+  view.setUint32(16, glyphId, true);
+  view.setUint16(20, 13, true); // SET_PATTERN_FILL
+  view.setUint32(24, payloadLength, true);
+  if (pattern) {
+    view.setUint32(28, 1, true);
+    view.setFloat32(32, pattern.scale, true);
+    view.setUint32(36, pattern.repetition, true);
+    batch.set(pattern.raster, 40);
+  }
+  const changed = await applyGlyphChanges([binary], batch);
+  if (changed.length !== 1 || changed[0].glyphId !== glyphId || !changed[0].binary)
+    throw new Error('Incomplete glyph pattern result');
+  return changed[0].binary;
+}
+
+/** Sets a solid image outline and a base-image shadow in one glyph change. */
+export async function setImageGlyphOutlineShadow(
+  binary: Uint8Array,
+  glyphId: number,
+  outline: { width: number; color: Uint8Array },
+  shadow: { blur: number; offsetX: number; offsetY: number; color: Uint8Array }
+): Promise<Uint8Array> {
+  if (
+    !Number.isInteger(glyphId) ||
+    glyphId < 0 ||
+    glyphId > 0x10ffff ||
+    (glyphId >= 0xd800 && glyphId <= 0xdfff) ||
+    !Number.isFinite(outline.width) ||
+    outline.width <= 0 ||
+    outline.width > 1024 ||
+    outline.color.length !== 4 ||
+    !Number.isFinite(shadow.blur) ||
+    shadow.blur < 0 ||
+    shadow.blur > 1024 ||
+    !Number.isFinite(shadow.offsetX) ||
+    Math.abs(shadow.offsetX) > 2048 ||
+    !Number.isFinite(shadow.offsetY) ||
+    Math.abs(shadow.offsetY) > 2048 ||
+    shadow.color.length !== 4
+  )
+    throw new RangeError('Invalid combined image glyph effects');
+  const batch = new Uint8Array(52);
+  const view = new DataView(batch.buffer);
+  batch.set([77, 67, 72, 71]); // MCHG
+  view.setUint16(4, 1, true);
+  view.setUint16(6, 1, true);
+  view.setUint32(8, batch.length, true);
+  view.setUint32(16, glyphId, true);
+  view.setUint16(20, 7, true); // SET_IMAGE_OUTLINE_SHADOW
+  view.setUint32(24, 24, true);
+  view.setFloat32(28, outline.width, true);
+  batch.set(outline.color, 32);
+  view.setFloat32(36, shadow.blur, true);
+  view.setFloat32(40, shadow.offsetX, true);
+  view.setFloat32(44, shadow.offsetY, true);
+  batch.set(shadow.color, 48);
+  const changed = await applyGlyphChanges([binary], batch);
+  if (changed.length !== 1 || changed[0].glyphId !== glyphId || !changed[0].binary)
+    throw new Error('Incomplete combined image glyph result');
+  return changed[0].binary;
+}
+
+/** Bakes a single image-gradient overlay while retaining its stop masks. */
+export async function setImageGlyphGradient(
+  binary: Uint8Array,
+  glyphId: number,
+  gradient: { kind: 0 | 1; angle: number; stops: Array<{ offset: number; color: Uint8Array }> }
+): Promise<Uint8Array> {
+  if (
+    !Number.isInteger(glyphId) ||
+    glyphId < 0 ||
+    glyphId > 0x10ffff ||
+    (glyphId >= 0xd800 && glyphId <= 0xdfff) ||
+    !Number.isFinite(gradient.angle) ||
+    ![0, 1].includes(gradient.kind) ||
+    gradient.stops.length < 1 ||
+    gradient.stops.length > 7 ||
+    gradient.stops.some(
+      (stop, index) =>
+        !Number.isFinite(stop.offset) ||
+        stop.offset < 0 ||
+        stop.offset > 1 ||
+        (index > 0 && stop.offset <= gradient.stops[index - 1].offset) ||
+        stop.color.length !== 4
+    )
+  )
+    throw new RangeError('Invalid image glyph gradient');
+  const payloadLength = 16 + gradient.stops.length * 8;
+  const batch = new Uint8Array(28 + payloadLength);
+  const view = new DataView(batch.buffer);
+  batch.set([77, 67, 72, 71]); // MCHG
+  view.setUint16(4, 1, true);
+  view.setUint16(6, 1, true);
+  view.setUint32(8, batch.length, true);
+  view.setUint32(16, glyphId, true);
+  view.setUint16(20, 8, true); // SET_IMAGE_GRADIENT_FILL
+  view.setUint32(24, payloadLength, true);
+  view.setUint32(28, 1, true);
+  view.setUint32(32, gradient.kind, true);
+  view.setFloat32(36, gradient.angle, true);
+  view.setUint16(40, gradient.stops.length, true);
+  for (const [index, stop] of gradient.stops.entries()) {
+    const offset = 44 + index * 8;
+    view.setFloat32(offset, stop.offset, true);
+    batch.set(stop.color, offset + 4);
+  }
+  const changed = await applyGlyphChanges([binary], batch);
+  if (changed.length !== 1 || changed[0].glyphId !== glyphId || !changed[0].binary)
+    throw new Error('Incomplete image glyph gradient result');
+  return changed[0].binary;
+}
+
+/** Sets the image outline, base-only shadow, and gradient overlay in one change batch. */
+export async function setImageGlyphOutlineShadowGradient(
+  binary: Uint8Array,
+  glyphId: number,
+  outline: { width: number; color: Uint8Array },
+  shadow: { blur: number; offsetX: number; offsetY: number; color: Uint8Array },
+  gradient: { kind: 0 | 1; angle: number; stops: Array<{ offset: number; color: Uint8Array }> }
+): Promise<Uint8Array> {
+  if (
+    !Number.isInteger(glyphId) ||
+    glyphId < 0 ||
+    glyphId > 0x10ffff ||
+    (glyphId >= 0xd800 && glyphId <= 0xdfff) ||
+    !Number.isFinite(outline.width) ||
+    outline.width <= 0 ||
+    outline.width > 1024 ||
+    outline.color.length !== 4 ||
+    !Number.isFinite(shadow.blur) ||
+    shadow.blur < 0 ||
+    shadow.blur > 1024 ||
+    !Number.isFinite(shadow.offsetX) ||
+    Math.abs(shadow.offsetX) > 2048 ||
+    !Number.isFinite(shadow.offsetY) ||
+    Math.abs(shadow.offsetY) > 2048 ||
+    shadow.color.length !== 4 ||
+    !Number.isFinite(gradient.angle) ||
+    ![0, 1].includes(gradient.kind) ||
+    gradient.stops.length < 1 ||
+    gradient.stops.length > 7 ||
+    gradient.stops.some(
+      (stop, index) =>
+        !Number.isFinite(stop.offset) ||
+        stop.offset < 0 ||
+        stop.offset > 1 ||
+        (index > 0 && stop.offset <= gradient.stops[index - 1].offset) ||
+        stop.color.length !== 4
+    )
+  )
+    throw new RangeError('Invalid combined image glyph effects');
+  const payloadLength = 40 + gradient.stops.length * 8;
+  const batch = new Uint8Array(28 + payloadLength);
+  const view = new DataView(batch.buffer);
+  batch.set([77, 67, 72, 71]); // MCHG
+  view.setUint16(4, 1, true);
+  view.setUint16(6, 1, true);
+  view.setUint32(8, batch.length, true);
+  view.setUint32(16, glyphId, true);
+  view.setUint16(20, 9, true); // SET_IMAGE_OUTLINE_SHADOW_GRADIENT
+  view.setUint32(24, payloadLength, true);
+  view.setFloat32(28, outline.width, true);
+  batch.set(outline.color, 32);
+  view.setFloat32(36, shadow.blur, true);
+  view.setFloat32(40, shadow.offsetX, true);
+  view.setFloat32(44, shadow.offsetY, true);
+  batch.set(shadow.color, 48);
+  view.setUint32(52, 1, true);
+  view.setUint32(56, gradient.kind, true);
+  view.setFloat32(60, gradient.angle, true);
+  view.setUint16(64, gradient.stops.length, true);
+  for (const [index, stop] of gradient.stops.entries()) {
+    const offset = 68 + index * 8;
+    view.setFloat32(offset, stop.offset, true);
+    batch.set(stop.color, offset + 4);
+  }
+  const changed = await applyGlyphChanges([binary], batch);
+  if (changed.length !== 1 || changed[0].glyphId !== glyphId || !changed[0].binary)
+    throw new Error('Incomplete combined image glyph result');
+  return changed[0].binary;
+}
+
+/** Bakes an image gradient with either a solid outline or a base-only shadow. */
+export async function setImageGlyphGradientEffects(
+  binary: Uint8Array,
+  glyphId: number,
+  effects: {
+    outline?: { width: number; color: Uint8Array };
+    shadow?: { blur: number; offsetX: number; offsetY: number; color: Uint8Array };
+  },
+  gradient: { kind: 0 | 1; angle: number; stops: Array<{ offset: number; color: Uint8Array }> }
+): Promise<Uint8Array> {
+  const { outline, shadow } = effects;
+  if (
+    Number(outline !== undefined) + Number(shadow !== undefined) !== 1 ||
+    !Number.isInteger(glyphId) ||
+    glyphId < 0 ||
+    glyphId > 0x10ffff ||
+    (glyphId >= 0xd800 && glyphId <= 0xdfff) ||
+    (outline !== undefined &&
+      (!Number.isFinite(outline.width) || outline.width <= 0 || outline.width > 1024 || outline.color.length !== 4)) ||
+    (shadow !== undefined &&
+      (!Number.isFinite(shadow.blur) ||
+        shadow.blur < 0 ||
+        shadow.blur > 1024 ||
+        !Number.isFinite(shadow.offsetX) ||
+        Math.abs(shadow.offsetX) > 2048 ||
+        !Number.isFinite(shadow.offsetY) ||
+        Math.abs(shadow.offsetY) > 2048 ||
+        shadow.color.length !== 4)) ||
+    !Number.isFinite(gradient.angle) ||
+    ![0, 1].includes(gradient.kind) ||
+    gradient.stops.length < 1 ||
+    gradient.stops.length > 7 ||
+    gradient.stops.some(
+      (stop, index) =>
+        !Number.isFinite(stop.offset) ||
+        stop.offset < 0 ||
+        stop.offset > 1 ||
+        (index > 0 && stop.offset <= gradient.stops[index - 1].offset) ||
+        stop.color.length !== 4
+    )
+  )
+    throw new RangeError('Invalid image gradient effects');
+  const payloadLength = 44 + gradient.stops.length * 8;
+  const batch = new Uint8Array(28 + payloadLength);
+  const view = new DataView(batch.buffer);
+  batch.set([77, 67, 72, 71]); // MCHG
+  view.setUint16(4, 1, true);
+  view.setUint16(6, 1, true);
+  view.setUint32(8, batch.length, true);
+  view.setUint32(16, glyphId, true);
+  view.setUint16(20, 10, true); // SET_IMAGE_GRADIENT_EFFECTS
+  view.setUint32(24, payloadLength, true);
+  view.setUint32(28, outline ? 1 : 2, true);
+  if (outline) {
+    view.setFloat32(32, outline.width, true);
+    batch.set(outline.color, 36);
+  }
+  if (shadow) {
+    view.setFloat32(40, shadow.blur, true);
+    view.setFloat32(44, shadow.offsetX, true);
+    view.setFloat32(48, shadow.offsetY, true);
+    batch.set(shadow.color, 52);
+  }
+  view.setUint32(56, 1, true);
+  view.setUint32(60, gradient.kind, true);
+  view.setFloat32(64, gradient.angle, true);
+  view.setUint16(68, gradient.stops.length, true);
+  for (const [index, stop] of gradient.stops.entries()) {
+    const offset = 72 + index * 8;
+    view.setFloat32(offset, stop.offset, true);
+    batch.set(stop.color, offset + 4);
+  }
+  const changed = await applyGlyphChanges([binary], batch);
+  if (changed.length !== 1 || changed[0].glyphId !== glyphId || !changed[0].binary)
+    throw new Error('Incomplete image gradient effects result');
+  return changed[0].binary;
+}
+
+/** Replaces one nonzero image mip raster and bakes its independently scaled effects. */
+export async function setMipImageGlyphEffects(
+  binary: Uint8Array,
+  glyphId: number,
+  level: number,
+  raster: PackedGlyphPixels,
+  effects: {
+    outline?: { width: number; color: Uint8Array };
+    shadow?: { blur: number; offsetX: number; offsetY: number; color: Uint8Array };
+    gradient?: { kind: 0 | 1; angle: number; stops: Array<{ offset: number; color: Uint8Array }> };
+    composite?: boolean;
+  }
+): Promise<Uint8Array> {
+  const { width, height } = unpackGlyphPixels(raster);
+  const { outline, shadow, gradient, composite = false } = effects;
+  if (
+    !Number.isInteger(glyphId) ||
+    glyphId < 0 ||
+    glyphId > 0x10ffff ||
+    (glyphId >= 0xd800 && glyphId <= 0xdfff) ||
+    !Number.isInteger(level) ||
+    level < 1 ||
+    level > 0xffff ||
+    width > 4096 ||
+    height > 4096 ||
+    (width === 0) !== (height === 0) ||
+    (outline !== undefined &&
+      (!Number.isFinite(outline.width) || outline.width <= 0 || outline.width > 1024 || outline.color.length !== 4)) ||
+    (shadow !== undefined &&
+      (!Number.isFinite(shadow.blur) ||
+        shadow.blur < 0 ||
+        shadow.blur > 1024 ||
+        !Number.isFinite(shadow.offsetX) ||
+        Math.abs(shadow.offsetX) > 2048 ||
+        !Number.isFinite(shadow.offsetY) ||
+        Math.abs(shadow.offsetY) > 2048 ||
+        shadow.color.length !== 4)) ||
+    (gradient !== undefined &&
+      (!Number.isFinite(gradient.angle) ||
+        ![0, 1].includes(gradient.kind) ||
+        gradient.stops.length < 1 ||
+        gradient.stops.length > 7 ||
+        gradient.stops.some(
+          (stop, index) =>
+            !Number.isFinite(stop.offset) ||
+            stop.offset < 0 ||
+            stop.offset > 1 ||
+            (index > 0 && stop.offset <= gradient.stops[index - 1].offset) ||
+            stop.color.length !== 4
+        )))
+  )
+    throw new RangeError('Invalid mip image glyph effects');
+  const gradientLength = 16 + (gradient?.stops.length ?? 0) * 8;
+  const payloadLength = 8 + raster.length + 24 + gradientLength;
+  const batch = new Uint8Array(28 + payloadLength);
+  const view = new DataView(batch.buffer);
+  batch.set([77, 67, 72, 71]); // MCHG
+  view.setUint16(4, 1, true);
+  view.setUint16(6, 1, true);
+  view.setUint32(8, batch.length, true);
+  view.setUint32(16, glyphId, true);
+  view.setUint16(20, 11, true); // SET_MIP_IMAGE_EFFECTS
+  view.setUint32(24, payloadLength, true);
+  view.setUint16(28, level, true);
+  view.setUint16(
+    30,
+    Number(outline !== undefined) |
+      (Number(shadow !== undefined) << 1) |
+      (Number(gradient !== undefined) << 2) |
+      (Number(composite) << 3),
+    true
+  );
+  view.setUint32(32, raster.length, true);
+  batch.set(raster, 36);
+  const fields = 36 + raster.length;
+  if (outline) {
+    view.setFloat32(fields, outline.width, true);
+    batch.set(outline.color, fields + 4);
+  }
+  if (shadow) {
+    view.setFloat32(fields + 8, shadow.blur, true);
+    view.setFloat32(fields + 12, shadow.offsetX, true);
+    view.setFloat32(fields + 16, shadow.offsetY, true);
+    batch.set(shadow.color, fields + 20);
+  }
+  if (gradient) {
+    view.setUint32(fields + 24, 1, true);
+    view.setUint32(fields + 28, gradient.kind, true);
+    view.setFloat32(fields + 32, gradient.angle, true);
+    view.setUint16(fields + 36, gradient.stops.length, true);
+    for (const [index, stop] of gradient.stops.entries()) {
+      const offset = fields + 40 + index * 8;
+      view.setFloat32(offset, stop.offset, true);
+      batch.set(stop.color, offset + 4);
+    }
+  }
+  const changed = await applyGlyphChanges([binary], batch);
+  if (changed.length !== 1 || changed[0].glyphId !== glyphId || !changed[0].binary)
+    throw new Error('Incomplete mip image glyph result');
+  return changed[0].binary;
+}
+
+/** Applies one MCHG batch to the supplied opaque glyphs. Returns only changed glyphs. */
+export async function applyGlyphChanges(
+  existingGlyphs: Uint8Array[],
+  changeBatch: Uint8Array
+): Promise<AppliedGlyphChange[]> {
+  if (existingGlyphs.length > 0xffff) throw new RangeError('Too many existing glyphs in one batch');
+  const inputLength =
+    16 +
+    existingGlyphs.length * 4 +
+    existingGlyphs.reduce((size, glyph) => size + glyph.length, 0) +
+    changeBatch.length;
+  if (inputLength > 0xffffffff) throw new RangeError('Glyph change request is too large');
+  const input = new Uint8Array(inputLength);
+  const header = new DataView(input.buffer);
+  input.set([77, 82, 69, 81]); // MREQ
+  header.setUint16(4, 1, true);
+  header.setUint16(6, existingGlyphs.length, true);
+  header.setUint32(8, inputLength, true);
+  header.setUint32(12, changeBatch.length, true);
+  let offset = 16 + existingGlyphs.length * 4;
+  for (const [index, glyph] of existingGlyphs.entries()) {
+    header.setUint32(16 + index * 4, glyph.length, true);
+    input.set(glyph, offset);
+    offset += glyph.length;
+  }
+  input.set(changeBatch, offset);
+
+  const wasm = await getWasm();
+  const inputPointer = wasm.alloc(inputLength);
+  const resultPointer = wasm.alloc(8);
+  let outputPointer = 0;
+  let outputLength = 0;
+  try {
+    new Uint8Array(wasm.memory.buffer).set(input, inputPointer);
+    if (wasm.apply_glyph_changes_packed(inputPointer, inputLength, resultPointer, 8) !== 0)
+      throw new RangeError('Invalid glyph change request');
+    const result = new DataView(wasm.memory.buffer);
+    outputPointer = result.getUint32(resultPointer, true);
+    outputLength = result.getUint32(resultPointer + 4, true);
+    if (outputLength < 16 || outputPointer + outputLength > wasm.memory.buffer.byteLength)
+      throw new Error('Invalid glyph change result');
+    return decodeAppliedGlyphChanges(new Uint8Array(wasm.memory.buffer, outputPointer, outputLength));
+  } finally {
+    if (outputPointer) wasm.dealloc(outputPointer, outputLength);
+    wasm.dealloc(resultPointer, 8);
+    wasm.dealloc(inputPointer, inputLength);
+  }
+}
+
+function decodeAppliedGlyphChanges(bytes: Uint8Array): AppliedGlyphChange[] {
+  if (bytes.length < 16 || bytes[0] !== 77 || bytes[1] !== 82 || bytes[2] !== 83 || bytes[3] !== 80)
+    throw new Error('Invalid glyph change result magic');
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const count = view.getUint16(6, true);
+  const directoryEnd = 16 + count * 12;
+  if (
+    view.getUint16(4, true) !== 1 ||
+    view.getUint32(8, true) !== bytes.length ||
+    view.getUint32(12, true) !== 0 ||
+    directoryEnd > bytes.length
+  )
+    throw new Error('Invalid glyph change result header');
+  let offset = directoryEnd;
+  let previousId = -1;
+  const changes: AppliedGlyphChange[] = [];
+  for (let index = 0; index < count; index++) {
+    const entry = 16 + index * 12;
+    const glyphId = view.getUint32(entry, true);
+    const status = view.getUint16(entry + 4, true);
+    const length = view.getUint32(entry + 8, true);
+    if (glyphId <= previousId || view.getUint16(entry + 6, true) !== 0 || offset + length > bytes.length)
+      throw new Error('Invalid glyph change result entry');
+    if (status === 1 && length > 0) changes.push({ glyphId, binary: bytes.slice(offset, offset + length) });
+    else if (status === 2 && length === 0) changes.push({ glyphId, binary: null });
+    else throw new Error('Invalid glyph change result status');
+    previousId = glyphId;
+    offset += length;
+  }
+  if (offset !== bytes.length) throw new Error('Trailing glyph change result bytes');
+  return changes;
+}
+
 /** Stamps an upright glyph around a circular offset and returns its outer outline. */
 export async function outlineGlyphPixels(source: PackedGlyphPixels, outlineWidth: number): Promise<PackedGlyphPixels> {
   return renderGlyphEffectPixels(source, outlineWidth, 'outline');
@@ -74,6 +1164,177 @@ export async function outlineGlyphPixels(source: PackedGlyphPixels, outlineWidth
 /** Returns a Gaussian blurred alpha mask with transparent padding. */
 export async function blurGlyphPixels(source: PackedGlyphPixels, blur: number): Promise<PackedGlyphPixels> {
   return renderGlyphEffectPixels(source, blur, 'blur');
+}
+
+/** Returns a white alpha mask for composite atlas shadow layers. */
+export async function blurCompositeMaskPixels(source: PackedGlyphPixels, blur: number): Promise<PackedGlyphPixels> {
+  return renderGlyphEffectPixels(source, blur, 'blurComposite');
+}
+
+/** Returns an untinted white inner-shadow mask in the original raster bounds. */
+export async function innerShadowGlyphPixels(
+  packed: PackedGlyphPixels,
+  blur: number,
+  offsetX: number,
+  offsetY: number
+): Promise<PackedGlyphPixels> {
+  const source = unpackGlyphPixels(packed);
+  if (
+    source.width < 1 ||
+    source.height < 1 ||
+    source.width > 4096 ||
+    source.height > 4096 ||
+    !Number.isFinite(blur) ||
+    blur < 0 ||
+    blur > 1024 ||
+    !Number.isFinite(offsetX) ||
+    Math.abs(offsetX) > 2048 ||
+    !Number.isFinite(offsetY) ||
+    Math.abs(offsetY) > 2048
+  )
+    throw new RangeError('Invalid inner shadow source or settings');
+  const outputLength = source.pixels.length;
+  const wasm = await getWasm();
+  const inputPointer = wasm.alloc(source.pixels.length);
+  const outputPointer = wasm.alloc(outputLength);
+  try {
+    new Uint8Array(wasm.memory.buffer, inputPointer, source.pixels.length).set(source.pixels);
+    const status = wasm.inner_shadow_rgba_packed(
+      inputPointer,
+      source.pixels.length,
+      source.width,
+      source.height,
+      Math.fround(blur),
+      Math.fround(offsetX),
+      Math.fround(offsetY),
+      outputPointer,
+      outputLength
+    );
+    if (status !== 0) throw new Error(`Inner shadow generation failed (${status})`);
+    return packGlyphPixels({
+      pixels: new Uint8Array(wasm.memory.buffer, outputPointer, outputLength),
+      width: source.width,
+      height: source.height
+    });
+  } finally {
+    wasm.dealloc(outputPointer, outputLength);
+    wasm.dealloc(inputPointer, source.pixels.length);
+  }
+}
+
+/** Applies a colored inner shadow over an image glyph's basic RGBA pixels. */
+export async function applyInnerShadowGlyphPixels(
+  packed: PackedGlyphPixels,
+  blur: number,
+  offsetX: number,
+  offsetY: number,
+  color: number
+): Promise<PackedGlyphPixels> {
+  const source = unpackGlyphPixels(packed);
+  if (
+    source.width < 1 ||
+    source.height < 1 ||
+    source.width > 4096 ||
+    source.height > 4096 ||
+    !Number.isFinite(blur) ||
+    blur < 0 ||
+    blur > 1024 ||
+    !Number.isFinite(offsetX) ||
+    Math.abs(offsetX) > 2048 ||
+    !Number.isFinite(offsetY) ||
+    Math.abs(offsetY) > 2048 ||
+    !Number.isInteger(color) ||
+    color < 0 ||
+    color > 0xffffffff
+  )
+    throw new RangeError('Invalid colored inner shadow');
+  const length = source.pixels.length;
+  const wasm = await getWasm();
+  const inputPointer = wasm.alloc(length);
+  const outputPointer = wasm.alloc(length);
+  try {
+    new Uint8Array(wasm.memory.buffer, inputPointer, length).set(source.pixels);
+    const status = wasm.apply_inner_shadow_rgba_packed(
+      inputPointer,
+      length,
+      source.width,
+      source.height,
+      Math.fround(blur),
+      Math.fround(offsetX),
+      Math.fround(offsetY),
+      color,
+      outputPointer,
+      length
+    );
+    if (status !== 0) throw new Error(`Colored inner shadow generation failed (${status})`);
+    return packGlyphPixels({
+      pixels: new Uint8Array(wasm.memory.buffer, outputPointer, length),
+      width: source.width,
+      height: source.height
+    });
+  } finally {
+    wasm.dealloc(outputPointer, length);
+    wasm.dealloc(inputPointer, length);
+  }
+}
+
+/** Samples a decoded pattern into an untinted glyph mask in Rust. */
+export async function fillPatternGlyphPixels(
+  maskPixels: PackedGlyphPixels,
+  patternPixels: PackedGlyphPixels,
+  scale: number,
+  repetition: string
+): Promise<PackedGlyphPixels> {
+  const mask = unpackGlyphPixels(maskPixels);
+  const pattern = unpackGlyphPixels(patternPixels);
+  const modes: Record<string, number> = { repeat: 0, 'repeat-x': 1, 'repeat-y': 2, 'no-repeat': 3 };
+  if (
+    mask.width < 1 ||
+    mask.height < 1 ||
+    mask.width > 4096 ||
+    mask.height > 4096 ||
+    pattern.width < 1 ||
+    pattern.height < 1 ||
+    pattern.width > 4096 ||
+    pattern.height > 4096 ||
+    !Number.isFinite(scale) ||
+    scale <= 0 ||
+    scale > 4096 ||
+    !Object.hasOwn(modes, repetition)
+  )
+    throw new RangeError('Invalid pattern glyph source or settings');
+  const wasm = await getWasm();
+  const maskPointer = wasm.alloc(mask.pixels.length);
+  const patternPointer = wasm.alloc(pattern.pixels.length);
+  const outputPointer = wasm.alloc(mask.pixels.length);
+  try {
+    new Uint8Array(wasm.memory.buffer, maskPointer, mask.pixels.length).set(mask.pixels);
+    new Uint8Array(wasm.memory.buffer, patternPointer, pattern.pixels.length).set(pattern.pixels);
+    const status = wasm.fill_pattern_rgba_packed(
+      maskPointer,
+      mask.pixels.length,
+      mask.width,
+      mask.height,
+      patternPointer,
+      pattern.pixels.length,
+      pattern.width,
+      pattern.height,
+      Math.fround(scale),
+      modes[repetition],
+      outputPointer,
+      mask.pixels.length
+    );
+    if (status !== 0) throw new Error(`Pattern glyph generation failed (${status})`);
+    return packGlyphPixels({
+      pixels: new Uint8Array(wasm.memory.buffer, outputPointer, mask.pixels.length),
+      width: mask.width,
+      height: mask.height
+    });
+  } finally {
+    wasm.dealloc(outputPointer, mask.pixels.length);
+    wasm.dealloc(patternPointer, pattern.pixels.length);
+    wasm.dealloc(maskPointer, mask.pixels.length);
+  }
 }
 
 /** Generates a white alpha mask for one composite gradient stop. */
@@ -143,7 +1404,7 @@ export async function gradientGlyphPixels(
 async function renderGlyphEffectPixels(
   packed: PackedGlyphPixels,
   amount: number,
-  effect: 'outline' | 'blur'
+  effect: 'outline' | 'blur' | 'blurComposite'
 ): Promise<PackedGlyphPixels> {
   const source = unpackGlyphPixels(packed);
   if (
@@ -160,7 +1421,7 @@ async function renderGlyphEffectPixels(
   )
     throw new RangeError('Invalid glyph effect source or amount');
   const radius = Math.fround(amount);
-  const padding = Math.ceil(effect === 'blur' ? Math.fround(radius * 3) : radius);
+  const padding = Math.ceil(effect === 'outline' ? radius : Math.fround(radius * 3));
   const width = source.width + padding * 2;
   const height = source.height + padding * 2;
   if (width > 4096 || height > 4096) throw new RangeError('Glyph effect is too large');
@@ -170,7 +1431,12 @@ async function renderGlyphEffectPixels(
   const outputPointer = wasm.alloc(outputLength);
   try {
     new Uint8Array(wasm.memory.buffer).set(source.pixels, inputPointer);
-    const render = effect === 'blur' ? wasm.blur_rgba_packed : wasm.outline_rgba_packed;
+    const render =
+      effect === 'outline'
+        ? wasm.outline_rgba_packed
+        : effect === 'blurComposite'
+          ? wasm.blur_composite_mask_packed
+          : wasm.blur_rgba_packed;
     const status = render(
       inputPointer,
       source.pixels.length,
@@ -188,8 +1454,177 @@ async function renderGlyphEffectPixels(
   }
 }
 
+/** Builds one baked atlas directly from opaque glyph binaries at a size level. */
+export async function packBakedGlyphs(glyphs: Uint8Array[], level = 0): Promise<BakedGlyphAtlas | null> {
+  if (!Number.isInteger(level) || level < 0 || level > 0xffff) throw new RangeError('Invalid glyph level');
+  if (glyphs.length > 32768) throw new RangeError('Too many bitmap font glyphs');
+  const inputLength = 4 + glyphs.length * 4 + glyphs.reduce((length, glyph) => length + glyph.length, 0);
+  if (inputLength > 0xffffffff || glyphs.some((glyph) => glyph.length > 0xffffffff))
+    throw new RangeError('Bitmap font glyph data is too large');
+  const wasm = await getWasm();
+  const inputPointer = wasm.alloc(inputLength);
+  const resultPointer = wasm.alloc(12);
+  let outputPointer = 0;
+  let outputLength = 0;
+  try {
+    const bytes = new Uint8Array(wasm.memory.buffer);
+    const view = new DataView(wasm.memory.buffer);
+    view.setUint16(inputPointer, glyphs.length, true);
+    view.setUint16(inputPointer + 2, level, true);
+    let offset = 4 + glyphs.length * 4;
+    glyphs.forEach((glyph, index) => {
+      view.setUint32(inputPointer + 4 + index * 4, glyph.length, true);
+      bytes.set(glyph, inputPointer + offset);
+      offset += glyph.length;
+    });
+    const status = wasm.pack_baked_glyphs_packed(inputPointer, inputLength, resultPointer, 12);
+    if (status === 1) return null;
+    if (status !== 0) throw new RangeError('Invalid baked glyph atlas request');
+    const result = new DataView(wasm.memory.buffer);
+    outputPointer = result.getUint32(resultPointer, true);
+    outputLength = result.getUint32(resultPointer + 4, true);
+    const side = result.getUint32(resultPointer + 8, true);
+    const placementsLength = glyphs.length * 16;
+    if (
+      side < 1 ||
+      side > 4096 ||
+      outputLength !== placementsLength + side * side * 4 ||
+      outputPointer + outputLength > wasm.memory.buffer.byteLength
+    )
+      throw new Error('Invalid baked glyph atlas result');
+    const placements: BakedGlyphAtlas['placements'] = [];
+    for (let index = 0; index < glyphs.length; index++) {
+      const entry = outputPointer + index * 16;
+      placements.push({
+        glyphId: result.getUint32(entry, true),
+        x: result.getUint16(entry + 4, true),
+        y: result.getUint16(entry + 6, true),
+        xOffset: result.getInt16(entry + 8, true),
+        yOffset: result.getInt16(entry + 10, true),
+        width: result.getUint16(entry + 12, true),
+        height: result.getUint16(entry + 14, true)
+      });
+    }
+    const atlas = packGlyphPixels({
+      pixels: new Uint8Array(wasm.memory.buffer, outputPointer + placementsLength, side * side * 4),
+      width: side,
+      height: side
+    });
+    return { atlas, placements };
+  } finally {
+    if (outputPointer) wasm.dealloc(outputPointer, outputLength);
+    wasm.dealloc(resultPointer, 12);
+    wasm.dealloc(inputPointer, inputLength);
+  }
+}
+
+/** Packs selected size levels from opaque glyph binaries into one atlas. */
+export async function packBakedGlyphLevels(
+  entries: Array<{ binary: Uint8Array; level: number; crop?: { x: number; y: number; width: number; height: number } }>
+): Promise<BakedGlyphLevelAtlas | null> {
+  if (
+    entries.length > 32768 ||
+    entries.some(
+      ({ level, crop }) =>
+        !Number.isInteger(level) ||
+        level < 0 ||
+        level > 0xffff ||
+        (crop !== undefined &&
+          (!Number.isInteger(crop.x) ||
+            crop.x < -32768 ||
+            crop.x > 32767 ||
+            !Number.isInteger(crop.y) ||
+            crop.y < -32768 ||
+            crop.y > 32767 ||
+            !Number.isInteger(crop.width) ||
+            crop.width < 0 ||
+            crop.width > 4096 ||
+            !Number.isInteger(crop.height) ||
+            crop.height < 0 ||
+            crop.height > 4096 ||
+            (crop.width === 0) !== (crop.height === 0)))
+    )
+  )
+    throw new RangeError('Invalid baked glyph level entries');
+  const cropped = entries.some((entry) => entry.crop !== undefined);
+  if (cropped && entries.some((entry) => entry.crop === undefined))
+    throw new RangeError('All baked glyph levels need crop bounds');
+  const entrySize = cropped ? 16 : 8;
+  const inputLength = 4 + entries.length * entrySize + entries.reduce((size, entry) => size + entry.binary.length, 0);
+  if (inputLength > 0xffffffff || entries.some(({ binary }) => binary.length > 0xffffffff))
+    throw new RangeError('Bitmap font glyph data is too large');
+  const wasm = await getWasm();
+  const inputPointer = wasm.alloc(inputLength);
+  const resultPointer = wasm.alloc(12);
+  let outputPointer = 0;
+  let outputLength = 0;
+  try {
+    const bytes = new Uint8Array(wasm.memory.buffer);
+    const view = new DataView(wasm.memory.buffer);
+    view.setUint16(inputPointer, entries.length, true);
+    view.setUint16(inputPointer + 2, Number(cropped), true);
+    let cursor = 4 + entries.length * entrySize;
+    entries.forEach(({ binary, level, crop }, index) => {
+      const directory = inputPointer + 4 + index * entrySize;
+      view.setUint16(directory, level, true);
+      view.setUint16(directory + 2, 0, true);
+      view.setUint32(directory + 4, binary.length, true);
+      if (crop) {
+        view.setInt16(directory + 8, crop.x, true);
+        view.setInt16(directory + 10, crop.y, true);
+        view.setUint16(directory + 12, crop.width, true);
+        view.setUint16(directory + 14, crop.height, true);
+      }
+      bytes.set(binary, inputPointer + cursor);
+      cursor += binary.length;
+    });
+    const status = wasm.pack_baked_glyph_levels_packed(inputPointer, inputLength, resultPointer, 12);
+    if (status === 1) return null;
+    if (status !== 0) throw new RangeError('Invalid baked glyph level atlas request');
+    const result = new DataView(wasm.memory.buffer);
+    outputPointer = result.getUint32(resultPointer, true);
+    outputLength = result.getUint32(resultPointer + 4, true);
+    const side = result.getUint32(resultPointer + 8, true);
+    const placementsLength = entries.length * 20;
+    if (
+      side < 1 ||
+      side > 4096 ||
+      outputLength !== placementsLength + side * side * 4 ||
+      outputPointer + outputLength > wasm.memory.buffer.byteLength
+    )
+      throw new Error('Invalid baked glyph level atlas result');
+    const placements: BakedGlyphLevelAtlas['placements'] = [];
+    for (let index = 0; index < entries.length; index++) {
+      const entry = outputPointer + index * 20;
+      if (result.getUint16(entry + 2, true) !== 0) throw new Error('Invalid baked glyph level placement');
+      placements.push({
+        level: result.getUint16(entry, true),
+        glyphId: result.getUint32(entry + 4, true),
+        x: result.getUint16(entry + 8, true),
+        y: result.getUint16(entry + 10, true),
+        xOffset: result.getInt16(entry + 12, true),
+        yOffset: result.getInt16(entry + 14, true),
+        width: result.getUint16(entry + 16, true),
+        height: result.getUint16(entry + 18, true)
+      });
+    }
+    const atlas = packGlyphPixels({
+      pixels: new Uint8Array(wasm.memory.buffer, outputPointer + placementsLength, side * side * 4),
+      width: side,
+      height: side
+    });
+    return { atlas, placements };
+  } finally {
+    if (outputPointer) wasm.dealloc(outputPointer, outputLength);
+    wasm.dealloc(resultPointer, 12);
+    wasm.dealloc(inputPointer, inputLength);
+  }
+}
+
 /** Packs the sources and composes one atlas in a single Rust call. */
-export async function packAndComposePixels(sources: PackedGlyphPixels[]): Promise<PackedAtlas | null> {
+export async function packAndComposePixels(sources: PackedGlyphPixels[], padding = 2): Promise<PackedAtlas | null> {
+  if (!Number.isInteger(padding) || padding < 0 || padding > 4096)
+    throw new RangeError('Invalid bitmap font atlas padding');
   if (sources.length > 32768) throw new RangeError('Too many bitmap font atlas sources');
   const decoded = sources.map(unpackGlyphPixels);
   const pixelLength = decoded.reduce((total, source) => {
@@ -227,7 +1662,10 @@ export async function packAndComposePixels(sources: PackedGlyphPixels[]): Promis
       bytes.set(source.pixels, inputPointer + headerLength + pixelOffset);
       pixelOffset += source.pixels.length;
     });
-    const status = wasm.pack_compose_packed(inputPointer, inputLength, resultPointer, 12);
+    const status =
+      padding === 2
+        ? wasm.pack_compose_packed(inputPointer, inputLength, resultPointer, 12)
+        : wasm.pack_compose_with_padding_packed(inputPointer, inputLength, padding, resultPointer, 12);
     if (status === 1) return null;
     if (status !== 0) throw new Error(`Bitmap font atlas packing failed (${status})`);
     const result = new DataView(wasm.memory.buffer);
@@ -256,5 +1694,195 @@ export async function packAndComposePixels(sources: PackedGlyphPixels[]): Promis
     if (outputPointer) wasm.dealloc(outputPointer, outputLength);
     if (inputPointer) wasm.dealloc(inputPointer, inputLength);
     wasm.dealloc(resultPointer, 12);
+  }
+}
+
+/** Writes complete MBF1 files in Rust from transient runtime glyph records. */
+export async function writeRuntimeFontWithRust(font: RuntimeFont): Promise<RuntimeFontBinaries> {
+  const bytes: number[] = [];
+  const u8 = (value: number): void => {
+    if (!Number.isInteger(value) || value < 0 || value > 255)
+      throw new Error('Runtime font byte field is out of range');
+    bytes.push(value);
+  };
+  const u16 = (value: number, field = 'field'): void => {
+    if (!Number.isInteger(value) || value < 0 || value > 65535)
+      throw new Error(`Runtime font ${field} is outside 0..65535: ${value}`);
+    u8(value & 255);
+    u8((value >>> 8) & 255);
+  };
+  const u32 = (value: number): void => {
+    if (!Number.isInteger(value) || value < 0 || value > 0xffffffff)
+      throw new Error('Runtime font u32 field is out of range');
+    u16(value & 65535);
+    u16(value >>> 16);
+  };
+  const f64 = (value: number): void => {
+    const data = new DataView(new ArrayBuffer(8));
+    data.setFloat64(0, value, true);
+    for (let index = 0; index < 8; index++) u8(data.getUint8(index));
+  };
+  const name = new TextEncoder().encode(font.name);
+  bytes.push(77, 66, 87, 82, 1);
+  u8(name.length);
+  bytes.push(...name);
+  u8(font.composit ? 1 : 0);
+  u8(font.baseSize);
+  u8(font.minSize);
+  u8(font.maxSize);
+  f64(font.letterSpacing ?? 0);
+  u8(font.lineHeights.length);
+  font.lineHeights.forEach(u8);
+  u8(font.sideBinaryIds.length);
+  font.sideBinaryIds.forEach(u32);
+  u16(font.glyphs.length, 'glyph count');
+  const kinds = { fill: 0, outline: 1, shadow: 2, innerShadow: 3, image: 4 } as const;
+  for (const glyph of font.glyphs) {
+    u32(glyph.codePoint);
+    u8(glyph.binaryId);
+    for (const [levelIndex, level] of glyph.levels.entries()) {
+      f64(level.advance);
+      f64(level.xOffset);
+      f64(level.yOffset);
+      u8(level.layers.length);
+      for (const [layerIndex, layer] of level.layers.entries()) {
+        const layerField = `glyph U+${glyph.codePoint.toString(16)} level ${levelIndex} layer ${layerIndex}`;
+        u8(kinds[layer.kind]);
+        u16(layer.x, `${layerField} x`);
+        u16(layer.y, `${layerField} y`);
+        u16(layer.width, `${layerField} width`);
+        u16(layer.height, `${layerField} height`);
+        f64(layer.xOffset);
+        f64(layer.yOffset);
+      }
+    }
+    u16(glyph.kerning.length, `glyph U+${glyph.codePoint.toString(16)} kerning count`);
+    for (const pair of glyph.kerning) {
+      u32(pair.target);
+      f64(pair.amount);
+    }
+  }
+  const wasm = await getWasm();
+  const input = Uint8Array.from(bytes);
+  const inputPointer = wasm.alloc(input.length);
+  const resultPointer = wasm.alloc(8);
+  let outputPointer = 0;
+  let outputLength = 0;
+  try {
+    new Uint8Array(wasm.memory.buffer, inputPointer, input.length).set(input);
+    if (wasm.write_runtime_font_packed(inputPointer, input.length, resultPointer, 8) !== 0) {
+      // Preserve the older writer's specific validation message on rejected input.
+      writeRuntimeFont(font);
+      throw new Error('Rust runtime font writer rejected the font');
+    }
+    const result = new DataView(wasm.memory.buffer, resultPointer, 8);
+    outputPointer = result.getUint32(0, true);
+    outputLength = result.getUint32(4, true);
+    const output = new Uint8Array(wasm.memory.buffer, outputPointer, outputLength);
+    const lengths = new DataView(output.buffer, output.byteOffset, output.byteLength);
+    const count = font.sideBinaryIds.length;
+    let offset = (count + 1) * 4;
+    if (outputLength < offset) throw new Error('Rust runtime font writer returned a short result');
+    const mainLength = lengths.getUint32(0, true);
+    const main = output.slice(offset, offset + mainLength);
+    offset += mainLength;
+    const sides = font.sideBinaryIds.map((id, index) => {
+      const length = lengths.getUint32((index + 1) * 4, true);
+      const data = output.slice(offset, offset + length);
+      offset += length;
+      return { id, data };
+    });
+    if (offset !== outputLength) throw new Error('Rust runtime font writer returned invalid lengths');
+    return { main, sides };
+  } finally {
+    if (outputPointer) wasm.dealloc(outputPointer, outputLength);
+    wasm.dealloc(resultPointer, 8);
+    wasm.dealloc(inputPointer, input.length);
+  }
+}
+
+export interface CompositeBakeLayer {
+  pixels: Uint8Array;
+  width: number;
+  height: number;
+  xOffset: number;
+  yOffset: number;
+  tint?: number;
+}
+
+export interface CompositeBakeGlyph {
+  width: number;
+  height: number;
+  /** Layers in front-to-back drawing order. */
+  layers: readonly CompositeBakeLayer[];
+}
+
+/** Bakes multiple ordered glyph layer stacks in one Rust/WASM call. */
+export async function bakeCompositeGlyphs(glyphs: readonly CompositeBakeGlyph[]): Promise<Uint8Array[]> {
+  if (glyphs.length > 65535) throw new RangeError('Too many composite glyphs');
+  if (glyphs.length === 0) return [];
+  const size = (value: number, label: string): number => {
+    if (!Number.isInteger(value) || value < 0 || value > 65535) throw new RangeError(`Invalid ${label}`);
+    return value;
+  };
+  let inputLength = 6;
+  let outputLength = 0;
+  for (const glyph of glyphs) {
+    outputLength += size(glyph.width, 'glyph width') * size(glyph.height, 'glyph height') * 4;
+    inputLength += 6;
+    size(glyph.layers.length, 'layer count');
+    for (const layer of glyph.layers) {
+      if (layer.pixels.length !== size(layer.width, 'layer width') * size(layer.height, 'layer height') * 4)
+        throw new RangeError('Invalid composite layer pixels');
+      if (!Number.isFinite(layer.xOffset) || !Number.isFinite(layer.yOffset))
+        throw new RangeError('Invalid composite layer offset');
+      if (layer.tint !== undefined && (!Number.isInteger(layer.tint) || layer.tint < 0 || layer.tint > 0xffffffff))
+        throw new RangeError('Invalid composite layer tint');
+      inputLength += 29 + layer.pixels.length;
+    }
+  }
+  if (inputLength > 0xffffffff || outputLength > 0xffffffff) throw new RangeError('Composite glyph batch is too large');
+  if (outputLength === 0) return glyphs.map(() => new Uint8Array());
+  const input = new Uint8Array(inputLength);
+  const view = new DataView(input.buffer);
+  input.set([67, 66, 75, 49]); // CBK1
+  view.setUint16(4, glyphs.length, true);
+  let offset = 6;
+  for (const glyph of glyphs) {
+    view.setUint16(offset, glyph.width, true);
+    view.setUint16(offset + 2, glyph.height, true);
+    view.setUint16(offset + 4, glyph.layers.length, true);
+    offset += 6;
+    for (const layer of glyph.layers) {
+      view.setFloat64(offset, layer.xOffset, true);
+      view.setFloat64(offset + 8, layer.yOffset, true);
+      view.setUint16(offset + 16, layer.width, true);
+      view.setUint16(offset + 18, layer.height, true);
+      view.setUint8(offset + 20, layer.tint === undefined ? 0 : 1);
+      view.setUint32(offset + 21, layer.tint ?? 0, true);
+      view.setUint32(offset + 25, layer.pixels.length, true);
+      offset += 29;
+      input.set(layer.pixels, offset);
+      offset += layer.pixels.length;
+    }
+  }
+  const wasm = await getWasm();
+  const inputPointer = wasm.alloc(inputLength);
+  const outputPointer = wasm.alloc(outputLength);
+  try {
+    new Uint8Array(wasm.memory.buffer, inputPointer, inputLength).set(input);
+    if (wasm.bake_composite_glyphs_packed(inputPointer, inputLength, outputPointer, outputLength) !== 0)
+      throw new Error('Rust composite glyph baker rejected the layers');
+    const output = new Uint8Array(wasm.memory.buffer, outputPointer, outputLength);
+    let position = 0;
+    return glyphs.map(({ width, height }) => {
+      const length = width * height * 4;
+      const pixels = output.slice(position, position + length);
+      position += length;
+      return pixels;
+    });
+  } finally {
+    wasm.dealloc(outputPointer, outputLength);
+    wasm.dealloc(inputPointer, inputLength);
   }
 }

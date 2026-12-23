@@ -13,7 +13,13 @@ context.onmessage = (event: MessageEvent) => {
     }
     if (event.data.type === 'cluster') {
       if (!ready) throw new Error('Texture-atlas clusterizer worker is not initialized.');
-      const cluster = apply_color_margin(new Uint8Array(event.data.cluster), event.data.width, event.data.height, event.data.padding, event.data.scaleFix);
+      const cluster = apply_color_margin(
+        new Uint8Array(event.data.data),
+        event.data.width,
+        event.data.height,
+        event.data.padding,
+        event.data.scaleFix
+      );
       context.postMessage({ type: 'result', id: event.data.id, cluster }, [cluster.buffer]);
     }
   } catch (error) {

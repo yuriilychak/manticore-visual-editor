@@ -1,7 +1,10 @@
 import { CompositeGlyphEffect, CompositeGlyphLayer, type ExportProjectData } from '@snowb/export-core';
-import { gradientGlyphPixels } from '@snowb/export-core/compositor-wasm';
+import {
+  blurCompositeMaskPixels,
+  gradientGlyphPixels,
+  innerShadowGlyphPixels
+} from '@snowb/export-core/compositor-wasm';
 import { packGlyphPixels, unpackGlyphPixels } from '@snowb/export-core/packed-glyph-pixels';
-import { getCanvasStyle } from '@snowb/font-core';
 import { type FillRenderConfig, getFontGlyphs } from '@snowb/font-renderer';
 import { createStyleConfig, toGlyphRenderConfig } from 'src/store/legend/actions/packingActions';
 import { ATLAS_PADDING } from 'src/store/legend/atlasLimits';
@@ -22,8 +25,11 @@ import { getPatternImage } from 'src/store/legend/stores/styleSetterFactory';
 import { styleStore$ } from 'src/store/legend/stores/styleStore';
 import type { CanvasSource, ImageGlyphData } from 'src/store/legend/types';
 
+import { renderPatternMask } from '../../utils/patternRaster';
+
+import { bakeGlyphComposites } from './bakeGlyphComposites';
+import { type BakedImageMip, bakeImageMipWithRust } from './bakeImageMipWithRust';
 import { combineMipAtlases } from './combineMipAtlases';
-import { renderCompositMask } from './compositMaskWorkers';
 import { fillOutlineInterior } from './fillOutlineInterior';
 import { GlyphComposite } from './GlyphComposite';
 import { packTint } from './packedTint';
@@ -133,69 +139,93 @@ function queueGradientLayer(
   return canvas;
 }
 
-function imageLayer(mask: CanvasSource, fill: FillRenderConfig, effect: 'fill' | 'stroke'): OffscreenCanvas {
+async function imageLayer(
+  mask: CanvasSource,
+  fill: FillRenderConfig,
+  effect: 'fill' | 'stroke'
+): Promise<OffscreenCanvas> {
+  return renderPatternMask(
+    mask,
+    fill.patternImage ?? getPatternImage(effect),
+    fill.patternTexture.scale,
+    fill.patternTexture.repetition
+  );
+}
+
+function queuePatternLayer(
+  mask: CanvasSource,
+  fill: FillRenderConfig,
+  effect: 'fill' | 'stroke',
+  pending: Promise<void>[]
+): OffscreenCanvas {
   const canvas = new OffscreenCanvas(mask.width, mask.height);
-  const ctx = canvas.getContext('2d')!;
-  ctx.drawImage(mask, 0, 0);
-  ctx.globalCompositeOperation = 'source-in';
-  ctx.fillStyle = getCanvasStyle(ctx, 0, 0, canvas.width, canvas.height, {
-    ...fill,
-    patternImage: fill.patternImage ?? getPatternImage(effect)
-  });
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  return canvas;
-}
-
-function blurMask(mask: CanvasSource, blur: number): OffscreenCanvas {
-  const radius = Math.ceil(blur * 3);
-  const canvas = new OffscreenCanvas(mask.width + radius * 2, mask.height + radius * 2);
-  const ctx = canvas.getContext('2d')!;
-  ctx.filter = `blur(${blur}px)`;
-  ctx.drawImage(mask, radius, radius);
-  ctx.filter = 'none';
-  ctx.globalCompositeOperation = 'source-in';
-  ctx.fillStyle = white;
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  return canvas;
-}
-
-function queueBlurMask(mask: CanvasSource, blur: number, pending: Promise<void>[], parallel: boolean): OffscreenCanvas {
-  if (!parallel) return blurMask(mask, blur);
-  const radius = Math.ceil(blur * 3);
-  const canvas = new OffscreenCanvas(mask.width + radius * 2, mask.height + radius * 2);
   pending.push(
-    renderCompositMask(mask, 'blur', blur)
-      .then((bitmap) => {
-        if (bitmap) {
-          canvas.getContext('2d')!.drawImage(bitmap, 0, 0);
-          bitmap.close();
-        } else canvas.getContext('2d')!.drawImage(blurMask(mask, blur), 0, 0);
-      })
-      .catch(() => {
-        canvas.getContext('2d')!.drawImage(blurMask(mask, blur), 0, 0);
-      })
+    imageLayer(mask, fill, effect).then((rendered) => {
+      canvas.getContext('2d')!.drawImage(rendered, 0, 0);
+    })
   );
   return canvas;
 }
 
-export function innerShadowMask(mask: CanvasSource, blur: number, offsetX: number, offsetY: number): OffscreenCanvas {
-  const pad = Math.ceil(blur * 3 + Math.max(Math.abs(offsetX), Math.abs(offsetY)) + 1);
-  const inverse = new OffscreenCanvas(mask.width + pad * 2, mask.height + pad * 2);
-  const inverseCtx = inverse.getContext('2d')!;
-  inverseCtx.fillStyle = white;
-  inverseCtx.fillRect(0, 0, inverse.width, inverse.height);
-  inverseCtx.globalCompositeOperation = 'destination-out';
-  inverseCtx.drawImage(mask, pad, pad);
+async function blurMask(mask: CanvasSource, blur: number): Promise<OffscreenCanvas> {
+  const source = mask.getContext('2d', { willReadFrequently: true }) as
+    CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
+  if (!source) throw new Error('Could not read blur-mask source');
+  const result = unpackGlyphPixels(
+    await blurCompositeMaskPixels(
+      packGlyphPixels({
+        width: mask.width,
+        height: mask.height,
+        pixels: new Uint8Array(source.getImageData(0, 0, mask.width, mask.height).data)
+      }),
+      blur
+    )
+  );
+  const canvas = new OffscreenCanvas(result.width, result.height);
+  const ctx = canvas.getContext('2d')!;
+  const image = ctx.createImageData(result.width, result.height);
+  image.data.set(result.pixels);
+  ctx.putImageData(image, 0, 0);
+  return canvas;
+}
+
+function queueBlurMask(mask: CanvasSource, blur: number, pending: Promise<void>[]): OffscreenCanvas {
+  const radius = Math.ceil(Math.fround(Math.fround(blur) * 3));
+  const canvas = new OffscreenCanvas(mask.width + radius * 2, mask.height + radius * 2);
+  pending.push(
+    blurMask(mask, blur).then((rendered) => {
+      canvas.getContext('2d')!.drawImage(rendered, 0, 0);
+    })
+  );
+  return canvas;
+}
+
+export async function innerShadowMask(
+  mask: CanvasSource,
+  blur: number,
+  offsetX: number,
+  offsetY: number
+): Promise<OffscreenCanvas> {
+  const source = mask.getContext('2d', { willReadFrequently: true }) as
+    CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
+  if (!source) throw new Error('Could not read inner-shadow source');
+  const result = unpackGlyphPixels(
+    await innerShadowGlyphPixels(
+      packGlyphPixels({
+        width: mask.width,
+        height: mask.height,
+        pixels: new Uint8Array(source.getImageData(0, 0, mask.width, mask.height).data)
+      }),
+      blur,
+      offsetX,
+      offsetY
+    )
+  );
   const canvas = new OffscreenCanvas(mask.width, mask.height);
   const ctx = canvas.getContext('2d')!;
-  ctx.filter = blur > 0 ? `blur(${blur}px)` : 'none';
-  ctx.drawImage(inverse, offsetX - pad, offsetY - pad);
-  ctx.filter = 'none';
-  ctx.globalCompositeOperation = 'destination-in';
-  ctx.drawImage(mask, 0, 0);
-  ctx.globalCompositeOperation = 'source-in';
-  ctx.fillStyle = white;
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  const image = ctx.createImageData(result.width, result.height);
+  image.data.set(result.pixels);
+  ctx.putImageData(image, 0, 0);
   return canvas;
 }
 
@@ -204,22 +234,13 @@ function queueInnerShadowMask(
   blur: number,
   offsetX: number,
   offsetY: number,
-  pending: Promise<void>[],
-  parallel: boolean
+  pending: Promise<void>[]
 ): OffscreenCanvas {
-  if (!parallel) return innerShadowMask(mask, blur, offsetX, offsetY);
   const canvas = new OffscreenCanvas(mask.width, mask.height);
   pending.push(
-    renderCompositMask(mask, 'innerShadow', blur, offsetX, offsetY)
-      .then((bitmap) => {
-        if (bitmap) {
-          canvas.getContext('2d')!.drawImage(bitmap, 0, 0);
-          bitmap.close();
-        } else canvas.getContext('2d')!.drawImage(innerShadowMask(mask, blur, offsetX, offsetY), 0, 0);
-      })
-      .catch(() => {
-        canvas.getContext('2d')!.drawImage(innerShadowMask(mask, blur, offsetX, offsetY), 0, 0);
-      })
+    innerShadowMask(mask, blur, offsetX, offsetY).then((rendered) => {
+      canvas.getContext('2d')!.drawImage(rendered, 0, 0);
+    })
   );
   return canvas;
 }
@@ -256,7 +277,7 @@ function addFillLayers(
       fill.type === 1
         ? queueGradientLayer(mask, fill, index, pending)
         : fill.type === 2
-          ? imageLayer(mask, fill, effect === CompositeGlyphEffect.Fill ? 'fill' : 'stroke')
+          ? queuePatternLayer(mask, fill, effect === CompositeGlyphEffect.Fill ? 'fill' : 'stroke', pending)
           : mask;
     let sprite = findSprite(spriteIndex, canvas, page);
     if (sprite < 0) {
@@ -331,7 +352,6 @@ export async function buildCompositAtlases(
   const tints = new Map<CompositeGlyphEffect, Map<number, number>>();
   const spriteIndex: SpriteIndex = new WeakMap();
   const pendingMaskRenders: Promise<void>[] = [];
-  const parallel = levels.reduce((count, level) => count + level.glyphList.length, 0) >= 16;
   const imageGlyphs = new Map(
     getGlyphList(projectStore$.current.text.get())
       .filter((glyph): glyph is ImageGlyphData => glyph.type === 'image')
@@ -340,6 +360,15 @@ export async function buildCompositAtlases(
   const glyphEffects = levels.map((level) =>
     level.glyphList.map(() => new Map<CompositeGlyphEffect, CompositeGlyphLayer[]>())
   );
+  const imageMipCandidates: Array<{
+    levelIndex: number;
+    glyphIndex: number;
+    sprite: number;
+    x: number;
+    y: number;
+    flags: number;
+    style: ReturnType<typeof scaleImageEffectStyle>;
+  }> = [];
 
   for (const [levelIndex, level] of levels.entries()) {
     const size = level.outputFont?.size ?? level.style.font.size;
@@ -360,7 +389,7 @@ export async function buildCompositAtlases(
       let strokeY = 0;
       let imageLayer: CompositeGlyphLayer | null = null;
       if (image?.rawSource) {
-        const source = scaleImageBicubic(image.rawSource, image.scale * scale);
+        const source = await scaleImageBicubic(image.rawSource, image.scale * scale);
         fillMask = maskFrom(source);
         fillX = Math.round((glyph.width - source.width) / 2);
         fillY = Math.round((glyph.height - source.height) / 2);
@@ -379,6 +408,21 @@ export async function buildCompositAtlases(
           })
         });
         imageLayer = sprites[sprite].layer;
+        if (
+          baked &&
+          levelIndex > 0 &&
+          image.effectFlags !== 0 &&
+          (image.effectFlags & ~(IMAGE_FILL | IMAGE_STROKE | IMAGE_SHADOW)) === 0
+        )
+          imageMipCandidates.push({
+            levelIndex,
+            glyphIndex,
+            sprite,
+            x: fillX,
+            y: fillY,
+            flags: image.effectFlags,
+            style: imageStyle
+          });
         if (image.effectFlags & IMAGE_STROKE && imageStyle.stroke.width > 0) {
           const radius = Math.ceil(imageStyle.stroke.width);
           strokeMask = maskFrom(await createStrokeMask(source, imageStyle.stroke.width));
@@ -418,7 +462,7 @@ export async function buildCompositAtlases(
       const effects = glyphEffects[levelIndex][glyphIndex];
       const shadow = image ? imageStyle.shadow : config.shadow;
       if (shadow && (!image || image.effectFlags & IMAGE_SHADOW)) {
-        const shadowFill = imageLayer ? sprites[imageLayer.sprite].canvas : fillMask;
+        const shadowFill = fillMask;
         for (const [mask, x, y] of [
           [shadowFill, fillX, fillY],
           ...(strokeMask ? [[strokeMask, strokeX, strokeY]] : [])
@@ -426,11 +470,10 @@ export async function buildCompositAtlases(
           const canvas =
             shadow.blur > 0
               ? image
-                ? await createShadowMask(mask, shadow.blur)
-                : queueBlurMask(mask, shadow.blur, pendingMaskRenders, parallel)
+                ? maskFrom(await createShadowMask(mask, shadow.blur))
+                : queueBlurMask(mask, shadow.blur, pendingMaskRenders)
               : mask;
-          const radius =
-            shadow.blur > 0 ? Math.ceil(image ? Math.fround(Math.fround(shadow.blur) * 3) : shadow.blur * 3) : 0;
+          const radius = shadow.blur > 0 ? Math.ceil(Math.fround(Math.fround(shadow.blur) * 3)) : 0;
           let sprite = shadow.blur > 0 ? -1 : findSprite(spriteIndex, mask, page);
           if (sprite < 0) {
             sprite = sprites.length;
@@ -495,14 +538,7 @@ export async function buildCompositAtlases(
       }
       const inner = image ? imageStyle.innerShadow : config.innerShadow;
       if (inner && (!image || image.effectFlags & IMAGE_INNER_SHADOW)) {
-        const canvas = queueInnerShadowMask(
-          fillMask,
-          inner.blur,
-          inner.offsetX,
-          inner.offsetY,
-          pendingMaskRenders,
-          parallel
-        );
+        const canvas = queueInnerShadowMask(fillMask, inner.blur, inner.offsetX, inner.offsetY, pendingMaskRenders);
         const sprite = sprites.length;
         pushSprite(sprites, spriteIndex, {
           canvas,
@@ -543,6 +579,8 @@ export async function buildCompositAtlases(
   );
 
   if (baked) {
+    const rawImageMips: Array<Map<string, BakedImageMip>> = levels.map(() => new Map());
+    const bakedComposites = await bakeGlyphComposites(composites);
     const bakedPixels = levels.map(
       (level, levelIndex) =>
         new Map(
@@ -551,14 +589,41 @@ export async function buildCompositAtlases(
               ? [
                   [
                     glyph.letter,
-                    { pixels: composites[levelIndex][glyphIndex].bake(), width: glyph.width, height: glyph.height }
+                    { pixels: bakedComposites[levelIndex][glyphIndex], width: glyph.width, height: glyph.height }
                   ] as const
                 ]
               : []
           )
         )
     );
-    return { ...(await combineMipAtlases(levels, groups, reuse, bakedPixels)), composites, tints };
+    for (const candidate of imageMipCandidates) {
+      const glyph = levels[candidate.levelIndex].glyphList[candidate.glyphIndex];
+      const codePoints = Array.from(glyph.letter);
+      const reference = bakedPixels[candidate.levelIndex].get(glyph.letter);
+      if (codePoints.length !== 1 || !reference) continue;
+      const sprite = sprites[candidate.sprite];
+      try {
+        const result = await bakeImageMipWithRust({
+          glyphId: codePoints[0].codePointAt(0)!,
+          level: candidate.levelIndex,
+          source: { pixels: spritePixels[candidate.sprite], width: sprite.canvas.width, height: sprite.canvas.height },
+          width: glyph.width,
+          height: glyph.height,
+          x: candidate.x,
+          y: candidate.y,
+          flags: candidate.flags,
+          style: candidate.style,
+          reference: reference.pixels
+        });
+        if (result) {
+          bakedPixels[candidate.levelIndex].set(glyph.letter, { ...reference, pixels: result.pixels });
+          rawImageMips[candidate.levelIndex].set(glyph.letter, result);
+        }
+      } catch {
+        /* Keep the existing composite pixels if this binary effect cannot be baked. */
+      }
+    }
+    return { ...(await combineMipAtlases(levels, groups, reuse, bakedPixels, rawImageMips)), composites, tints };
   }
 
   const rectangles: Rect[] = sprites.map((sprite, index) => ({

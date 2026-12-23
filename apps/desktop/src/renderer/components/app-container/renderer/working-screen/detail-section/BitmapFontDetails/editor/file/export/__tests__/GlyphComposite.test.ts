@@ -4,6 +4,8 @@ import { CompositeGlyphEffect, CompositeGlyphLayer } from '@snowb/export-core';
 
 import { GlyphComposite } from '../GlyphComposite';
 
+import { legacyGlyphBake } from './legacyGlyphBake';
+
 test('stores layer coordinates in Uint16 words and preserves signed fractional offsets', () => {
   const layer = new CompositeGlyphLayer({
     sprite: 7,
@@ -51,7 +53,7 @@ test('bakes tinted layers in order at their glyph offsets', () => {
     pixels
   );
   expect([...composite.effects.keys()]).toEqual([CompositeGlyphEffect.Shadow, CompositeGlyphEffect.Fill]);
-  expect(Array.from(composite.bake())).toEqual([0, 0, 255, 255, 255, 0, 0, 255, 0, 0, 0, 0]);
+  expect(Array.from(legacyGlyphBake(composite))).toEqual([0, 0, 255, 255, 255, 0, 0, 255, 0, 0, 0, 0]);
 });
 
 test('composites translucent front pixels over opaque back pixels', () => {
@@ -66,7 +68,7 @@ test('composites translucent front pixels over opaque back pixels', () => {
     { sprite: 1, x: 0, y: 0, width: 1, height: 1, xOffset: 0, yOffset: 0 },
     new Uint8Array([255, 255, 255, 255])
   );
-  const [red, green, blue, alpha] = composite.bake();
+  const [red, green, blue, alpha] = legacyGlyphBake(composite);
   expect(red).toBeGreaterThanOrEqual(127);
   expect(red).toBeLessThanOrEqual(128);
   expect(green).toBe(0);
@@ -82,7 +84,7 @@ test('rounds fractional offsets to the nearest output pixel', () => {
     { sprite: 0, x: 0, y: 0, width: 1, height: 1, xOffset: 0.5, yOffset: 0 },
     new Uint8Array([255, 0, 0, 255])
   );
-  const pixels = composite.bake();
+  const pixels = legacyGlyphBake(composite);
   expect(pixels[3]).toBe(0);
   expect(pixels[7]).toBe(255);
 });
@@ -118,7 +120,7 @@ test('matches canvas composition for a translucent tint at a fractional offset',
   tintContext.fillRect(0, 0, 1, 1);
   context.drawImage(tint, 0.5, 0.5);
   const expected = context.getImageData(0, 0, 3, 2).data;
-  const actual = composite.bake();
+  const actual = legacyGlyphBake(composite);
   for (let index = 0; index < expected.length; index++) {
     expect(Math.abs(actual[index] - expected[index])).toBeLessThanOrEqual(2);
   }

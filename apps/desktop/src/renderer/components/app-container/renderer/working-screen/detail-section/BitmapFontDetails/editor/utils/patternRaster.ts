@@ -1,0 +1,59 @@
+import { fillPatternGlyphPixels } from '@snowb/export-core/compositor-wasm';
+import { type PackedGlyphPixels, packGlyphPixels, unpackGlyphPixels } from '@snowb/export-core/packed-glyph-pixels';
+
+import type { CanvasSource } from '../store/legend/types';
+
+const patternPixels = new WeakMap<HTMLImageElement | ImageBitmap, PackedGlyphPixels>();
+
+/** Decode the selected image at the UI boundary; Rust owns pattern sampling. */
+export function rasterizePatternImage(source: HTMLImageElement | ImageBitmap | null): PackedGlyphPixels {
+  if (!source) return packGlyphPixels({ width: 1, height: 1, pixels: new Uint8Array(4) });
+  const cached = patternPixels.get(source);
+  if (cached) return cached;
+  const width = 'naturalWidth' in source ? source.naturalWidth : source.width;
+  const height = 'naturalHeight' in source ? source.naturalHeight : source.height;
+  if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1 || width > 4096 || height > 4096)
+    throw new RangeError('Invalid pattern image dimensions');
+  const canvas = new OffscreenCanvas(width, height);
+  const context = canvas.getContext('2d', { willReadFrequently: true });
+  if (!context) throw new Error('Could not read pattern image');
+  context.drawImage(source, 0, 0);
+  const raster = packGlyphPixels({
+    width,
+    height,
+    pixels: new Uint8Array(context.getImageData(0, 0, width, height).data)
+  });
+  patternPixels.set(source, raster);
+  return raster;
+}
+
+/** Hand an untinted basic mask to Rust and draw its returned pattern pixels. */
+export async function renderPatternMask(
+  mask: CanvasSource,
+  pattern: HTMLImageElement | ImageBitmap | null,
+  scale: number,
+  repetition: string
+): Promise<OffscreenCanvas> {
+  const source = mask.getContext('2d', { willReadFrequently: true }) as
+    CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
+  if (!source) throw new Error('Could not read pattern mask');
+  const result = unpackGlyphPixels(
+    await fillPatternGlyphPixels(
+      packGlyphPixels({
+        width: mask.width,
+        height: mask.height,
+        pixels: new Uint8Array(source.getImageData(0, 0, mask.width, mask.height).data)
+      }),
+      rasterizePatternImage(pattern),
+      scale,
+      repetition
+    )
+  );
+  const canvas = new OffscreenCanvas(result.width, result.height);
+  const context = canvas.getContext('2d');
+  if (!context) throw new Error('Could not draw pattern mask');
+  const image = context.createImageData(result.width, result.height);
+  image.data.set(result.pixels);
+  context.putImageData(image, 0, 0);
+  return canvas;
+}

@@ -1,7 +1,19 @@
+pub mod change_batch;
+mod composite_bake;
+pub mod font_binary;
+pub mod glyph_binary;
+pub mod glyph_build;
+mod glyph_effects;
 mod gradient;
+mod image_scale;
 mod outline;
+mod pattern;
+mod runtime_binary;
+mod runtime_kerning;
+mod runtime_metrics;
 mod shadow;
 
+use glyph_binary::{create_basic_glyph, extract_baked_preview, GlyphBinary, BAKED_RASTER};
 use gradient::gradient_rgba;
 use outline::outline_rgba;
 use shadow::blur_rgba;
@@ -10,6 +22,23 @@ struct Source<'a> {
     pixels: &'a [u8],
     width: usize,
     height: usize,
+}
+
+struct BakedSource<'a> {
+    glyph_id: u32,
+    x_offset: i16,
+    y_offset: i16,
+    source: Source<'a>,
+}
+
+struct BakedLevelSource<'a> {
+    level: u16,
+    glyph_id: u32,
+    x_offset: i16,
+    y_offset: i16,
+    width: usize,
+    height: usize,
+    pixels: std::borrow::Cow<'a, [u8]>,
 }
 
 const ATLAS_GAP: usize = 4;
@@ -59,6 +88,155 @@ fn parse_sources(data: &[u8]) -> Result<Vec<Source<'_>>, &'static str> {
     Ok(sources)
 }
 
+fn parse_baked_sources(data: &[u8]) -> Result<Vec<BakedSource<'_>>, &'static str> {
+    let count = read_u16(data, 0)? as usize;
+    let level = read_u16(data, 2)?;
+    if count > 32768 {
+        return Err("too many glyphs");
+    }
+    let directory_end = 4 + count * 4;
+    if data.len() < directory_end {
+        return Err("truncated glyph atlas request");
+    }
+    let mut cursor = directory_end;
+    let mut ids = std::collections::HashSet::with_capacity(count);
+    let mut sources = Vec::with_capacity(count);
+    for index in 0..count {
+        let length = read_u32(data, 4 + index * 4)?;
+        let end = cursor
+            .checked_add(length)
+            .ok_or("glyph atlas request too large")?;
+        let glyph = GlyphBinary::decode(
+            data.get(cursor..end)
+                .ok_or("truncated glyph atlas request")?,
+        )?;
+        if !ids.insert(glyph.glyph_id) {
+            return Err("duplicate glyph ID in atlas request");
+        }
+        let baked = glyph
+            .sections
+            .iter()
+            .find(|section| section.level == level && section.kind == BAKED_RASTER)
+            .ok_or("glyph has no baked preview at requested level")?
+            .payload;
+        sources.push(BakedSource {
+            glyph_id: glyph.glyph_id,
+            x_offset: i16::from_le_bytes(baked[0..2].try_into().unwrap()),
+            y_offset: i16::from_le_bytes(baked[2..4].try_into().unwrap()),
+            source: Source {
+                width: u16::from_le_bytes(baked[4..6].try_into().unwrap()) as usize,
+                height: u16::from_le_bytes(baked[6..8].try_into().unwrap()) as usize,
+                pixels: &baked[8..],
+            },
+        });
+        cursor = end;
+    }
+    if cursor != data.len() {
+        return Err("trailing glyph atlas request bytes");
+    }
+    Ok(sources)
+}
+
+fn parse_baked_level_sources(data: &[u8]) -> Result<Vec<BakedLevelSource<'_>>, &'static str> {
+    let count = read_u16(data, 0)? as usize;
+    let flags = read_u16(data, 2)?;
+    if flags > 1 || count > 32768 {
+        return Err("invalid glyph level atlas request");
+    }
+    let entry_size = if flags == 1 { 16 } else { 8 };
+    let directory_end = 4usize
+        .checked_add(
+            count
+                .checked_mul(entry_size)
+                .ok_or("too many glyph levels")?,
+        )
+        .ok_or("too many glyph levels")?;
+    if data.len() < directory_end {
+        return Err("truncated glyph level atlas request");
+    }
+    let mut cursor = directory_end;
+    let mut keys = std::collections::HashSet::with_capacity(count);
+    let mut sources = Vec::with_capacity(count);
+    for index in 0..count {
+        let entry = 4 + index * entry_size;
+        let level = read_u16(data, entry)?;
+        if read_u16(data, entry + 2)? != 0 {
+            return Err("nonzero glyph level flags");
+        }
+        let length = read_u32(data, entry + 4)?;
+        let end = cursor
+            .checked_add(length)
+            .ok_or("glyph level request too large")?;
+        let glyph = GlyphBinary::decode(
+            data.get(cursor..end)
+                .ok_or("truncated glyph level request")?,
+        )?;
+        if !keys.insert((glyph.glyph_id, level)) {
+            return Err("duplicate glyph level in atlas request");
+        }
+        let baked = glyph
+            .sections
+            .iter()
+            .find(|section| section.level == level && section.kind == BAKED_RASTER)
+            .ok_or("glyph has no baked preview at requested level")?
+            .payload;
+        let preview_x = i16::from_le_bytes(baked[0..2].try_into().unwrap());
+        let preview_y = i16::from_le_bytes(baked[2..4].try_into().unwrap());
+        let preview_width = u16::from_le_bytes(baked[4..6].try_into().unwrap()) as usize;
+        let preview_height = u16::from_le_bytes(baked[6..8].try_into().unwrap()) as usize;
+        let (x_offset, y_offset, width, height, pixels) = if flags == 1 {
+            let crop_x = i16::from_le_bytes(data[entry + 8..entry + 10].try_into().unwrap()) as i32;
+            let crop_y =
+                i16::from_le_bytes(data[entry + 10..entry + 12].try_into().unwrap()) as i32;
+            let width = read_u16(data, entry + 12)? as usize;
+            let height = read_u16(data, entry + 14)? as usize;
+            if width > 4096 || height > 4096 || (width == 0) != (height == 0) {
+                return Err("invalid cropped glyph dimensions");
+            }
+            let mut pixels = vec![0u8; width * height * 4];
+            for y in 0..height {
+                let source_y = crop_y + y as i32 - preview_y as i32;
+                if source_y < 0 || source_y >= preview_height as i32 {
+                    continue;
+                }
+                for x in 0..width {
+                    let source_x = crop_x + x as i32 - preview_x as i32;
+                    if source_x < 0 || source_x >= preview_width as i32 {
+                        continue;
+                    }
+                    let source_index = (source_y as usize * preview_width + source_x as usize) * 4;
+                    let target_index = (y * width + x) * 4;
+                    pixels[target_index..target_index + 4]
+                        .copy_from_slice(&baked[8 + source_index..12 + source_index]);
+                }
+            }
+            (0, 0, width, height, std::borrow::Cow::Owned(pixels))
+        } else {
+            (
+                preview_x,
+                preview_y,
+                preview_width,
+                preview_height,
+                std::borrow::Cow::Borrowed(&baked[8..]),
+            )
+        };
+        sources.push(BakedLevelSource {
+            level,
+            glyph_id: glyph.glyph_id,
+            x_offset,
+            y_offset,
+            width,
+            height,
+            pixels,
+        });
+        cursor = end;
+    }
+    if cursor != data.len() {
+        return Err("trailing glyph level atlas bytes");
+    }
+    Ok(sources)
+}
+
 struct Atlas {
     size: usize,
     positions: Vec<(usize, u16, u16)>,
@@ -66,14 +244,22 @@ struct Atlas {
 }
 
 fn pack_and_compose(sources: &[Source<'_>]) -> Result<Option<Atlas>, &'static str> {
+    pack_and_compose_with_padding(sources, ATLAS_INSET)
+}
+
+fn pack_and_compose_with_padding(
+    sources: &[Source<'_>],
+    padding: usize,
+) -> Result<Option<Atlas>, &'static str> {
     if sources.len() > 32768 {
         return Err("too many sources");
     }
+    let gap = padding.checked_mul(2).ok_or("invalid atlas padding")?;
     let dimensions: Option<Vec<(u16, u16)>> = sources
         .iter()
         .map(|source| {
-            let width = source.width.checked_add(ATLAS_GAP)?;
-            let height = source.height.checked_add(ATLAS_GAP)?;
+            let width = source.width.checked_add(gap)?;
+            let height = source.height.checked_add(gap)?;
             if width == 0 || height == 0 || width > 4096 || height > 4096 {
                 return None;
             }
@@ -101,8 +287,8 @@ fn pack_and_compose(sources: &[Source<'_>]) -> Result<Option<Atlas>, &'static st
     let mut pixels = vec![0u8; size * size * 4];
     for &(index, x, y) in &positions {
         let source = &sources[index];
-        let dest_x = usize::from(x) + ATLAS_INSET;
-        let dest_y = usize::from(y) + ATLAS_INSET;
+        let dest_x = usize::from(x) + padding;
+        let dest_y = usize::from(y) + padding;
         for row in 0..source.height {
             let source_start = row * source.width * 4;
             let dest_start = ((dest_y + row) * size + dest_x) * 4;
@@ -137,6 +323,303 @@ pub unsafe extern "C" fn dealloc(pointer: *mut u8, length: usize) {
     }
 }
 
+/// Scales a packed basic RGBA raster and returns an owned packed RGBA buffer.
+/// The eight-byte result holds its pointer and length as little-endian u32 values.
+/// Returns 0 on success or 2 for malformed input or result length.
+/// # Safety
+/// Input and result pointers address their declared lengths and do not overlap.
+#[no_mangle]
+pub unsafe extern "C" fn scale_image_raster_packed(
+    input_pointer: *const u8,
+    input_length: usize,
+    factor: f64,
+    result_pointer: *mut u8,
+    result_length: usize,
+) -> i32 {
+    if input_pointer.is_null() || result_pointer.is_null() || result_length < 8 {
+        return 2;
+    }
+    let input = std::slice::from_raw_parts(input_pointer, input_length);
+    let Ok(mut output) = image_scale::scale_by(input, factor).map(Vec::into_boxed_slice) else {
+        return 2;
+    };
+    let Ok(pointer) = u32::try_from(output.as_mut_ptr() as usize) else {
+        return 2;
+    };
+    let Ok(length) = u32::try_from(output.len()) else {
+        return 2;
+    };
+    let result = std::slice::from_raw_parts_mut(result_pointer, result_length);
+    result[..4].copy_from_slice(&pointer.to_le_bytes());
+    result[4..8].copy_from_slice(&length.to_le_bytes());
+    std::mem::forget(output);
+    0
+}
+
+/// Calculates runtime glyph metrics from fixed 104-byte records into 24-byte records.
+/// Returns 0 on success or 2 for malformed values or lengths.
+/// # Safety
+/// Input and output pointers address their declared lengths and do not overlap.
+#[no_mangle]
+pub unsafe extern "C" fn calculate_runtime_metrics_packed(
+    input_pointer: *const u8,
+    input_length: usize,
+    output_pointer: *mut u8,
+    output_length: usize,
+) -> i32 {
+    if input_pointer.is_null() || output_pointer.is_null() {
+        return 2;
+    }
+    let input = std::slice::from_raw_parts(input_pointer, input_length);
+    let output = std::slice::from_raw_parts_mut(output_pointer, output_length);
+    if runtime_metrics::calculate(input, output).is_err() {
+        2
+    } else {
+        0
+    }
+}
+
+/// Combines manual and source-font kerning into a caller-owned result buffer.
+/// Returns 0 on success or 2 for malformed values or lengths.
+/// # Safety
+/// Input and output pointers address their declared lengths and do not overlap.
+#[no_mangle]
+pub unsafe extern "C" fn combine_runtime_kerning_packed(
+    input_pointer: *const u8,
+    input_length: usize,
+    output_pointer: *mut u8,
+    output_length: usize,
+) -> i32 {
+    if input_pointer.is_null() || output_pointer.is_null() {
+        return 2;
+    }
+    let input = std::slice::from_raw_parts(input_pointer, input_length);
+    let output = std::slice::from_raw_parts_mut(output_pointer, output_length);
+    if runtime_kerning::combine(input, output).is_err() {
+        2
+    } else {
+        0
+    }
+}
+
+/// Encodes complete main and side runtime MBF1 files from transient glyph records.
+/// The owned result begins with a u32 main length and u32 lengths for each side,
+/// followed by the files in the same order. Returns 0 or 2.
+/// # Safety
+/// Input and result pointers address their declared lengths and do not overlap.
+#[no_mangle]
+pub unsafe extern "C" fn write_runtime_font_packed(
+    input_pointer: *const u8,
+    input_length: usize,
+    result_pointer: *mut u8,
+    result_length: usize,
+) -> i32 {
+    if input_pointer.is_null() || result_pointer.is_null() || result_length < 8 {
+        return 2;
+    }
+    let input = std::slice::from_raw_parts(input_pointer, input_length);
+    let Ok(mut output) = runtime_binary::write(input).map(Vec::into_boxed_slice) else {
+        return 2;
+    };
+    let Ok(pointer) = u32::try_from(output.as_mut_ptr() as usize) else {
+        return 2;
+    };
+    let result = std::slice::from_raw_parts_mut(result_pointer, result_length);
+    result[..4].copy_from_slice(&pointer.to_le_bytes());
+    result[4..8].copy_from_slice(&(output.len() as u32).to_le_bytes());
+    std::mem::forget(output);
+    0
+}
+
+/// Bakes ordered glyph layers into caller-owned straight-alpha RGBA buffers.
+/// Returns 0 on success or 2 for malformed input or output length.
+/// # Safety
+/// Input and output pointers address their declared lengths and do not overlap.
+#[no_mangle]
+pub unsafe extern "C" fn bake_composite_glyphs_packed(
+    input_pointer: *const u8,
+    input_length: usize,
+    output_pointer: *mut u8,
+    output_length: usize,
+) -> i32 {
+    if input_pointer.is_null() || output_pointer.is_null() {
+        return 2;
+    }
+    let input = std::slice::from_raw_parts(input_pointer, input_length);
+    let output = std::slice::from_raw_parts_mut(output_pointer, output_length);
+    if composite_bake::bake(input, output).is_err() {
+        2
+    } else {
+        0
+    }
+}
+
+/// Creates a versioned editor glyph binary from packed basic RGBA pixels.
+/// Result header: output pointer and output length (u32 LE). Returns 0 or 2.
+/// # Safety
+/// `input_pointer` addresses `input_length` bytes and `result_pointer` addresses `result_length` bytes.
+#[no_mangle]
+pub unsafe extern "C" fn create_basic_glyph_binary_packed(
+    input_pointer: *const u8,
+    input_length: usize,
+    glyph_id: u32,
+    result_pointer: *mut u8,
+    result_length: usize,
+) -> i32 {
+    if input_pointer.is_null() || result_pointer.is_null() || result_length < 8 {
+        return 2;
+    }
+    let input = std::slice::from_raw_parts(input_pointer, input_length);
+    let Ok(output) = create_basic_glyph(glyph_id, input) else {
+        return 2;
+    };
+    let mut output = output.into_boxed_slice();
+    let Ok(pointer) = u32::try_from(output.as_mut_ptr() as usize) else {
+        return 2;
+    };
+    let result = std::slice::from_raw_parts_mut(result_pointer, result_length);
+    result[..4].copy_from_slice(&pointer.to_le_bytes());
+    result[4..8].copy_from_slice(&(output.len() as u32).to_le_bytes());
+    std::mem::forget(output);
+    0
+}
+
+/// Builds one MGLY from a checked GBRQ full-state request.
+/// Result header: output pointer and length (u32 LE). Returns 0 or 2.
+/// # Safety
+/// Input and result pointers address their declared lengths and do not overlap.
+#[no_mangle]
+pub unsafe extern "C" fn build_glyph_binary_packed(
+    input_pointer: *const u8,
+    input_length: usize,
+    result_pointer: *mut u8,
+    result_length: usize,
+) -> i32 {
+    if input_pointer.is_null() || result_pointer.is_null() || result_length < 8 {
+        return 2;
+    }
+    let input = std::slice::from_raw_parts(input_pointer, input_length);
+    let Ok(output) = glyph_build::build_glyph(input) else {
+        return 2;
+    };
+    let mut output = output.into_boxed_slice();
+    let Ok(pointer) = u32::try_from(output.as_mut_ptr() as usize) else {
+        return 2;
+    };
+    let result = std::slice::from_raw_parts_mut(result_pointer, result_length);
+    result[..4].copy_from_slice(&pointer.to_le_bytes());
+    result[4..8].copy_from_slice(&(output.len() as u32).to_le_bytes());
+    std::mem::forget(output);
+    0
+}
+
+/// Returns 0 for a valid editor glyph binary or 2 for malformed data.
+/// # Safety
+/// `input_pointer` addresses `input_length` bytes.
+#[no_mangle]
+pub unsafe extern "C" fn validate_glyph_binary_packed(
+    input_pointer: *const u8,
+    input_length: usize,
+) -> i32 {
+    if input_pointer.is_null() {
+        return 2;
+    }
+    let input = std::slice::from_raw_parts(input_pointer, input_length);
+    if GlyphBinary::decode(input).is_ok() {
+        0
+    } else {
+        2
+    }
+}
+
+/// Extracts a baked preview payload: signed x/y offsets (i16 LE), then packed RGBA pixels.
+/// Result header: output pointer and output length (u32 LE). Returns 0 or 2.
+/// # Safety
+/// `input_pointer` addresses `input_length` bytes and `result_pointer` addresses `result_length` bytes.
+#[no_mangle]
+pub unsafe extern "C" fn extract_baked_glyph_packed(
+    input_pointer: *const u8,
+    input_length: usize,
+    level: u16,
+    result_pointer: *mut u8,
+    result_length: usize,
+) -> i32 {
+    if input_pointer.is_null() || result_pointer.is_null() || result_length < 8 {
+        return 2;
+    }
+    let input = std::slice::from_raw_parts(input_pointer, input_length);
+    let Ok(output) = extract_baked_preview(input, level) else {
+        return 2;
+    };
+    let mut output = output.into_boxed_slice();
+    let Ok(pointer) = u32::try_from(output.as_mut_ptr() as usize) else {
+        return 2;
+    };
+    let result = std::slice::from_raw_parts_mut(result_pointer, result_length);
+    result[..4].copy_from_slice(&pointer.to_le_bytes());
+    result[4..8].copy_from_slice(&(output.len() as u32).to_le_bytes());
+    std::mem::forget(output);
+    0
+}
+
+/// Extracts GLDR v1 ordered preview draw commands with floating-point positions.
+/// Result header: output pointer and output length (u32 LE). Returns 0 or 2.
+/// # Safety
+/// `input_pointer` addresses `input_length` bytes and `result_pointer` addresses `result_length` bytes.
+#[no_mangle]
+pub unsafe extern "C" fn extract_preview_draw_list_packed(
+    input_pointer: *const u8,
+    input_length: usize,
+    result_pointer: *mut u8,
+    result_length: usize,
+) -> i32 {
+    if input_pointer.is_null() || result_pointer.is_null() || result_length < 8 {
+        return 2;
+    }
+    let input = std::slice::from_raw_parts(input_pointer, input_length);
+    let Ok(output) = glyph_effects::extract_preview_draw_list(input) else {
+        return 2;
+    };
+    let mut output = output.into_boxed_slice();
+    let Ok(pointer) = u32::try_from(output.as_mut_ptr() as usize) else {
+        return 2;
+    };
+    let result = std::slice::from_raw_parts_mut(result_pointer, result_length);
+    result[..4].copy_from_slice(&pointer.to_le_bytes());
+    result[4..8].copy_from_slice(&(output.len() as u32).to_le_bytes());
+    std::mem::forget(output);
+    0
+}
+
+/// Applies a versioned MREQ batch and returns an owned MRSP binary.
+/// Result header: output pointer and output length (u32 LE). Returns 0 or 2.
+/// # Safety
+/// `input_pointer` addresses `input_length` bytes and `result_pointer` addresses `result_length` bytes.
+#[no_mangle]
+pub unsafe extern "C" fn apply_glyph_changes_packed(
+    input_pointer: *const u8,
+    input_length: usize,
+    result_pointer: *mut u8,
+    result_length: usize,
+) -> i32 {
+    if input_pointer.is_null() || result_pointer.is_null() || result_length < 8 {
+        return 2;
+    }
+    let input = std::slice::from_raw_parts(input_pointer, input_length);
+    let Ok(output) = change_batch::apply_change_request(input) else {
+        return 2;
+    };
+    let mut output = output.into_boxed_slice();
+    let Ok(pointer) = u32::try_from(output.as_mut_ptr() as usize) else {
+        return 2;
+    };
+    let result = std::slice::from_raw_parts_mut(result_pointer, result_length);
+    result[..4].copy_from_slice(&pointer.to_le_bytes());
+    result[4..8].copy_from_slice(&(output.len() as u32).to_le_bytes());
+    std::mem::forget(output);
+    0
+}
+
 /// Packs and composes in one call. Result header: output pointer, output length, atlas size (u32 LE).
 /// Output: index/x/y u16 triples in packing order, then RGBA atlas pixels.
 /// Returns 0 on success, 1 if the rectangles do not fit, or 2 for invalid input.
@@ -149,14 +632,34 @@ pub unsafe extern "C" fn pack_compose_packed(
     result_pointer: *mut u8,
     result_length: usize,
 ) -> i32 {
-    if input_pointer.is_null() || result_pointer.is_null() || result_length < 12 {
+    pack_compose_with_padding_packed(
+        input_pointer,
+        input_length,
+        ATLAS_INSET as u32,
+        result_pointer,
+        result_length,
+    )
+}
+
+/// Packs raw RGBA sources using the requested padding on every side.
+/// # Safety
+/// `input_pointer` addresses `input_length` bytes and `result_pointer` addresses at least 12 bytes.
+#[no_mangle]
+pub unsafe extern "C" fn pack_compose_with_padding_packed(
+    input_pointer: *const u8,
+    input_length: usize,
+    padding: u32,
+    result_pointer: *mut u8,
+    result_length: usize,
+) -> i32 {
+    if input_pointer.is_null() || result_pointer.is_null() || result_length < 12 || padding > 4096 {
         return 2;
     }
     let input = std::slice::from_raw_parts(input_pointer, input_length);
     let Ok(sources) = parse_sources(input) else {
         return 2;
     };
-    let Ok(result) = pack_and_compose(&sources) else {
+    let Ok(result) = pack_and_compose_with_padding(&sources, padding as usize) else {
         return 2;
     };
     let Some(atlas) = result else { return 1 };
@@ -175,6 +678,122 @@ pub unsafe extern "C" fn pack_compose_packed(
         return 2;
     };
     result[0..4].copy_from_slice(&pointer.to_le_bytes());
+    result[4..8].copy_from_slice(&(output.len() as u32).to_le_bytes());
+    result[8..12].copy_from_slice(&(atlas.size as u32).to_le_bytes());
+    std::mem::forget(output);
+    0
+}
+
+/// Packs baked glyph previews without exposing glyph sections to the caller.
+/// Input: glyph count and level (u16 LE), glyph lengths (u32 LE), then complete MGLY binaries.
+/// Output: 16-byte placements (glyph ID, x/y, origin x/y, width/height), then RGBA atlas pixels.
+/// Result header: output pointer, length, and atlas side (u32 LE). Returns 0, 1 if too large, or 2.
+/// # Safety
+/// `input_pointer` addresses `input_length` bytes and `result_pointer` addresses `result_length` bytes.
+#[no_mangle]
+pub unsafe extern "C" fn pack_baked_glyphs_packed(
+    input_pointer: *const u8,
+    input_length: usize,
+    result_pointer: *mut u8,
+    result_length: usize,
+) -> i32 {
+    if input_pointer.is_null() || result_pointer.is_null() || result_length < 12 {
+        return 2;
+    }
+    let input = std::slice::from_raw_parts(input_pointer, input_length);
+    let Ok(glyphs) = parse_baked_sources(input) else {
+        return 2;
+    };
+    let sources: Vec<Source<'_>> = glyphs
+        .iter()
+        .map(|glyph| Source {
+            width: glyph.source.width,
+            height: glyph.source.height,
+            pixels: glyph.source.pixels,
+        })
+        .collect();
+    let Ok(atlas) = pack_and_compose(&sources) else {
+        return 2;
+    };
+    let Some(atlas) = atlas else { return 1 };
+    let mut output = vec![0u8; glyphs.len() * 16 + atlas.pixels.len()];
+    for (index, x, y) in atlas.positions {
+        let glyph = &glyphs[index];
+        let start = index * 16;
+        output[start..start + 4].copy_from_slice(&glyph.glyph_id.to_le_bytes());
+        output[start + 4..start + 6].copy_from_slice(&(x + ATLAS_INSET as u16).to_le_bytes());
+        output[start + 6..start + 8].copy_from_slice(&(y + ATLAS_INSET as u16).to_le_bytes());
+        output[start + 8..start + 10].copy_from_slice(&glyph.x_offset.to_le_bytes());
+        output[start + 10..start + 12].copy_from_slice(&glyph.y_offset.to_le_bytes());
+        output[start + 12..start + 14].copy_from_slice(&(glyph.source.width as u16).to_le_bytes());
+        output[start + 14..start + 16].copy_from_slice(&(glyph.source.height as u16).to_le_bytes());
+    }
+    let pixels_start = glyphs.len() * 16;
+    output[pixels_start..].copy_from_slice(&atlas.pixels);
+    let mut output = output.into_boxed_slice();
+    let Ok(pointer) = u32::try_from(output.as_mut_ptr() as usize) else {
+        return 2;
+    };
+    let result = std::slice::from_raw_parts_mut(result_pointer, result_length);
+    result[..4].copy_from_slice(&pointer.to_le_bytes());
+    result[4..8].copy_from_slice(&(output.len() as u32).to_le_bytes());
+    result[8..12].copy_from_slice(&(atlas.size as u32).to_le_bytes());
+    std::mem::forget(output);
+    0
+}
+
+/// Packs baked previews selected by (glyph ID, level) into one atlas.
+/// Input: count/reserved u16, then level/reserved u16 and binary length u32 per entry,
+/// followed by complete MGLY binaries. Output has 20-byte placements and atlas RGBA.
+/// Result header: output pointer, length, atlas side (u32 LE). Returns 0, 1, or 2.
+/// # Safety
+/// `input_pointer` addresses `input_length` bytes and `result_pointer` addresses `result_length` bytes.
+#[no_mangle]
+pub unsafe extern "C" fn pack_baked_glyph_levels_packed(
+    input_pointer: *const u8,
+    input_length: usize,
+    result_pointer: *mut u8,
+    result_length: usize,
+) -> i32 {
+    if input_pointer.is_null() || result_pointer.is_null() || result_length < 12 {
+        return 2;
+    }
+    let input = std::slice::from_raw_parts(input_pointer, input_length);
+    let Ok(glyphs) = parse_baked_level_sources(input) else {
+        return 2;
+    };
+    let sources: Vec<Source<'_>> = glyphs
+        .iter()
+        .map(|item| Source {
+            width: item.width,
+            height: item.height,
+            pixels: &item.pixels,
+        })
+        .collect();
+    let Ok(atlas) = pack_and_compose(&sources) else {
+        return 2;
+    };
+    let Some(atlas) = atlas else { return 1 };
+    let mut output = vec![0u8; glyphs.len() * 20 + atlas.pixels.len()];
+    for (index, x, y) in atlas.positions {
+        let item = &glyphs[index];
+        let start = index * 20;
+        output[start..start + 2].copy_from_slice(&item.level.to_le_bytes());
+        output[start + 4..start + 8].copy_from_slice(&item.glyph_id.to_le_bytes());
+        output[start + 8..start + 10].copy_from_slice(&(x + ATLAS_INSET as u16).to_le_bytes());
+        output[start + 10..start + 12].copy_from_slice(&(y + ATLAS_INSET as u16).to_le_bytes());
+        output[start + 12..start + 14].copy_from_slice(&item.x_offset.to_le_bytes());
+        output[start + 14..start + 16].copy_from_slice(&item.y_offset.to_le_bytes());
+        output[start + 16..start + 18].copy_from_slice(&(item.width as u16).to_le_bytes());
+        output[start + 18..start + 20].copy_from_slice(&(item.height as u16).to_le_bytes());
+    }
+    output[glyphs.len() * 20..].copy_from_slice(&atlas.pixels);
+    let mut output = output.into_boxed_slice();
+    let Ok(pointer) = u32::try_from(output.as_mut_ptr() as usize) else {
+        return 2;
+    };
+    let result = std::slice::from_raw_parts_mut(result_pointer, result_length);
+    result[..4].copy_from_slice(&pointer.to_le_bytes());
     result[4..8].copy_from_slice(&(output.len() as u32).to_le_bytes());
     result[8..12].copy_from_slice(&(atlas.size as u32).to_le_bytes());
     std::mem::forget(output);
@@ -237,6 +856,145 @@ pub unsafe extern "C" fn blur_rgba_packed(
     0
 }
 
+/// Blurs source alpha into an untinted white composite mask with transparent padding.
+/// # Safety
+/// Input and output pointers address their declared lengths and do not overlap.
+#[no_mangle]
+pub unsafe extern "C" fn blur_composite_mask_packed(
+    input_pointer: *const u8,
+    input_length: usize,
+    width: usize,
+    height: usize,
+    blur: f32,
+    output_pointer: *mut u8,
+    output_length: usize,
+) -> i32 {
+    if input_pointer.is_null() || output_pointer.is_null() {
+        return 2;
+    }
+    let input = std::slice::from_raw_parts(input_pointer, input_length);
+    let Some(mask) = shadow::blur_white_rgba(input, width, height, blur) else {
+        return 2;
+    };
+    if mask.len() != output_length {
+        return 2;
+    }
+    std::slice::from_raw_parts_mut(output_pointer, output_length).copy_from_slice(&mask);
+    0
+}
+
+/// Creates an untinted inner-shadow mask in the original basic raster bounds.
+/// # Safety
+/// Input and output pointers address their declared lengths and do not overlap.
+#[no_mangle]
+pub unsafe extern "C" fn inner_shadow_rgba_packed(
+    input_pointer: *const u8,
+    input_length: usize,
+    width: usize,
+    height: usize,
+    blur: f32,
+    offset_x: f32,
+    offset_y: f32,
+    output_pointer: *mut u8,
+    output_length: usize,
+) -> i32 {
+    if input_pointer.is_null() || output_pointer.is_null() {
+        return 2;
+    }
+    let input = std::slice::from_raw_parts(input_pointer, input_length);
+    let Some(mask) = shadow::inner_shadow_rgba(input, width, height, blur, offset_x, offset_y)
+    else {
+        return 2;
+    };
+    if mask.len() != output_length {
+        return 2;
+    }
+    std::slice::from_raw_parts_mut(output_pointer, output_length).copy_from_slice(&mask);
+    0
+}
+
+/// Applies a colored inner shadow to straight-alpha basic RGBA pixels.
+/// The packed color is RRGGBBAA.
+/// # Safety
+/// Input and output pointers address their declared lengths and do not overlap.
+#[no_mangle]
+pub unsafe extern "C" fn apply_inner_shadow_rgba_packed(
+    input_pointer: *const u8,
+    input_length: usize,
+    width: usize,
+    height: usize,
+    blur: f32,
+    offset_x: f32,
+    offset_y: f32,
+    color: u32,
+    output_pointer: *mut u8,
+    output_length: usize,
+) -> i32 {
+    if input_pointer.is_null() || output_pointer.is_null() {
+        return 2;
+    }
+    let input = std::slice::from_raw_parts(input_pointer, input_length);
+    let tint = [
+        (color >> 24) as u8,
+        (color >> 16) as u8,
+        (color >> 8) as u8,
+        color as u8,
+    ];
+    let Some(pixels) =
+        shadow::apply_inner_shadow_rgba(input, width, height, blur, offset_x, offset_y, tint)
+    else {
+        return 2;
+    };
+    if pixels.len() != output_length {
+        return 2;
+    }
+    std::slice::from_raw_parts_mut(output_pointer, output_length).copy_from_slice(&pixels);
+    0
+}
+
+/// Applies a decoded pattern raster to an untinted glyph mask.
+/// Repetition: 0 repeat, 1 repeat-x, 2 repeat-y, 3 no-repeat.
+/// # Safety
+/// All pointers address their declared lengths and output does not overlap either input.
+#[no_mangle]
+pub unsafe extern "C" fn fill_pattern_rgba_packed(
+    mask_pointer: *const u8,
+    mask_length: usize,
+    width: usize,
+    height: usize,
+    pattern_pointer: *const u8,
+    pattern_length: usize,
+    pattern_width: usize,
+    pattern_height: usize,
+    scale: f32,
+    repetition: u32,
+    output_pointer: *mut u8,
+    output_length: usize,
+) -> i32 {
+    if mask_pointer.is_null() || pattern_pointer.is_null() || output_pointer.is_null() {
+        return 2;
+    }
+    let mask = std::slice::from_raw_parts(mask_pointer, mask_length);
+    let pattern = std::slice::from_raw_parts(pattern_pointer, pattern_length);
+    let Some(pixels) = pattern::fill(
+        mask,
+        width,
+        height,
+        pattern,
+        pattern_width,
+        pattern_height,
+        scale,
+        repetition,
+    ) else {
+        return 2;
+    };
+    if pixels.len() != output_length {
+        return 2;
+    }
+    std::slice::from_raw_parts_mut(output_pointer, output_length).copy_from_slice(&pixels);
+    0
+}
+
 /// Renders one composite gradient level into a caller-owned RGBA buffer.
 /// # Safety
 /// The input, stop, and output pointers address their declared lengths.
@@ -279,6 +1037,7 @@ pub unsafe extern "C" fn gradient_rgba_packed(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::glyph_binary::{Section, BASIC_RASTER};
 
     #[test]
     fn packs_and_composes_cropped_sources_with_padding() {
@@ -308,6 +1067,24 @@ mod tests {
     }
 
     #[test]
+    fn packs_with_editor_padding() {
+        let pixel = [7, 8, 9, 255];
+        let atlas = pack_and_compose_with_padding(
+            &[Source {
+                pixels: &pixel,
+                width: 1,
+                height: 1,
+            }],
+            1,
+        )
+        .unwrap()
+        .unwrap();
+        let (_, x, y) = atlas.positions[0];
+        let interior = ((usize::from(y) + 1) * atlas.size + usize::from(x) + 1) * 4;
+        assert_eq!(&atlas.pixels[interior..interior + 4], &pixel);
+    }
+
+    #[test]
     fn rejects_rectangles_larger_than_atlas() {
         let sources = [Source {
             pixels: &[],
@@ -315,5 +1092,147 @@ mod tests {
             height: 1,
         }];
         assert!(pack_and_compose(&sources).unwrap().is_none());
+    }
+
+    #[test]
+    fn packs_baked_glyphs_with_origins_and_colored_pixels() {
+        let raster = [1, 0, 1, 0, 20, 40, 60, 128];
+        let glyph = create_basic_glyph(65, &raster).unwrap();
+        let mut request = Vec::new();
+        request.extend_from_slice(&1u16.to_le_bytes());
+        request.extend_from_slice(&0u16.to_le_bytes());
+        request.extend_from_slice(&(glyph.len() as u32).to_le_bytes());
+        request.extend_from_slice(&glyph);
+        let parsed = parse_baked_sources(&request).unwrap();
+        assert_eq!(parsed[0].glyph_id, 65);
+        assert_eq!((parsed[0].x_offset, parsed[0].y_offset), (0, 0));
+        let atlas = pack_and_compose(&[Source {
+            width: parsed[0].source.width,
+            height: parsed[0].source.height,
+            pixels: parsed[0].source.pixels,
+        }])
+        .unwrap()
+        .unwrap();
+        let (_, x, y) = atlas.positions[0];
+        let pixel =
+            ((usize::from(y) + ATLAS_INSET) * atlas.size + usize::from(x) + ATLAS_INSET) * 4;
+        assert_eq!(&atlas.pixels[pixel..pixel + 4], &[20, 40, 60, 128]);
+    }
+
+    #[test]
+    fn rejects_duplicate_or_missing_baked_glyphs() {
+        let glyph = create_basic_glyph(65, &[0, 0, 0, 0]).unwrap();
+        let mut request = Vec::new();
+        request.extend_from_slice(&2u16.to_le_bytes());
+        request.extend_from_slice(&0u16.to_le_bytes());
+        request.extend_from_slice(&(glyph.len() as u32).to_le_bytes());
+        request.extend_from_slice(&(glyph.len() as u32).to_le_bytes());
+        request.extend_from_slice(&glyph);
+        request.extend_from_slice(&glyph);
+        assert!(parse_baked_sources(&request).is_err());
+        request[0] = 1;
+        request.drain(8..12);
+        request.truncate(request.len() - glyph.len());
+        request[2] = 1;
+        assert!(parse_baked_sources(&request).is_err());
+    }
+
+    #[test]
+    fn packs_requested_mip_level_pixels_and_offsets() {
+        let base = [1, 0, 1, 0, 255, 0, 0, 255];
+        let base_baked = [0, 0, 0, 0, 1, 0, 1, 0, 255, 0, 0, 255];
+        let mip = [1, 0, 1, 0, 0, 0, 255, 128];
+        let mip_baked = [255, 255, 2, 0, 1, 0, 1, 0, 0, 0, 255, 128];
+        let glyph = GlyphBinary {
+            glyph_id: 65,
+            sections: vec![
+                Section {
+                    kind: BASIC_RASTER,
+                    level: 0,
+                    payload: &base,
+                },
+                Section {
+                    kind: BAKED_RASTER,
+                    level: 0,
+                    payload: &base_baked,
+                },
+                Section {
+                    kind: BASIC_RASTER,
+                    level: 1,
+                    payload: &mip,
+                },
+                Section {
+                    kind: BAKED_RASTER,
+                    level: 1,
+                    payload: &mip_baked,
+                },
+            ],
+        }
+        .encode()
+        .unwrap();
+        let mut request = Vec::new();
+        request.extend_from_slice(&1u16.to_le_bytes());
+        request.extend_from_slice(&1u16.to_le_bytes());
+        request.extend_from_slice(&(glyph.len() as u32).to_le_bytes());
+        request.extend_from_slice(&glyph);
+        let sources = parse_baked_sources(&request).unwrap();
+        assert_eq!((sources[0].x_offset, sources[0].y_offset), (-1, 2));
+        assert_eq!(sources[0].source.pixels, &[0, 0, 255, 128]);
+        request[2] = 2;
+        assert!(parse_baked_sources(&request).is_err());
+    }
+
+    #[test]
+    fn clips_baked_level_to_glyph_bounds() {
+        let base = [1, 0, 1, 0, 0, 0, 0, 255];
+        let base_baked = [0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 255];
+        let mip = [2, 0, 1, 0, 20, 0, 0, 255, 30, 0, 0, 255];
+        let mip_baked = [
+            255, 255, 0, 0, 3, 0, 1, 0, 10, 0, 0, 255, 20, 0, 0, 255, 30, 0, 0, 255,
+        ];
+        let glyph = GlyphBinary {
+            glyph_id: 65,
+            sections: vec![
+                Section {
+                    kind: BASIC_RASTER,
+                    level: 0,
+                    payload: &base,
+                },
+                Section {
+                    kind: BAKED_RASTER,
+                    level: 0,
+                    payload: &base_baked,
+                },
+                Section {
+                    kind: BASIC_RASTER,
+                    level: 1,
+                    payload: &mip,
+                },
+                Section {
+                    kind: BAKED_RASTER,
+                    level: 1,
+                    payload: &mip_baked,
+                },
+            ],
+        }
+        .encode()
+        .unwrap();
+        let mut request = Vec::new();
+        request.extend_from_slice(&1u16.to_le_bytes());
+        request.extend_from_slice(&1u16.to_le_bytes());
+        request.extend_from_slice(&1u16.to_le_bytes());
+        request.extend_from_slice(&0u16.to_le_bytes());
+        request.extend_from_slice(&(glyph.len() as u32).to_le_bytes());
+        request.extend_from_slice(&0i16.to_le_bytes());
+        request.extend_from_slice(&0i16.to_le_bytes());
+        request.extend_from_slice(&2u16.to_le_bytes());
+        request.extend_from_slice(&1u16.to_le_bytes());
+        request.extend_from_slice(&glyph);
+        let sources = parse_baked_level_sources(&request).unwrap();
+        assert_eq!((sources[0].x_offset, sources[0].y_offset), (0, 0));
+        assert_eq!((sources[0].width, sources[0].height), (2, 1));
+        assert_eq!(sources[0].pixels.as_ref(), [20, 0, 0, 255, 30, 0, 0, 255]);
+        request[2] = 2;
+        assert!(parse_baked_level_sources(&request).is_err());
     }
 }

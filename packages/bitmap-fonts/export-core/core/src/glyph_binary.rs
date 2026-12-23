@@ -1,0 +1,584 @@
+//! Versioned editor glyph container. This is distinct from the runtime .mbf format.
+
+const MAGIC: &[u8; 4] = b"MGLY";
+const VERSION: u16 = 1;
+const HEADER_SIZE: usize = 20;
+const ENTRY_SIZE: usize = 12;
+const MAX_SECTIONS: usize = 4096;
+
+pub const BASIC_RASTER: u16 = 1;
+pub const OUTLINE_LAYER: u16 = 2;
+pub const BAKED_RASTER: u16 = 3;
+pub const SHADOW_LAYER: u16 = 4;
+pub const GRADIENT_FILL: u16 = 5;
+pub const SHADOW_SCOPE: u16 = 6;
+pub const IMAGE_GRADIENT_OVERLAY: u16 = 7;
+pub const FILLED_OUTLINE: u16 = 8;
+pub const OUTLINE_SHADOW_LAYER: u16 = 9;
+pub const INNER_SHADOW: u16 = 10;
+pub const PATTERN_FILL: u16 = 11;
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct Section<'a> {
+    pub kind: u16,
+    pub level: u16,
+    pub payload: &'a [u8],
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct GlyphBinary<'a> {
+    pub glyph_id: u32,
+    pub sections: Vec<Section<'a>>,
+}
+
+fn read_u16(bytes: &[u8], offset: usize) -> Result<u16, &'static str> {
+    Ok(u16::from_le_bytes(
+        bytes
+            .get(offset..offset + 2)
+            .ok_or("truncated glyph binary")?
+            .try_into()
+            .unwrap(),
+    ))
+}
+
+fn read_u32(bytes: &[u8], offset: usize) -> Result<u32, &'static str> {
+    Ok(u32::from_le_bytes(
+        bytes
+            .get(offset..offset + 4)
+            .ok_or("truncated glyph binary")?
+            .try_into()
+            .unwrap(),
+    ))
+}
+
+pub(crate) fn validate_raster(payload: &[u8]) -> Result<(), &'static str> {
+    let width = read_u16(payload, 0)? as usize;
+    let height = read_u16(payload, 2)? as usize;
+    if width > 4096 || height > 4096 || (width == 0) != (height == 0) {
+        return Err("invalid glyph raster dimensions");
+    }
+    let length = width
+        .checked_mul(height)
+        .and_then(|count| count.checked_mul(4))
+        .and_then(|count| count.checked_add(4))
+        .ok_or("glyph raster too large")?;
+    if payload.len() != length {
+        return Err("glyph raster length does not match dimensions");
+    }
+    Ok(())
+}
+
+fn validate_gradient(payload: &[u8]) -> Result<(), &'static str> {
+    if payload.len() < 12 {
+        return Err("truncated gradient fill");
+    }
+    if read_u32(payload, 0)? > 1 {
+        return Err("invalid gradient kind");
+    }
+    let angle = f32::from_le_bytes(payload[4..8].try_into().unwrap());
+    let count = read_u16(payload, 8)? as usize;
+    if !angle.is_finite() || !(1..=7).contains(&count) || read_u16(payload, 10)? != 0 {
+        return Err("invalid gradient settings");
+    }
+    let table_end = 12 + count * 8;
+    if payload.len() < table_end {
+        return Err("truncated gradient stops");
+    }
+    let mut previous = 0.0;
+    for index in 0..count {
+        let offset =
+            f32::from_le_bytes(payload[12 + index * 8..16 + index * 8].try_into().unwrap());
+        if !offset.is_finite() || !(0.0..=1.0).contains(&offset) || offset < previous {
+            return Err("invalid gradient stop offset");
+        }
+        previous = offset;
+    }
+    let mut cursor = table_end;
+    let mut dimensions = None;
+    for _ in 0..count {
+        let width = read_u16(payload, cursor)? as usize;
+        let height = read_u16(payload, cursor + 2)? as usize;
+        let length = width
+            .checked_mul(height)
+            .and_then(|n| n.checked_mul(4))
+            .and_then(|n| n.checked_add(4))
+            .ok_or("gradient mask too large")?;
+        let end = cursor
+            .checked_add(length)
+            .ok_or("gradient mask too large")?;
+        validate_raster(payload.get(cursor..end).ok_or("truncated gradient mask")?)?;
+        if dimensions.is_some_and(|prior| prior != (width, height)) {
+            return Err("gradient mask dimensions differ");
+        }
+        dimensions = Some((width, height));
+        cursor = end;
+    }
+    if cursor != payload.len() {
+        return Err("trailing gradient bytes");
+    }
+    Ok(())
+}
+
+fn validate_sections(sections: &[Section<'_>]) -> Result<(), &'static str> {
+    if sections.is_empty() || sections.len() > MAX_SECTIONS {
+        return Err("invalid glyph section count");
+    }
+    let mut previous = None;
+    let mut has_source = false;
+    let mut has_baked = false;
+    for section in sections {
+        if section.kind == 0 {
+            return Err("invalid glyph section kind");
+        }
+        let key = (section.level, section.kind);
+        if previous.is_some_and(|prior| key <= prior) {
+            return Err("glyph sections must be unique and ordered");
+        }
+        previous = Some(key);
+        if section.kind == BASIC_RASTER && section.level == 0 {
+            has_source = true;
+        } else if section.kind == BAKED_RASTER && section.level == 0 {
+            has_baked = true;
+        }
+        if section.kind == BASIC_RASTER {
+            validate_raster(section.payload)?;
+        } else if section.kind == BAKED_RASTER {
+            validate_raster(section.payload.get(4..).ok_or("truncated baked raster")?)?;
+        } else if section.kind == OUTLINE_LAYER {
+            if section.payload.len() < 16 {
+                return Err("truncated outline layer");
+            }
+            let width = f32::from_le_bytes(section.payload[..4].try_into().unwrap());
+            if !width.is_finite() || !(0.0..=1024.0).contains(&width) {
+                return Err("invalid outline width");
+            }
+            validate_raster(&section.payload[12..])?;
+        } else if section.kind == SHADOW_LAYER || section.kind == OUTLINE_SHADOW_LAYER {
+            if section.payload.len() < 24 {
+                return Err("truncated shadow layer");
+            }
+            let blur = f32::from_le_bytes(section.payload[..4].try_into().unwrap());
+            let offset_x = f32::from_le_bytes(section.payload[4..8].try_into().unwrap());
+            let offset_y = f32::from_le_bytes(section.payload[8..12].try_into().unwrap());
+            if !blur.is_finite()
+                || !(0.0..=1024.0).contains(&blur)
+                || !offset_x.is_finite()
+                || !(-2048.0..=2048.0).contains(&offset_x)
+                || !offset_y.is_finite()
+                || !(-2048.0..=2048.0).contains(&offset_y)
+            {
+                return Err("invalid shadow settings");
+            }
+            validate_raster(&section.payload[20..])?;
+        } else if section.kind == GRADIENT_FILL {
+            validate_gradient(section.payload)?;
+        } else if section.kind == SHADOW_SCOPE {
+            if section.payload != 1u32.to_le_bytes() {
+                return Err("invalid shadow scope");
+            }
+        } else if section.kind == IMAGE_GRADIENT_OVERLAY {
+            if section.payload != 1u32.to_le_bytes() {
+                return Err("invalid image gradient overlay");
+            }
+        } else if section.kind == FILLED_OUTLINE && section.payload != 1u32.to_le_bytes() {
+            return Err("invalid filled outline marker");
+        } else if section.kind == INNER_SHADOW {
+            if section.payload.len() != 16 {
+                return Err("invalid inner shadow settings length");
+            }
+            let blur = f32::from_le_bytes(section.payload[..4].try_into().unwrap());
+            let offset_x = f32::from_le_bytes(section.payload[4..8].try_into().unwrap());
+            let offset_y = f32::from_le_bytes(section.payload[8..12].try_into().unwrap());
+            if !blur.is_finite()
+                || !(0.0..=1024.0).contains(&blur)
+                || !offset_x.is_finite()
+                || !(-2048.0..=2048.0).contains(&offset_x)
+                || !offset_y.is_finite()
+                || !(-2048.0..=2048.0).contains(&offset_y)
+            {
+                return Err("invalid inner shadow settings");
+            }
+        } else if section.kind == PATTERN_FILL {
+            validate_pattern(section.payload)?;
+        }
+    }
+    if !has_source || !has_baked {
+        return Err("glyph has no basic raster or baked preview at level zero");
+    }
+    for section in sections.iter().filter(|section| {
+        section.kind == SHADOW_SCOPE
+            || section.kind == IMAGE_GRADIENT_OVERLAY
+            || section.kind == FILLED_OUTLINE
+    }) {
+        let required = if section.kind == SHADOW_SCOPE {
+            SHADOW_LAYER
+        } else if section.kind == IMAGE_GRADIENT_OVERLAY {
+            GRADIENT_FILL
+        } else {
+            OUTLINE_LAYER
+        };
+        if !sections
+            .iter()
+            .any(|other| other.level == section.level && other.kind == required)
+        {
+            return Err("effect marker has no matching layer");
+        }
+    }
+    for section in sections
+        .iter()
+        .filter(|section| section.kind == GRADIENT_FILL)
+    {
+        let source = sections
+            .iter()
+            .find(|source| source.level == section.level && source.kind == BASIC_RASTER)
+            .ok_or("gradient has no source raster")?;
+        let count = read_u16(section.payload, 8)? as usize;
+        let mask = 12 + count * 8;
+        if read_u16(source.payload, 0)? != read_u16(section.payload, mask)?
+            || read_u16(source.payload, 2)? != read_u16(section.payload, mask + 2)?
+        {
+            return Err("gradient mask does not match source dimensions");
+        }
+    }
+    for section in sections
+        .iter()
+        .filter(|section| section.kind == PATTERN_FILL)
+    {
+        if !sections
+            .iter()
+            .any(|other| other.level == section.level && other.kind == BASIC_RASTER)
+            || sections
+                .iter()
+                .any(|other| other.level == section.level && other.kind == GRADIENT_FILL)
+        {
+            return Err("pattern requires a basic raster without gradient fill");
+        }
+    }
+    for section in sections
+        .iter()
+        .filter(|section| section.kind == OUTLINE_SHADOW_LAYER)
+    {
+        let shadow = sections
+            .iter()
+            .find(|other| other.level == section.level && other.kind == SHADOW_LAYER)
+            .ok_or("outline shadow has no base shadow")?;
+        if section.level == 0
+            || !sections
+                .iter()
+                .any(|other| other.level == section.level && other.kind == FILLED_OUTLINE)
+            || section.payload[..16] != shadow.payload[..16]
+        {
+            return Err("invalid outline shadow layer");
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn validate_pattern(payload: &[u8]) -> Result<(), &'static str> {
+    if payload.len() < 12 {
+        return Err("truncated pattern fill");
+    }
+    let scale = f32::from_le_bytes(payload[..4].try_into().unwrap());
+    if !scale.is_finite() || scale <= 0.0 || scale > 4096.0 || read_u32(payload, 4)? > 3 {
+        return Err("invalid pattern settings");
+    }
+    validate_raster(&payload[8..])?;
+    if read_u16(payload, 8)? == 0 {
+        return Err("empty pattern source");
+    }
+    Ok(())
+}
+
+impl<'a> GlyphBinary<'a> {
+    pub fn decode(bytes: &'a [u8]) -> Result<Self, &'static str> {
+        if bytes.get(..4) != Some(MAGIC) {
+            return Err("invalid glyph magic");
+        }
+        if read_u16(bytes, 4)? != VERSION {
+            return Err("unsupported glyph version");
+        }
+        let count = read_u16(bytes, 6)? as usize;
+        if count > MAX_SECTIONS {
+            return Err("too many glyph sections");
+        }
+        if read_u32(bytes, 8)? as usize != bytes.len() {
+            return Err("glyph length mismatch");
+        }
+        let glyph_id = read_u32(bytes, 12)?;
+        if char::from_u32(glyph_id).is_none() {
+            return Err("invalid glyph ID");
+        }
+        if read_u32(bytes, 16)? != 0 {
+            return Err("nonzero glyph reserved field");
+        }
+        let directory_end = HEADER_SIZE
+            .checked_add(
+                count
+                    .checked_mul(ENTRY_SIZE)
+                    .ok_or("glyph directory too large")?,
+            )
+            .ok_or("glyph directory too large")?;
+        if directory_end > bytes.len() {
+            return Err("truncated glyph directory");
+        }
+        let mut next_offset = directory_end;
+        let mut sections = Vec::with_capacity(count);
+        for index in 0..count {
+            let entry = HEADER_SIZE + index * ENTRY_SIZE;
+            let kind = read_u16(bytes, entry)?;
+            let level = read_u16(bytes, entry + 2)?;
+            let offset = read_u32(bytes, entry + 4)? as usize;
+            let length = read_u32(bytes, entry + 8)? as usize;
+            if offset != next_offset {
+                return Err("glyph sections must be contiguous");
+            }
+            next_offset = offset
+                .checked_add(length)
+                .ok_or("glyph section too large")?;
+            let payload = bytes
+                .get(offset..next_offset)
+                .ok_or("glyph section outside binary")?;
+            sections.push(Section {
+                kind,
+                level,
+                payload,
+            });
+        }
+        if next_offset != bytes.len() {
+            return Err("trailing glyph bytes");
+        }
+        validate_sections(&sections)?;
+        Ok(Self { glyph_id, sections })
+    }
+
+    pub fn encode(&self) -> Result<Vec<u8>, &'static str> {
+        if char::from_u32(self.glyph_id).is_none() {
+            return Err("invalid glyph ID");
+        }
+        validate_sections(&self.sections)?;
+        let directory_end = HEADER_SIZE
+            .checked_add(
+                self.sections
+                    .len()
+                    .checked_mul(ENTRY_SIZE)
+                    .ok_or("glyph directory too large")?,
+            )
+            .ok_or("glyph directory too large")?;
+        let total = self
+            .sections
+            .iter()
+            .try_fold(directory_end, |length, section| {
+                length.checked_add(section.payload.len())
+            })
+            .ok_or("glyph binary too large")?;
+        let total_u32 = u32::try_from(total).map_err(|_| "glyph binary too large")?;
+        let mut bytes = Vec::with_capacity(total);
+        bytes.extend_from_slice(MAGIC);
+        bytes.extend_from_slice(&VERSION.to_le_bytes());
+        bytes.extend_from_slice(&(self.sections.len() as u16).to_le_bytes());
+        bytes.extend_from_slice(&total_u32.to_le_bytes());
+        bytes.extend_from_slice(&self.glyph_id.to_le_bytes());
+        bytes.extend_from_slice(&0u32.to_le_bytes());
+        let mut offset = directory_end;
+        for section in &self.sections {
+            bytes.extend_from_slice(&section.kind.to_le_bytes());
+            bytes.extend_from_slice(&section.level.to_le_bytes());
+            bytes.extend_from_slice(&(offset as u32).to_le_bytes());
+            bytes.extend_from_slice(&(section.payload.len() as u32).to_le_bytes());
+            offset += section.payload.len();
+        }
+        for section in &self.sections {
+            bytes.extend_from_slice(section.payload);
+        }
+        Ok(bytes)
+    }
+}
+
+pub fn create_basic_glyph(glyph_id: u32, raster: &[u8]) -> Result<Vec<u8>, &'static str> {
+    validate_raster(raster)?;
+    let mut baked = vec![0u8; 4];
+    baked.extend_from_slice(raster);
+    GlyphBinary {
+        glyph_id,
+        sections: vec![
+            Section {
+                kind: BASIC_RASTER,
+                level: 0,
+                payload: raster,
+            },
+            Section {
+                kind: BAKED_RASTER,
+                level: 0,
+                payload: &baked,
+            },
+        ],
+    }
+    .encode()
+}
+
+/// Returns the origin offsets and packed RGBA preview for one size level.
+pub fn extract_baked_preview(binary: &[u8], level: u16) -> Result<Vec<u8>, &'static str> {
+    let glyph = GlyphBinary::decode(binary)?;
+    glyph
+        .sections
+        .iter()
+        .find(|section| section.level == level && section.kind == BAKED_RASTER)
+        .map(|section| section.payload.to_vec())
+        .ok_or("glyph has no baked preview at requested level")
+}
+
+/// Rebuilds the base-level outline and baked preview from the stored basic raster.
+pub fn set_outline_glyph(
+    binary: &[u8],
+    width: f32,
+    color: [u8; 4],
+) -> Result<Vec<u8>, &'static str> {
+    crate::glyph_effects::set_outline_glyph(binary, width, color)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn creates_and_reads_a_basic_glyph() {
+        let raster = [1, 0, 1, 0, 80, 20, 10, 255];
+        let bytes = create_basic_glyph('A' as u32, &raster).unwrap();
+        assert_eq!(&bytes[..4], b"MGLY");
+        assert_eq!(
+            GlyphBinary::decode(&bytes).unwrap().sections[0].payload,
+            raster
+        );
+        assert_eq!(
+            GlyphBinary::decode(&bytes).unwrap().encode().unwrap(),
+            bytes
+        );
+    }
+
+    #[test]
+    fn allows_an_empty_space_raster() {
+        let bytes = create_basic_glyph(' ' as u32, &[0, 0, 0, 0]).unwrap();
+        assert_eq!(GlyphBinary::decode(&bytes).unwrap().glyph_id, ' ' as u32);
+        assert_eq!(extract_baked_preview(&bytes, 0).unwrap(), [0; 8]);
+    }
+
+    #[test]
+    fn rejects_corrupt_lengths_and_offsets() {
+        let mut bytes = create_basic_glyph('A' as u32, &[1, 0, 1, 0, 0, 0, 0, 255]).unwrap();
+        bytes[8] = 0;
+        assert!(GlyphBinary::decode(&bytes).is_err());
+        bytes[8] = bytes.len() as u8;
+        bytes[24] = 0;
+        assert!(GlyphBinary::decode(&bytes).is_err());
+    }
+
+    #[test]
+    fn rejects_bad_raster_and_duplicate_sections() {
+        assert!(create_basic_glyph('A' as u32, &[1, 0, 1, 0, 255]).is_err());
+        let raster = [0, 0, 0, 0];
+        assert!(GlyphBinary {
+            glyph_id: 'A' as u32,
+            sections: vec![Section {
+                kind: BASIC_RASTER,
+                level: 0,
+                payload: &raster
+            }],
+        }
+        .encode()
+        .is_err());
+        let binary = GlyphBinary {
+            glyph_id: 'A' as u32,
+            sections: vec![
+                Section {
+                    kind: BASIC_RASTER,
+                    level: 0,
+                    payload: &raster,
+                },
+                Section {
+                    kind: BASIC_RASTER,
+                    level: 0,
+                    payload: &raster,
+                },
+            ],
+        };
+        assert!(binary.encode().is_err());
+    }
+
+    #[test]
+    fn round_trips_multiple_levels_and_baked_pixels() {
+        let source = [1, 0, 1, 0, 100, 120, 140, 255];
+        let baked = [0, 0, 0, 0, 1, 0, 1, 0, 200, 180, 160, 128];
+        let mip_baked = [1, 0, 255, 255, 1, 0, 1, 0, 50, 60, 70, 255];
+        let binary = GlyphBinary {
+            glyph_id: '★' as u32,
+            sections: vec![
+                Section {
+                    kind: BASIC_RASTER,
+                    level: 0,
+                    payload: &source,
+                },
+                Section {
+                    kind: BAKED_RASTER,
+                    level: 0,
+                    payload: &baked,
+                },
+                Section {
+                    kind: BASIC_RASTER,
+                    level: 1,
+                    payload: &source,
+                },
+                Section {
+                    kind: BAKED_RASTER,
+                    level: 1,
+                    payload: &mip_baked,
+                },
+            ],
+        };
+        let encoded = binary.encode().unwrap();
+        assert_eq!(GlyphBinary::decode(&encoded).unwrap(), binary);
+        assert_eq!(extract_baked_preview(&encoded, 0).unwrap(), baked);
+        assert_eq!(extract_baked_preview(&encoded, 1).unwrap(), mip_baked);
+        assert!(extract_baked_preview(&encoded, 2).is_err());
+    }
+
+    #[test]
+    fn rejects_unknown_version_and_invalid_glyph_id() {
+        let mut bytes = create_basic_glyph('A' as u32, &[0, 0, 0, 0]).unwrap();
+        bytes[4] = 2;
+        assert!(GlyphBinary::decode(&bytes).is_err());
+        bytes[4] = 1;
+        bytes[12..16].copy_from_slice(&0xd800u32.to_le_bytes());
+        assert!(GlyphBinary::decode(&bytes).is_err());
+    }
+
+    #[test]
+    fn outline_rebuilds_layer_and_baked_preview() {
+        let source = [1, 0, 1, 0, 70, 80, 90, 255];
+        let glyph = create_basic_glyph('A' as u32, &source).unwrap();
+        let outlined = set_outline_glyph(&glyph, 1.0, [200, 10, 20, 255]).unwrap();
+        let decoded = GlyphBinary::decode(&outlined).unwrap();
+        assert_eq!(
+            decoded
+                .sections
+                .iter()
+                .map(|section| section.kind)
+                .collect::<Vec<_>>(),
+            [1, 2, 3]
+        );
+        let baked = decoded.sections[2].payload;
+        assert_eq!(&baked[..8], &[255, 255, 255, 255, 3, 0, 3, 0]);
+        assert_eq!(&baked[8..12], &[200, 10, 20, 255]);
+        assert_eq!(&baked[8 + 4 * 4..8 + 5 * 4], &[70, 80, 90, 255]);
+        let cleared = set_outline_glyph(&outlined, 0.0, [0, 0, 0, 0]).unwrap();
+        let decoded = GlyphBinary::decode(&cleared).unwrap();
+        assert_eq!(
+            decoded
+                .sections
+                .iter()
+                .map(|section| section.kind)
+                .collect::<Vec<_>>(),
+            [1, 3]
+        );
+        assert_eq!(&decoded.sections[1].payload[4..], source);
+    }
+}

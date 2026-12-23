@@ -244,7 +244,6 @@ async function executePacking(
       : []
 
     if (signal?.aborted) {
-      results.forEach((result) => result.bitmap?.close())
       return
     }
 
@@ -255,10 +254,12 @@ async function executePacking(
       const result = packedByIndex.get(pageIndex)!
       return { pageIndex, list: result.rectangles, maxWidth: result.width, maxHeight: result.height }
     })
-    const bitmaps = new Map(changedIndices.flatMap((pageIndex, index) =>
-      results[index].bitmap ? [[pageIndex, results[index].bitmap!] as const] : []))
+    const atlasPages = new Map(changedIndices.flatMap((pageIndex, index) =>
+      results[index].pixels && results[index].pixelSide
+        ? [[pageIndex, { pixels: results[index].pixels!, side: results[index].pixelSide! }] as const]
+        : []))
 
-    const completed = await processPackingResults(pageResults, pageGroups.length, signal, reusedPages, bitmaps)
+    const completed = await processPackingResults(pageResults, pageGroups.length, signal, reusedPages, atlasPages)
     if (completed && !signal?.aborted) {
       lastPackedPages = { keys: pageKeys, inputs: pageInputs, results: pageResults }
     } else if (!signal?.aborted) {
@@ -312,12 +313,11 @@ async function processPackingResults(
   pageCount: number,
   signal?: AbortSignal,
   reusedPages = new Map<number, PageResult>(),
-  bitmaps = new Map<number, ImageBitmap>(),
+  atlasPages = new Map<number, { pixels: Uint8Array; side: number }>(),
 ): Promise<boolean> {
-  try {
     for (const page of pageResults) {
-      if (!reusedPages.has(page.pageIndex) && page.list.length > 0 && !bitmaps.has(page.pageIndex)) {
-        throw new Error(`Missing preview bitmap for page ${page.pageIndex}`)
+      if (!reusedPages.has(page.pageIndex) && page.list.length > 0 && !atlasPages.has(page.pageIndex)) {
+        throw new Error(`Missing preview atlas pixels for page ${page.pageIndex}`)
       }
     }
     const previousCanvases = getPackCanvases()
@@ -332,14 +332,11 @@ async function processPackingResults(
       setPackFailed(true)
       return false
     }
-    await generatePageCanvases(pageCount, signal, reusedPages, bitmaps)
+    await generatePageCanvases(pageCount, signal, reusedPages, atlasPages)
     if (signal?.aborted) return false
     handleFailedGlyphs(pageResults)
     updateUIState(pageResults, pageCount)
     return true
-  } finally {
-    bitmaps.forEach((bitmap) => bitmap.close())
-  }
 }
 
 function assignGlyphPositions(
@@ -394,7 +391,7 @@ function calculateAndSetDimensions(
   setPackSize(squareSize, squareSize)
 }
 
-async function generatePageCanvases(pageCount: number, signal?: AbortSignal, reusedPages = new Map<number, PageResult>(), bitmaps = new Map<number, ImageBitmap>()): Promise<void> {
+async function generatePageCanvases(pageCount: number, signal?: AbortSignal, reusedPages = new Map<number, PageResult>(), atlasPages = new Map<number, { pixels: Uint8Array; side: number }>()): Promise<void> {
   const layout = layoutStore$.layout.get()
   const previousCanvases = getPackCanvases()
 
@@ -404,9 +401,16 @@ async function generatePageCanvases(pageCount: number, signal?: AbortSignal, reu
       return previous
     }
     const canvas = new OffscreenCanvas(layout.packWidth, layout.packHeight)
-    const bitmap = bitmaps.get(pageIndex)
-    if (bitmap || (reusedPages.has(pageIndex) && previous)) {
-      canvas.getContext('2d')?.drawImage(bitmap ?? previous!, 0, 0)
+    const page = atlasPages.get(pageIndex)
+    const context = canvas.getContext('2d')
+    if (page) {
+      if (!context || page.side > canvas.width || page.side > canvas.height)
+        throw new Error(`Invalid preview atlas page ${pageIndex}`)
+      const image = context.createImageData(page.side, page.side)
+      image.data.set(page.pixels)
+      context.putImageData(image, 0, 0)
+    } else if (reusedPages.has(pageIndex) && previous) {
+      context?.drawImage(previous, 0, 0)
     }
     return canvas
   })

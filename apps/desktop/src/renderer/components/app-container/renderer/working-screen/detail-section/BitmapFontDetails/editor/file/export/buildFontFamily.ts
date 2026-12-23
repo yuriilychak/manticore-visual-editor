@@ -8,7 +8,13 @@ import { styleStore$ } from 'src/store/legend/stores/styleStore';
 import type { CanvasSource } from 'src/store/legend/types';
 
 import { buildCompositAtlases } from './buildCompositAtlases';
-import { buildCachedFontFamily, isUsableGlyphLayerCache, takeRestoredGlyphLayerCache } from './glyphLayerCache';
+import {
+  buildCachedFontFamily,
+  hasInvalidSavedCompositePlacements,
+  isUsableGlyphLayerCache,
+  setRestoredGlyphLayerCache,
+  takeRestoredGlyphLayerCache
+} from './glyphLayerCache';
 import { type ImageMipSource, renderMipLevel } from './renderMipLevel';
 
 export async function buildFontFamily(
@@ -20,12 +26,16 @@ export async function buildFontFamily(
 ) {
   const baseSize = projectData.outputFont?.size ?? projectData.style.font.size;
   const restored = takeRestoredGlyphLayerCache();
-  if (isUsableGlyphLayerCache(restored, sizes, projectData)) {
+  const baked = !styleStore$.outputFont.composit.get();
+  if (restored && (baked || !hasInvalidSavedCompositePlacements(restored))) {
     try {
-      onProgress?.('Restoring saved glyph layers', 0, 1);
-      return await buildCachedFontFamily(restored, projectData, groups, !styleStore$.outputFont.composit.get(), reuse);
+      if (!isUsableGlyphLayerCache(restored, sizes, projectData))
+        throw new Error('The saved bitmap font atlas does not match the project.');
+      onProgress?.('Restoring saved font atlas', 0, 1);
+      return await buildCachedFontFamily(restored, projectData, groups, baked);
     } catch (error) {
-      console.warn('[Font] Saved glyph layers could not be restored; rendering them again.', error);
+      setRestoredGlyphLayerCache(restored);
+      throw error;
     }
   }
   const renderedLevels: ExportProjectData[] = [];

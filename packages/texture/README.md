@@ -9,6 +9,8 @@ This folder groups the packages that transform source images into packed, optimi
 3. `texture-atlas-clusterizer` expands sprite edge colors into transparent padding to prevent texture bleeding.
 4. `texture-compressor` encodes completed atlas pages as ETC2 or DXT5 textures.
 
+Sprite atlases and bitmap font atlases currently coordinate color margins, PNG, texture compression, and atlas image storage separately. [Shared atlas output pipeline proposal](ATLAS_OUTPUT_PIPELINE_PROPOSAL.md) defines a page-level worker pool for those common steps after packing.
+
 The packages use the same two-layer layout where applicable:
 
 - `adapter/` is the TypeScript/browser-facing API, including workers and WASM loading.

@@ -1,0 +1,357 @@
+//! MBF1 runtime file encoder. Input is a transient, length-checked WASM request.
+use std::collections::HashMap;
+
+struct Reader<'a> {
+    bytes: &'a [u8],
+    pos: usize,
+}
+impl<'a> Reader<'a> {
+    fn take(&mut self, n: usize) -> Result<&'a [u8], ()> {
+        let end = self.pos.checked_add(n).ok_or(())?;
+        let slice = self.bytes.get(self.pos..end).ok_or(())?;
+        self.pos = end;
+        Ok(slice)
+    }
+    fn u8(&mut self) -> Result<u8, ()> {
+        Ok(self.take(1)?[0])
+    }
+    fn u16(&mut self) -> Result<u16, ()> {
+        Ok(u16::from_le_bytes(
+            self.take(2)?.try_into().map_err(|_| ())?,
+        ))
+    }
+    fn u32(&mut self) -> Result<u32, ()> {
+        Ok(u32::from_le_bytes(
+            self.take(4)?.try_into().map_err(|_| ())?,
+        ))
+    }
+    fn f64(&mut self) -> Result<f64, ()> {
+        Ok(f64::from_le_bytes(
+            self.take(8)?.try_into().map_err(|_| ())?,
+        ))
+    }
+}
+fn scalar(value: u32) -> bool {
+    value <= 0x10ffff && !(0xd800..=0xdfff).contains(&value)
+}
+fn tenths(value: f64, min: i32, max: i32) -> Result<i32, ()> {
+    if !value.is_finite() {
+        return Err(());
+    }
+    // JavaScript Math.round: ties toward positive infinity.
+    let scaled = (value * 10.0 + 0.5).floor();
+    if scaled < min as f64 || scaled > max as f64 {
+        return Err(());
+    }
+    Ok(scaled as i32)
+}
+fn varuint(mut value: usize, out: &mut Vec<u8>) {
+    loop {
+        let byte = (value & 127) as u8;
+        value >>= 7;
+        out.push(byte | if value != 0 { 128 } else { 0 });
+        if value == 0 {
+            break;
+        }
+    }
+}
+struct Bits {
+    bytes: Vec<u8>,
+    current: u8,
+    used: u8,
+}
+impl Bits {
+    fn new() -> Self {
+        Self {
+            bytes: Vec::new(),
+            current: 0,
+            used: 0,
+        }
+    }
+    fn put(&mut self, value: i32, width: u8) {
+        for bit in 0..width {
+            self.current |= (((value >> bit) & 1) as u8) << self.used;
+            self.used += 1;
+            if self.used == 8 {
+                self.align();
+            }
+        }
+    }
+    fn align(&mut self) {
+        if self.used != 0 {
+            self.bytes.push(self.current);
+        }
+        self.current = 0;
+        self.used = 0;
+    }
+    fn finish(mut self) -> Vec<u8> {
+        self.align();
+        self.bytes
+    }
+}
+struct Layer {
+    kind: u8,
+    x: u16,
+    y: u16,
+    width: u16,
+    height: u16,
+    x_offset: f64,
+    y_offset: f64,
+}
+struct Level {
+    advance: f64,
+    x_offset: f64,
+    y_offset: f64,
+    layers: Vec<Layer>,
+}
+struct Glyph {
+    code_point: u32,
+    binary_id: u8,
+    levels: Vec<Level>,
+    kerning: Vec<(u32, f64)>,
+}
+fn levels(base: u8, min: u8, max: u8) -> Vec<u8> {
+    let mut sizes = vec![base];
+    let mut divisor = 2u32;
+    while divisor <= base as u32 {
+        let size = ((base as u32 + divisor / 2) / divisor) as u8;
+        if size < min {
+            break;
+        }
+        sizes.push(size);
+        divisor *= 2;
+    }
+    let mut multiplier = 2u32;
+    while base as u32 * multiplier <= max as u32 {
+        sizes.push(base * multiplier as u8);
+        multiplier *= 2;
+    }
+    sizes.sort_unstable();
+    sizes.dedup();
+    sizes
+}
+fn record(glyph: &Glyph, indices: &HashMap<u32, usize>) -> Result<Vec<u8>, ()> {
+    let mut out = Vec::new();
+    for level in &glyph.levels {
+        let mut bits = Bits::new();
+        bits.put(tenths(level.advance, -4096, 4095)?, 13);
+        bits.put(tenths(level.x_offset, -2048, 2047)?, 12);
+        bits.put(tenths(level.y_offset, -2048, 2047)?, 12);
+        bits.put(level.layers.len() as i32, 8);
+        for layer in &level.layers {
+            if layer.kind > 4
+                || layer.x > 4095
+                || layer.y > 4095
+                || layer.width > 1023
+                || layer.height > 1023
+            {
+                return Err(());
+            }
+            bits.put(layer.kind as i32, 3);
+            bits.put(0, 2);
+            bits.put(layer.x as i32, 12);
+            bits.put(layer.y as i32, 12);
+            bits.put(layer.width as i32, 10);
+            bits.put(layer.height as i32, 10);
+            bits.put(tenths(layer.x_offset, -2048, 2047)?, 12);
+            bits.put(tenths(layer.y_offset, -2048, 2047)?, 12);
+        }
+        out.extend(bits.finish());
+    }
+    let mut pairs = Vec::new();
+    for &(target, amount) in &glyph.kerning {
+        if !scalar(target) {
+            return Err(());
+        }
+        if let Some(&index) = indices.get(&target) {
+            if amount != 0.0 {
+                pairs.push((index, tenths(amount, -128, 127)?));
+            }
+        }
+    }
+    pairs.sort_unstable_by_key(|pair| pair.0);
+    varuint(pairs.len(), &mut out);
+    let mut previous: isize = -1;
+    for (index, amount) in pairs {
+        if index as isize <= previous {
+            return Err(());
+        }
+        varuint((index as isize - previous) as usize, &mut out);
+        out.push(amount as u8);
+        previous = index as isize;
+    }
+    Ok(out)
+}
+fn header(kind: u8) -> Vec<u8> {
+    vec![b'M', b'B', b'F', b'1', 1, kind]
+}
+fn u32(out: &mut Vec<u8>, value: usize) -> Result<(), ()> {
+    out.extend(u32::try_from(value).map_err(|_| ())?.to_le_bytes());
+    Ok(())
+}
+
+pub fn write(input: &[u8]) -> Result<Vec<u8>, ()> {
+    let mut reader = Reader {
+        bytes: input,
+        pos: 0,
+    };
+    if reader.take(4)? != b"MBWR" || reader.u8()? != 1 {
+        return Err(());
+    }
+    let name_len = reader.u8()? as usize;
+    let name = reader.take(name_len)?;
+    let name_str = std::str::from_utf8(name).map_err(|_| ())?;
+    if name_len == 0 || name_str.chars().count() == 0 || name_str.chars().count() > 32 {
+        return Err(());
+    }
+    let composit = reader.u8()?;
+    if composit > 1 {
+        return Err(());
+    }
+    let base = reader.u8()?;
+    let min = reader.u8()?;
+    let max = reader.u8()?;
+    if !(4..=128).contains(&base) || min < 4 || min > base || max < base || max > 128 {
+        return Err(());
+    }
+    let spacing = tenths(reader.f64()?, 0, 255)? as u8;
+    let line_count = reader.u8()? as usize;
+    if line_count != levels(base, min, max).len() {
+        return Err(());
+    }
+    let lines = reader.take(line_count)?;
+    if lines.contains(&0) {
+        return Err(());
+    }
+    let side_count = reader.u8()? as usize;
+    if side_count > 64 {
+        return Err(());
+    }
+    let mut side_ids = Vec::new();
+    for _ in 0..side_count {
+        let id = reader.u32()?;
+        if id == 0 || side_ids.contains(&id) {
+            return Err(());
+        }
+        side_ids.push(id);
+    }
+    let glyph_count = reader.u16()? as usize;
+    let mut glyphs = Vec::with_capacity(glyph_count);
+    for _ in 0..glyph_count {
+        let code_point = reader.u32()?;
+        let binary_id = reader.u8()?;
+        if !scalar(code_point) || binary_id as usize > side_count {
+            return Err(());
+        }
+        let mut glyph_levels = Vec::with_capacity(line_count);
+        for _ in 0..line_count {
+            let advance = reader.f64()?;
+            let x_offset = reader.f64()?;
+            let y_offset = reader.f64()?;
+            let layer_count = reader.u8()? as usize;
+            let mut layers = Vec::with_capacity(layer_count);
+            for _ in 0..layer_count {
+                layers.push(Layer {
+                    kind: reader.u8()?,
+                    x: reader.u16()?,
+                    y: reader.u16()?,
+                    width: reader.u16()?,
+                    height: reader.u16()?,
+                    x_offset: reader.f64()?,
+                    y_offset: reader.f64()?,
+                });
+            }
+            glyph_levels.push(Level {
+                advance,
+                x_offset,
+                y_offset,
+                layers,
+            });
+        }
+        let pair_count = reader.u16()? as usize;
+        let mut kerning = Vec::with_capacity(pair_count);
+        for _ in 0..pair_count {
+            kerning.push((reader.u32()?, reader.f64()?));
+        }
+        glyphs.push(Glyph {
+            code_point,
+            binary_id,
+            levels: glyph_levels,
+            kerning,
+        });
+    }
+    if reader.pos != input.len() {
+        return Err(());
+    }
+    glyphs.sort_unstable_by_key(|glyph| glyph.code_point);
+    if glyphs
+        .windows(2)
+        .any(|pair| pair[0].code_point == pair[1].code_point)
+    {
+        return Err(());
+    }
+    let indices: HashMap<_, _> = glyphs
+        .iter()
+        .enumerate()
+        .map(|(index, glyph)| (glyph.code_point, index))
+        .collect();
+    let records: Vec<_> = glyphs
+        .iter()
+        .map(|glyph| record(glyph, &indices))
+        .collect::<Result<_, _>>()?;
+    let mut main = header(0);
+    main.push(name_len as u8);
+    main.extend(name);
+    main.extend([composit, base - 1, min - 1, max - 1, spacing]);
+    main.extend(lines);
+    main.push(side_count as u8);
+    for &id in &side_ids {
+        main.extend(id.to_le_bytes());
+    }
+    main.extend((glyph_count as u16).to_le_bytes());
+    let mut refs = Bits::new();
+    for glyph in &glyphs {
+        refs.put(glyph.binary_id as i32, 7);
+    }
+    let refs = refs.finish();
+    let mut offsets = vec![6usize; side_count + 1];
+    offsets[0] = main
+        .len()
+        .checked_add(glyph_count.checked_mul(12).ok_or(())?)
+        .and_then(|n| n.checked_add(refs.len()))
+        .ok_or(())?;
+    for (glyph, data) in glyphs.iter().zip(&records) {
+        u32(&mut main, glyph.code_point as usize)?;
+        u32(&mut main, offsets[glyph.binary_id as usize])?;
+        u32(&mut main, data.len())?;
+        offsets[glyph.binary_id as usize] = offsets[glyph.binary_id as usize]
+            .checked_add(data.len())
+            .ok_or(())?;
+    }
+    main.extend(refs);
+    for (glyph, data) in glyphs.iter().zip(&records) {
+        if glyph.binary_id == 0 {
+            main.extend(data);
+        }
+    }
+    let mut sides = Vec::new();
+    for side_index in 0..side_count {
+        let mut side = header(1);
+        for (glyph, data) in glyphs.iter().zip(&records) {
+            if glyph.binary_id as usize == side_index + 1 {
+                side.extend(data);
+            }
+        }
+        sides.push(side);
+    }
+    let mut output = Vec::new();
+    u32(&mut output, main.len())?;
+    for side in &sides {
+        u32(&mut output, side.len())?;
+    }
+    output.extend(main);
+    for side in sides {
+        output.extend(side);
+    }
+    Ok(output)
+}

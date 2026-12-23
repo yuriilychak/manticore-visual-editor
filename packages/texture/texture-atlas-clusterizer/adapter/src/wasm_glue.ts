@@ -32,7 +32,11 @@ export function initSync(module: BufferSource | WebAssembly.Module): WebAssembly
 /** Asynchronously initialize from a URL, Response, BufferSource, or compiled module. */
 export async function initWasm(moduleOrPath: InitInput): Promise<WebAssembly.Exports> {
   if (wasm) return wasm;
-  if (moduleOrPath instanceof WebAssembly.Module || moduleOrPath instanceof ArrayBuffer || ArrayBuffer.isView(moduleOrPath)) {
+  if (
+    moduleOrPath instanceof WebAssembly.Module ||
+    moduleOrPath instanceof ArrayBuffer ||
+    ArrayBuffer.isView(moduleOrPath)
+  ) {
     return initSync(moduleOrPath);
   }
   const response = moduleOrPath instanceof Response ? moduleOrPath : await fetch(moduleOrPath);
@@ -41,13 +45,22 @@ export async function initWasm(moduleOrPath: InitInput): Promise<WebAssembly.Exp
 }
 
 /** Pass an RGBA cluster to Rust and return its updated Uint8Array copy. */
-export function apply_color_margin(cluster: Uint8Array, width: number, height: number, padding: number, scaleFix: boolean): Uint8Array {
+export function apply_color_margin(
+  cluster: Uint8Array,
+  width: number,
+  height: number,
+  padding: number,
+  scaleFix: boolean
+): Uint8Array {
   if (!wasm) throw new Error('Texture-atlas clusterizer WASM is not initialized.');
   const pointer = wasm.allocate(cluster.byteLength);
+  if (!pointer && cluster.byteLength) throw new Error('Could not allocate texture-atlas cluster buffer.');
   try {
     bytes().set(cluster, pointer);
     wasm.apply_color_margin_in_place(pointer, width, height, padding, Number(scaleFix));
-    return bytes().subarray(pointer, pointer + cluster.byteLength).slice();
+    return bytes()
+      .subarray(pointer, pointer + cluster.byteLength)
+      .slice();
   } finally {
     wasm.deallocate(pointer, cluster.byteLength);
   }

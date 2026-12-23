@@ -6,13 +6,14 @@ import { SnackbarProvider } from 'notistack';
 import { forwardRef, useCallback, useEffect, useImperativeHandle } from 'react';
 import conversion from 'src/file/conversion';
 import { encode } from 'src/file/conversion';
-import { buildFontFamily } from 'src/file/export/buildFontFamily';
 import { type GeneratedRuntimeFile, generateRuntimeFont } from 'src/file/export/generateRuntimeFont';
 import {
   captureGlyphLayerCache,
+  capturePackedAtlasCache,
   setRestoredGlyphLayerCache,
   type StoredGlyphLayerCache
 } from 'src/file/export/glyphLayerCache';
+import { clearSharedFontFamily, getSharedFontFamily } from 'src/file/export/sharedFontFamily';
 import {
   addFont,
   cleanupListeners,
@@ -29,6 +30,7 @@ import {
   serializeProject,
   setInitializing,
   setupAutoRunListeners,
+  styleStore$,
   uiStore$
 } from 'src/store/legend';
 import { MAX_ATLAS_SIZE } from 'src/store/legend/atlasLimits';
@@ -97,8 +99,10 @@ const App = forwardRef<BitmapFontAppHandle, AppProps>(function App(
     const exported = getExportProjectData();
     const { size, sizeRange } = exported.outputFont!;
     const sizes = getMipSizes(size, sizeRange![0], sizeRange![1]);
-    const family = await buildFontFamily(exported, sizes, projectStore$.glyphGroups.get());
+    const groups = projectStore$.glyphGroups.get();
+    const family = await getSharedFontFamily(exported, sizes, groups);
     project.extensions.glyphLayerCache = captureGlyphLayerCache(family, sizes);
+    capturePackedAtlasCache(project.extensions.glyphLayerCache, family, exported, groups, !styleStore$.outputFont.composit.get());
     const images = project.glyphImages.flatMap((glyph) =>
       glyph.buffer && glyph.buffer.length > 0 ? [{ fileName: glyph.fileName || 'image', buffer: glyph.buffer }] : []
     );
@@ -114,6 +118,7 @@ const App = forwardRef<BitmapFontAppHandle, AppProps>(function App(
     const init = async () => {
       if (cancelled) return;
       setRestoredGlyphLayerCache(null);
+      clearSharedFontFamily();
       initLegendState();
       loadGradientPresets();
       try {

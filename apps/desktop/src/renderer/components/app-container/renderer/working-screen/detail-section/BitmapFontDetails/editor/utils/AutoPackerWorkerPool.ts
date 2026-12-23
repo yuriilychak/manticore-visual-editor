@@ -1,4 +1,4 @@
-import AutoPackerWorker from 'src/workers/AutoPacker.worker?worker'
+import AutoPackerWorker from 'src/workers/CanvasComposition.worker?worker'
 
 /** Worker extended with debugging metadata */
 interface PoolWorker extends Worker {
