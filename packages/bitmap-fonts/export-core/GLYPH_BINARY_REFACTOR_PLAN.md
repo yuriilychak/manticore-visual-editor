@@ -113,6 +113,10 @@ The optional `glyphLayerCache.metricBinary` stores a little-endian header with `
 
 The optional `glyphLayerCache.kerningBinary` stores the sorted base-size pair table after combining manual adjustments and source font kerning. The little-endian format uses `MKRN`, version and base size (u16), pair count (u32), then 16 bytes per pair for first and target scalar (u32) and unquantized combined amount (f64). Rust checks the base size, length, count up to one million, valid scalars, strict pair order and finite amounts. PLY2 and MBF1 apply the same tenths rounding.
 
+### Retained composite page
+
+`CPK1` starts with magic and two little-endian u32 fields for glyph count and initial sprite ID. Each entry contains x and y origins (f32), MGLY byte length (u32) and a single-level retained binary. Rust extracts draw order, translates origins and packs the layers with two pixels of padding on each side. `CPA1` contains the magic, glyph and total layer counts (u32), then a u16 count and ordered MATL quad records per glyph in request order. A packed RGBA page follows. Empty pages return a transparent 1×1 raster. Each page supports 32768 layers, with sprite IDs limited to 0–65535 by the desktop layer type.
+
 ### MATL version 1
 
 The placement directory refers to the straight RGBA pages by zero-based index. All fields are little endian. The 20-byte header contains `MATL`, six u16 values (version 1, composite flag, padding, page count, level count, reserved zero) and the u32 glyph count per level. Page records contain width and height as u16 and byte length as u32. Pixel buffers stay separate so saving a placement table does not duplicate the atlas.
@@ -197,6 +201,8 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 
 ### 3. Font and atlas pipeline
 
+- [x] Add the Rust retained composite page operation, returning an RGBA page and ordered MATL-compatible quads.
+
 - [x] Compute shared Rust glyph advances and offsets once per snapshot, in batches up to 65535 records, for preview and generation.
 
 - [x] Share combined manual and source-font kerning between preview and generation. PLY2 applies the runtime rounding and level ratio in Rust.
@@ -254,6 +260,8 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 
 ## Resume here
 
+CPK1 and CPA1 now cross the WASM bridge. Switch the editor composite build to this page operation and compare the frozen output.
+
 MMET is validated before exposing restored metrics. Older caches calculate them once during snapshot creation.
 
 The editor builds retained text and image glyphs for each size. Baked pages use retained preview sections directly. Composite pages use Rust draw commands, with TypeScript still assigning sprite IDs, translating origins and submitting rectangles to the worker. Both modes pass the two-page, two-level project round trip in `fontSnapshotRoundTrip.test.ts`.
@@ -287,6 +295,8 @@ Save now joins complete text mask levels in optional `glyphLayerCache.textBinari
 - `encode_atlas_png_packed` takes packed RGBA dimensions and bytes and returns a PNG. Runtime MBF1 bytes and the MBFP container version are unchanged.
 
 ### Verification log
+
+- 2026-12-24 — 82 native tests and release WASM smoke passed. The new tests cover translated fractional positions, the starting sprite ID, effect order, tint, source pixels, empty pages, truncation, overflow and nonfinite input. Clippy reported 24 existing warnings. Release WASM is 666194 bytes (234343 gzip).
 
 - 2026-12-24 — 81 native tests, release WASM smoke, 93 focused desktop tests across 19 suites, both file snapshots, desktop TypeScript, runtime binary parity and live export passed. Corruption tests include truncated records, mismatched order, invalid sizes and NaN. Clippy reports 24 existing warnings. Release WASM is 661791 bytes (232866 gzip).
 

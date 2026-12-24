@@ -1,7 +1,7 @@
 import { loadCompositorBytes } from './compositorAsset';
 import { MAX_GRADIENT_STOPS, packGlyphPixels, unpackGlyphPixels, type PackedGlyphPixels } from './packedGlyphPixels';
 import { writeRuntimeFont, type RuntimeFont, type RuntimeFontBinaries } from './runtimeBinary';
-import type { ExportGlyphData, ExportProjectData } from './type';
+import type { CompositeGlyphEffect, CompositeGlyphLayerData, ExportGlyphData, ExportProjectData } from './type';
 
 export { packGlyphPixels, unpackGlyphPixels } from './packedGlyphPixels';
 export type { PackedGlyphPixels } from './packedGlyphPixels';
@@ -55,6 +55,7 @@ interface CompositorExports extends WebAssembly.Exports {
     resultLength: number
   ) => number;
   join_preview_levels_packed: CompositorExports['write_runtime_font_packed'];
+  pack_composite_page_packed: CompositorExports['write_runtime_font_packed'];
   build_editor_font_packed: CompositorExports['write_runtime_font_packed'];
   encode_atlas_png_packed: CompositorExports['write_runtime_font_packed'];
   layout_preview_packed: CompositorExports['write_runtime_font_packed'];
@@ -655,7 +656,8 @@ export async function buildGlyphBinary(request: Uint8Array): Promise<Uint8Array>
 
 async function encodeEditorBuffer(
   request: Uint8Array,
-  operation: 'join_preview_levels_packed' | 'build_editor_font_packed' | 'encode_atlas_png_packed'
+  operation:
+    'pack_composite_page_packed' | 'join_preview_levels_packed' | 'build_editor_font_packed' | 'encode_atlas_png_packed'
 ): Promise<Uint8Array> {
   if (request.length < 8) throw new RangeError('Invalid editor buffer');
   const wasm = await getWasm();
@@ -666,6 +668,8 @@ async function encodeEditorBuffer(
   try {
     new Uint8Array(wasm.memory.buffer).set(request, inputPointer);
     const status = wasm[operation](inputPointer, request.length, resultPointer, 8);
+    if (status !== 0 && operation === 'pack_composite_page_packed')
+      throw new RangeError('Invalid composite layers or page cannot fit in a 4096 × 4096 px atlas');
     if (status !== 0)
       throw new RangeError(
         operation === 'encode_atlas_png_packed' ? 'Could not encode atlas PNG' : 'Invalid editor font metadata'
@@ -673,7 +677,8 @@ async function encodeEditorBuffer(
     const result = new DataView(wasm.memory.buffer);
     outputPointer = result.getUint32(resultPointer, true);
     outputLength = result.getUint32(resultPointer + 4, true);
-    if (outputLength < 36 || outputPointer + outputLength > wasm.memory.buffer.byteLength)
+    const minimum = operation === 'pack_composite_page_packed' ? 20 : 36;
+    if (outputLength < minimum || outputPointer + outputLength > wasm.memory.buffer.byteLength)
       throw new Error('Invalid editor buffer result');
     return new Uint8Array(wasm.memory.buffer, outputPointer, outputLength).slice();
   } finally {
@@ -681,6 +686,99 @@ async function encodeEditorBuffer(
     wasm.dealloc(resultPointer, 8);
     wasm.dealloc(inputPointer, request.length);
   }
+}
+
+interface PackedCompositeQuad {
+  effect: CompositeGlyphEffect;
+  tint?: number;
+  layer: CompositeGlyphLayerData;
+}
+
+/** Retained sources in, one page and ordered MATL-compatible quads out. */
+export async function packCompositePage(
+  entries: readonly { binary: Uint8Array; x: number; y: number }[],
+  firstSprite = 0
+) {
+  const length = entries.reduce((sum, entry) => sum + 12 + entry.binary.length, 12);
+  if (
+    entries.length > 32768 ||
+    length > 0xffffffff ||
+    !Number.isInteger(firstSprite) ||
+    firstSprite < 0 ||
+    firstSprite > 65536
+  )
+    throw new RangeError('Invalid composite page request');
+  const input = new Uint8Array(length);
+  const request = new DataView(input.buffer);
+  input.set([67, 80, 75, 49]);
+  request.setUint32(4, entries.length, true);
+  request.setUint32(8, firstSprite, true);
+  let pos = 12;
+  for (const { binary, x, y } of entries) {
+    request.setFloat32(pos, x, true);
+    request.setFloat32(pos + 4, y, true);
+    request.setUint32(pos + 8, binary.length, true);
+    input.set(binary, pos + 12);
+    pos += 12 + binary.length;
+  }
+  const output = await encodeEditorBuffer(input, 'pack_composite_page_packed');
+  const view = new DataView(output.buffer, output.byteOffset, output.byteLength);
+  const word = (at: number) => view.getUint16(at, true);
+  const count = view.getUint32(8, true);
+  const end = 12 + entries.length * 2 + count * 28;
+  if (
+    view.getUint32(0) !== 0x43504131 ||
+    view.getUint32(4, true) !== entries.length ||
+    count > 32768 ||
+    firstSprite + count > 65536 ||
+    end + 8 > output.length
+  )
+    throw new Error('Invalid composite page header');
+  const page = unpackGlyphPixels(output.subarray(end));
+  if (page.width !== page.height || page.width > 4096) throw new Error('Invalid composite page size');
+  pos = 12;
+  let sprite = firstSprite;
+  const glyphs = entries.map(() => {
+    const layers: PackedCompositeQuad[] = [];
+    const n = word(pos);
+    pos += 2;
+    if (!n || pos + n * 28 > end) throw new Error('Invalid packed layer count');
+    for (let i = 0; i < n; i++, pos += 28) {
+      const effect = word(pos + 4);
+      const tinted = word(pos + 6);
+      const tint = view.getUint32(pos + 8, true);
+      const x = word(pos + 12);
+      const y = word(pos + 14);
+      const width = word(pos + 16);
+      const height = word(pos + 18);
+      const xOffset = view.getFloat32(pos + 20, true);
+      const yOffset = view.getFloat32(pos + 24, true);
+      if (
+        view.getUint32(pos, true) !== sprite ||
+        effect > 4 ||
+        tinted > 1 ||
+        (!tinted && tint !== 0) ||
+        !width ||
+        !height ||
+        x < 2 ||
+        y < 2 ||
+        x + width + 2 > page.width ||
+        y + height + 2 > page.height ||
+        !Number.isFinite(xOffset) ||
+        !Number.isFinite(yOffset)
+      )
+        throw new Error('Invalid packed layer placement');
+      layers.push({
+        effect,
+        tint: tinted ? tint : undefined,
+        layer: { sprite, x, y, width, height, xOffset, yOffset }
+      });
+      sprite++;
+    }
+    return layers;
+  });
+  if (pos !== end) throw new Error('Incomplete composite page');
+  return { ...page, glyphs, nextSprite: sprite };
 }
 
 export function encodeAtlasPng(request: Uint8Array) {

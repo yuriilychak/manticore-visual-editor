@@ -36,6 +36,7 @@ const {
   decodeMetricDirectory,
   encodeKerningDirectory,
   decodeKerningDirectory,
+  packCompositePage,
   isValidAtlasDirectory,
   buildGlyphBinary,
   blurGlyphPixels,
@@ -993,6 +994,17 @@ await assert.rejects(
   setGlyphShadow(imageBasic, 73, { blur: -1, offsetX: 1, offsetY: 1, color: new Uint8Array(4) }),
   RangeError
 );
+const compositePage = await packCompositePage([{ binary: imageWithShadow, x: 2.5, y: -1 }], 31);
+assert.equal(compositePage.nextSprite, 33);
+assert.deepEqual(compositePage.glyphs[0].map(({ effect, tint }) => [effect, tint]), [
+  [CompositeGlyphEffect.Shadow, 0x091e50c8], [CompositeGlyphEffect.Image, undefined]
+]);
+const imageQuad = compositePage.glyphs[0][1].layer;
+assert.equal(imageQuad.xOffset, 2.5);
+assert.equal(imageQuad.yOffset, -1);
+assert.equal((await packCompositePage([])).width, 1);
+await assert.rejects(packCompositePage([{ binary: imageWithShadow, x: NaN, y: 0 }]), RangeError);
+await assert.rejects(packCompositePage([{ binary: imageWithShadow, x: 0, y: 0 }], 65535), RangeError);
 const imagePreview = await getBakedGlyphPreview(imageWithShadow);
 const imageShadowSection = section(imageWithShadow, 4);
 assert.ok(imageShadowSection);
