@@ -285,7 +285,7 @@ fn outline_layer(
                 &source[4..],
                 width,
                 height,
-                padding,
+                (padding as i32, padding as i32),
             );
         }
         (
@@ -353,13 +353,18 @@ fn fill_outline_interior(
     source: &[u8],
     source_width: usize,
     source_height: usize,
-    padding: usize,
+    origin: (i32, i32),
 ) {
     let mut fill = vec![0u8; outline.len()];
     for y in 0..source_height {
         for x in 0..source_width {
             let source_index = (y * source_width + x) * 4;
-            let index = ((y + padding) * width + x + padding) * 4;
+            let dx = x as i32 + origin.0;
+            let dy = y as i32 + origin.1;
+            if dx < 0 || dy < 0 || dx >= width as i32 || dy >= height as i32 {
+                continue;
+            }
+            let index = (dy as usize * width + dx as usize) * 4;
             let alpha = source[source_index + 3] as u16;
             fill[index + 3] = alpha as u8;
             outline[index + 3] =
@@ -1568,7 +1573,7 @@ pub fn build_glyph_level(
     filled_outline: bool,
     outline_paint: Option<&[u8]>,
     text_mask: bool,
-    text_stroke: Option<&[u8]>,
+    text_stroke: Option<(&[u8], bool)>,
 ) -> Result<Vec<u8>, &'static str> {
     validate_raster(raster)?;
     if let Some(payload) = pattern_payload {
@@ -1589,7 +1594,7 @@ pub fn build_glyph_level(
     });
     // A cropped path stroke has its own origin and need not contain the fill bounds.
     let mut stroke_payload = Vec::new();
-    if let Some(stroke) = text_stroke {
+    if let Some((stroke, repair)) = text_stroke {
         let (width, color) = outline.ok_or("text stroke needs outline settings")?;
         let pixels = stroke.get(8..).ok_or("truncated text stroke")?;
         validate_raster(pixels)?;
@@ -1598,15 +1603,28 @@ pub fn build_glyph_level(
         }
         stroke_payload.extend_from_slice(&width.to_le_bytes());
         stroke_payload.extend_from_slice(&color);
+        let mut origin = [0; 2];
         for axis in [0, 2] {
             let fill_trim = read_u16(stroke, axis) as i16;
             let stroke_trim = read_u16(stroke, axis + 4) as i16;
             let offset = fill_trim
                 .checked_sub(stroke_trim)
                 .ok_or("invalid text stroke origin")?;
+            origin[axis / 2] = -i32::from(offset);
             stroke_payload.extend_from_slice(&offset.to_le_bytes());
         }
         stroke_payload.extend_from_slice(pixels);
+        if repair {
+            fill_outline_interior(
+                &mut stroke_payload[16..],
+                read_u16(pixels, 0),
+                read_u16(pixels, 2),
+                &raster[4..],
+                read_u16(raster, 0),
+                read_u16(raster, 2),
+                (origin[0], origin[1]),
+            );
+        }
         glyph.sections.push(Section {
             kind: OUTLINE_LAYER,
             level,
@@ -1661,6 +1679,14 @@ mod tests {
     use super::*;
     use crate::glyph_binary::{create_basic_glyph, extract_composite_layer};
     use crate::shadow::apply_inner_shadow_rgba;
+
+    #[test]
+    fn clips_offset_stroke_fill_to_the_independent_crop() {
+        let mut outline = [0; 3 * 3 * 4];
+        fill_outline_interior(&mut outline, 3, 3, &[255; 2 * 2 * 4], 2, 2, (-1, 2));
+        assert_eq!(&outline[24..28], &[255; 4]);
+        assert_eq!(outline.iter().filter(|&&byte| byte != 0).count(), 4);
+    }
 
     #[test]
     fn rejects_invalid_outline_paints() {

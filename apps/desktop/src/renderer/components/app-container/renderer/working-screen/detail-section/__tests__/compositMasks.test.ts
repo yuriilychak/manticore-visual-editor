@@ -409,7 +409,8 @@ test('inner shadow mask includes the edge of a tightly cropped glyph', async () 
 });
 
 test('flood fill repairs weak outline interiors while preserving counters', async () => {
-  const { fillOutlineInterior } = await import('../BitmapFontDetails/editor/file/export/fillOutlineInterior');
+  const { fillOutlineInterior } =
+    await import('../BitmapFontDetails/editor/file/export/__tests__/legacyFillOutlineInterior');
   const outline = createCanvas(13, 13);
   const outlineCtx = outline.getContext('2d');
   outlineCtx.fillStyle = '#fff';
@@ -425,7 +426,40 @@ test('flood fill repairs weak outline interiors while preserving counters', asyn
   fillCtx.fillStyle = '#fff';
   fillCtx.fillRect(3, 3, 7, 7);
   fillCtx.clearRect(5, 5, 3, 3);
+  const bridge = jest.requireActual<typeof import('@snowb/export-core/compositor-wasm')>(
+    '@snowb/export-core/compositor-wasm'
+  );
+  const builder = jest.requireActual<typeof import('@snowb/export-core/glyph-build-request')>(
+    '@snowb/export-core/glyph-build-request'
+  );
+  const packed = (ctx: typeof fillCtx) =>
+    packGlyphPixels({
+      width: 13,
+      height: 13,
+      pixels: new Uint8Array(ctx.getImageData(0, 0, 13, 13).data)
+    });
+  const color = new Uint8Array([255, 255, 255, 255]);
+  const binary = await builder.createCompositeGlyphFromSettings(
+    65,
+    [
+      {
+        basic: packed(fillCtx),
+        gradient: { kind: 0, angle: 0, stops: [{ offset: 0, color }] },
+        outline: { width: 1, color },
+        textStroke: {
+          pixels: packed(outlineCtx),
+          repairInterior: true,
+          fillTrimLeft: 0,
+          fillTrimTop: 0,
+          trimOffsetLeft: 0,
+          trimOffsetTop: 0
+        }
+      }
+    ],
+    'textMask'
+  );
   fillOutlineInterior(outline as unknown as OffscreenCanvas, fill as unknown as HTMLCanvasElement, 0, 0);
+  expect((await bridge.getCompositeGlyphOutlineDescriptor(binary, 0)).pixels).toEqual(packed(outlineCtx));
   const alpha = (x: number, y: number) => outlineCtx.getImageData(x, y, 1, 1).data[3];
   expect(alpha(2, 6)).toBe(255);
   expect(alpha(6, 6)).toBe(0);
@@ -982,6 +1016,18 @@ test('image shadow blur uses the Rust mask path during composite export', async 
   expect(shadow.xOffset).toBe(-1);
 });
 
+function useTextCompositor() {
+  const bridge = jest.requireActual<typeof import('@snowb/export-core/compositor-wasm')>(
+    '@snowb/export-core/compositor-wasm'
+  );
+  const builder = jest.requireActual<typeof import('@snowb/export-core/glyph-build-request')>(
+    '@snowb/export-core/glyph-build-request'
+  );
+  jest.mocked(createCompositeGlyphFromSettings).mockImplementationOnce(builder.createCompositeGlyphFromSettings);
+  jest.mocked(getCompositeGlyphDrawLayers).mockImplementationOnce(bridge.getCompositeGlyphDrawLayers);
+  return bridge;
+}
+
 test('text outline keeps a filled interior and draws before the fill', async () => {
   const { buildCompositAtlases } = await import('../BitmapFontDetails/editor/file/export/buildCompositAtlases');
   jest.mocked(getGlyphList).mockReturnValue([]);
@@ -1008,6 +1054,7 @@ test('text outline keeps a filled interior and draws before the fill', async () 
       ])
     } as never;
   });
+  const bridge = useTextCompositor();
   const level = {
     outputFont: { size: 72, lineHeight: 90 },
     style: { font: { size: 72 } },
@@ -1016,6 +1063,7 @@ test('text outline keeps a filled interior and draws before the fill', async () 
     packCanvases: []
   } as unknown as ExportProjectData;
   const result = await buildCompositAtlases([level], [createGlyphGroup('Latin', 'A')], 72);
+  expect(await bridge.isValidGlyphBinary(result.textPreviews[0].get('A')!, 'A', 1)).toBe(true);
   const layers = glyphLayers(result.levels[0].glyphList[0]);
   expect(layers.map((layer) => layer.effect)).toEqual([CompositeGlyphEffect.Stroke, CompositeGlyphEffect.Fill]);
   const outline = layers[0];
@@ -1074,14 +1122,7 @@ test('adapted text outline uses Rust cropped bounds without a Canvas stroke rend
     trimOffsetLeft: -2,
     trimOffsetTop: -3
   });
-  const bridge = jest.requireActual<typeof import('@snowb/export-core/compositor-wasm')>(
-    '@snowb/export-core/compositor-wasm'
-  );
-  const builder = jest.requireActual<typeof import('@snowb/export-core/glyph-build-request')>(
-    '@snowb/export-core/glyph-build-request'
-  );
-  jest.mocked(createCompositeGlyphFromSettings).mockImplementationOnce(builder.createCompositeGlyphFromSettings);
-  jest.mocked(getCompositeGlyphDrawLayers).mockImplementationOnce(bridge.getCompositeGlyphDrawLayers);
+  const bridge = useTextCompositor();
   const level = {
     outputFont: { size: 72, lineHeight: 90 },
     style: { font: { size: 72 } },

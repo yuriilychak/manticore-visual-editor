@@ -21,6 +21,7 @@ const INNER_SHADOW: u16 = 5;
 const PATTERN: u16 = 6;
 const IMAGE_GRADIENT: u16 = 7;
 const TEXT_STROKE: u16 = 8;
+const CANVAS_STROKE: u16 = 9;
 
 pub fn build_glyph(request: &[u8]) -> Result<Vec<u8>, &'static str> {
     if request.len() < HEADER_SIZE || request.get(..4) != Some(MAGIC) {
@@ -176,8 +177,8 @@ fn build_multi_level_glyph(request: &[u8]) -> Result<Vec<u8>, &'static str> {
         let level = read_u16(entry + 2);
         let length = read_u32(entry + 4) as usize;
         if kind == 0
-            || kind > TEXT_STROKE
-            || (kind == TEXT_STROKE && source_kind != 2)
+            || kind > CANVAS_STROKE
+            || (kind >= TEXT_STROKE && source_kind != 2)
             || level >= 64
             || previous.is_some_and(|key| (level, kind) <= key)
         {
@@ -254,7 +255,12 @@ fn build_multi_level_glyph(request: &[u8]) -> Result<Vec<u8>, &'static str> {
                 }
                 INNER_SHADOW => inner_shadow = Some(payload),
                 PATTERN => pattern = Some(payload),
-                TEXT_STROKE => text_stroke = Some(payload),
+                TEXT_STROKE | CANVAS_STROKE => {
+                    if text_stroke.is_some() {
+                        return Err("duplicate cropped stroke");
+                    }
+                    text_stroke = Some((payload, kind == CANVAS_STROKE));
+                }
                 _ => return Err("invalid multi-level glyph record"),
             }
             index += 1;

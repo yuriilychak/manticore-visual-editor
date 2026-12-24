@@ -161,6 +161,7 @@ export function createGlyphFromSettings(settings: GlyphBuildSettings): Promise<U
 
 export type GlyphLevelBuildSettings = Omit<GlyphBuildSettings, 'glyphId'> & {
   textStroke?: {
+    repairInterior?: boolean;
     fillTrimLeft: number;
     fillTrimTop: number;
     trimOffsetLeft: number;
@@ -201,7 +202,7 @@ function encodeLevels(glyphId: number, levels: GlyphLevelBuildSettings[]): Uint8
         header.setInt16(index * 2, trim, true);
       });
       payload.set(stroke.pixels, 8);
-      records.push({ level, kind: 8, payload });
+      records.push({ level, kind: stroke.repairInterior ? 9 : 8, payload });
     }
   });
   if (records.length > 448) throw new RangeError('Too many glyph build records');

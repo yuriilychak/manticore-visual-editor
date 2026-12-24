@@ -38,7 +38,6 @@ import { buildPatternLayerBinary, patternSettings } from '../../utils/patternRas
 import { bakeGlyphComposites } from './bakeGlyphComposites';
 import { type BakedImageMip, bakeImageMipWithRust } from './bakeImageMipWithRust';
 import { combineMipAtlases } from './combineMipAtlases';
-import { fillOutlineInterior } from './fillOutlineInterior';
 import { GlyphComposite } from './GlyphComposite';
 import { packTint } from './packedTint';
 import { type GlyphAtlasRectangle, packGlyphRectangles } from './packGlyphRectangles';
@@ -645,7 +644,6 @@ export async function buildCompositAtlases(
       let strokeX = 0;
       let strokeY = 0;
       let strokeTint: number | undefined;
-      let vectorOutline = false;
       let imageLayer: CompositeGlyphLayer | null = null;
       if (image?.rawSource) {
         const preview = await getImageGlyphPreview(
@@ -729,48 +727,55 @@ export async function buildCompositAtlases(
         fillX = glyph.trimOffsetLeft - fill.trimOffsetLeft;
         fillY = glyph.trimOffsetTop - fill.trimOffsetTop;
         const vectorMask = await vectorTextOutlineMask(glyph.letter, config);
-        if (vectorMask || !rendered.stroke) {
-          const binary = await buildTextStack(
+        const canvasStroke =
+          !vectorMask && rendered.stroke && config.stroke?.width
+            ? extractTextMask(glyph.letter, rendered.stroke)
+            : null;
+        const stroke = vectorMask ?? canvasStroke;
+        const textStroke = stroke
+          ? {
+              fillTrimLeft: fill.trimOffsetLeft,
+              fillTrimTop: fill.trimOffsetTop,
+              trimOffsetLeft: stroke.trimOffsetLeft,
+              trimOffsetTop: stroke.trimOffsetTop,
+              pixels: 'pixels' in stroke ? stroke.pixels : readMask(stroke.canvas),
+              repairInterior: Boolean(canvasStroke)
+            }
+          : undefined;
+        const binary = await buildTextStack(glyph.letter, fillMask, config, textStroke);
+        if (binary) {
+          textPreviews[levelIndex].set(glyph.letter, binary);
+          appendCommands(
+            await getCompositeGlyphDrawLayers(binary, 0),
+            glyphEffects[levelIndex][glyphIndex],
+            page,
+            fillX,
+            fillY
+          );
+          continue;
+        }
+        if (textStroke && config.stroke) {
+          // Unsupported paints still use the Rust mask and placement.
+          const whiteMask = await buildTextStack(
             glyph.letter,
             fillMask,
-            config,
-            vectorMask
-              ? {
-                  ...vectorMask,
-                  fillTrimLeft: fill.trimOffsetLeft,
-                  fillTrimTop: fill.trimOffsetTop
-                }
-              : undefined
+            {
+              ...config,
+              fill: { ...config.fill, type: 0, color: white },
+              stroke: { ...config.stroke, type: 0, color: white },
+              shadow: undefined,
+              innerShadow: undefined
+            },
+            textStroke
           );
-          if (binary) {
-            textPreviews[levelIndex].set(glyph.letter, binary);
-            appendCommands(
-              await getCompositeGlyphDrawLayers(binary, 0),
-              glyphEffects[levelIndex][glyphIndex],
-              page,
-              fillX,
-              fillY
-            );
-            continue;
-          }
-        }
-        if (vectorMask) {
-          vectorOutline = true;
-          strokeMask = canvasFromPackedMask(vectorMask.pixels);
-          strokeX = glyph.trimOffsetLeft - vectorMask.trimOffsetLeft;
-          strokeY = glyph.trimOffsetTop - vectorMask.trimOffsetTop;
-        } else if (rendered.stroke) {
-          const stroke = extractTextMask(glyph.letter, rendered.stroke);
-          if (stroke) {
-            strokeMask = stroke.canvas;
-            strokeX = glyph.trimOffsetLeft - stroke.trimOffsetLeft;
-            strokeY = glyph.trimOffsetTop - stroke.trimOffsetTop;
-          }
+          if (!whiteMask) throw new Error('Missing text stroke mask');
+          const descriptor = await getCompositeGlyphOutlineDescriptor(whiteMask, 0);
+          strokeMask = canvasFromPackedMask(descriptor.pixels);
+          strokeX = fillX + descriptor.xOffset;
+          strokeY = fillY + descriptor.yOffset;
         }
       }
       if (!fillMask) continue;
-      if (strokeMask && !image && !vectorOutline)
-        fillOutlineInterior(strokeMask, fillMask, fillX - strokeX, fillY - strokeY);
       const effects = glyphEffects[levelIndex][glyphIndex];
       const shadow = image ? imageStyle.shadow : config.shadow;
       if (shadow && (!image || image.effectFlags & IMAGE_SHADOW)) {
