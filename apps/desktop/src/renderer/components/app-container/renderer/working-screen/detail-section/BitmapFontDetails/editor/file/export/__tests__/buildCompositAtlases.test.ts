@@ -11,8 +11,8 @@ import { createCompositeGlyphFromSettings } from '@snowb/export-core/glyph-build
 import { packGlyphPixels } from '@snowb/export-core/packed-glyph-pixels';
 
 import { getGlyphList } from '../../../store/legend/glyphStore';
+import { getImageGlyphPreview } from '../../../store/legend/imageGlyphCache';
 import { scaleImageEffectStyle } from '../../../store/legend/imageGlyphEffects';
-import { renderImageGlyphEffectsAsync } from '../../../store/legend/imageGlyphWorker';
 
 import { blurMask, buildCompositAtlases, innerShadowMask } from '../buildCompositAtlases';
 import { packGlyphRectangles } from '../packGlyphRectangles';
@@ -42,7 +42,7 @@ jest.mock('src/store/legend/imageGlyphEffects', () => ({
   scaleImageBicubic: jest.fn(async () => new FakeCanvas(1, 1, [80, 90, 100, 255])),
   scaleImageEffectStyle: jest.fn(() => ({ shadow: { blur: 1, offsetX: 0, offsetY: 0, color: '#ff0000' } }))
 }));
-jest.mock('src/store/legend/imageGlyphWorker', () => ({ renderImageGlyphEffectsAsync: jest.fn(async () => ({})) }));
+jest.mock('src/store/legend/imageGlyphCache', () => ({ getImageGlyphPreview: jest.fn(async () => ({})) }));
 jest.mock('../packGlyphRectangles', () => ({ packGlyphRectangles: jest.fn() }));
 
 class FakeCanvas {
@@ -92,7 +92,7 @@ afterEach(() => {
   else Reflect.deleteProperty(globalThis, 'OffscreenCanvas');
   jest.clearAllMocks();
   jest
-    .mocked(renderImageGlyphEffectsAsync)
+    .mocked(getImageGlyphPreview)
     .mockReset()
     .mockResolvedValue({ binary: undefined } as never);
 });
@@ -145,7 +145,7 @@ test.each([false, true])('image stroke atlas uses the outline descriptor (previe
     stroke: { type: 0, width: 1, color: '#00ff00' }
   } as never);
   jest.mocked(createCompositeGlyphFromSettings).mockResolvedValue(new Uint8Array([44]));
-  if (reuse) jest.mocked(renderImageGlyphEffectsAsync).mockResolvedValue({ binary: new Uint8Array([46]) } as never);
+  if (reuse) jest.mocked(getImageGlyphPreview).mockResolvedValue({ binary: new Uint8Array([46]) } as never);
   const outlinePixels = new Uint8Array(3 * 3 * 4).fill(255);
   jest.mocked(getCompositeGlyphOutlineDescriptor).mockResolvedValue({
     xOffset: -1,
@@ -246,7 +246,7 @@ test.each([false, true])('image inner shadow atlas uses the binary descriptor (p
     innerShadow: { blur: 2, offsetX: 1, offsetY: -1, color: '#ff0000' }
   } as never);
   jest.mocked(createCompositeGlyphFromSettings).mockResolvedValue(new Uint8Array([45]));
-  if (reuse) jest.mocked(renderImageGlyphEffectsAsync).mockResolvedValue({ binary: new Uint8Array([46]) } as never);
+  if (reuse) jest.mocked(getImageGlyphPreview).mockResolvedValue({ binary: new Uint8Array([46]) } as never);
   const pixels = packGlyphPixels({ width: 1, height: 1, pixels: new Uint8Array([255, 255, 255, 64]) });
   jest.mocked(getCompositeGlyphInnerShadowDescriptor).mockResolvedValue({
     xOffset: 0,

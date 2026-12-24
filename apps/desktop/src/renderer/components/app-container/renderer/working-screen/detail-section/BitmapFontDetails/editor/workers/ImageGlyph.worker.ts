@@ -20,8 +20,10 @@ self.onmessage = async ({ data }: MessageEvent<Request>) => {
       fill: fillPattern,
       stroke: strokePattern,
     })
-    const bitmap = (result.canvas as OffscreenCanvas).transferToImageBitmap()
-    self.postMessage({ id, bitmap, padding: result.padding, binary: result.binary }, { transfer: [bitmap] })
+    const bitmap = result.canvas.transferToImageBitmap()
+    const transfer: Transferable[] = [bitmap]
+    if (result.binary) transfer.push(result.binary.buffer)
+    self.postMessage({ id, bitmap, padding: result.padding, binary: result.binary }, { transfer })
   } catch (error) {
     self.postMessage({ id, error: error instanceof Error ? error.message : String(error) })
   } finally {

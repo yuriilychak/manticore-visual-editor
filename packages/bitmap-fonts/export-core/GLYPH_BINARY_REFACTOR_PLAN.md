@@ -127,6 +127,8 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 
 ### 2. Glyph updates and baking
 
+- [x] Share cached image renders for plain and effected glyphs across refresh, mip generation and both output modes.
+
 - [x] Bake fractional outer shadows in both retained previews and the batched atlas baker. Combine them with composed inner shadows.
 
 - [x] Retain pattern and linear or radial gradient image strokes and expose intrinsic outline colors in Rust draw commands.
@@ -196,7 +198,7 @@ Supported image glyphs supply one ordered Rust draw result per size, including f
 
 The shared snapshot keeps straight RGBA bytes alongside the display canvases so transparent margin colors survive Save and Generate. The generation-only editor loads saved pages, checks sizes, names, glyph order and quad bounds and skips source packing. Rust encodes PNG from the same bytes used for DXT5 and ETC2. Preview builds can regenerate missing or stale legacy caches. Keep the generated-directory version check and atomic replacement.
 
-Next complete the shared layer stack for text and combinations still handled by the image worker. Image pattern fills now preserve the source underneath. Inner shadows use the composed alpha for supported combinations. The baked preview now samples fractional outer shadows before deriving the inner mask. Keep the worker until all combinations are covered. Move the remaining sprite selection, placement and packing out of TypeScript. Persist a checked binary placement table and all editable glyphs, then retire the separate base packer and legacy sprite cache. Finish the shared texture output worker package and verify the running editor across effects, sizes, groups, both output modes and save/reopen.
+Next complete the shared layer stack for text and remove the remaining fallback for unsupported styles and bounds. The image cache is shared by refresh, packing and export, including plain images. Image pattern fills now preserve the source underneath. Inner shadows use the composed alpha for supported combinations. The baked preview now samples fractional outer shadows before deriving the inner mask. Keep the worker until all combinations are covered. Move the remaining sprite selection, placement and packing out of TypeScript. Persist a checked binary placement table and all editable glyphs, then retire the separate base packer and legacy sprite cache. Finish the shared texture output worker package and verify the running editor across effects, sizes, groups, both output modes and save/reopen.
 
 ### Additional transient contracts
 
@@ -208,6 +210,8 @@ Next complete the shared layer stack for text and combinations still handled by 
 - `encode_atlas_png_packed` takes packed RGBA dimensions and bytes and returns a PNG. Runtime MBF1 bytes and the MBFP container version are unchanged.
 
 ### Verification log
+
+- 2026-12-24 — Plain images now return MGLY too. The shared promise cache accounts for actual canvas and binary bytes, retries failed builds and retains the worker transport until fallback removal. Passed 51 focused Jest tests. Full desktop testing exposed older image test mocks and CommonJS handling of the compositor WASM URL.
 
 - 2026-12-24 — Four fractional XY translations matched Canvas alpha and premultiplied color in both Rust bakers within two units. Passed 72 Rust tests, release WASM smoke, desktop checking, targeted lint and all 80 tests across 18 bitmap font suites.
 

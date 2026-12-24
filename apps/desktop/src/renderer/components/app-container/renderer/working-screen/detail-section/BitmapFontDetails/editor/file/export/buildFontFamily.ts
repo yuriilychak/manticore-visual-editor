@@ -1,8 +1,8 @@
 import type { ExportProjectData } from '@snowb/export-core';
 import type { GlyphGroup } from 'src/store/legend/glyphGroups';
 import { getGlyphList } from 'src/store/legend/glyphStore';
+import { getImageGlyphPreview } from 'src/store/legend/imageGlyphCache';
 import { scaleImageEffectStyle } from 'src/store/legend/imageGlyphEffects';
-import { renderImageGlyphEffectsAsync } from 'src/store/legend/imageGlyphWorker';
 import { projectStore$ } from 'src/store/legend/projectStore';
 import { styleStore$ } from 'src/store/legend/stores/styleStore';
 import type { CanvasSource } from 'src/store/legend/types';
@@ -53,7 +53,7 @@ export async function buildFontFamily(
       onProgress?.(`Rendering image effects for ${size} px: ${glyph.letter}`, index, sizes.length + 1);
       levelImages.set(
         glyph.letter,
-        await renderImageGlyphEffectsAsync(glyph.rawSource, glyph.effectFlags, levelStyle, glyph.scale * ratio)
+        await getImageGlyphPreview(glyph.rawSource, glyph.effectFlags, levelStyle, glyph.scale * ratio)
       );
     }
     onProgress?.(`Rendering and packing glyphs at ${size} px (${index + 1}/${sizes.length})`, index, sizes.length + 1);

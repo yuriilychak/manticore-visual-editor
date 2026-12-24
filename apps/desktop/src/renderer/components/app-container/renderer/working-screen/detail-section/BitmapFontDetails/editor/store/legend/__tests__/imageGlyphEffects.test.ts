@@ -22,6 +22,30 @@ jest.mock('@snowb/export-core/compositor-wasm', () => ({
 jest.mock('@snowb/export-core/glyph-build-request', () => ({ createGlyphFromSettings: jest.fn() }));
 jest.mock('../../../utils/patternRaster', () => ({ patternSettings: jest.fn(), renderPatternMask: jest.fn() }));
 
+test('plain images retain the basic glyph binary for save and export', async () => {
+  const pixels = new Uint8Array([20, 40, 60, 128]);
+  const basic = packGlyphPixels({ width: 1, height: 1, pixels });
+  class FakeCanvas {
+    width = 1;
+    height = 1;
+    getContext() {
+      return {
+        getImageData: () => ({ data: pixels }),
+        createImageData: () => ({ data: new Uint8ClampedArray(4) }),
+        putImageData: jest.fn()
+      };
+    }
+  }
+  Object.defineProperty(globalThis, 'OffscreenCanvas', { configurable: true, value: FakeCanvas });
+  const binary = new Uint8Array([1]);
+  jest.mocked(createGlyphFromSettings).mockResolvedValue(binary);
+  jest.mocked(getBakedGlyphPreview).mockResolvedValue({ pixels: basic, xOffset: 0, yOffset: 0 });
+  const result = await renderImageGlyphEffects(new FakeCanvas() as unknown as OffscreenCanvas, 0, {} as StyleData);
+  expect(createGlyphFromSettings).toHaveBeenCalledWith({ glyphId: 0, basic });
+  expect(result.binary).toBe(binary);
+  expect(result.padding).toBe(0);
+});
+
 test.each([
   IMAGE_FILL,
   IMAGE_FILL | IMAGE_STROKE | IMAGE_SHADOW,

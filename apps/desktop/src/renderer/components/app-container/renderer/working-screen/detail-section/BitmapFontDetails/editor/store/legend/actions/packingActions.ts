@@ -26,7 +26,7 @@ import {
   setRenderingState,
   setSourceCanvas,
 } from '../glyphStore'
-import { renderImageGlyphEffectsAsync } from '../imageGlyphWorker'
+import { getImageGlyphPreview } from '../imageGlyphCache'
 import {
   clearPackTimer,
   getPackLastExecuteTime,
@@ -711,7 +711,7 @@ async function refreshImageGlyphEffects(indices?: ReadonlySet<number>, signal?: 
   const style = styleStore$.style.get()
   const updates = await Promise.all(images.flatMap((glyph, index) => {
     if (!glyph.rawSource || (indices && !indices.has(index))) return []
-    const task = renderImageGlyphEffectsAsync(glyph.rawSource, glyph.effectFlags, style, glyph.scale)
+    const task = getImageGlyphPreview(glyph.rawSource, glyph.effectFlags, style, glyph.scale)
     if (imageRenderTasks.get(glyph.uid) === task && glyph.source) return []
     imageRenderTasks.set(glyph.uid, task)
     return [task.then(async ({ canvas, padding }) => ({ index, glyph, task, canvas, padding,

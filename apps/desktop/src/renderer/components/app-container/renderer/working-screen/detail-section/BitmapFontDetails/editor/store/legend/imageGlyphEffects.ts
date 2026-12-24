@@ -96,9 +96,8 @@ function imageFillSettings(fill: StyleData['fill'] | StyleData['stroke'], patter
     stops: palette.map(({ offset, color }) => ({ offset, color: tintBytes(color) })) } }
 }
 
-export async function renderImageGlyphEffects(raw: CanvasSource, flags: number, style: StyleData, scale = 1, patterns?: { fill: ImageBitmap | null; stroke: ImageBitmap | null }): Promise<{ canvas: CanvasSource; padding: number; binary?: Uint8Array }> {
+export async function renderImageGlyphEffects(raw: CanvasSource, flags: number, style: StyleData, scale = 1, patterns?: { fill: ImageBitmap | null; stroke: ImageBitmap | null }): Promise<{ canvas: OffscreenCanvas; padding: number; binary?: Uint8Array }> {
   const image = await scaleImageBicubic(raw, scale)
-  if (flags === 0) return { canvas: image, padding: 0 }
   const strokeWidth = flags & IMAGE_STROKE ? Math.max(0, style.stroke.width) : 0
   const shadow = flags & IMAGE_SHADOW ? style.shadow : null
   const padding = Math.ceil(Math.max(strokeWidth, shadow ? Math.fround(Math.fround(Math.max(0, shadow.blur)) * 3) + Math.max(Math.abs(shadow.offsetX), Math.abs(shadow.offsetY)) : 0))
@@ -158,7 +157,7 @@ export async function renderImageGlyphEffects(raw: CanvasSource, flags: number, 
   }
   const canvas = createImageCanvas(image.width + padding * 2, image.height + padding * 2)
   const ctx = canvas.getContext('2d')
-  if (!ctx) return { canvas: image, padding: 0 }
+  if (!ctx) throw new Error('Could not create image glyph canvas')
 
   if (shadow) {
     const shadowBlur = Math.max(0, shadow.blur)

@@ -19,6 +19,7 @@ import { createStyleConfig, toGlyphRenderConfig } from 'src/store/legend/actions
 import { ATLAS_PADDING } from 'src/store/legend/atlasLimits';
 import { getAtlasNames, getAtlasPageByLetter, type GlyphGroup } from 'src/store/legend/glyphGroups';
 import { getGlyphList } from 'src/store/legend/glyphStore';
+import { getImageGlyphPreview } from 'src/store/legend/imageGlyphCache';
 import {
   IMAGE_FILL,
   IMAGE_INNER_SHADOW,
@@ -27,7 +28,6 @@ import {
   scaleImageBicubic,
   scaleImageEffectStyle
 } from 'src/store/legend/imageGlyphEffects';
-import { renderImageGlyphEffectsAsync } from 'src/store/legend/imageGlyphWorker';
 import { projectStore$ } from 'src/store/legend/projectStore';
 import { getPatternImage } from 'src/store/legend/stores/styleSetterFactory';
 import { styleStore$ } from 'src/store/legend/stores/styleStore';
@@ -578,39 +578,37 @@ export async function buildCompositAtlases(
       let vectorOutline = false;
       let imageLayer: CompositeGlyphLayer | null = null;
       if (image?.rawSource) {
-        if (image.effectFlags) {
-          const preview = await renderImageGlyphEffectsAsync(
-            image.rawSource,
-            image.effectFlags,
-            imageStyle,
-            image.scale * scale
-          ).catch(() => undefined);
-          if (preview?.binary) {
-            imagePreviews[levelIndex].set(glyph.letter, preview.binary);
-            const commands = await getCompositeGlyphDrawLayers(preview.binary, 0);
-            const basic = commands.find(({ kind }) => kind === 'basic')!;
-            const origin = unpackGlyphPixels(basic.pixels);
-            const x = Math.round((glyph.width - origin.width) / 2);
-            const y = Math.round((glyph.height - origin.height) / 2);
-            for (const command of commands) {
-              const { width, height, pixels } = unpackGlyphPixels(command.pixels);
-              const effect = DRAW_EFFECT[command.kind];
-              const sprite = sprites.length;
-              const layer = new CompositeGlyphLayer({
-                sprite,
-                x: 0,
-                y: 0,
-                width,
-                height,
-                xOffset: x + command.xOffset,
-                yOffset: y + command.yOffset
-              });
-              sprites.push({ layer, page, pixels });
-              appendEffectLayers(glyphEffects[levelIndex][glyphIndex], effect, [layer]);
-              if (!command.intrinsicColor) setPackedTint(tints, effect, sprite, command.tint);
-            }
-            continue;
+        const preview = await getImageGlyphPreview(
+          image.rawSource,
+          image.effectFlags,
+          imageStyle,
+          image.scale * scale
+        ).catch(() => undefined);
+        if (preview?.binary) {
+          imagePreviews[levelIndex].set(glyph.letter, preview.binary);
+          const commands = await getCompositeGlyphDrawLayers(preview.binary, 0);
+          const basic = commands.find(({ kind }) => kind === 'basic')!;
+          const origin = unpackGlyphPixels(basic.pixels);
+          const x = Math.round((glyph.width - origin.width) / 2);
+          const y = Math.round((glyph.height - origin.height) / 2);
+          for (const command of commands) {
+            const { width, height, pixels } = unpackGlyphPixels(command.pixels);
+            const effect = DRAW_EFFECT[command.kind];
+            const sprite = sprites.length;
+            const layer = new CompositeGlyphLayer({
+              sprite,
+              x: 0,
+              y: 0,
+              width,
+              height,
+              xOffset: x + command.xOffset,
+              yOffset: y + command.yOffset
+            });
+            sprites.push({ layer, page, pixels });
+            appendEffectLayers(glyphEffects[levelIndex][glyphIndex], effect, [layer]);
+            if (!command.intrinsicColor) setPackedTint(tints, effect, sprite, command.tint);
           }
+          continue;
         }
         const source = await scaleImageBicubic(image.rawSource, image.scale * scale);
         fillMask = maskFrom(source);
