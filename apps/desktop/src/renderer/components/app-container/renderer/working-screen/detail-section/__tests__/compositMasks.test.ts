@@ -56,6 +56,9 @@ jest.mock('@snowb/export-core/compositor-wasm', () => {
     return packed;
   };
   return {
+    buildGlyphBinary: jest.requireActual<typeof import('@snowb/export-core/compositor-wasm')>(
+      '@snowb/export-core/compositor-wasm'
+    ).buildGlyphBinary,
     encodeTextOutlineAutoRequest: jest.fn(() => new Uint8Array([71, 80, 84, 72])),
     rasterizeTextOutlineAuto: jest.fn(),
     getCompositeGlyphLayer: jest.fn(),
@@ -1071,6 +1074,14 @@ test('adapted text outline uses Rust cropped bounds without a Canvas stroke rend
     trimOffsetLeft: -2,
     trimOffsetTop: -3
   });
+  const bridge = jest.requireActual<typeof import('@snowb/export-core/compositor-wasm')>(
+    '@snowb/export-core/compositor-wasm'
+  );
+  const builder = jest.requireActual<typeof import('@snowb/export-core/glyph-build-request')>(
+    '@snowb/export-core/glyph-build-request'
+  );
+  jest.mocked(createCompositeGlyphFromSettings).mockImplementationOnce(builder.createCompositeGlyphFromSettings);
+  jest.mocked(getCompositeGlyphDrawLayers).mockImplementationOnce(bridge.getCompositeGlyphDrawLayers);
   const level = {
     outputFont: { size: 72, lineHeight: 90 },
     style: { font: { size: 72 } },
@@ -1079,6 +1090,14 @@ test('adapted text outline uses Rust cropped bounds without a Canvas stroke rend
     packCanvases: []
   } as unknown as ExportProjectData;
   const result = await buildCompositAtlases([level], [createGlyphGroup('Latin', 'A')], 72);
+  const retained = result.textPreviews[0].get('A')!;
+  expect(await bridge.isValidGlyphBinary(retained, 'A', 1)).toBe(true);
+  expect(getCompositeGlyphDrawLayers).toHaveBeenCalledWith(retained, 0);
+  expect(await bridge.getCompositeGlyphOutlineDescriptor(retained, 0)).toMatchObject({
+    xOffset: -5,
+    yOffset: -5,
+    tint: 0x0000ffff
+  });
   expect(encodeTextOutlineAutoRequest).toHaveBeenCalledWith(
     expect.objectContaining({
       strokeWidth: 4.5,

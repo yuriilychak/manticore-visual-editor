@@ -197,7 +197,32 @@ async function createGradientBinary(
   return gradient ? createCompositeGlyphFromSettings(0, [{ basic: readMask(mask), gradient }], 'text') : null;
 }
 
-async function buildTextStack(letter: string, mask: CanvasSource, config: ReturnType<typeof toGlyphRenderConfig>) {
+async function buildTextStack(
+  letter: string,
+  mask: CanvasSource,
+  config: ReturnType<typeof toGlyphRenderConfig>,
+  textStroke?: GlyphLevelBuildSettings['textStroke']
+) {
+  let outline: GlyphLevelBuildSettings['outline'];
+  if (textStroke) {
+    const stroke = config.stroke!;
+    const gradient = stroke.type === 1 ? gradientSettings(stroke, false) : undefined;
+    if (gradient === null || gradient?.stops.some((stop, i) => i > 0 && stop.offset === gradient.stops[i - 1].offset))
+      return null;
+    outline = {
+      width: stroke.width,
+      color: stroke.type === 0 ? tintBytes(stroke.color) : new Uint8Array(4),
+      gradient,
+      pattern:
+        stroke.type === 2
+          ? patternSettings(
+              stroke.patternImage ?? getPatternImage('stroke'),
+              stroke.patternTexture.scale,
+              stroke.patternTexture.repetition
+            )
+          : undefined
+    };
+  }
   const { fill, shadow, innerShadow } = config;
   const gradient = fill.type === 2 ? undefined : gradientSettings(fill, fill.type === 0);
   if (gradient === null) return null;
@@ -214,6 +239,8 @@ async function buildTextStack(letter: string, mask: CanvasSource, config: Return
     [
       {
         basic: readMask(mask),
+        outline,
+        textStroke,
         gradient,
         pattern,
         shadow: shadow && { ...shadow, color: tintBytes(shadow.color) },
@@ -525,10 +552,7 @@ function extractTextMask(letter: string, rendered: ReturnType<typeof getFontGlyp
   return { canvas, trimOffsetLeft: glyph.trimOffsetLeft, trimOffsetTop: glyph.trimOffsetTop };
 }
 
-async function vectorTextOutlineMask(
-  letter: string,
-  config: ReturnType<typeof toGlyphRenderConfig>
-): Promise<{ canvas: OffscreenCanvas; trimOffsetLeft: number; trimOffsetTop: number } | null> {
+async function vectorTextOutlineMask(letter: string, config: ReturnType<typeof toGlyphRenderConfig>) {
   if (!config.stroke || config.stroke.strokeType !== 0 || config.stroke.width <= 0) return null;
   const font = resolveGlyphFont(letter, config.font);
   if (!font) return null;
@@ -541,15 +565,7 @@ async function vectorTextOutlineMask(
     lineJoin: config.stroke.lineJoin,
     commands: path.commands
   });
-  const cropped = await rasterizeTextOutlineAuto(request);
-  const result = unpackGlyphPixels(cropped.pixels);
-  const canvas = new OffscreenCanvas(result.width, result.height);
-  const context = canvas.getContext('2d');
-  if (!context) throw new Error('Could not draw text outline mask');
-  const image = context.createImageData(result.width, result.height);
-  image.data.set(result.pixels);
-  context.putImageData(image, 0, 0);
-  return { canvas, trimOffsetLeft: cropped.trimOffsetLeft, trimOffsetTop: cropped.trimOffsetTop };
+  return rasterizeTextOutlineAuto(request);
 }
 
 export async function buildCompositAtlases(
@@ -713,9 +729,34 @@ export async function buildCompositAtlases(
         fillX = glyph.trimOffsetLeft - fill.trimOffsetLeft;
         fillY = glyph.trimOffsetTop - fill.trimOffsetTop;
         const vectorMask = await vectorTextOutlineMask(glyph.letter, config);
+        if (vectorMask || !rendered.stroke) {
+          const binary = await buildTextStack(
+            glyph.letter,
+            fillMask,
+            config,
+            vectorMask
+              ? {
+                  ...vectorMask,
+                  fillTrimLeft: fill.trimOffsetLeft,
+                  fillTrimTop: fill.trimOffsetTop
+                }
+              : undefined
+          );
+          if (binary) {
+            textPreviews[levelIndex].set(glyph.letter, binary);
+            appendCommands(
+              await getCompositeGlyphDrawLayers(binary, 0),
+              glyphEffects[levelIndex][glyphIndex],
+              page,
+              fillX,
+              fillY
+            );
+            continue;
+          }
+        }
         if (vectorMask) {
           vectorOutline = true;
-          strokeMask = vectorMask.canvas;
+          strokeMask = canvasFromPackedMask(vectorMask.pixels);
           strokeX = glyph.trimOffsetLeft - vectorMask.trimOffsetLeft;
           strokeY = glyph.trimOffsetTop - vectorMask.trimOffsetTop;
         } else if (rendered.stroke) {
@@ -728,20 +769,6 @@ export async function buildCompositAtlases(
         }
       }
       if (!fillMask) continue;
-      if (!image && !strokeMask) {
-        const binary = await buildTextStack(glyph.letter, fillMask, config);
-        if (binary) {
-          textPreviews[levelIndex].set(glyph.letter, binary);
-          appendCommands(
-            await getCompositeGlyphDrawLayers(binary, 0),
-            glyphEffects[levelIndex][glyphIndex],
-            page,
-            fillX,
-            fillY
-          );
-          continue;
-        }
-      }
       if (strokeMask && !image && !vectorOutline)
         fillOutlineInterior(strokeMask, fillMask, fillX - strokeX, fillY - strokeY);
       const effects = glyphEffects[levelIndex][glyphIndex];
