@@ -36,7 +36,37 @@ pub fn gradient_rgba(
     let (direction_y, direction_x) = radians.sin_cos();
     let mut output = vec![0u8; pixels.len()];
     for y in 0..height {
-        for x in 0..width {
+        #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+        let start = if (kind == 0 && radians.is_finite()) || index == base {
+            use crate::simd::{load, rounded, store, white_mask};
+            use core::arch::wasm32::*;
+            let row = y * width * 4;
+            let dy = (y as f32 + 0.5 - center_y) * direction_y;
+            for block in 0..width / 4 {
+                let x = block * 4;
+                let at = row + x * 4;
+                let input = load(&pixels[at..]);
+                let mut alpha = u32x4_shr(input, 24);
+                if index != base {
+                    let dx = f32x4_sub(
+                        f32x4_add(f32x4_splat(x as f32), f32x4(0.5, 1.5, 2.5, 3.5)),
+                        f32x4_splat(center_x),
+                    );
+                    let dot = f32x4_add(f32x4_mul(dx, f32x4_splat(direction_x)), f32x4_splat(dy));
+                    let position =
+                        f32x4_add(f32x4_div(dot, f32x4_splat(2. * radius)), f32x4_splat(0.5));
+                    let factor = linear_factor(offsets, index, base, position);
+                    alpha = rounded(f32x4_mul(f32x4_convert_i32x4(alpha), factor));
+                }
+                store(&mut output[at..], white_mask(input, alpha));
+            }
+            width / 4 * 4
+        } else {
+            0
+        };
+        #[cfg(not(all(target_arch = "wasm32", target_feature = "simd128")))]
+        let start = 0;
+        for x in start..width {
             let source_alpha = pixels[(y * width + x) * 4 + 3];
             if source_alpha == 0 {
                 continue;
@@ -60,6 +90,33 @@ pub fn gradient_rgba(
         }
     }
     Some(output)
+}
+
+// Each non-base mask changes on just one interval. Clamping its local
+// fraction handles positions outside [0,1] as well as the constant regions.
+#[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+fn linear_factor(
+    offsets: &[f32],
+    index: usize,
+    base: usize,
+    position: core::arch::wasm32::v128,
+) -> core::arch::wasm32::v128 {
+    use core::arch::wasm32::*;
+    let left = if index < base { index } else { index - 1 };
+    let start = f32x4_splat(offsets[left]);
+    let span = offsets[left + 1] - offsets[left];
+    let one = f32x4_splat(1.);
+    let fraction = if span == 0. {
+        v128_and(f32x4_ge(position, start), one)
+    } else {
+        let t = f32x4_div(f32x4_sub(position, start), f32x4_splat(span));
+        f32x4_min(one, f32x4_max(f32x4_splat(0.), t))
+    };
+    if index < base {
+        f32x4_sub(one, fraction)
+    } else {
+        fraction
+    }
 }
 
 fn ramp(offsets: &[f32], index: usize, base: usize, position: f32) -> f32 {

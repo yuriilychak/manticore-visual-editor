@@ -438,12 +438,12 @@ Compare release builds against 75b67c2 with automatic vectorization enabled. Kee
 - [x] Vectorize preview blending and tinting.
 - [x] Vectorize shadow convolution.
 - [x] Vectorize bicubic image scaling.
-- [ ] Vectorize gradient and mask generation.
+- [x] Vectorize gradient and mask generation.
 - [ ] Optimize atlas composition and copying.
 
 ## Resume here
 
-Next, vectorize gradient and mask generation.
+Next, optimize atlas composition and copying.
 
 `9f633b8` implements preview rasterization. `428b93d` retains immutable MATL and straight RGBA pages in WASM and reuses request/output storage. PRV1 has a 48-byte header with magic, level, width and height (u32), scale, left, top and vertical shift (f64). Each ordered item contains a Unicode scalar (u32) and x and y (f64). Numbers are little endian. The renderer clips quads, applies ordered tints and source-over blending, and filters premultiplied colors before returning straight RGBA. Limits include 512 MiB of retained source bytes, 16,777,216 frame pixels and 32,767 pixels per axis. Check memory when several workers retain large assets.
 
@@ -468,6 +468,8 @@ Test Project 4 uses MBFP and glyph cache v3. The external project revisions are 
 - `encode_atlas_png_packed` takes packed RGBA dimensions and bytes and returns a PNG. Runtime MBF1 bytes and the MBFP container version are unchanged.
 
 ### Verification log
+
+- 2026-12-24 — 12.5 — SIMD linear stop ramps, full base masks and white shadow masks. Retain scalar hypot for non-base radial stops. Linear, base, repeated-stop and rising masks matched the original hashes. Linear measured 1.52 → 0.41 ms and base 1.90 → 0.19 ms.
 
 - 2026-12-24 — 12.4 — Reuse horizontal cubic terms and accumulate RG and BA in f64 pairs. Paired medians on the same 257 × 191 image were 19.05 → 13.72 ms at 1.25× and 9.15 → 5.72 ms at 0.43×. Both reference hashes matched. These measurements include the cache improvement.
 

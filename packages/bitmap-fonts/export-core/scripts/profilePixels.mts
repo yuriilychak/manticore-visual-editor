@@ -3,7 +3,12 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { performance } from 'node:perf_hooks';
 
-import { blurCompositeMaskPixels, initializeCompositor, scaleImageRaster } from '../src/compositorWasm.ts';
+import {
+  blurCompositeMaskPixels,
+  gradientGlyphPixels,
+  initializeCompositor,
+  scaleImageRaster
+} from '../src/compositorWasm.ts';
 import { packGlyphPixels } from '../src/packedGlyphPixels.ts';
 
 // Use a fresh process per build. Reference digests come from release 75b67c2.
@@ -45,4 +50,25 @@ await measure(
   'down',
   () => scaleImageRaster(source, 0.43),
   '8a6e3010fe75710824430453990c4d167e0a00e247d0a89d07b9013ea059f6be'
+);
+const stops = [0, 0.27, 0.55, 0.55, 1];
+await measure(
+  'linear',
+  () => gradientGlyphPixels(source, 0, 37, stops, 0),
+  '332fd7d64c08dc3594ba6d36f8b4212182384bafdc5ed48f28c21abd1a706b93'
+);
+await measure(
+  'mask',
+  () => gradientGlyphPixels(source, 1, 0, stops, 2),
+  'f94325006a28b6bd5398c025ab0a2230b728dfac50b4f2a3d570f1e8710e9ee2'
+);
+await measure(
+  'edge',
+  () => gradientGlyphPixels(source, 0, 0, stops, 3),
+  '800971b5123bcf83d74977a76690f563304c75bf9fd0ad2e5265654e3d0f437d'
+);
+await measure(
+  'rising',
+  () => gradientGlyphPixels(source, 0, -65, stops, 4),
+  'a2c048ed3d98058602b92b1787134150e73955e228a25d8f2b9a9fc3fdd210d6'
 );

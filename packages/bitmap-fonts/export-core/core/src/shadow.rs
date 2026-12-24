@@ -93,7 +93,22 @@ pub fn blur_rgba(pixels: &[u8], width: usize, height: usize, blur: f32) -> Optio
 /// Composite atlases store untinted white masks for runtime tinting.
 pub fn blur_white_rgba(pixels: &[u8], width: usize, height: usize, blur: f32) -> Option<Vec<u8>> {
     let mut output = blur_rgba(pixels, width, height, blur)?;
-    for pixel in output.chunks_exact_mut(4) {
+    #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+    let tail = {
+        use crate::simd::{load, store, white_mask};
+        let (blocks, tail) = output.as_chunks_mut::<16>();
+        for block in blocks {
+            let input = load(block);
+            store(
+                block,
+                white_mask(input, core::arch::wasm32::u32x4_shr(input, 24)),
+            );
+        }
+        tail
+    };
+    #[cfg(not(all(target_arch = "wasm32", target_feature = "simd128")))]
+    let tail = &mut output;
+    for pixel in tail.chunks_exact_mut(4) {
         if pixel[3] > 0 {
             pixel[..3].fill(255);
         }
