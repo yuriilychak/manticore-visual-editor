@@ -53,7 +53,8 @@ let deferredFullRender = false
 const deferredGroups = new Set<string>()
 let deferredPack = false
 const deferredImageIndices = new Set<number>()
-const imageRenderTasks = new Map<string, Promise<{ canvas: OffscreenCanvas; padding: number }>>()
+const imageRenderTasks = new Map<string, ReturnType<typeof getImageGlyphPreview>>()
+const appliedImages = new WeakMap<object, ReturnType<typeof getImageGlyphPreview>>()
 
 export function isApplyingPackingBatch(): boolean { return applyingBatch }
 
@@ -289,8 +290,9 @@ async function refreshImageGlyphEffects(indices?: ReadonlySet<number>, signal?: 
   const updates = await Promise.all(images.flatMap((glyph, index) => {
     if (!glyph.rawSource || (indices && !indices.has(index))) return []
     const task = getImageGlyphPreview(glyph.rawSource, glyph.effectFlags, style, glyph.scale)
-    if (imageRenderTasks.get(glyph.uid) === task && glyph.source) return []
     imageRenderTasks.set(glyph.uid, task)
+    // A cancelled caller may have requested this task without publishing its result.
+    if (glyph.source && appliedImages.get(glyph.source) === task) return []
     return [task.then(async ({ canvas, padding }) => ({
       index, glyph, task, canvas, padding, blob: await canvas.convertToBlob(),
     }))]
@@ -312,6 +314,8 @@ async function refreshImageGlyphEffects(indices?: ReadonlySet<number>, signal?: 
       if (imageRenderTasks.get(glyph.uid) !== task || glyphStore$.imageGlyphs[index].uid.get() !== glyph.uid) {
         return
       }
+      if (glyphStore$.imageGlyphs[index].source.get() === canvas && appliedImages.get(canvas) === task) return
+      appliedImages.set(canvas, task)
       const previousSrc = glyphStore$.imageGlyphs[index].src.get()
       const { width, height, trimOffsetLeft, trimOffsetTop } = bounds.get(index)!
       glyphStore$.imageGlyphs[index].set({

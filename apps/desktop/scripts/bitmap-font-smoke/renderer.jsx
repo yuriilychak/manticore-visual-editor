@@ -120,6 +120,7 @@ async function run() {
     await applyEffects(composit);
     const rebuilding = performance.now();
     await Promise.all([packStyle(), packStyle(), packStyle()]);
+    const pendingRevision = glyphStore$.packing.previewRevision.get();
     const deadline = performance.now() + 30000;
     const sizes = await getFontMipSizes(size, ...styleStore$.outputFont.sizeRange.get());
     let family;
@@ -128,6 +129,7 @@ async function run() {
       await delay(100);
       if (uiStore$.ui.packFailed.get()) throw new Error('Preview failed ' + document.body.innerText.slice(-500));
       if (
+        glyphStore$.packing.previewRevision.get() === pendingRevision ||
         getPackCanvases() === previousPages ||
         getPackCanvases().length !== 2 ||
         glyphStore$.packing.isPacking.get() ||
@@ -161,6 +163,8 @@ async function run() {
         throw new Error('Invalid empty glyph measurements');
     }
     await ref.current.save();
+    if ((await getFontSnapshot(getExportProjectData(), sizes, projectStore$.glyphGroups.get())) !== family)
+      throw new Error('Snapshot replaced on save');
     // Verify the visible canvas, including a zoom that switches to the smaller mip.
     for (const level of [1, 0]) {
       const scale = size / sizes[level];
