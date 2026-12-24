@@ -99,6 +99,7 @@ pub fn pack(input: &[u8]) -> Result<Vec<u8>, &'static str> {
             out.extend(dx.to_le_bytes());
             out.extend(dy.to_le_bytes());
             sources.push(Source {
+                crop: None,
                 width: usize::from(w),
                 height: usize::from(h),
                 pixels: &raster[4..],

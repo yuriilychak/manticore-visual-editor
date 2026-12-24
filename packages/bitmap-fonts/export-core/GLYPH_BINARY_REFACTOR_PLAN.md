@@ -463,12 +463,12 @@ A successful empty scan is cached. Unsupported input returns null and runs the s
 Keep the worker pool, scheduling and SIMD paths. Compare fresh release instances against 98e0665 and check complete output hashes. Linear memory is the allocated WASM address space, including reusable heap space. It excludes JavaScript buffers and browser resources.
 
 - [x] Stream shadow convolution and write directly into caller buffers.
-- [ ] Compose baked crops directly from borrowed glyph pixels.
+- [x] Compose baked crops directly from borrowed glyph pixels.
 - [ ] Write composite pages into the final output allocation.
 
 ## Resume here
 
-Next, remove temporary baked atlas crops.
+Next, eliminate the second composite atlas allocation.
 
 `9f633b8` implements preview rasterization. `428b93d` retains immutable MATL and straight RGBA pages in WASM and reuses request/output storage. PRV1 has a 48-byte header with magic, level, width and height (u32), scale, left, top and vertical shift (f64). Each ordered item contains a Unicode scalar (u32) and x and y (f64). Numbers are little endian. The renderer clips quads, applies ordered tints and source-over blending, and filters premultiplied colors before returning straight RGBA. Limits include 512 MiB of retained source bytes, 16,777,216 frame pixels and 32,767 pixels per axis. Check memory when several workers retain large assets.
 
@@ -493,6 +493,8 @@ Test Project 4 uses MBFP and glyph cache v3. The external project revisions are 
 - `encode_atlas_png_packed` takes packed RGBA dimensions and bytes and returns a PNG. Runtime MBF1 bytes and the MBFP container version are unchanged.
 
 ### Verification log
+
+- 2026-12-24 — 14.2 — Baked level crops borrow MGLY payloads and clip directly into zeroed atlas rows. The 49-glyph fixture fell from 51.06 to 39.81 MiB with placement and pixel bytes unchanged. Warm median went from 7.83 to 4.88 ms. All 98 native tests passed, including borrowed storage and fully clipped output.
 
 - 2026-12-24 — 14.1 — Stream Gaussian convolution through one horizontal row and a ring of pending vertical rows, then write RGBA directly to the caller. On the 1024-square blur fixture, WASM linear memory fell from 22.19 to 9.69 MiB and warm median time from 43.34 to 31.55 ms. Existing pixel hashes and the large reference matched. Eight focused shadow tests passed, including row reuse and the final flush. Run node --import tsx packages/bitmap-fonts/export-core/scripts/profileMemory.mts with an optional release WASM path.
 

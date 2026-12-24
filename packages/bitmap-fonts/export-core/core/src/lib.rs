@@ -30,8 +30,19 @@ use glyph_binary::{
 use gradient::gradient_rgba;
 use outline::outline_rgba;
 
+#[derive(Clone, Copy)]
+struct Crop {
+    // Position of the crop origin relative to the original baked preview.
+    dx: i32,
+    dy: i32,
+    preview_width: usize,
+    preview_height: usize,
+}
+
+#[derive(Clone, Copy)]
 struct Source<'a> {
     pixels: &'a [u8],
+    crop: Option<Crop>,
     width: usize,
     height: usize,
 }
@@ -48,9 +59,7 @@ struct BakedLevelSource<'a> {
     glyph_id: u32,
     x_offset: i16,
     y_offset: i16,
-    width: usize,
-    height: usize,
-    pixels: std::borrow::Cow<'a, [u8]>,
+    source: Source<'a>,
 }
 
 const ATLAS_GAP: usize = 4;
@@ -92,6 +101,7 @@ fn parse_sources(data: &[u8]) -> Result<Vec<Source<'_>>, &'static str> {
             .ok_or("source too large")?;
         let end = offset.checked_add(length).ok_or("source too large")?;
         sources.push(Source {
+            crop: None,
             pixels: blob.get(offset..end).ok_or("source outside request")?,
             width,
             height,
@@ -136,6 +146,7 @@ fn parse_baked_sources(data: &[u8]) -> Result<Vec<BakedSource<'_>>, &'static str
             x_offset: i16::from_le_bytes(baked[0..2].try_into().unwrap()),
             y_offset: i16::from_le_bytes(baked[2..4].try_into().unwrap()),
             source: Source {
+                crop: None,
                 width: u16::from_le_bytes(baked[4..6].try_into().unwrap()) as usize,
                 height: u16::from_le_bytes(baked[6..8].try_into().unwrap()) as usize,
                 pixels: &baked[8..],
@@ -216,7 +227,7 @@ fn parse_baked_level_sources(data: &[u8]) -> Result<Vec<BakedLevelSource<'_>>, &
         let preview_y = i16::from_le_bytes(baked[2..4].try_into().unwrap());
         let preview_width = u16::from_le_bytes(baked[4..6].try_into().unwrap()) as usize;
         let preview_height = u16::from_le_bytes(baked[6..8].try_into().unwrap()) as usize;
-        let (x_offset, y_offset, width, height, pixels) = if flags != 0 {
+        let (x_offset, y_offset, width, height, crop) = if flags != 0 {
             let crop_x = i16::from_le_bytes(data[entry + 8..entry + 10].try_into().unwrap()) as i32;
             let crop_y =
                 i16::from_le_bytes(data[entry + 10..entry + 12].try_into().unwrap()) as i32;
@@ -229,45 +240,32 @@ fn parse_baked_level_sources(data: &[u8]) -> Result<Vec<BakedLevelSource<'_>>, &
             if cropped_area > 4096 * 4096 {
                 return Err("cropped glyphs exceed atlas area");
             }
-            let mut pixels = vec![0u8; width * height * 4];
-            // Intersect once. Pixels outside the preview retain transparent padding.
-            let dx = crop_x - i32::from(preview_x);
-            let dy = crop_y - i32::from(preview_y);
-            let x0 = (-dx).max(0) as usize;
-            let x1 = width.min((preview_width as i32 - dx).max(0) as usize);
-            let y0 = (-dy).max(0) as usize;
-            let y1 = height.min((preview_height as i32 - dy).max(0) as usize);
-            if x0 < x1 {
-                let length = (x1 - x0) * 4;
-                for y in y0..y1 {
-                    let source = 8
-                        + ((y as i32 + dy) as usize * preview_width + (x0 as i32 + dx) as usize)
-                            * 4;
-                    let target = (y * width + x0) * 4;
-                    copy_atlas_row(
-                        &mut pixels[target..target + length],
-                        &baked[source..source + length],
-                    );
-                }
-            }
-            (0, 0, width, height, std::borrow::Cow::Owned(pixels))
-        } else {
             (
-                preview_x,
-                preview_y,
-                preview_width,
-                preview_height,
-                std::borrow::Cow::Borrowed(&baked[8..]),
+                0,
+                0,
+                width,
+                height,
+                Some(Crop {
+                    dx: crop_x - i32::from(preview_x),
+                    dy: crop_y - i32::from(preview_y),
+                    preview_width,
+                    preview_height,
+                }),
             )
+        } else {
+            (preview_x, preview_y, preview_width, preview_height, None)
         };
         sources.push(BakedLevelSource {
             level,
             glyph_id,
             x_offset,
             y_offset,
-            width,
-            height,
-            pixels,
+            source: Source {
+                width,
+                height,
+                crop,
+                pixels: &baked[8..],
+            },
         });
         cursor = end;
     }
@@ -291,6 +289,42 @@ fn copy_atlas_row(dst: &mut [u8], src: &[u8]) {
         return;
     }
     dst.copy_from_slice(src);
+}
+
+impl Source<'_> {
+    fn copy_into(&self, pixels: &mut [u8], side: usize, x: usize, y: usize) {
+        // Clip once, then read directly from the MGLY payload. The page is
+        // zero-initialized, so uncovered parts of the crop stay transparent.
+        let Crop {
+            dx,
+            dy,
+            preview_width,
+            preview_height,
+        } = self.crop.unwrap_or(Crop {
+            dx: 0,
+            dy: 0,
+            preview_width: self.width,
+            preview_height: self.height,
+        });
+        let x0 = (-dx).max(0) as usize;
+        let x1 = self.width.min((preview_width as i32 - dx).max(0) as usize);
+        let y0 = (-dy).max(0) as usize;
+        let y1 = self
+            .height
+            .min((preview_height as i32 - dy).max(0) as usize);
+        if x0 >= x1 {
+            return;
+        }
+        let length = (x1 - x0) * 4;
+        for row in y0..y1 {
+            let src = ((row as i32 + dy) as usize * preview_width + (x0 as i32 + dx) as usize) * 4;
+            let dst = ((y + row) * side + x + x0) * 4;
+            copy_atlas_row(
+                &mut pixels[dst..dst + length],
+                &self.pixels[src..src + length],
+            );
+        }
+    }
 }
 
 struct Atlas {
@@ -346,18 +380,12 @@ fn pack_and_compose_with_padding(
     let prefix = placement_stride * positions.len();
     let mut pixels = vec![0u8; prefix + size * size * 4];
     for &(index, x, y) in &positions {
-        let source = &sources[index];
-        let dest_x = usize::from(x) + padding;
-        let dest_y = usize::from(y) + padding;
-        for row in 0..source.height {
-            let source_start = row * source.width * 4;
-            let dest_start = prefix + ((dest_y + row) * size + dest_x) * 4;
-            let length = source.width * 4;
-            copy_atlas_row(
-                &mut pixels[dest_start..dest_start + length],
-                &source.pixels[source_start..source_start + length],
-            );
-        }
+        sources[index].copy_into(
+            &mut pixels[prefix..],
+            size,
+            usize::from(x) + padding,
+            usize::from(y) + padding,
+        );
     }
     Ok(Some(Atlas {
         size,
@@ -1451,14 +1479,7 @@ pub unsafe extern "C" fn pack_baked_glyphs_packed(
     let Ok(glyphs) = parse_baked_sources(input) else {
         return 2;
     };
-    let sources: Vec<Source<'_>> = glyphs
-        .iter()
-        .map(|glyph| Source {
-            width: glyph.source.width,
-            height: glyph.source.height,
-            pixels: glyph.source.pixels,
-        })
-        .collect();
+    let sources: Vec<Source<'_>> = glyphs.iter().map(|glyph| glyph.source).collect();
     let Ok(atlas) = pack_and_compose_with_padding(&sources, ATLAS_INSET, 16) else {
         return 2;
     };
@@ -1507,14 +1528,7 @@ pub unsafe extern "C" fn pack_baked_glyph_levels_packed(
     let Ok(glyphs) = parse_baked_level_sources(input) else {
         return 2;
     };
-    let sources: Vec<Source<'_>> = glyphs
-        .iter()
-        .map(|item| Source {
-            width: item.width,
-            height: item.height,
-            pixels: &item.pixels,
-        })
-        .collect();
+    let sources: Vec<Source<'_>> = glyphs.iter().map(|glyph| glyph.source).collect();
     let Ok(atlas) = pack_and_compose_with_padding(&sources, ATLAS_INSET, 20) else {
         return 2;
     };
@@ -1529,8 +1543,8 @@ pub unsafe extern "C" fn pack_baked_glyph_levels_packed(
         output[start + 10..start + 12].copy_from_slice(&(y + ATLAS_INSET as u16).to_le_bytes());
         output[start + 12..start + 14].copy_from_slice(&item.x_offset.to_le_bytes());
         output[start + 14..start + 16].copy_from_slice(&item.y_offset.to_le_bytes());
-        output[start + 16..start + 18].copy_from_slice(&(item.width as u16).to_le_bytes());
-        output[start + 18..start + 20].copy_from_slice(&(item.height as u16).to_le_bytes());
+        output[start + 16..start + 18].copy_from_slice(&(item.source.width as u16).to_le_bytes());
+        output[start + 18..start + 20].copy_from_slice(&(item.source.height as u16).to_le_bytes());
     }
     let mut output = output.into_boxed_slice();
     let Ok(pointer) = u32::try_from(output.as_mut_ptr() as usize) else {
@@ -1784,11 +1798,13 @@ mod tests {
         let blue = [0, 0, 255, 255];
         let sources = [
             Source {
+                crop: None,
                 pixels: &red,
                 width: 1,
                 height: 1,
             },
             Source {
+                crop: None,
                 pixels: &blue,
                 width: 1,
                 height: 1,
@@ -1810,6 +1826,7 @@ mod tests {
         let pixel = [7, 8, 9, 255];
         let atlas = pack_and_compose_with_padding(
             &[Source {
+                crop: None,
                 pixels: &pixel,
                 width: 1,
                 height: 1,
@@ -1827,6 +1844,7 @@ mod tests {
     #[test]
     fn rejects_rectangles_larger_than_atlas() {
         let sources = [Source {
+            crop: None,
             pixels: &[],
             width: 4096,
             height: 1,
@@ -1846,13 +1864,7 @@ mod tests {
         let parsed = parse_baked_sources(&request).unwrap();
         assert_eq!(parsed[0].glyph_id, 65);
         assert_eq!((parsed[0].x_offset, parsed[0].y_offset), (0, 0));
-        let atlas = pack_and_compose(&[Source {
-            width: parsed[0].source.width,
-            height: parsed[0].source.height,
-            pixels: parsed[0].source.pixels,
-        }])
-        .unwrap()
-        .unwrap();
+        let atlas = pack_and_compose(&[parsed[0].source]).unwrap().unwrap();
         let (_, x, y) = atlas.positions[0];
         let pixel =
             ((usize::from(y) + ATLAS_INSET) * atlas.size + usize::from(x) + ATLAS_INSET) * 4;
@@ -1970,8 +1982,18 @@ mod tests {
         request.extend_from_slice(&glyph);
         let sources = parse_baked_level_sources(&request).unwrap();
         assert_eq!((sources[0].x_offset, sources[0].y_offset), (0, 0));
-        assert_eq!((sources[0].width, sources[0].height), (2, 1));
-        assert_eq!(sources[0].pixels.as_ref(), [20, 0, 0, 255, 30, 0, 0, 255]);
+        assert_eq!((sources[0].source.width, sources[0].source.height), (2, 1));
+        let mut result = [0; 8];
+        sources[0].source.copy_into(&mut result, 2, 0, 0);
+        assert_eq!(result, [20, 0, 0, 255, 30, 0, 0, 255]);
+        assert!(request
+            .as_ptr_range()
+            .contains(&sources[0].source.pixels.as_ptr()));
+        let mut source = sources[0].source;
+        source.crop.as_mut().unwrap().dy = -10;
+        let mut blank = [0; 8];
+        source.copy_into(&mut blank, 2, 0, 0);
+        assert_eq!(blank, [0; 8]);
         request[2] = 2;
         assert!(parse_baked_level_sources(&request).is_err());
     }
