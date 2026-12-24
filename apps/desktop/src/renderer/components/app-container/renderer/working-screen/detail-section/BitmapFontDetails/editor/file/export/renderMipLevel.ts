@@ -4,16 +4,6 @@ import { getGlyphList } from 'src/store/legend/glyphStore';
 import { getProjectText } from 'src/store/legend/projectStore';
 import type { CanvasSource } from 'src/store/legend/types';
 
-export interface GlyphPixelSource {
-  canvas: CanvasSource;
-  x: number;
-  y: number;
-}
-
-export interface RenderedMipLevel extends ExportProjectData {
-  glyphPixelSources: ReadonlyMap<string, GlyphPixelSource>;
-}
-
 export interface ImageMipSource {
   canvas: CanvasSource;
   padding: number;
@@ -25,19 +15,17 @@ export async function renderMipLevel(
   base: ExportProjectData,
   size: number,
   imageSources: ReadonlyMap<string, ImageMipSource> = new Map()
-): Promise<RenderedMipLevel> {
+): Promise<ExportProjectData> {
   const baseSize = base.outputFont?.size ?? base.style.font.size;
   const scale = size / baseSize;
-  const { canvas: sourceCanvas, glyphs } = await renderGlyphGroups(scale);
+  const { glyphs } = await renderGlyphGroups(scale);
   const originalGlyphs = getGlyphList(getProjectText());
   const dimensions = new Map<
     string,
     {
       width: number;
       height: number;
-      canvasX: number;
-      canvasY: number;
-      image?: CanvasSource | null;
+      image?: boolean;
       trimOffsetLeft?: number;
       trimOffsetTop?: number;
     }
@@ -49,9 +37,7 @@ export async function renderMipLevel(
       dimensions.set(glyph.letter, {
         width: image?.canvas.width ?? Math.round(glyph.width * scale),
         height: image?.canvas.height ?? Math.round(glyph.height * scale),
-        canvasX: 0,
-        canvasY: 0,
-        image: image?.canvas ?? glyph.source,
+        image: true,
         trimOffsetLeft: image
           ? Math.round(glyph.naturalTrimOffsetLeft * glyph.scale * scale) + image.padding
           : scaled(glyph.trimOffsetLeft, scale),
@@ -63,21 +49,8 @@ export async function renderMipLevel(
       const rendered = glyphs.get(glyph.letter);
       dimensions.set(glyph.letter, {
         width: rendered?.width ?? 0,
-        height: rendered?.height ?? 0,
-        canvasX: rendered?.canvasX ?? 0,
-        canvasY: rendered?.canvasY ?? 0
+        height: rendered?.height ?? 0
       });
-    }
-  }
-
-  const glyphPixelSources = new Map<string, GlyphPixelSource>();
-  for (const { letter } of base.glyphList) {
-    const item = dimensions.get(letter);
-    if (item && item.width > 0 && item.height > 0) {
-      glyphPixelSources.set(
-        letter,
-        item.image ? { canvas: item.image, x: 0, y: 0 } : { canvas: sourceCanvas, x: item.canvasX, y: item.canvasY }
-      );
     }
   }
 
@@ -128,7 +101,6 @@ export async function renderMipLevel(
       xOffset: scaled(base.globalAdjustMetric.xOffset, scale),
       yOffset: scaled(base.globalAdjustMetric.yOffset, scale)
     },
-    glyphPixelSources,
     packCanvases: []
   };
 }

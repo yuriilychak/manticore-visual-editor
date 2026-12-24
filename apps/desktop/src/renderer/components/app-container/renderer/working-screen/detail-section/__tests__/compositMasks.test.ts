@@ -16,7 +16,6 @@ import { getFontGlyphs, resolveGlyphFont } from '@snowb/font-renderer';
 import { TextDecoder, TextEncoder } from 'node:util';
 
 import { legacyGlyphBake } from '../BitmapFontDetails/editor/file/export/__tests__/legacyGlyphBake';
-import { bakeGlyphComposites } from '../BitmapFontDetails/editor/file/export/bakeGlyphComposites';
 import {
   createStyleConfig,
   toGlyphRenderConfig
@@ -39,7 +38,6 @@ jest.mock('../BitmapFontDetails/editor/store/legend/actions/packingActions', () 
   toGlyphRenderConfig: jest.fn()
 }));
 jest.mock('@snowb/font-renderer', () => ({ getFontGlyphs: jest.fn(), resolveGlyphFont: jest.fn() }));
-jest.mock('../BitmapFontDetails/editor/file/export/bakeGlyphComposites', () => ({ bakeGlyphComposites: jest.fn() }));
 jest.mock('@snowb/export-core/compositor-wasm', () => {
   const unpackGlyphPixels = (packed: Uint8Array) => ({
     width: packed[0] | (packed[1] << 8),
@@ -443,9 +441,6 @@ test('an image glyph without effects has one original image sprite', async () =>
 });
 
 test('baked atlas uses the same image glyph layers', async () => {
-  jest
-    .mocked(bakeGlyphComposites)
-    .mockImplementation(async (levels) => levels.map((glyphs) => glyphs.map(legacyGlyphBake)));
   const { buildCompositAtlases } = await import('../BitmapFontDetails/editor/file/export/buildCompositAtlases');
   const source = createCanvas(2, 2);
   source.getContext('2d').fillStyle = '#ef0000';
@@ -1116,7 +1111,6 @@ test('baked pages pack retained text and shared image previews at both sizes wit
   }
   const groups = [createGlyphGroup('Latin', 'A '), { ...createGlyphGroup('Cyrillic', 'Б'), useOwnAtlas: true }];
   const result = await buildCompositAtlases(levels, groups, 16, true);
-  expect(bakeGlyphComposites).not.toHaveBeenCalled();
   expect(result.atlasNames).toEqual(['Latin', 'Cyrillic']);
   for (const [level, data] of result.levels.entries()) {
     for (const [page, glyph] of data.glyphList.slice(0, 2).entries()) {

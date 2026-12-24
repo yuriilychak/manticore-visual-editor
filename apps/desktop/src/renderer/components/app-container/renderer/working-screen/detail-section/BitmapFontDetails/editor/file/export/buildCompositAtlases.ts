@@ -21,8 +21,7 @@ import type { CanvasSource, ImageGlyphData } from 'src/store/legend/types';
 
 import { patternSettings } from '../../utils/patternRaster';
 
-import { bakeGlyphComposites } from './bakeGlyphComposites';
-import { combineMipAtlases, combineRetainedAtlases, type RetainedPreview } from './combineMipAtlases';
+import { combineRetainedAtlases, type RetainedPreview } from './combineMipAtlases';
 import { GlyphComposite } from './GlyphComposite';
 import { packTint } from './packedTint';
 import { type GlyphAtlasRectangle, packGlyphRectangles } from './packGlyphRectangles';
@@ -344,30 +343,7 @@ export async function buildCompositAtlases(
 
   if (baked) {
     const atlas = await combineRetainedAtlases(levels, groups, retained, reuse);
-    if (atlas) return { ...atlas, composites, tints, imagePreviews, textPreviews };
-    const bakedComposites = await bakeGlyphComposites(composites);
-    const bakedPixels = levels.map(
-      (level, levelIndex) =>
-        new Map(
-          level.glyphList.flatMap((glyph, glyphIndex) =>
-            glyph.width && glyph.height
-              ? [
-                  [
-                    glyph.letter,
-                    { pixels: bakedComposites[levelIndex][glyphIndex], width: glyph.width, height: glyph.height }
-                  ] as const
-                ]
-              : []
-          )
-        )
-    );
-    return {
-      ...(await combineMipAtlases(levels, groups, reuse, bakedPixels)),
-      composites,
-      tints,
-      imagePreviews,
-      textPreviews
-    };
+    return { ...atlas, composites, tints, imagePreviews, textPreviews };
   }
 
   const rectangles: Rect[] = sprites.map((sprite, index) => ({
