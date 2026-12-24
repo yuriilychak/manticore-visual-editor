@@ -151,6 +151,23 @@ test.each([true, false])(
       canvas: source,
       glyphs: new Map([['A', { width: 4, height: 4, canvasX: 0, canvasY: 0, trimOffsetLeft: 0, trimOffsetTop: 0 }]])
     } as never);
+    // Force page one to finish first. The serial runtime and page fingerprints below must still match.
+    if (!baked) {
+      const bridge = jest.requireActual<typeof import('@snowb/export-core/compositor-wasm')>(
+        '@snowb/export-core/compositor-wasm'
+      );
+      let release!: () => void;
+      const second = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      jest
+        .mocked(packCompositePage)
+        .mockImplementationOnce(async (entries, start) => {
+          await second;
+          return bridge.packCompositePage(entries, start);
+        })
+        .mockImplementationOnce((entries, start) => bridge.packCompositePage(entries, start).finally(release));
+    }
     const family = await getSharedFontFamily(project, sizes, groups);
     // A 4×4 mask with blur 1 adds three pixels per edge, translated by (2, 0).
     for (const level of family.levels) {
@@ -204,6 +221,7 @@ test.each([true, false])(
     });
     expect(edited.atlases[0]).not.toBe(partial.atlases[0]);
     expect(edited.atlasPixels[0]).not.toEqual(partial.atlasPixels[0]);
+    expect(edited.atlases[1]).toBe(partial.atlases[1]);
     const restored = decodeProject(encodeProject({ extensions: { glyphLayerCache: cache } }).buffer as ArrayBuffer)
       .extensions!.glyphLayerCache!;
     expect(restored.imageBinaries?.map(([letter]) => letter)).toEqual(['★']);

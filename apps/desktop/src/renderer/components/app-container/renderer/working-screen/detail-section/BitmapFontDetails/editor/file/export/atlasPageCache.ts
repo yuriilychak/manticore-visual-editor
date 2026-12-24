@@ -1,6 +1,7 @@
-import { packBakedGlyphLevels, packCompositePage } from '@snowb/export-core/compositor-wasm';
+import type { packBakedGlyphLevels, packCompositePage } from '@snowb/export-core/compositor-wasm';
 import { unpackGlyphPixels } from '@snowb/export-core/packed-glyph-pixels';
 import type { CanvasSource } from 'src/store/legend/types';
+import { runFontJob } from 'src/workers/fontPool';
 
 type BakedEntries = Parameters<typeof packBakedGlyphLevels>[0];
 type CompositeEntries = Parameters<typeof packCompositePage>[0];
@@ -13,7 +14,6 @@ type PageData =
   | {
       mode: 'composite';
       entries: CompositeEntries;
-      firstSprite: number;
       glyphs: Awaited<ReturnType<typeof packCompositePage>>['glyphs'];
       nextSprite: number;
     };
@@ -68,7 +68,7 @@ export async function bakedPage(entries: BakedEntries, previous?: CanvasSource) 
     })
   )
     return { canvas: previous, pixels: cached.pixels, placements: cached.placements };
-  const packed = await packBakedGlyphLevels(entries);
+  const packed = await runFontJob('baked', entries);
   if (!packed) throw new Error('Font glyphs cannot fit in one 4096 × 4096 px atlas.');
   const { width, height, pixels } = unpackGlyphPixels(packed.atlas);
   if (width !== height) throw new Error('Expected a square baked atlas');
@@ -77,12 +77,11 @@ export async function bakedPage(entries: BakedEntries, previous?: CanvasSource) 
   return { canvas, pixels, placements };
 }
 
-export async function compositePage(entries: CompositeEntries, firstSprite: number, previous?: CanvasSource) {
+export async function compositePage(entries: CompositeEntries, previous?: CanvasSource) {
   const cached = previous && pages.get(previous);
   if (
     previous &&
     cached?.mode === 'composite' &&
-    cached.firstSprite === firstSprite &&
     cached.entries.length === entries.length &&
     entries.every(({ binary, x, y }, index) => {
       const old = cached.entries[index];
@@ -90,7 +89,7 @@ export async function compositePage(entries: CompositeEntries, firstSprite: numb
     })
   )
     return { canvas: previous, pixels: cached.pixels, glyphs: cached.glyphs, nextSprite: cached.nextSprite };
-  const { width, height, pixels, glyphs, nextSprite } = await packCompositePage(entries, firstSprite);
-  const canvas = display(width, height, pixels, { mode: 'composite', entries, firstSprite, glyphs, nextSprite });
+  const { width, height, pixels, glyphs, nextSprite } = await runFontJob('composite', entries);
+  const canvas = display(width, height, pixels, { mode: 'composite', entries, glyphs, nextSprite });
   return { canvas, pixels, glyphs, nextSprite };
 }

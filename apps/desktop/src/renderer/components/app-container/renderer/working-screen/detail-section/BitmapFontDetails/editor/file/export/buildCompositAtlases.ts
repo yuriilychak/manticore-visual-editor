@@ -230,9 +230,10 @@ export async function buildCompositAtlases(
           }
         : undefined;
       const binary = await buildTextStack(glyph.letter, fill.canvas, config, textStroke);
-      const bounds = config.stroke || config.shadow
-        ? await getTextGlyphBounds(binary, fill.trimOffsetLeft, fill.trimOffsetTop)
-        : glyph;
+      const bounds =
+        config.stroke || config.shadow
+          ? await getTextGlyphBounds(binary, fill.trimOffsetLeft, fill.trimOffsetTop)
+          : glyph;
       if (bounds !== glyph) level.glyphList[glyphIndex] = { ...glyph, ...bounds };
       textPreviews[levelIndex].set(glyph.letter, binary);
       pending.push({
@@ -265,14 +266,19 @@ export async function buildCompositAtlases(
 
   const atlases: CanvasSource[] = [];
   const atlasPixels: Uint8Array[] = [];
-  let nextSprite = 0;
-  for (const [pageIndex, page] of pages.entries()) {
-    const packed = await compositePage(
-      page.map((entry) => entry.preview),
-      nextSprite,
-      reuse?.pages.has(pageIndex) ? reuse.atlases[pageIndex] : undefined
-    );
-    nextSprite = packed.nextSprite;
+  // Page-local sprite numbers stay in the cache. Only the published layers use global IDs.
+  const packedPages = await Promise.all(
+    pages.map((page, pageIndex) =>
+      compositePage(
+        page.map((entry) => entry.preview),
+        reuse?.pages.has(pageIndex) ? reuse.atlases[pageIndex] : undefined
+      )
+    )
+  );
+  let firstSprite = 0;
+  for (const [pageIndex, packed] of packedPages.entries()) {
+    const page = pages[pageIndex];
+    if (firstSprite + packed.nextSprite > 65536) throw new RangeError('Too many composite sprites');
     atlases.push(packed.canvas);
     atlasPixels.push(packed.pixels);
     packed.glyphs.forEach((quads, index) => {
@@ -283,17 +289,19 @@ export async function buildCompositAtlases(
           layers = [];
           effects.set(effect, layers);
         }
-        layers.push(new CompositeGlyphLayer(layer));
+        const sprite = firstSprite + layer.sprite;
+        layers.push(new CompositeGlyphLayer({ ...layer, sprite }));
         if (tint !== undefined) {
           let colors = tints.get(effect);
           if (!colors) {
             colors = new Map();
             tints.set(effect, colors);
           }
-          colors.set(layer.sprite, tint);
+          colors.set(sprite, tint);
         }
       }
     });
+    firstSprite += packed.nextSprite;
   }
   const largest = Math.max(...atlases.map((canvas) => canvas.width));
   return {
