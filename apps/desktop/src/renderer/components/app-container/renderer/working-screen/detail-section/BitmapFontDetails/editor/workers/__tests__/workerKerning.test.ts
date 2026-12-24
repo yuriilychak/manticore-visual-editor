@@ -1,6 +1,8 @@
 import { expect, jest, test } from '@jest/globals';
 import { sourceKerningRows } from '@snowb/export-core';
 import { createAdaptedFont } from '@snowb/font-core';
+import { readFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
 import { styleStore$ } from 'src/store/legend/stores/styleStore';
 
 import { workerKerning } from '../workerKerning';
@@ -31,4 +33,23 @@ test('worker row ranges include cross-slot pairs and invalidate on axes, size an
   await workerKerning({ ...group, size: 12 });
   await workerKerning({ ...group, text: 'AV' });
   expect(getKerningValue).toHaveBeenCalledTimes(40);
+});
+
+test('a supported source with no pairs stays in Rust across worker row boundaries', async () => {
+  const path = resolve(
+    process.cwd(),
+    '../../packages/project/src/import-asset-file-pool/__tests__/fixtures/NotoSansLycian-Regular.ttf'
+  );
+  const bytes = Uint8Array.from(await readFile(path)).buffer;
+  const font = {
+    charToGlyphIndex: jest.fn(() => {
+      throw new Error('Unexpected fontkit fallback');
+    })
+  } as unknown as ReturnType<typeof createAdaptedFont>;
+  jest.mocked(createAdaptedFont).mockReturnValue(font);
+  jest
+    .mocked(styleStore$.style.get)
+    .mockReturnValue({ font: { fonts: [{ font: bytes, opentype: font, family: 'Lycian' }] } } as never);
+  expect(await workerKerning({ font, text: '𐊀𐊁?', size: 24 })).toEqual([]);
+  expect(font.charToGlyphIndex).not.toHaveBeenCalled();
 });

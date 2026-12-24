@@ -1,3 +1,5 @@
+/* global atob, Blob, console, crypto, performance */
+import { sourceKerningRows } from '@snowb/export-core';
 import { createAdaptedFont } from '@snowb/font-core';
 import { characterChunks, prepareFont } from 'src/workers/fontChunks';
 import { textRecords } from 'src/workers/glyphReuse';
@@ -87,4 +89,9 @@ export async function verifyVariableFont(encoded) {
     (performance.now() - warm).toFixed(2),
     'ms warm'
   );
+  const reference = sourceKerningRows({ ...group, font: opentype });
+  const values = (rows) =>
+    rows.map(({ first, target, amount, unitsPerEm, size }) => [first, target, amount, unitsPerEm, size]);
+  if (JSON.stringify(values(pairs)) !== JSON.stringify(values(reference)))
+    throw new Error('Worker kerning differs from fontkit');
 }

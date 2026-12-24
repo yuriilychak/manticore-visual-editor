@@ -377,7 +377,7 @@ These are individual smoke runs. Startup includes editor initialization. Rebuild
 
 #### Current Rust boundary
 
-- Worker-local fontkit extracts raw kerning pairs, including pairs across chunk boundaries. Rust scales and combines them with manual adjustments. The public helper still supports serial extraction for non-editor callers.
+- Worker-local Rust extracts raw kerning pairs across chunk boundaries. Fontkit handles unsupported sources and shaping cases. Rust scales and combines them with manual adjustments. The public helper still supports serial extraction for non-editor callers.
 - Workers rasterize browser coverage and invoke Rust for effects, outlines and packing. MAQ1 transports page-local placements, glyph identities and trim data. Rust constructs MATL and assigns global sprite IDs. TypeScript retains display layer objects for editor controls and the color-margin pass.
 - MBWR 3 carries the validated MATL, MMET and MKRN buffers. Rust assembles ordered layers, rounds line heights, applies the atlas margin and writes MBF1. The other transient writer inputs remain available to parity scripts. Saved project and game format versions are unchanged.
 - `sharedFontFamily.ts` maintains the project and revision key. `glyphReuse.ts` caches measurement and effect records per raster cell and style in the modal. Unchanged mip records share joined binaries. `atlasPageCache.ts` checks retained bytes and crops before reusing finished pages. Changing a grid's dimensions or moving a glyph can invalidate multiple cells to preserve antialiasing.
@@ -452,11 +452,15 @@ node --import tsx packages/bitmap-fonts/export-core/scripts/profilePixels.mts
 ## 13. Source kerning extraction
 
 - [x] Shape bounded source rows in Rust and compare against fontkit.
-- [ ] Route editor workers through Rust and verify both project fonts.
+- [x] Route editor workers through Rust and verify both project fonts.
+
+Each modal worker keeps the registered source bytes alongside its parsed font. Each job copies one SKR1 request into that worker’s WASM heap. The header contains the magic followed by four little-endian u32 values for start row, exclusive end row, scalar count and axis count. Each axis uses a four-byte tag and f32 coordinate. The u32 scalar list precedes the original font. Each request covers at most 65,536 comparisons. The response has u32 pair count and units per em, followed by u32 first, u32 target and signed i32 adjustment in source order. Rust still applies the font size and manual adjustments downstream.
+
+A successful empty scan is cached. Unsupported input returns null and runs the serial fontkit extractor for those rows in the same worker. Examples include mixed legacy and OpenType positioning, multiple legacy subtables, Apple layout tables, interpolated variation coordinates, spacing soft hyphens and some contextual scripts. This protects known differences between shapers. Test new font families with the parity script before broadening coverage. The release module grew from about 683 KiB to 1.38 MiB. Workers still share one compiled module.
 
 ## Resume here
 
-Next, use SKR1 in the registered editor workers and check both installed projects.
+Steps 7–13 are complete. Source kerning now uses Rust in the editor with a compatibility fallback. The saved formats are unchanged.
 
 `9f633b8` implements preview rasterization. `428b93d` retains immutable MATL and straight RGBA pages in WASM and reuses request/output storage. PRV1 has a 48-byte header with magic, level, width and height (u32), scale, left, top and vertical shift (f64). Each ordered item contains a Unicode scalar (u32) and x and y (f64). Numbers are little endian. The renderer clips quads, applies ordered tints and source-over blending, and filters premultiplied colors before returning straight RGBA. Limits include 512 MiB of retained source bytes, 16,777,216 frame pixels and 32,767 pixels per axis. Check memory when several workers retain large assets.
 
@@ -481,6 +485,8 @@ Test Project 4 uses MBFP and glyph cache v3. The external project revisions are 
 - `encode_atlas_png_packed` takes packed RGBA dimensions and bytes and returns a PNG. Runtime MBF1 bytes and the MBFP container version are unchanged.
 
 ### Verification log
+
+- 2026-12-24 — 13.2 — The four-worker Electron profile matched 1,608 Ubuntu Sans pairs, with 270.5 ms cold and 0.10 ms cached versus a previous 678 ms cold run. Local timings include scheduling and vary with load. All three distinct Test Project 4 sources matched fontkit for 95 ASCII characters in Rust, including 3,329 Saltblackcombat pairs, 35 SchwarzWald pairs and zero ArcadeClassic pairs. Rebuilt and restored exports for 00267 and 00270 matched across all eight files. Desktop typecheck, 10 focused Jest tests, targeted desktop lint, formatting, Electron smoke, runtime parity and live export passed.
 
 - 2026-12-24 — 13.1 — Added the bounded SKR1 source-row request. Rustybuzz reuses a plan per direction and script. Legacy horizontal kern tables use direct first-advance lookup with inclusive midpoint selection for duplicate records. The bridge returns null for unsupported inputs. Run node --import tsx packages/bitmap-fonts/export-core/scripts/profileKerning.mts FONT_PATH with optional JSON axes. At 36 px Ubuntu Sans matched all 1,608 pairs across 128 letters in 100.1 ms versus 778.6 ms in fontkit. Default and extreme weights matched at persisted precision. Intermediate values can have fractional deltas, and mixed kern and GPOS may disagree on 11 in Liberation Serif. Keep the original extractor for these cases. All 97 native tests, WASM bridge smoke and targeted script typecheck passed.
 
