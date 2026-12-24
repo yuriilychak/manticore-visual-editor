@@ -1,4 +1,4 @@
-use tiny_skia::{FillRule, LineCap, LineJoin, Paint, PathBuilder, Pixmap, Stroke, Transform};
+use tiny_skia::{FillRule, LineCap, LineJoin, Paint, Path, PathBuilder, Pixmap, Stroke, Transform};
 
 const HEADER: usize = 24;
 const COMMAND: usize = 28;
@@ -11,9 +11,15 @@ fn f32_at(input: &[u8], offset: usize) -> Result<f32, &'static str> {
     Ok(value)
 }
 
-/// GPTH v1: checked vector path with local coordinates, outside stroke width,
-/// and a packed straight-alpha white raster result.
-pub fn rasterize(input: &[u8]) -> Result<Vec<u8>, &'static str> {
+struct Request {
+    path: Path,
+    width: usize,
+    height: usize,
+    stroke_width: f32,
+    flags: u16,
+}
+
+fn parse_request(input: &[u8], expected_version: u16) -> Result<Request, &'static str> {
     if input.len() < HEADER || &input[..4] != b"GPTH" {
         return Err("invalid path request");
     }
@@ -24,12 +30,12 @@ pub fn rasterize(input: &[u8]) -> Result<Vec<u8>, &'static str> {
     let stroke_width = f32_at(input, 12)?;
     let count = u32::from_le_bytes(input[16..20].try_into().unwrap()) as usize;
     let total = u32::from_le_bytes(input[20..24].try_into().unwrap()) as usize;
-    if version != 1
+    if version != expected_version
         || flags & !15 != 0
         || flags & 3 == 3
         || (flags >> 2) & 3 == 3
-        || width == 0
-        || height == 0
+        || (expected_version == 1 && (width == 0 || height == 0))
+        || (expected_version == 2 && (width != 0 || height != 0))
         || width > 4096
         || height > 4096
         || !(0.0..=1024.0).contains(&stroke_width)
@@ -79,33 +85,60 @@ pub fn rasterize(input: &[u8]) -> Result<Vec<u8>, &'static str> {
             return Err("invalid unused path coordinate");
         }
     }
-    let path = builder.finish().ok_or("empty path")?;
+    Ok(Request {
+        path: builder.finish().ok_or("empty path")?,
+        width,
+        height,
+        stroke_width,
+        flags,
+    })
+}
+
+fn stroke_settings(request: &Request) -> Stroke {
+    let mut stroke = Stroke::default();
+    stroke.width = request.stroke_width * 2.0;
+    stroke.line_cap = match request.flags & 3 {
+        0 => LineCap::Butt,
+        1 => LineCap::Round,
+        _ => LineCap::Square,
+    };
+    stroke.line_join = match (request.flags >> 2) & 3 {
+        0 => LineJoin::Miter,
+        1 => LineJoin::Round,
+        _ => LineJoin::Bevel,
+    };
+    stroke
+}
+
+fn draw(
+    request: &Request,
+    width: usize,
+    height: usize,
+    transform: Transform,
+) -> Result<Pixmap, &'static str> {
     let mut pixmap = Pixmap::new(width as u32, height as u32).ok_or("invalid path dimensions")?;
     let mut paint = Paint::default();
     paint.set_color_rgba8(255, 255, 255, 255);
     paint.anti_alias = true;
-    if stroke_width > 0.0 {
-        let mut stroke = Stroke::default();
-        stroke.width = stroke_width * 2.0;
-        stroke.line_cap = match flags & 3 {
-            0 => LineCap::Butt,
-            1 => LineCap::Round,
-            _ => LineCap::Square,
-        };
-        stroke.line_join = match (flags >> 2) & 3 {
-            0 => LineJoin::Miter,
-            1 => LineJoin::Round,
-            _ => LineJoin::Bevel,
-        };
-        pixmap.stroke_path(&path, &paint, &stroke, Transform::identity(), None);
+    if request.stroke_width > 0.0 {
+        pixmap.stroke_path(
+            &request.path,
+            &paint,
+            &stroke_settings(request),
+            transform,
+            None,
+        );
     }
-    pixmap.fill_path(
-        &path,
-        &paint,
-        FillRule::Winding,
-        Transform::identity(),
-        None,
-    );
+    pixmap.fill_path(&request.path, &paint, FillRule::Winding, transform, None);
+    Ok(pixmap)
+}
+
+/// GPTH v1: checked vector path with local coordinates and packed white raster result.
+pub fn rasterize(input: &[u8]) -> Result<Vec<u8>, &'static str> {
+    let request = parse_request(input, 1)?;
+    let width = request.width;
+    let height = request.height;
+    let pixmap = draw(&request, width, height, Transform::identity())?;
     let mut output = Vec::with_capacity(4 + width * height * 4);
     output.extend_from_slice(&(width as u16).to_le_bytes());
     output.extend_from_slice(&(height as u16).to_le_bytes());
@@ -116,9 +149,77 @@ pub fn rasterize(input: &[u8]) -> Result<Vec<u8>, &'static str> {
     Ok(output)
 }
 
+/// GPTH v2: crops the vector stroke and returns path-to-raster translation
+/// as signed i32 x/y, followed by packed straight-alpha white pixels.
+pub fn rasterize_auto(input: &[u8]) -> Result<Vec<u8>, &'static str> {
+    let request = parse_request(input, 2)?;
+    let bounds = request.path.bounds();
+    let mut left = bounds.left();
+    let mut top = bounds.top();
+    let mut right = bounds.right();
+    let mut bottom = bounds.bottom();
+    if request.stroke_width > 0.0 {
+        let stroke = request
+            .path
+            .stroke(&stroke_settings(&request), 1.0)
+            .ok_or("invalid stroke path")?;
+        let stroke_bounds = stroke.bounds();
+        left = left.min(stroke_bounds.left());
+        top = top.min(stroke_bounds.top());
+        right = right.max(stroke_bounds.right());
+        bottom = bottom.max(stroke_bounds.bottom());
+    }
+    let min_x = left.floor() as i32 - 2;
+    let min_y = top.floor() as i32 - 2;
+    let max_x = right.ceil() as i32 + 2;
+    let max_y = bottom.ceil() as i32 + 2;
+    let width = (max_x - min_x) as usize;
+    let height = (max_y - min_y) as usize;
+    if width == 0 || height == 0 || width > 4096 || height > 4096 {
+        return Err("stroke bounds too large");
+    }
+    let pixmap = draw(
+        &request,
+        width,
+        height,
+        Transform::from_translate(-min_x as f32, -min_y as f32),
+    )?;
+    let mut crop_left = width;
+    let mut crop_top = height;
+    let mut crop_right = 0usize;
+    let mut crop_bottom = 0usize;
+    for (index, pixel) in pixmap.data().chunks_exact(4).enumerate() {
+        if pixel[3] == 0 {
+            continue;
+        }
+        let x = index % width;
+        let y = index / width;
+        crop_left = crop_left.min(x);
+        crop_top = crop_top.min(y);
+        crop_right = crop_right.max(x + 1);
+        crop_bottom = crop_bottom.max(y + 1);
+    }
+    if crop_right <= crop_left || crop_bottom <= crop_top {
+        return Err("empty stroke raster");
+    }
+    let output_width = crop_right - crop_left;
+    let output_height = crop_bottom - crop_top;
+    let mut output = Vec::with_capacity(12 + output_width * output_height * 4);
+    output.extend_from_slice(&(-(min_x + crop_left as i32)).to_le_bytes());
+    output.extend_from_slice(&(-(min_y + crop_top as i32)).to_le_bytes());
+    output.extend_from_slice(&(output_width as u16).to_le_bytes());
+    output.extend_from_slice(&(output_height as u16).to_le_bytes());
+    for y in crop_top..crop_bottom {
+        for x in crop_left..crop_right {
+            output.extend_from_slice(&[255, 255, 255, pixmap.data()[(y * width + x) * 4 + 3]]);
+        }
+    }
+    Ok(output)
+}
+
 #[cfg(test)]
 mod tests {
-    use super::rasterize;
+    use super::{rasterize, rasterize_auto};
 
     #[test]
     fn validates_path_request() {
@@ -142,6 +243,19 @@ mod tests {
         let output = rasterize(&request).unwrap();
         assert_eq!(output.len(), 4 + 8 * 8 * 4);
         assert!(output[4 + (2 * 8 + 3) * 4 + 3] > 0);
+        let mut auto = request.clone();
+        auto[4..6].copy_from_slice(&2u16.to_le_bytes());
+        auto[8..12].fill(0);
+        let cropped = rasterize_auto(&auto).unwrap();
+        assert_eq!(i32::from_le_bytes(cropped[0..4].try_into().unwrap()), -1);
+        assert_eq!(i32::from_le_bytes(cropped[4..8].try_into().unwrap()), -1);
+        let auto_width = u16::from_le_bytes(cropped[8..10].try_into().unwrap()) as usize;
+        let auto_height = u16::from_le_bytes(cropped[10..12].try_into().unwrap()) as usize;
+        assert_eq!(cropped.len(), 12 + auto_width * auto_height * 4);
+        assert!(cropped[12..].chunks_exact(4).any(|pixel| pixel[3] > 0));
+        assert!(rasterize(&auto).is_err());
+        auto[8..10].copy_from_slice(&8u16.to_le_bytes());
+        assert!(rasterize_auto(&auto).is_err());
         let mut truncated = request.clone();
         truncated.pop();
         assert!(rasterize(&truncated).is_err());

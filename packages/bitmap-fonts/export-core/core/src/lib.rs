@@ -626,6 +626,35 @@ pub unsafe extern "C" fn rasterize_text_outline_packed(
     0
 }
 
+/// Rasterizes and crops a checked GPTH v2 path. Returns i32 x/y path origin
+/// followed by packed straight-alpha white pixels via the result header.
+/// # Safety
+/// Input and result pointers address their declared lengths and do not overlap.
+#[no_mangle]
+pub unsafe extern "C" fn rasterize_text_outline_auto_packed(
+    input_pointer: *const u8,
+    input_length: usize,
+    result_pointer: *mut u8,
+    result_length: usize,
+) -> i32 {
+    if input_pointer.is_null() || result_pointer.is_null() || result_length < 8 {
+        return 2;
+    }
+    let input = std::slice::from_raw_parts(input_pointer, input_length);
+    let Ok(output) = vector_outline::rasterize_auto(input) else {
+        return 2;
+    };
+    let mut output = output.into_boxed_slice();
+    let Ok(pointer) = u32::try_from(output.as_mut_ptr() as usize) else {
+        return 2;
+    };
+    let result = std::slice::from_raw_parts_mut(result_pointer, result_length);
+    result[..4].copy_from_slice(&pointer.to_le_bytes());
+    result[4..8].copy_from_slice(&(output.len() as u32).to_le_bytes());
+    std::mem::forget(output);
+    0
+}
+
 /// Extracts one checked packed mask from a composite gradient stop.
 /// Result header: output pointer and length (u32 LE). Returns 0 or 2.
 /// # Safety

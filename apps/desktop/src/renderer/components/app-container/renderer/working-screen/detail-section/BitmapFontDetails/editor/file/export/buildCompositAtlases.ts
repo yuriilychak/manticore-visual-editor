@@ -1,10 +1,10 @@
 import { CompositeGlyphEffect, CompositeGlyphLayer, type ExportProjectData } from '@snowb/export-core';
 import {
-  encodeTextOutlineRequest,
+  encodeTextOutlineAutoRequest,
   getCompositeGlyphGradientLayer,
   getCompositeGlyphLayer,
   gradientGlyphPixels,
-  rasterizeTextOutline
+  rasterizeTextOutlineAuto
 } from '@snowb/export-core/compositor-wasm';
 import { createCompositeGlyphFromSettings } from '@snowb/export-core/glyph-build-request';
 import { packGlyphPixels, unpackGlyphPixels } from '@snowb/export-core/packed-glyph-pixels';
@@ -410,15 +410,20 @@ function renderTextMasks(letters: string[], config: ReturnType<typeof toGlyphRen
     shadow: undefined,
     innerShadow: undefined
   });
-  const stroke = config.stroke
-    ? getFontGlyphs(letters, {
-        ...config,
-        fill: { ...config.fill, type: 0, color: white },
-        stroke: { ...config.stroke, type: 0, color: white },
-        shadow: undefined,
-        innerShadow: undefined
-      })
-    : null;
+  const fallbackLetters =
+    config.stroke?.strokeType === 0 && config.stroke.width > 0
+      ? letters.filter((letter) => !resolveGlyphFont(letter, config.font))
+      : letters;
+  const stroke =
+    config.stroke && fallbackLetters.length
+      ? getFontGlyphs(fallbackLetters, {
+          ...config,
+          fill: { ...config.fill, type: 0, color: white },
+          stroke: { ...config.stroke, type: 0, color: white },
+          shadow: undefined,
+          innerShadow: undefined
+        })
+      : null;
   return { fill, stroke };
 }
 
@@ -431,33 +436,29 @@ function extractTextMask(letter: string, rendered: ReturnType<typeof getFontGlyp
 
 async function vectorTextOutlineMask(
   letter: string,
-  config: ReturnType<typeof toGlyphRenderConfig>,
-  stroke: NonNullable<ReturnType<typeof extractTextMask>>
-): Promise<OffscreenCanvas | null> {
+  config: ReturnType<typeof toGlyphRenderConfig>
+): Promise<{ canvas: OffscreenCanvas; trimOffsetLeft: number; trimOffsetTop: number } | null> {
   if (!config.stroke || config.stroke.strokeType !== 0 || config.stroke.width <= 0) return null;
   const font = resolveGlyphFont(letter, config.font);
   if (!font) return null;
   const baseline = Math.ceil((font.ascender * config.font.size) / font.unitsPerEm);
   const path = font.charToGlyph(letter).getPath(0, baseline, config.font.size);
   pathDoSharp(path, config.font.sharp);
-  const request = encodeTextOutlineRequest({
-    width: stroke.canvas.width,
-    height: stroke.canvas.height,
+  const request = encodeTextOutlineAutoRequest({
     strokeWidth: config.stroke.width,
     lineCap: config.stroke.lineCap,
     lineJoin: config.stroke.lineJoin,
-    commands: path.commands,
-    translateX: stroke.trimOffsetLeft,
-    translateY: stroke.trimOffsetTop
+    commands: path.commands
   });
-  const result = unpackGlyphPixels(await rasterizeTextOutline(request));
+  const cropped = await rasterizeTextOutlineAuto(request);
+  const result = unpackGlyphPixels(cropped.pixels);
   const canvas = new OffscreenCanvas(result.width, result.height);
   const context = canvas.getContext('2d');
   if (!context) throw new Error('Could not draw text outline mask');
   const image = context.createImageData(result.width, result.height);
   image.data.set(result.pixels);
   context.putImageData(image, 0, 0);
-  return canvas;
+  return { canvas, trimOffsetLeft: cropped.trimOffsetLeft, trimOffsetTop: cropped.trimOffsetTop };
 }
 
 export async function buildCompositAtlases(
@@ -570,12 +571,16 @@ export async function buildCompositAtlases(
         fillMask = fill.canvas;
         fillX = glyph.trimOffsetLeft - fill.trimOffsetLeft;
         fillY = glyph.trimOffsetTop - fill.trimOffsetTop;
-        if (rendered.stroke) {
+        const vectorMask = await vectorTextOutlineMask(glyph.letter, config);
+        if (vectorMask) {
+          vectorOutline = true;
+          strokeMask = vectorMask.canvas;
+          strokeX = glyph.trimOffsetLeft - vectorMask.trimOffsetLeft;
+          strokeY = glyph.trimOffsetTop - vectorMask.trimOffsetTop;
+        } else if (rendered.stroke) {
           const stroke = extractTextMask(glyph.letter, rendered.stroke);
           if (stroke) {
-            const vectorMask = await vectorTextOutlineMask(glyph.letter, config, stroke);
-            vectorOutline = vectorMask !== null;
-            strokeMask = vectorMask ?? stroke.canvas;
+            strokeMask = stroke.canvas;
             strokeX = glyph.trimOffsetLeft - stroke.trimOffsetLeft;
             strokeY = glyph.trimOffsetTop - stroke.trimOffsetTop;
           }

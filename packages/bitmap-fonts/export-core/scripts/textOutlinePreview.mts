@@ -12,7 +12,8 @@ globalThis.fetch = (async (input: RequestInfo | URL) => {
     arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)
   } as Response;
 }) as typeof fetch;
-const { encodeTextOutlineRequest, rasterizeTextOutline, unpackGlyphPixels } = await import('../src/compositorWasm.ts');
+const { encodeTextOutlineAutoRequest, rasterizeTextOutlineAuto, unpackGlyphPixels } =
+  await import('../src/compositorWasm.ts');
 const fontPath = process.env.MANTICORE_SMOKE_FONT ?? '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf';
 const font = createAdaptedFont(await readFile(fontPath));
 const fill = {
@@ -22,7 +23,7 @@ const fill = {
   patternTexture: { repetition: 'repeat', scale: 1 }
 };
 const base = { font: { fonts: [{ opentype: font }], size: 72, lineHeight: 90, sharp: 0 }, fill };
-const strokeWidth = 4.5;
+const strokeWidth = Number(process.env.MANTICORE_OUTLINE_WIDTH ?? 4.5);
 const letters = ['A', 'B', 'O', 'S', 'Б', '8'];
 const canvas = createCanvas(1110, 6 * 160 + 75);
 const ctx = canvas.getContext('2d');
@@ -77,25 +78,37 @@ for (const [row, letter] of letters.entries()) {
   const canvasPreview = tintOutline(old.data);
   const path = font.charToGlyph(letter).getPath(0, Math.ceil((font.ascender * 72) / font.unitsPerEm), 72);
   pathDoSharp(path, 0);
-  const request = encodeTextOutlineRequest({
-    width: b.width,
-    height: b.height,
-    strokeWidth,
-    lineCap: 'round',
-    lineJoin: 'round',
-    commands: path.commands,
-    translateX: b.trimOffsetLeft,
-    translateY: b.trimOffsetTop
-  });
-  const result = unpackGlyphPixels(await rasterizeTextOutline(request));
-  const rust = tintOutline(result.pixels);
+  const auto = await rasterizeTextOutlineAuto(
+    encodeTextOutlineAutoRequest({
+      strokeWidth,
+      lineCap: 'round',
+      lineJoin: 'round',
+      commands: path.commands
+    })
+  );
+  const autoPixels = unpackGlyphPixels(auto.pixels);
+  console.log(
+    letter,
+    `canvas=${b.width}x${b.height}@${b.trimOffsetLeft},${b.trimOffsetTop}`,
+    `rust=${autoPixels.width}x${autoPixels.height}@${auto.trimOffsetLeft},${auto.trimOffsetTop}`
+  );
+  const autoCanvas = createCanvas(autoPixels.width, autoPixels.height);
+  const autoContext = autoCanvas.getContext('2d');
+  const autoImage = autoContext.createImageData(autoPixels.width, autoPixels.height);
+  autoImage.data.set(autoPixels.pixels);
+  autoContext.putImageData(autoImage, 0, 0);
+  const aligned = createCanvas(b.width, b.height);
+  const alignedContext = aligned.getContext('2d');
+  alignedContext.drawImage(autoCanvas, b.trimOffsetLeft - auto.trimOffsetLeft, b.trimOffsetTop - auto.trimOffsetTop);
+  const alignedPixels = alignedContext.getImageData(0, 0, b.width, b.height).data;
+  const rust = tintOutline(alignedPixels);
   const diff = createCanvas(b.width, b.height);
   const diffContext = diff.getContext('2d');
   const diffImage = diffContext.createImageData(b.width, b.height);
   let max = 0,
     aboveTwo = 0;
   for (let i = 0; i < old.data.length; i += 4) {
-    const difference = Math.abs(old.data[i + 3] - result.pixels[i + 3]);
+    const difference = Math.abs(old.data[i + 3] - alignedPixels[i + 3]);
     diffImage.data[i] = 255;
     diffImage.data[i + 1] = 70;
     diffImage.data[i + 2] = 70;

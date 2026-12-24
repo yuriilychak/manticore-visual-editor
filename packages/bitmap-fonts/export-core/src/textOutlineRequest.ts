@@ -71,3 +71,15 @@ export function encodeTextOutlineRequest(request: TextOutlineRequest): Uint8Arra
   });
   return binary;
 }
+
+/** GPTH v2 asks Rust to choose the cropped raster bounds and origin. */
+export function encodeTextOutlineAutoRequest(
+  request: Omit<TextOutlineRequest, 'width' | 'height' | 'translateX' | 'translateY'>
+): Uint8Array {
+  const binary = encodeTextOutlineRequest({ ...request, width: 1, height: 1, translateX: 0, translateY: 0 });
+  const view = new DataView(binary.buffer);
+  view.setUint16(4, 2, true);
+  view.setUint16(8, 0, true);
+  view.setUint16(10, 0, true);
+  return binary;
+}

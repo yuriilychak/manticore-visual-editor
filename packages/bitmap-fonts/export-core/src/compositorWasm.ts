@@ -4,7 +4,7 @@ import type { ExportGlyphData, ExportProjectData } from './type';
 
 export { packGlyphPixels, unpackGlyphPixels } from './packedGlyphPixels';
 export type { PackedGlyphPixels } from './packedGlyphPixels';
-export { encodeTextOutlineRequest } from './textOutlineRequest';
+export { encodeTextOutlineAutoRequest, encodeTextOutlineRequest } from './textOutlineRequest';
 export type { TextOutlineRequest } from './textOutlineRequest';
 
 export interface AtlasSource {
@@ -91,6 +91,7 @@ interface CompositorExports extends WebAssembly.Exports {
     resultLength: number
   ) => number;
   rasterize_text_outline_packed: CompositorExports['write_runtime_font_packed'];
+  rasterize_text_outline_auto_packed: CompositorExports['write_runtime_font_packed'];
   extract_composite_gradient_layer_packed: (
     inputPointer: number,
     inputLength: number,
@@ -570,6 +571,36 @@ export async function rasterizeTextOutline(request: Uint8Array): Promise<PackedG
     const output = new Uint8Array(wasm.memory.buffer, outputPointer, outputLength).slice();
     unpackGlyphPixels(output);
     return output;
+  } finally {
+    if (outputPointer) wasm.dealloc(outputPointer, outputLength);
+    wasm.dealloc(resultPointer, 8);
+    wasm.dealloc(inputPointer, request.length);
+  }
+}
+
+/** Rasterizes a GPTH v2 path and returns its cropped mask and local path origin. */
+export async function rasterizeTextOutlineAuto(
+  request: Uint8Array
+): Promise<{ pixels: PackedGlyphPixels; trimOffsetLeft: number; trimOffsetTop: number }> {
+  const wasm = await getWasm();
+  const inputPointer = wasm.alloc(request.length);
+  const resultPointer = wasm.alloc(8);
+  let outputPointer = 0;
+  let outputLength = 0;
+  try {
+    new Uint8Array(wasm.memory.buffer).set(request, inputPointer);
+    if (wasm.rasterize_text_outline_auto_packed(inputPointer, request.length, resultPointer, 8) !== 0)
+      throw new RangeError('Invalid auto text outline request');
+    const result = new DataView(wasm.memory.buffer);
+    outputPointer = result.getUint32(resultPointer, true);
+    outputLength = result.getUint32(resultPointer + 4, true);
+    if (outputLength < 12 || outputPointer + outputLength > wasm.memory.buffer.byteLength)
+      throw new Error('Invalid auto text outline result');
+    const output = new Uint8Array(wasm.memory.buffer, outputPointer, outputLength).slice();
+    const view = new DataView(output.buffer);
+    const pixels = output.subarray(8);
+    unpackGlyphPixels(pixels);
+    return { pixels, trimOffsetLeft: view.getInt32(0, true), trimOffsetTop: view.getInt32(4, true) };
   } finally {
     if (outputPointer) wasm.dealloc(outputPointer, outputLength);
     wasm.dealloc(resultPointer, 8);

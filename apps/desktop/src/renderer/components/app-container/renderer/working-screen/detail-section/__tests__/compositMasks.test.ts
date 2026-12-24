@@ -2,11 +2,11 @@ import { expect, jest, test } from '@jest/globals';
 import { createCanvas } from '@napi-rs/canvas';
 import { CompositeGlyphEffect, type ExportGlyphData, type ExportProjectData } from '@snowb/export-core';
 import {
-  encodeTextOutlineRequest,
+  encodeTextOutlineAutoRequest,
   getCompositeGlyphGradientLayer,
   getCompositeGlyphLayer,
   gradientGlyphPixels,
-  rasterizeTextOutline
+  rasterizeTextOutlineAuto
 } from '@snowb/export-core/compositor-wasm';
 import { createCompositeGlyphFromSettings } from '@snowb/export-core/glyph-build-request';
 import { packGlyphPixels } from '@snowb/export-core/packed-glyph-pixels';
@@ -50,8 +50,8 @@ jest.mock('@snowb/export-core/compositor-wasm', () => {
     return packed;
   };
   return {
-    encodeTextOutlineRequest: jest.fn(() => new Uint8Array([71, 80, 84, 72])),
-    rasterizeTextOutline: jest.fn(),
+    encodeTextOutlineAutoRequest: jest.fn(() => new Uint8Array([71, 80, 84, 72])),
+    rasterizeTextOutlineAuto: jest.fn(),
     getCompositeGlyphLayer: jest.fn(),
     getCompositeGlyphGradientLayer: jest.fn(),
     createBasicGlyphBinaries: jest.fn(async (items: Array<{ glyphId: number; raster: Uint8Array }>) => items),
@@ -768,7 +768,7 @@ test('text outline keeps a filled interior and draws before the fill', async () 
   expect(pixel).toEqual(new Uint8ClampedArray([255, 255, 255, 255]));
 });
 
-test('adapted text outline uses the Rust path mask at the rendered stroke origin', async () => {
+test('adapted text outline uses Rust cropped bounds without a Canvas stroke render', async () => {
   const { buildCompositAtlases } = await import('../BitmapFontDetails/editor/file/export/buildCompositAtlases');
   jest.mocked(getGlyphList).mockReturnValue([]);
   jest.mocked(createStyleConfig).mockReturnValue({} as never);
@@ -777,7 +777,7 @@ test('adapted text outline uses the Rust path mask at the rendered stroke origin
     fill: { type: 0, color: '#f00' },
     stroke: { type: 0, color: '#00f', width: 4.5, strokeType: 0, lineCap: 'round', lineJoin: 'round' }
   } as never);
-  jest.mocked(resolveGlyphFont).mockReturnValueOnce({
+  const adapted = {
     ascender: 800,
     unitsPerEm: 1000,
     charToGlyph: () => ({
@@ -788,7 +788,8 @@ test('adapted text outline uses the Rust path mask at the rendered stroke origin
         ]
       })
     })
-  } as never);
+  } as never;
+  jest.mocked(resolveGlyphFont).mockReturnValueOnce(adapted).mockReturnValueOnce(adapted);
   jest.mocked(getFontGlyphs).mockImplementation(
     (_, config) =>
       ({
@@ -811,7 +812,11 @@ test('adapted text outline uses the Rust path mask at the rendered stroke origin
   );
   const pixels = new Uint8Array(6 * 6 * 4);
   pixels.set([255, 255, 255, 77], 0);
-  jest.mocked(rasterizeTextOutline).mockResolvedValueOnce(packGlyphPixels({ width: 6, height: 6, pixels }));
+  jest.mocked(rasterizeTextOutlineAuto).mockResolvedValueOnce({
+    pixels: packGlyphPixels({ width: 6, height: 6, pixels }),
+    trimOffsetLeft: -2,
+    trimOffsetTop: -3
+  });
   const level = {
     outputFont: { size: 72, lineHeight: 90 },
     style: { font: { size: 72 } },
@@ -820,21 +825,19 @@ test('adapted text outline uses the Rust path mask at the rendered stroke origin
     packCanvases: []
   } as unknown as ExportProjectData;
   const result = await buildCompositAtlases([level], [createGlyphGroup('Latin', 'A')], 72);
-  expect(encodeTextOutlineRequest).toHaveBeenCalledWith(
+  expect(encodeTextOutlineAutoRequest).toHaveBeenCalledWith(
     expect.objectContaining({
-      width: 6,
-      height: 6,
       strokeWidth: 4.5,
-      translateX: -2,
-      translateY: -3,
       lineCap: 'round',
       lineJoin: 'round'
     })
   );
-  expect(rasterizeTextOutline).toHaveBeenCalledWith(new Uint8Array([71, 80, 84, 72]));
+  expect(rasterizeTextOutlineAuto).toHaveBeenCalledWith(new Uint8Array([71, 80, 84, 72]));
+  expect(getFontGlyphs).toHaveBeenCalledTimes(1);
   const stroke = glyphLayers(result.levels[0].glyphList[0]).find(
     (layer) => layer.effect === CompositeGlyphEffect.Stroke
   )!;
+  expect([stroke.xOffset, stroke.yOffset]).toEqual([2, 3]);
   const pixel = (
     result.atlas.getContext('2d') as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D
   ).getImageData(stroke.x, stroke.y, 1, 1).data;

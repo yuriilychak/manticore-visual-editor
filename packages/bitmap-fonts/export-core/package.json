@@ -16,6 +16,7 @@
     "test:glyph-binary": "cargo test --manifest-path core/Cargo.toml && npm run build:wasm && node --import tsx scripts/glyphBinarySmoke.mts",
     "probe:text-outline": "node --import tsx scripts/textOutlineParity.mts",
     "probe:text-outline-preview": "node --import tsx scripts/textOutlinePreview.mts",
+    "probe:text-outline-bounds": "node --import tsx scripts/textOutlineBoundsParity.mts",
     "test:runtime-binary-parity": "npm run build:wasm && node --import tsx scripts/runtimeBinaryParity.mts",
     "pretest:live-export": "npm --workspace texture-atlas-clusterizer-algo run build && (test -f ../../texture/texture-compressor/core/dist/texture-compressor.wasm || npm --workspace texture-compressor-algo run build) && npm run build:wasm",
     "test:live-export": "node --import tsx scripts/liveRuntimeExportSmoke.mts"
