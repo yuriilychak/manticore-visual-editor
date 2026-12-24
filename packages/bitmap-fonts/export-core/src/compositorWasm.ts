@@ -90,6 +90,7 @@ interface CompositorExports extends WebAssembly.Exports {
     resultLength: number
   ) => number;
   validate_kerning_directory_packed: (pointer: number, length: number, base: number) => number;
+  validate_metric_directory_packed: (pointer: number, length: number) => number;
   validate_atlas_directory_packed: (pointer: number, length: number) => number;
   validate_glyph_binary_packed: (
     inputPointer: number,
@@ -341,6 +342,71 @@ export async function calculateRuntimeGlyphMetrics(
     wasm.dealloc(outputPointer, outputLength);
     wasm.dealloc(inputPointer, inputLength);
   }
+}
+
+async function validateMetricDirectory(bytes: Uint8Array) {
+  if (!(bytes instanceof Uint8Array) || bytes.length < 16) throw new RangeError('Invalid metric directory');
+  const wasm = await getWasm();
+  const pointer = wasm.alloc(bytes.length);
+  try {
+    new Uint8Array(wasm.memory.buffer).set(bytes, pointer);
+    if (wasm.validate_metric_directory_packed(pointer, bytes.length) !== 0)
+      throw new RangeError('Invalid metric directory');
+  } finally {
+    wasm.dealloc(pointer, bytes.length);
+  }
+}
+
+export async function encodeMetricDirectory(levels: readonly ExportProjectData[]) {
+  const count = levels[0]?.glyphList.length ?? 0;
+  if (!levels.length || levels.length > 64) throw new RangeError('Invalid metric levels');
+  const bytes = new Uint8Array(12 + levels.length * (4 + count * 28));
+  const view = new DataView(bytes.buffer);
+  bytes.set([77, 77, 69, 84, 1, 0]);
+  view.setUint16(6, levels.length, true);
+  view.setUint32(8, count, true);
+  let cursor = 12;
+  for (const level of levels) {
+    const size = level.outputFont?.size ?? level.style.font.size;
+    if (level.glyphList.length !== count || !Number.isInteger(size) || size < 1 || size > 65535)
+      throw new RangeError('Invalid metric level');
+    view.setUint16(cursor, size, true);
+    cursor += 4;
+    for (const { letter } of level.glyphList) {
+      const metric = level.runtimeMetrics?.get(letter);
+      if (!metric || Array.from(letter).length !== 1) throw new RangeError('Invalid metric glyph');
+      view.setUint32(cursor, letter.codePointAt(0)!, true);
+      view.setFloat64(cursor + 4, metric.advance, true);
+      view.setFloat64(cursor + 12, metric.xOffset, true);
+      view.setFloat64(cursor + 20, metric.yOffset, true);
+      cursor += 28;
+    }
+  }
+  await validateMetricDirectory(bytes);
+  return bytes;
+}
+
+export async function decodeMetricDirectory(bytes: Uint8Array, levels: readonly ExportProjectData[]) {
+  await validateMetricDirectory(bytes);
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (view.getUint16(6, true) !== levels.length) throw new RangeError('Mismatched metric levels');
+  let cursor = 12;
+  return levels.map((level) => {
+    if (view.getUint16(cursor, true) !== level.outputFont?.size || view.getUint32(8, true) !== level.glyphList.length)
+      throw new RangeError('Mismatched metric level');
+    cursor += 4;
+    const runtimeMetrics = new Map<string, { advance: number; xOffset: number; yOffset: number }>();
+    for (const { letter } of level.glyphList) {
+      if (String.fromCodePoint(view.getUint32(cursor, true)) !== letter) throw new RangeError('Mismatched metric glyph');
+      runtimeMetrics.set(letter, {
+        advance: view.getFloat64(cursor + 4, true),
+        xOffset: view.getFloat64(cursor + 12, true),
+        yOffset: view.getFloat64(cursor + 20, true)
+      });
+      cursor += 28;
+    }
+    return { ...level, runtimeMetrics };
+  });
 }
 
 export async function layoutGlyphPreview(

@@ -26,6 +26,9 @@ async function withRuntimeMetrics(family: Build, project: ExportProjectData): Pr
     ])
   );
   const runtimeKerning = { baseSize, pairs };
+  if (family.levels.every((level) => level.runtimeMetrics)) {
+    return { ...family, kerningByFirst, levels: family.levels.map((level) => ({ ...level, runtimeKerning })) };
+  }
   const records = family.levels.flatMap((level) => level.glyphList.map((glyph) => ({ level, glyph })));
   const metrics: Awaited<ReturnType<typeof calculateRuntimeGlyphMetrics>> = [];
   // The metrics ABI accepts up to 65535 glyphs per call across all sizes.

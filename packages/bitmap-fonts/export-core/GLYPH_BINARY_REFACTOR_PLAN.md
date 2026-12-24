@@ -105,6 +105,10 @@ GBRQ record 9 accepts the same trims and pixels as record 8 for a canvas stroke 
 - `build_atlases(font_binary, glyph_binaries, mode) -> atlas pages + placement table`, where `mode` selects composite or baked runtime output. This result is saved with the project and drives both the preview and generation; generation does not invoke the packer.
 - `layout_preview(font_binary, text, size, spacing) -> draw commands` with floating point positions. Canvas remains the drawing backend.
 
+### MMET version 1
+
+The optional `glyphLayerCache.metricBinary` stores a little-endian header with `MMET`, version 1 (u16), level count (u16) and glyphs per level (u32). Each level starts with its size (u16) and zero reserved word (u16). In project order, each 28-byte record contains the scalar ID (u32) and advance, horizontal offset and vertical offset (f64) from the Rust metric batch. Empty glyphs retain their advances. Rust requires 1–64 ascending sizes, unique scalars in matching order, finite metric values and an exact buffer length. Restore checks the levels and letters against the project.
+
 ### MKRN version 1
 
 The optional `glyphLayerCache.kerningBinary` stores the sorted base-size pair table after combining manual adjustments and source font kerning. The little-endian format uses `MKRN`, version and base size (u16), pair count (u32), then 16 bytes per pair for first and target scalar (u32) and unquantized combined amount (f64). Rust checks the base size, length, count up to one million, valid scalars, strict pair order and finite amounts. PLY2 and MBF1 apply the same tenths rounding.
@@ -132,7 +136,7 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 
 - [x] Record the current data paths and define the editor glyph container header and section directory in this document.
 - [x] Record output fixtures for text glyphs, image glyphs, empty glyphs, mip levels, all effects, kerning, and multi-page atlases.
-- [ ] Freeze section layouts for metrics, kerning, effect metadata, pixels, and baked preview pixels.
+- [x] Freeze MMET and MKRN alongside MGLY effect metadata, source RGBA and baked preview pixels. Metrics and kerning are shared font directories separate from the editable rasters.
 - [x] Specify straight versus premultiplied alpha at each Rust, PNG, compressor, and game renderer boundary. See the [current alpha contract](BINARY_FORMAT_PROPOSAL.md#current-alpha-contract).
 
 ### 1. Glyph binary foundation
@@ -218,6 +222,8 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 
 ### 4. Export and persistence
 
+- [x] Store the Rust advance and offset batch as MMET and reuse it across restored preview and generation.
+
 - [x] Save and validate the combined kerning table as MKRN. Older projects can still derive pairs from their fonts.
 
 - [x] Freeze main and side runtime records and raw atlas bytes for a mixed two-level project in baked and composite mode.
@@ -240,7 +246,7 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 - [x] Update the shared atlas output proposal so font generation encodes stored, already margin-expanded pages and does not change their pixels. Margin expansion belongs to the atlas rebuild that creates the preview snapshot.
 - [x] Save and restore complete per-size text mask binaries alongside image binaries.
 - [x] Validate text mask versus image identity for every cached MGLY level during restore.
-- [ ] Save new glyph/font binaries in `project.mbfp` and load or regenerate older `glyphLayerCache` data.
+- [x] Save new glyph/font binaries in `project.mbfp` and load or regenerate older `glyphLayerCache` data.
 - [x] Save the atlas pages and MATL placement binary with the glyph and font data. Restore verifies the placement table against its project records and validates the retained binaries. Older snapshots remain readable.
 - [x] Generate `.mbf`, PNG, DXT5, and ETC2 from the validated stored atlas snapshot without calling `buildFontFamily`, an atlas packer, or color-margin processing. The generation-only editor restores and validates the saved pages without invoking packStyle. Missing snapshots require opening and saving the project.
 - [ ] Remove obsolete TypeScript layer, bake, atlas, and export logic after migration tests pass.
@@ -248,33 +254,13 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 
 ## Resume here
 
-Preview and generation now use the same per-size metric records. Freeze a checked metric directory in the project alongside MKRN.
+MMET is validated before exposing restored metrics. Older caches calculate them once during snapshot creation.
 
-MKRN now supplies saved kerning on reopen and generation. Fresh snapshots still query the source font.
+The editor builds retained text and image glyphs for each size. Baked pages use retained preview sections directly. Composite pages use Rust draw commands, with TypeScript still assigning sprite IDs, translating origins and submitting rectangles to the worker. Both modes pass the two-page, two-level project round trip in `fontSnapshotRoundTrip.test.ts`.
 
-The shared snapshot now collects kerning once per build or restore.
+Cache version 2 stores validated MATL placements, MKRN base kerning and MMET metrics beside MFNT, MGLY and straight RGBA pages. Composite layers and tints are restored from MATL. New snapshots omit separate sprite rasters. Version 1 and snapshots missing the optional metric or kerning directories still have compatibility paths. The parity tests own the old pixel model and bake adapter.
 
-The round-trip fixture checks two pages and sizes through generation, project encoding, restore and generation again.
-
-Version 2 compact caches restore layer order, fractional offsets and tints from MATL.
-
-The editor no longer builds GlyphComposite objects. The parity suite retains that model in __tests__.
-
-Cache version 2 requires MATL on restore and omits sprite rasters. Version 1 snapshots remain readable.
-
-New project snapshots carry packed.directory alongside RGBA pages. Restore reads validated quads and tints from MATL. Compatibility records, when present, must produce the same directory.
-
-MATL v1 validation runs on save and restore.
-
-Both atlas packers return straight RGBA bytes for the shared snapshot. Margins are applied to a copy.
-
-Baked packing requires one scalar and one retained preview per visible glyph and size. Empty glyphs keep their metrics.
-
-Both image worker files are removed. Measure renderer responsiveness on large image sets in Electron.
-
-Composite pages consume retained draw commands. Baked pages read the retained preview directly. Image failures propagate.
-
-Image builds return both the retained binary and a display canvas. Unsupported settings now fail explicitly.
+Next send retained composite levels straight to the Rust packer, return checked placements and preserve the recorded layer order and page bytes. Reuse unchanged pages with their placements. Continue retiring the base packer and finish the shared texture output pipeline. Inspect responsiveness with large image sets after removing the image worker. Run the real editor and game renderer checks before closing the visual parity tasks.
 
 GBRQ and MGLY accept 1–256 sorted stops. Earlier readers reject extended counts. Rust bounds total retained mask pixels at the previous maximum of 16 full 4096 × 4096 masks. MBF1 still permits 255 total layers per level, so use baked output for larger stacks.
 
@@ -286,7 +272,7 @@ Supported image glyphs supply one ordered Rust draw result per size, including f
 
 The [straight-alpha contract](BINARY_FORMAT_PROPOSAL.md#current-alpha-contract) now covers all variants. Game-side blending still needs a renderer check. The shared snapshot keeps straight RGBA bytes alongside the display canvases so transparent margin colors survive Save and Generate. The generation-only editor loads saved pages, checks sizes, names, glyph order and quad bounds and skips source packing. Rust encodes PNG from the same bytes used for DXT5 and ETC2. Preview builds can regenerate missing or stale legacy caches. Keep the generated-directory version check and atomic replacement.
 
-Save now joins complete text mask levels in optional `glyphLayerCache.textBinaries` entries and preserves them on resave. Adapted outside strokes now pass directly from Rust path rasterization to the retained stack. Canvas strokes use the same stack after Rust seam repair. Full-state gradient builds now preserve equal offsets in order. MCHG image operations still require strictly increasing offsets. Rust calculates symmetric display bounds separately from the actual baked crop. Zero-width strokes retain the basic binary. The image cache is shared by refresh, packing and export, including plain images. Image pattern fills now preserve the source underneath. Inner shadows use the composed alpha for supported combinations. The baked preview now samples fractional outer shadows before deriving the inner mask. The desktop sends nonempty baked pages directly to flags 3. Move the remaining sprite selection, placement and packing out of TypeScript. Use MATL directly and persist all editable glyphs, then retire the separate base packer and legacy placement records. Finish the shared texture output worker package and verify the running editor across effects, sizes, groups, both output modes and save/reopen.
+Save now joins complete text mask levels in optional `glyphLayerCache.textBinaries` entries and preserves them on resave. Adapted outside strokes now pass directly from Rust path rasterization to the retained stack. Canvas strokes use the same stack after Rust seam repair. Full-state gradient builds now preserve equal offsets in order. MCHG image operations still require strictly increasing offsets. Rust calculates symmetric display bounds separately from the actual baked crop. Zero-width strokes retain the basic binary. The image cache is shared by refresh, packing and export, including plain images. Image pattern fills now preserve the source underneath. Inner shadows use the composed alpha for supported combinations. The baked preview now samples fractional outer shadows before deriving the inner mask. The desktop sends nonempty baked pages directly to flags 3.
 
 ### Additional transient contracts
 
@@ -301,6 +287,8 @@ Save now joins complete text mask levels in optional `glyphLayerCache.textBinari
 - `encode_atlas_png_packed` takes packed RGBA dimensions and bytes and returns a PNG. Runtime MBF1 bytes and the MBFP container version are unchanged.
 
 ### Verification log
+
+- 2026-12-24 — 81 native tests, release WASM smoke, 93 focused desktop tests across 19 suites, both file snapshots, desktop TypeScript, runtime binary parity and live export passed. Corruption tests include truncated records, mismatched order, invalid sizes and NaN. Clippy reports 24 existing warnings. Release WASM is 661791 bytes (232866 gzip).
 
 - 2026-12-24 — All 80 native tests and WASM smoke passed. Four generation and cache tests passed, including both pre-existing snapshots, identical floating-point layout on reopen and one metrics batch across preview and generation. Desktop TypeScript and scoped desktop ESLint passed.
 

@@ -86,7 +86,7 @@ pub fn validate_directory(input: &[u8], base: u32) -> Result<(), &'static str> {
         return Err("invalid kerning length");
     }
     let mut previous = None;
-    for item in input[12..].chunks_exact(RECORD_SIZE) {
+    for item in input[12..].as_chunks::<RECORD_SIZE>().0 {
         let (first, target, _) = record(item)?;
         if char::from_u32(first).is_none()
             || char::from_u32(target).is_none()

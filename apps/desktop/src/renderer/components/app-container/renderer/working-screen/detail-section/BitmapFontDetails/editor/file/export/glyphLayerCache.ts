@@ -8,7 +8,9 @@ import {
 import {
   buildEditorFontBinary,
   decodeKerningDirectory,
+  decodeMetricDirectory,
   encodeKerningDirectory,
+  encodeMetricDirectory,
   isValidGlyphBinary,
   joinPreviewLevels
 } from '@snowb/export-core/compositor-wasm';
@@ -38,6 +40,7 @@ export interface StoredGlyphLayerCache {
   version: 1 | 2;
   fontBinary?: Uint8Array;
   kerningBinary?: Uint8Array;
+  metricBinary?: Uint8Array;
   imageBinaries?: Array<[string, Uint8Array]>;
   textBinaries?: Array<[string, Uint8Array]>;
   sizes: number[];
@@ -98,6 +101,7 @@ export async function capturePackedAtlasCache(
     atlases: CanvasSource[];
     atlasNames: string[];
     atlasPixels: Uint8Array[];
+    levels?: ExportProjectData[];
     kerningByFirst?: Parameters<typeof encodeKerningDirectory>[0];
     imagePreviews?: Map<string, Uint8Array>[];
     textPreviews?: Map<string, Uint8Array>[];
@@ -110,6 +114,8 @@ export async function capturePackedAtlasCache(
 ): Promise<void> {
   cache.imageBinaries = await collectBinaries(family.imagePreviews, family.imageBinaries, cache.levels.length);
   cache.textBinaries = await collectBinaries(family.textPreviews, family.textBinaries, cache.levels.length);
+  if (family.levels?.every((level) => level.runtimeMetrics))
+    cache.metricBinary = await encodeMetricDirectory(family.levels);
   if (family.kerningByFirst)
     cache.kerningBinary = await encodeKerningDirectory(
       family.kerningByFirst,
@@ -378,7 +384,7 @@ export async function buildCachedFontFamily(
     atlases,
     atlasPixels: packed.pages.map(({ pixels }) => pixels),
     atlasNames: packed.names,
-    levels,
+    levels: cache.metricBinary === undefined ? levels : await decodeMetricDirectory(cache.metricBinary, levels),
     tints,
     imageBinaries: cache.imageBinaries,
     textBinaries: cache.textBinaries,

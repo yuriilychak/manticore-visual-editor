@@ -709,6 +709,24 @@ pub unsafe extern "C" fn build_glyph_binary_packed(
     0
 }
 
+/// Validates all sizes and scalar IDs in an MMET directory.
+/// # Safety
+/// `input_pointer` addresses `input_length` readable bytes.
+#[no_mangle]
+pub unsafe extern "C" fn validate_metric_directory_packed(
+    input_pointer: *const u8,
+    input_length: usize,
+) -> i32 {
+    if input_pointer.is_null() {
+        return 2;
+    }
+    let input = std::slice::from_raw_parts(input_pointer, input_length);
+    match runtime_metrics::validate_directory(input) {
+        Ok(()) => 0,
+        Err(_) => 2,
+    }
+}
+
 /// Validates an MKRN directory for the project's base font size.
 /// # Safety
 /// `input_pointer` addresses `input_length` readable bytes.

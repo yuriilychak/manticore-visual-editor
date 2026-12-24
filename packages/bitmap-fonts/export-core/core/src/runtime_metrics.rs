@@ -60,6 +60,45 @@ pub fn calculate(input: &[u8], output: &mut [u8]) -> Result<(), &'static str> {
     Ok(())
 }
 
+/// MMET v1 carries the exact three values emitted by calculate, keyed by size and scalar.
+pub fn validate_directory(input: &[u8]) -> Result<(), &'static str> {
+    if input.len() < 12 || &input[..4] != b"MMET" || crate::read_u16(input, 4)? != 1 {
+        return Err("invalid metrics header");
+    }
+    let levels = usize::from(crate::read_u16(input, 6)?);
+    let count = crate::read_u32(input, 8)?;
+    const STRIDE: usize = 4 + OUTPUT_SIZE;
+    let size = count
+        .checked_mul(STRIDE)
+        .and_then(|v| v.checked_add(4))
+        .ok_or("invalid metrics count")?;
+    if !(1..=64).contains(&levels) || size.checked_mul(levels) != Some(input.len() - 12) {
+        return Err("invalid metrics length");
+    }
+    let mut previous = 0;
+    let mut ids = std::collections::BTreeSet::new();
+    for (level, data) in input[12..].chunks_exact(size).enumerate() {
+        let font_size = crate::read_u16(data, 0)?;
+        if font_size <= previous || crate::read_u16(data, 2)? != 0 {
+            return Err("invalid metric level");
+        }
+        previous = font_size;
+        for (index, entry) in data[4..].as_chunks::<STRIDE>().0.iter().enumerate() {
+            let id = crate::read_u32(entry, 0)?;
+            if char::from_u32(id as u32).is_none()
+                || (level == 0 && !ids.insert(id))
+                || (level > 0 && crate::read_u32(input, 16 + index * STRIDE)? != id)
+            {
+                return Err("invalid metric glyph");
+            }
+            for offset in [4, 12, 20] {
+                number(entry, offset)?;
+            }
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -75,6 +114,33 @@ mod tests {
 
     fn result(output: &[u8], index: usize) -> f64 {
         f64::from_le_bytes(output[index * 8..index * 8 + 8].try_into().unwrap())
+    }
+
+    #[test]
+    fn validates_shared_metrics() {
+        let mut data = b"MMET\x01\0\x02\0\x01\0\0\0".to_vec();
+        for size in [8, 16] {
+            data.extend([size, 0, 0, 0, 65, 0, 0, 0]);
+            for n in [5.25f64, -2.5, 0.0] {
+                data.extend(n.to_le_bytes());
+            }
+        }
+        assert!(validate_directory(&data).is_ok());
+        for len in 0..data.len() {
+            assert!(validate_directory(&data[..len]).is_err());
+        }
+        for (at, n) in [
+            (4, 2u32),
+            (8, u32::MAX),
+            (12, 0),
+            (44, 7),
+            (48, 86),
+            (72, 0x7ff00000),
+        ] {
+            let mut bad = data.clone();
+            bad[at..at + 4].copy_from_slice(&n.to_le_bytes());
+            assert!(validate_directory(&bad).is_err());
+        }
     }
 
     #[test]

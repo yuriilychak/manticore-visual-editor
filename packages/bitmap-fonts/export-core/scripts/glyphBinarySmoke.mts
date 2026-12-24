@@ -32,6 +32,8 @@ const {
   applyInnerShadowGlyphPixels,
   applyGlyphChanges,
   buildEditorFontBinary,
+  encodeMetricDirectory,
+  decodeMetricDirectory,
   encodeKerningDirectory,
   decodeKerningDirectory,
   isValidAtlasDirectory,
@@ -153,6 +155,11 @@ const pairedLevel = {
   glyphList: ['A', 'V'].map((letter) => ({ ...metricGlyph, letter, kerning: { V: -9 } })),
   runtimeKerning: { baseSize: 10, pairs: new Map([[65, new Map([[86, combinedPairs.get(65)![0].amount]])]]) }
 };
+const metricLevels = [{ ...pairedLevel, runtimeMetrics: new Map([['A', previewMetric], ['V', previewMetric]]) }];
+const metricDirectory = await encodeMetricDirectory(metricLevels);
+assert.deepEqual(await decodeMetricDirectory(metricDirectory, [pairedLevel]), metricLevels);
+await assert.rejects(decodeMetricDirectory(metricDirectory.slice(0, -1), metricLevels), RangeError);
+await assert.rejects(decodeMetricDirectory(metricDirectory, [{ ...pairedLevel, glyphList: [...pairedLevel.glyphList].reverse() }]), RangeError);
 const paired = await layoutGlyphPreview(pairedLevel, 'AV', 1, 12, 10);
 assert.equal(paired.list[1].x, previewMetric.advance - 0.1 + previewMetric.xOffset);
 

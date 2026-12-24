@@ -172,6 +172,12 @@ test.each([true, false])(
     expect(restored.textBinaries?.map(([letter]) => letter)).toEqual(['A']);
     expect(restored.sprites).toBeUndefined();
     expect(restored.kerningBinary?.slice(0, 4)).toEqual(new Uint8Array([77, 75, 82, 78]));
+    expect(restored.metricBinary?.slice(0, 4)).toEqual(new Uint8Array([77, 77, 69, 84]));
+    const badMetrics = restored.metricBinary!.slice();
+    new DataView(badMetrics.buffer).setFloat64(20, NaN, true);
+    await expect(
+      restoreFontSnapshot({ ...restored, metricBinary: badMetrics }, project, sizes, groups, baked)
+    ).rejects.toThrow('Invalid metric directory');
     const invalid = restored.kerningBinary!.slice(0, -1);
     await expect(
       restoreFontSnapshot({ ...restored, kerningBinary: invalid }, project, sizes, groups, baked)
