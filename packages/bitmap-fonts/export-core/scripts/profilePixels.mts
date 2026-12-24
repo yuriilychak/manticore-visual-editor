@@ -5,6 +5,8 @@ import { performance } from 'node:perf_hooks';
 
 import {
   blurCompositeMaskPixels,
+  createBasicGlyphBinary,
+  packBakedGlyphLevels,
   gradientGlyphPixels,
   initializeCompositor,
   scaleImageRaster
@@ -72,3 +74,21 @@ await measure(
   () => gradientGlyphPixels(source, 0, -65, stops, 4),
   'a2c048ed3d98058602b92b1787134150e73955e228a25d8f2b9a9fc3fdd210d6'
 );
+
+async function atlas(width: number, height: number, count: number) {
+  const basic = raster(width, height);
+  const entries = await Promise.all(
+    Array.from({ length: count }, async (_, i) => ({
+      binary: await createBasicGlyphBinary(65 + i, basic),
+      level: 0,
+      crop: { x: (i % 5) - 2, y: (i % 7) - 3, width, height }
+    }))
+  );
+  return async () => {
+    const page = await packBakedGlyphLevels(entries);
+    assert.ok(page);
+    return Buffer.concat([page.placementData, page.atlas]);
+  };
+}
+await measure('atlas', await atlas(93, 91, 81), '0db3e5ed2591a9b82bed1c3194f88e8c2f814dd82585941bab486425997f2f4e');
+await measure('narrow', await atlas(8, 125, 96), '8f07a188d0ed7a010cd60d849a329f813184677a9e3d30650f9f0460258e9664');

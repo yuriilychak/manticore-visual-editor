@@ -439,11 +439,19 @@ Compare release builds against 75b67c2 with automatic vectorization enabled. Kee
 - [x] Vectorize shadow convolution.
 - [x] Vectorize bicubic image scaling.
 - [x] Vectorize gradient and mask generation.
-- [ ] Optimize atlas composition and copying.
+- [x] Optimize atlas composition and copying.
+
+Run from the repository root after building the release module. Both scripts accept an optional path to a different WASM file. Run one build per process, with four warmups and eleven timed samples per fixture. Timings include bridge costs. The preview script prints the two large frame digests and asserts the clipped overlap digest. The pixel script checks packed output against reference SHA-256 digests, including atlas placement records.
+
+```sh
+npm run build:wasm --workspace @snowb/export-core
+node --import tsx packages/bitmap-fonts/export-core/scripts/profilePreview.mts
+node --import tsx packages/bitmap-fonts/export-core/scripts/profilePixels.mts
+```
 
 ## Resume here
 
-Next, optimize atlas composition and copying.
+Steps 7–12 are complete. The v3 project format, worker protocol and MBF1 output remain unchanged. Cold fontkit pair extraction remains a separate profiling candidate.
 
 `9f633b8` implements preview rasterization. `428b93d` retains immutable MATL and straight RGBA pages in WASM and reuses request/output storage. PRV1 has a 48-byte header with magic, level, width and height (u32), scale, left, top and vertical shift (f64). Each ordered item contains a Unicode scalar (u32) and x and y (f64). Numbers are little endian. The renderer clips quads, applies ordered tints and source-over blending, and filters premultiplied colors before returning straight RGBA. Limits include 512 MiB of retained source bytes, 16,777,216 frame pixels and 32,767 pixels per axis. Check memory when several workers retain large assets.
 
@@ -468,6 +476,8 @@ Test Project 4 uses MBFP and glyph cache v3. The external project revisions are 
 - `encode_atlas_png_packed` takes packed RGBA dimensions and bytes and returns a PNG. Runtime MBF1 bytes and the MBFP container version are unchanged.
 
 ### Verification log
+
+- 2026-12-24 — 12.6 — Clip once per crop, copy 16–32 byte rows with SIMD and use bulk copies elsewhere. Write the atlas directly after its placement records. Two paired runs measured 8.82–8.99 → 6.47–7.24 ms for 81 large crops and 2.06–2.79 → 0.70–1.65 ms for 96 narrow crops. Placement and pixel hashes matched. All 95 Rust tests, release bridge, runtime parity, live export, SIMD and scalar profiles, scoped formatting and explicit TypeScript checks with the editor fontkit declarations passed. The package typecheck script prints compiler help without a tsconfig. Electron rebuilt Test Project 4 assets 00267 and 00270 in memory. All eight MBF, PNG, DXT5 and ETC2 files matched restored output byte for byte.
 
 - 2026-12-24 — 12.5 — SIMD linear stop ramps, full base masks and white shadow masks. Retain scalar hypot for non-base radial stops. Linear, base, repeated-stop and rising masks matched the original hashes. Linear measured 1.52 → 0.41 ms and base 1.90 → 0.19 ms.
 
