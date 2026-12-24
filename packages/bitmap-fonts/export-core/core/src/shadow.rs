@@ -1,3 +1,30 @@
+// Accumulate in source order. Adjacent outputs are independent, even when
+// successive kernel windows overlap.
+fn add_scaled(dst: &mut [f32], src: &[f32], scale: f32) {
+    debug_assert_eq!(dst.len(), src.len());
+    #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+    let (dst, src) = {
+        use core::arch::wasm32::*;
+        let (blocks, tail) = dst.as_chunks_mut::<4>();
+        let (inputs, rest) = src.as_chunks::<4>();
+        for (out, input) in blocks.iter_mut().zip(inputs) {
+            // SAFETY: both arrays contain four f32s. WASM loads and stores permit unaligned addresses.
+            unsafe {
+                let a = v128_load(input.as_ptr().cast());
+                let b = v128_load(out.as_ptr().cast());
+                v128_store(
+                    out.as_mut_ptr().cast(),
+                    f32x4_add(b, f32x4_mul(a, f32x4_splat(scale))),
+                );
+            }
+        }
+        (tail, rest)
+    };
+    for (out, value) in dst.iter_mut().zip(src) {
+        *out += value * scale;
+    }
+}
+
 /// Blur the source alpha with a separable Gaussian kernel. The output has
 /// ceil(3 * blur) transparent pixels of padding on each side.
 pub fn blur_rgba(pixels: &[u8], width: usize, height: usize, blur: f32) -> Option<Vec<u8>> {
@@ -33,37 +60,28 @@ pub fn blur_rgba(pixels: &[u8], width: usize, height: usize, blur: f32) -> Optio
         .collect();
     let total = weights[0] + 2.0 * weights[1..].iter().sum::<f32>();
     let weights: Vec<f32> = weights.into_iter().map(|weight| weight / total).collect();
+    let kernel: Vec<_> = weights[1..].iter().rev().chain(&weights).copied().collect();
     let mut horizontal = vec![0.0f32; output_width * height];
-    for y in 0..height {
-        for x in 0..width {
-            let alpha = pixels[(y * width + x) * 4 + 3] as f32;
-            if alpha == 0.0 {
-                continue;
-            }
-            let center = x + padding;
-            horizontal[y * output_width + center] += alpha * weights[0];
-            for distance in 1..=padding {
-                let value = alpha * weights[distance];
-                horizontal[y * output_width + center - distance] += value;
-                horizontal[y * output_width + center + distance] += value;
+    for (row, source) in horizontal
+        .chunks_exact_mut(output_width)
+        .zip(pixels.chunks_exact(width * 4))
+    {
+        for (x, pixel) in source.chunks_exact(4).enumerate() {
+            if pixel[3] != 0 {
+                add_scaled(&mut row[x..x + kernel.len()], &kernel, pixel[3] as f32);
             }
         }
     }
     let mut blurred = vec![0.0f32; output_width * output_height];
-    for y in 0..height {
-        let center = y + padding;
-        for x in 0..output_width {
-            let alpha = horizontal[y * output_width + x];
-            if alpha == 0.0 {
-                continue;
-            }
-            blurred[center * output_width + x] += alpha * weights[0];
-            for distance in 1..=padding {
-                let value = alpha * weights[distance];
-                for target_y in [center - distance, center + distance] {
-                    blurred[target_y * output_width + x] += value;
-                }
-            }
+    for (y, row) in horizontal.chunks_exact(output_width).enumerate() {
+        if row.iter().all(|&alpha| alpha == 0.) {
+            continue;
+        }
+        for (target, &weight) in blurred[y * output_width..]
+            .chunks_exact_mut(output_width)
+            .zip(&kernel)
+        {
+            add_scaled(target, row, weight);
         }
     }
     for (index, alpha) in blurred.into_iter().enumerate() {
