@@ -7,7 +7,8 @@
     ".": "./src/index.ts",
     "./compositor-wasm": "./src/compositorWasm.ts",
     "./glyph-build-request": "./src/glyphBuildRequest.ts",
-    "./packed-glyph-pixels": "./src/packedGlyphPixels.ts"
+    "./packed-glyph-pixels": "./src/packedGlyphPixels.ts",
+    "./text-outline-request": "./src/textOutlineRequest.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

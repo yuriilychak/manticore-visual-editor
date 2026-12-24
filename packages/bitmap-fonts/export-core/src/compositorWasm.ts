@@ -4,6 +4,8 @@ import type { ExportGlyphData, ExportProjectData } from './type';
 
 export { packGlyphPixels, unpackGlyphPixels } from './packedGlyphPixels';
 export type { PackedGlyphPixels } from './packedGlyphPixels';
+export { encodeTextOutlineRequest } from './textOutlineRequest';
+export type { TextOutlineRequest } from './textOutlineRequest';
 
 export interface AtlasSource {
   pixels: Uint8Array;
@@ -88,6 +90,7 @@ interface CompositorExports extends WebAssembly.Exports {
     resultPointer: number,
     resultLength: number
   ) => number;
+  rasterize_text_outline_packed: CompositorExports['write_runtime_font_packed'];
   extract_composite_gradient_layer_packed: (
     inputPointer: number,
     inputLength: number,
@@ -545,6 +548,32 @@ export async function getCompositeGlyphLayer(
     if (outputPointer) wasm.dealloc(outputPointer, outputLength);
     wasm.dealloc(resultPointer, 8);
     wasm.dealloc(inputPointer, binary.length);
+  }
+}
+
+/** Rasterizes an encoded GPTH path into a packed white fill and outline mask. */
+export async function rasterizeTextOutline(request: Uint8Array): Promise<PackedGlyphPixels> {
+  const wasm = await getWasm();
+  const inputPointer = wasm.alloc(request.length);
+  const resultPointer = wasm.alloc(8);
+  let outputPointer = 0;
+  let outputLength = 0;
+  try {
+    new Uint8Array(wasm.memory.buffer).set(request, inputPointer);
+    if (wasm.rasterize_text_outline_packed(inputPointer, request.length, resultPointer, 8) !== 0)
+      throw new RangeError('Invalid text outline request');
+    const result = new DataView(wasm.memory.buffer);
+    outputPointer = result.getUint32(resultPointer, true);
+    outputLength = result.getUint32(resultPointer + 4, true);
+    if (outputLength < 4 || outputPointer + outputLength > wasm.memory.buffer.byteLength)
+      throw new Error('Invalid text outline result');
+    const output = new Uint8Array(wasm.memory.buffer, outputPointer, outputLength).slice();
+    unpackGlyphPixels(output);
+    return output;
+  } finally {
+    if (outputPointer) wasm.dealloc(outputPointer, outputLength);
+    wasm.dealloc(resultPointer, 8);
+    wasm.dealloc(inputPointer, request.length);
   }
 }
 

@@ -12,6 +12,7 @@ mod runtime_binary;
 mod runtime_kerning;
 mod runtime_metrics;
 mod shadow;
+mod vector_outline;
 
 use glyph_binary::{
     create_basic_glyph, extract_baked_preview, extract_composite_gradient_layer,
@@ -583,6 +584,35 @@ pub unsafe extern "C" fn extract_composite_layer_packed(
     }
     let input = std::slice::from_raw_parts(input_pointer, input_length);
     let Ok(output) = extract_composite_layer(input, level, kind) else {
+        return 2;
+    };
+    let mut output = output.into_boxed_slice();
+    let Ok(pointer) = u32::try_from(output.as_mut_ptr() as usize) else {
+        return 2;
+    };
+    let result = std::slice::from_raw_parts_mut(result_pointer, result_length);
+    result[..4].copy_from_slice(&pointer.to_le_bytes());
+    result[4..8].copy_from_slice(&(output.len() as u32).to_le_bytes());
+    std::mem::forget(output);
+    0
+}
+
+/// Rasterizes a checked GPTH v1 path into packed, straight-alpha white pixels.
+/// Result header: output pointer and length (u32 LE). Returns 0 or 2.
+/// # Safety
+/// Input and result pointers address their declared lengths and do not overlap.
+#[no_mangle]
+pub unsafe extern "C" fn rasterize_text_outline_packed(
+    input_pointer: *const u8,
+    input_length: usize,
+    result_pointer: *mut u8,
+    result_length: usize,
+) -> i32 {
+    if input_pointer.is_null() || result_pointer.is_null() || result_length < 8 {
+        return 2;
+    }
+    let input = std::slice::from_raw_parts(input_pointer, input_length);
+    let Ok(output) = vector_outline::rasterize(input) else {
         return 2;
     };
     let mut output = output.into_boxed_slice();
