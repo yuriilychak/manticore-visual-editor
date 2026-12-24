@@ -18,7 +18,7 @@ The layer migration is complete only when each glyph level has one Rust-owned, o
 - For baked fonts, `combineRetainedAtlases` sends single-level MGLY previews to the Rust packer once per charset page. It checks placement count, identity, dimensions and padded bounds. Empty glyphs need no rectangle. Empty pages pass through the same packer. Missing visible glyphs fail explicitly. Composite mode sends a page of MGLY records to CPK1 and receives ordered quads and page bytes.
 - `imageGlyphCache.ts` shares the binary and display canvas across refresh, packing and export for a source, scale and enabled settings. The renderer invokes the WASM builder directly. Plain images, solid or gradient fills, patterns, painted outlines and both shadow types use Rust. Image preview builds now reject invalid colors, out-of-range settings and oversize bounds.
 - `glyphLayerCache.ts` persists the MFNT directory, complete text and image MGLY levels, atlas pixels and placement records without separate sprite pixel buffers in the optional `project.mbfp` extension.
-- `generateRuntimeFont.ts` uses the Rust game `.mbf` writer and PNG encoder, and sends the stored margin-expanded bytes to the shared texture output pipeline. `runtimeBinary.ts` remains for parity and validation fallback.
+- `generateRuntimeFont.ts` uses the Rust game `.mbf` writer and PNG encoder, and sends the stored margin-expanded bytes to the shared texture output pipeline. The TypeScript writer is confined to parity fixtures.
 - PreviewCanvas uses Rust layout and the selected shared atlas for both text and images. Generation restores the saved RGBA pages and level placements. Restore uses the MATL directory for composite placements and tints.
 
 ## Editor glyph container: version 1 draft
@@ -254,6 +254,8 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 
 ### 4. Export and persistence
 
+- [x] Move TypeScript runtime serialization, mip selection and metric calculations to scripts/fixtures. Reject malformed MBWR requests directly.
+
 - [x] Align text raster cells to integer pixels without rounding effect offsets. Exercise scaled translucent images, patterns, linear and radial stroke gradients, outer and inner shadows and fractional offsets in the Electron round trip.
 
 - [x] Treat empty fontkit paths as zero ink bounds while retaining advance. Add a production Vite and Electron editor regression test using the bundled Noto Sans Lycian fixture.
@@ -293,12 +295,13 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 - [x] Save new glyph/font binaries in `project.mbfp` and load or regenerate older `glyphLayerCache` data.
 - [x] Save the atlas pages and MATL placement binary with the glyph and font data. Restore verifies the placement table against its project records and validates the retained binaries. Older snapshots remain readable.
 - [x] Generate `.mbf`, PNG, DXT5, and ETC2 from the validated stored atlas snapshot without calling `buildFontFamily`, an atlas packer, or color-margin processing. The generation-only editor restores and validates the saved pages without invoking packStyle. Missing snapshots require opening and saving the project.
-- [ ] Remove obsolete TypeScript layer, bake, atlas, and export logic after migration tests pass.
+- [x] Remove obsolete TypeScript layer, bake, atlas, and export logic after migration tests pass.
 - [x] Verify live preview, packing, save/reopen, and generation against the same binary glyph and atlas snapshots for text, image, empty glyphs, all effect types, fractional offsets, patterns, multiple mip sizes, and side pages. Compare alpha and premultiplied color with existing characterization fixtures, then remove the old implementations and their mocks. Check both composite and baked runtime outputs.
 
 ## Resume here
 
-Save reuses assembled glyphs directly. Next isolate the legacy runtime writer and calculations in parity fixtures.
+The Rust writer is the sole production serializer. Next remove Canvas stroke extraction for fonts without paths.
+
 
 The desktop round trip passes with effects. The game renderer and large-set profiling are still unverified. Canvas fallback strokes still require migration.
 
@@ -359,6 +362,8 @@ The shared build joins complete text mask levels in optional `glyphLayerCache.te
 - `encode_atlas_png_packed` takes packed RGBA dimensions and bytes and returns a PNG. Runtime MBF1 bytes and the MBFP container version are unchanged.
 
 ### Verification log
+
+- 2026-12-24 — Legacy writer isolation passed runtime parity (including duplicate side ID rejection), glyph binary and live export scripts, 8 desktop tests with 2 snapshots, desktop typecheck and scoped lint.
 
 - 2026-12-24 — Multi-level assembly passed 3 suites (4 tests and 2 snapshots), desktop typecheck, targeted ESLint and the Electron baked and composite save/reopen smoke.
 

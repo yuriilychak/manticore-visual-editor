@@ -1,5 +1,4 @@
 export * from './type.js';
-export { getGlyphBaseAdvance } from './getGlyphBaseAdvance.js';
 export {
   createGlyphFromSettings,
   createCompositeGlyphFromSettings,
@@ -9,9 +8,7 @@ export {
   encodeMultiLevelGlyphBuildRequest
 } from './glyphBuildRequest.js';
 export type { GlyphBuildSettings, GlyphLevelBuildSettings } from './glyphBuildRequest.js';
-export { getRuntimeGlyphMetrics, getRuntimeKerning, getRuntimeKerningWithRust } from './runtimeMetrics.js';
-export { getMipSizes, selectBitmapFontLevel } from './mipLevels.js';
-export { writeRuntimeFont } from './runtimeBinary.js';
+export { getRuntimeKerningWithRust } from './runtimeMetrics.js';
 export type {
   RuntimeFont,
   RuntimeFontBinaries,

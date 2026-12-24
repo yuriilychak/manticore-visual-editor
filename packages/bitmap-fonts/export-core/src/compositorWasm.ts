@@ -1,6 +1,6 @@
 import { loadCompositorBytes } from './compositorAsset';
 import { MAX_GRADIENT_STOPS, packGlyphPixels, unpackGlyphPixels, type PackedGlyphPixels } from './packedGlyphPixels';
-import { writeRuntimeFont, type RuntimeFont, type RuntimeFontBinaries } from './runtimeBinary';
+import type { RuntimeFont, RuntimeFontBinaries } from './runtimeBinary';
 import type { CompositeGlyphEffect, CompositeGlyphLayerData, ExportGlyphData, ExportProjectData } from './type';
 
 export { packGlyphPixels, unpackGlyphPixels } from './packedGlyphPixels';
@@ -2774,8 +2774,6 @@ export async function writeRuntimeFontWithRust(
   try {
     new Uint8Array(wasm.memory.buffer, inputPointer, input.length).set(input);
     if (wasm.write_runtime_font_packed(inputPointer, input.length, resultPointer, 8) !== 0) {
-      // Preserve the older writer's specific validation message on rejected input.
-      writeRuntimeFont(font);
       throw new Error('Rust runtime font writer rejected the font');
     }
     const result = new DataView(wasm.memory.buffer, resultPointer, 8);

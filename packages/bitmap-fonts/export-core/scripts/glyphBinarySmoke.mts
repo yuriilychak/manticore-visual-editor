@@ -12,7 +12,8 @@ import {
   encodeMultiLevelGlyphBuildRequest
 } from '../src/glyphBuildRequest.ts';
 import { packGlyphPixels, unpackGlyphPixels } from '../src/packedGlyphPixels.ts';
-import { getRuntimeGlyphMetrics, getRuntimeKerning, getRuntimeKerningWithRust } from '../src/runtimeMetrics.ts';
+import { getRuntimeGlyphMetrics, getRuntimeKerning } from './fixtures/runtimeMetrics.ts';
+import { getRuntimeKerningWithRust } from '../src/runtimeMetrics.ts';
 import type { ExportGlyphData, ExportProjectData } from '../src/type.ts';
 
 // Node does not fetch file: URLs; the browser and Vite use their normal fetch.

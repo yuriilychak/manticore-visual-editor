@@ -23,7 +23,8 @@ import {
 import { TextureAtlasClusterizer } from '../../../texture/texture-atlas-clusterizer/adapter/src/index.ts';
 import { BrowserWorkerThread } from './browserWorkerThreadHost.mts';
 import { packGlyphPixels, unpackGlyphPixels } from '../src/packedGlyphPixels.ts';
-import { writeRuntimeFont, type RuntimeGlyph } from '../src/runtimeBinary.ts';
+import { writeRuntimeFont } from './fixtures/runtimeBinary.ts';
+import { type RuntimeGlyph } from '../src/runtimeBinary.ts';
 
 const FONT_PATH = process.env.MANTICORE_SMOKE_FONT ?? '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf';
 const PADDING = 2;

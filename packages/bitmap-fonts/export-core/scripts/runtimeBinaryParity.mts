@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
-import { getMipSizes, selectBitmapFontLevel } from '../src/mipLevels.ts';
+import { getMipSizes, selectBitmapFontLevel } from './fixtures/mipLevels.ts';
 import {
   calculateRasterOrigins,
   calculateRuntimeGlyphMetrics,
@@ -10,8 +10,10 @@ import {
   scaleMipMetrics,
   writeRuntimeFontWithRust
 } from '../src/compositorWasm.ts';
-import { getRuntimeGlyphMetrics, getRuntimeKerning, getRuntimeKerningWithRust } from '../src/runtimeMetrics.ts';
-import { writeRuntimeFont, type RuntimeFont, type RuntimeGlyph, type RuntimeLayer } from '../src/runtimeBinary.ts';
+import { getRuntimeGlyphMetrics, getRuntimeKerning } from './fixtures/runtimeMetrics.ts';
+import { getRuntimeKerningWithRust } from '../src/runtimeMetrics.ts';
+import { writeRuntimeFont } from './fixtures/runtimeBinary.ts';
+import { type RuntimeFont, type RuntimeGlyph, type RuntimeLayer } from '../src/runtimeBinary.ts';
 import {
   CompositeGlyphEffect,
   CompositeGlyphLayer,
@@ -269,6 +271,10 @@ for (const composit of [false, true]) {
       }
     }
   }
+  await assert.rejects(
+    writeRuntimeFontWithRust({ ...font, glyphs: atlasGlyphs, sideBinaryIds: [1, 1] }, [2, 2]),
+    /Rust runtime font writer rejected/
+  );
   const fromAtlas = await writeRuntimeFontWithRust({ ...font, glyphs: atlasGlyphs }, [2, 2]);
   assert.deepEqual(fromAtlas.main, previous.main, 'Atlas main .mbf differs');
   assert.deepEqual(fromAtlas.sides, previous.sides, 'Atlas side .mbf differs');

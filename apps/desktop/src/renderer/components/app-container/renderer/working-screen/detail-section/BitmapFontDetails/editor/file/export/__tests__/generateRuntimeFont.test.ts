@@ -1,5 +1,5 @@
 import { afterEach, expect, jest, test } from '@jest/globals';
-import { type ExportProjectData, getRuntimeGlyphMetrics, writeRuntimeFont } from '@snowb/export-core';
+import type { ExportProjectData } from '@snowb/export-core';
 import {
   calculateRuntimeGlyphMetrics,
   combineRuntimeKerning,
@@ -11,6 +11,9 @@ import { projectStore$ } from 'src/store/legend/projectStore';
 import { styleStore$ } from 'src/store/legend/stores/styleStore';
 import { createTextureAtlasClusterizer } from 'texture-atlas-clusterizer';
 import { createTextureCompressor } from 'texture-compressor';
+
+import { writeRuntimeFont } from '../../../../../../../../../../../../../../packages/bitmap-fonts/export-core/scripts/fixtures/runtimeBinary';
+import { getRuntimeGlyphMetrics } from '../../../../../../../../../../../../../../packages/bitmap-fonts/export-core/scripts/fixtures/runtimeMetrics';
 
 import { buildFontFamily } from '../buildFontFamily';
 import { generateRuntimeFont } from '../generateRuntimeFont';
