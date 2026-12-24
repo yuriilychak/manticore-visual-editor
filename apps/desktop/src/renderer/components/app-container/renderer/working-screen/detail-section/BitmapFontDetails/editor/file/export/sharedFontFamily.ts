@@ -6,6 +6,7 @@ import { getAtlasPageByLetter } from 'src/store/legend/glyphGroups';
 import { projectStore$ } from 'src/store/legend/projectStore';
 import { styleStore$ } from 'src/store/legend/stores/styleStore';
 import type { CanvasSource } from 'src/store/legend/types';
+import { workerKerning } from 'src/workers/workerKerning';
 import { createTextureAtlasClusterizer, type TextureAtlasSprite } from 'texture-atlas-clusterizer';
 
 import { atlasDirectory } from './atlasDirectory';
@@ -14,7 +15,10 @@ import { buildFontFamily } from './buildFontFamily';
 import { captureGlyphLayerCache, restoreGenerationFamily, type StoredGlyphLayerCache } from './glyphLayerCache';
 
 type Build = Awaited<ReturnType<typeof buildFontFamily>>;
-type FontFamily = Build & { previewDirectory: Uint8Array; kerningByFirst: Awaited<ReturnType<typeof getRuntimeKerningWithRust>> };
+type FontFamily = Build & {
+  previewDirectory: Uint8Array;
+  kerningByFirst: Awaited<ReturnType<typeof getRuntimeKerningWithRust>>;
+};
 
 async function withRuntimeMetrics(
   family: Build & { previewDirectory: Uint8Array },
@@ -24,7 +28,8 @@ async function withRuntimeMetrics(
   const base = family.levels.find((level) => level.outputFont?.size === baseSize);
   if (!base) throw new Error('Missing base font size');
   const kerningByFirst =
-    ('kerningByFirst' in family ? family.kerningByFirst : undefined) ?? (await getRuntimeKerningWithRust(base));
+    ('kerningByFirst' in family ? family.kerningByFirst : undefined) ??
+    (await getRuntimeKerningWithRust(base, workerKerning));
   const pairs = new Map(
     Array.from(kerningByFirst, ([first, outgoing]) => [
       first,

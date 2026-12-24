@@ -7,13 +7,14 @@ import {
 } from '@snowb/export-core/compositor-wasm';
 
 import { image, text } from './fontEffects';
-import { measure, register } from './fontRaster';
+import { kerning, measure, register } from './fontRaster';
 
 let preview: Awaited<ReturnType<typeof createPreviewRenderer>> | undefined;
 export const handlers = {
   init: initializeCompositor,
   register,
   measure,
+  kerning,
   text,
   image,
   baked: (entries: Parameters<typeof packBakedGlyphLevels>[0]) => packBakedGlyphLevels(entries),

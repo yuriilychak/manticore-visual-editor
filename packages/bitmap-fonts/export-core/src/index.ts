@@ -8,7 +8,7 @@ export {
   encodeMultiLevelGlyphBuildRequest
 } from './glyphBuildRequest.js';
 export type { GlyphBuildSettings, GlyphLevelBuildSettings } from './glyphBuildRequest.js';
-export { getRuntimeKerningWithRust } from './runtimeMetrics.js';
+export { getRuntimeKerningWithRust, sourceKerningRows, type KerningGroup } from './runtimeMetrics.js';
 export type {
   RuntimeFont,
   RuntimeFontBinaries,

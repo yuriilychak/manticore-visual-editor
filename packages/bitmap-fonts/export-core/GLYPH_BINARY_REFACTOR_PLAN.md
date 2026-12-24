@@ -344,6 +344,7 @@ The editor's `App.tsx` mounts `workers/fontPool.ts` when the edit modal opens. T
 | `baked` | Packs retained glyph levels and crops for one page | Dirty atlas pages |
 | `composite` | Packs one page with local sprite IDs starting at zero | Dirty atlas pages |
 | `register`, `measure` | Parse each source once per worker and measure balanced chunks | Base and mip metrics |
+| `kerning` | Each left-side range sees all right-side glyphs, including other ranges | Changed font, size, charset or variations |
 | `text`, `image` | Rasterize text coverage or scale image inputs, then build Rust effects and transfer glyph binaries | Edit and mip rebuilds |
 
 Each slot handles one job at a time. The shortest queue receives independent jobs. Preview source and frame jobs stay on slot zero so repeated frames reuse the same buffers. Input data is cloned today. Transfer newly owned output buffers and keep the editor's shared atlas and glyph bytes attached. An abort removes queued work or rejects the caller while an in-flight result drains. Closing the modal rejects pending work and terminates the pool. A normal job error leaves the worker available. A fatal worker or initialization error closes the pool.
@@ -383,7 +384,7 @@ These are individual smoke runs. Startup includes editor initialization. Rebuild
 ### 7. Kerning
 
 - [x] Scale raw source pairs in Rust before combining with manual adjustments. Keep the serial implementation as a parity oracle.
-- [ ] Partition source pair rows across modal workers, including cross-chunk pairs. Cache by source, variation coordinates, size and ordered charset.
+- [x] Partition source pair rows across modal workers, including cross-chunk pairs. Cache by source, variation coordinates, size and ordered charset.
 
 ### 8. Runtime generation
 
@@ -403,7 +404,7 @@ These are individual smoke runs. Startup includes editor initialization. Rebuild
 
 ## Resume here
 
-Next, distribute source kerning rows across the worker pool.
+Kerning runs in the pool. Next, consume saved atlas and metric directories directly in the Rust writer.
 
 `9f633b8` implements preview rasterization. `428b93d` retains immutable MATL and straight RGBA pages in WASM and reuses request/output storage. PRV1 has a 48-byte header with magic, level, width and height (u32), scale, left, top and vertical shift (f64). Each ordered item contains a Unicode scalar (u32) and x and y (f64). Numbers are little endian. The renderer clips quads, applies ordered tints and source-over blending, and filters premultiplied colors before returning straight RGBA. Limits include 512 MiB of retained source bytes, 16,777,216 frame pixels and 32,767 pixels per axis. Check memory when several workers retain large assets.
 
@@ -428,6 +429,8 @@ Test Project 4 uses MBFP and glyph cache v3. The external project revisions are 
 - `encode_atlas_png_packed` takes packed RGBA dimensions and bytes and returns a PNG. Runtime MBF1 bytes and the MBFP container version are unchanged.
 
 ### Verification log
+
+- 2026-12-24 — Worker row tests covered non-BMP characters, cross-slot pairs and cache invalidation. Desktop type checking and four focused tests passed. The rapid-edit Electron test exposed a separate image publication race.
 
 - 2026-12-24 — Rust scales source pairs before hundredth rounding. All 92 native tests, the release WASM bridge and baked and composite MBF1 parity passed against the independent serial fixture.
 

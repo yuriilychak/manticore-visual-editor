@@ -1,3 +1,4 @@
+import { sourceKerningRows, type KerningGroup } from '@snowb/export-core';
 import { createAdaptedFont } from '@snowb/font-core';
 import { type FontRenderConfig, getFontGlyphs } from '@snowb/font-renderer';
 
@@ -53,4 +54,15 @@ export function rasterize({ letters, font, start, end }: CharacterChunk) {
 
 export function measure(chunk: CharacterChunk) {
   return rasterize(chunk).rendered.glyphs;
+}
+
+export function kerning({
+  id,
+  start,
+  end,
+  ...group
+}: Omit<KerningGroup, 'font'> & { id: number; start: number; end: number }) {
+  const font = parsed.get(id);
+  if (!font) throw new Error('Unregistered kerning source');
+  return { pairs: sourceKerningRows({ ...group, font }, start, end) };
 }
