@@ -613,58 +613,61 @@ fn draw_basic(
     }
 }
 
-fn draw_image_gradient(
+fn draw_image_gradient_from_masks(
     output: &mut [u8],
     output_width: usize,
     origin_x: i32,
     origin_y: i32,
-    source: &[u8],
-    width: usize,
-    height: usize,
-    settings: &GradientSettings,
+    layers: &[MaskLayer],
 ) {
-    let radius = width.max(height) as f32 / 2.0;
-    let radians = settings.angle * std::f32::consts::PI / 180.0;
-    let (direction_y, direction_x) = radians.sin_cos();
+    let width = layers[0].width;
+    let height = layers[0].height;
+    let base = (layers.len() - 1) / 2;
     for y in 0..height {
         for x in 0..width {
-            let alpha = source[4 + (y * width + x) * 4 + 3];
+            let source_index = (y * width + x) * 4;
+            let mask_alpha = |index: usize| layers[index].pixels[source_index + 3] as i32;
+            let alpha = mask_alpha(base);
             if alpha == 0 {
                 continue;
             }
-            let dx = x as f32 + 0.5 - width as f32 / 2.0;
-            let dy = y as f32 + 0.5 - height as f32 / 2.0;
-            let position = if settings.kind == 0 {
-                (dx * direction_x + dy * direction_y) / (2.0 * radius) + 0.5
-            } else {
-                dx.hypot(dy) / radius
-            }
-            .clamp(0.0, 1.0);
-            let mut lower = &settings.stops[0];
-            let mut upper = lower;
-            for stop in &settings.stops[1..] {
-                upper = stop;
-                if position <= stop.offset {
-                    break;
+            let mut sums = [0u32; 4];
+            let mut add_stop = |index: usize, weight: i32| {
+                let weight = weight.max(0) as u32;
+                for (channel, sum) in sums.iter_mut().enumerate() {
+                    *sum += weight * layers[index].color[channel] as u32;
                 }
-                lower = stop;
-            }
-            let factor = if upper.offset > lower.offset {
-                ((position - lower.offset) / (upper.offset - lower.offset)).clamp(0.0, 1.0)
-            } else {
-                0.0
             };
+            for index in 0..base {
+                add_stop(
+                    index,
+                    mask_alpha(index) - if index == 0 { 0 } else { mask_alpha(index - 1) },
+                );
+            }
+            let left = if base == 0 { 0 } else { mask_alpha(base - 1) };
+            let right = if base + 1 == layers.len() {
+                0
+            } else {
+                mask_alpha(base + 1)
+            };
+            add_stop(base, alpha - left - right);
+            for index in base + 1..layers.len() {
+                let next = if index + 1 == layers.len() {
+                    0
+                } else {
+                    mask_alpha(index + 1)
+                };
+                add_stop(index, mask_alpha(index) - next);
+            }
             let mut color = [0u8; 4];
             for channel in 0..4 {
-                color[channel] = (lower.color[channel] as f32 * (1.0 - factor)
-                    + upper.color[channel] as f32 * factor)
-                    .round() as u8;
+                color[channel] = ((sums[channel] + alpha as u32 / 2) / alpha as u32).min(255) as u8;
             }
             color[3] = ((alpha as u16 * color[3] as u16 + 127) / 255) as u8;
-            let index = (((y as i32 - origin_y) as usize * output_width)
+            let target_index = (((y as i32 - origin_y) as usize * output_width)
                 + (x as i32 - origin_x) as usize)
                 * 4;
-            blend(&mut output[index..index + 4], color);
+            blend(&mut output[target_index..target_index + 4], color);
         }
     }
 }
@@ -851,62 +854,54 @@ fn rebuild_level(
     {
         return Err("baked preview exceeds bounds");
     }
-    let mut baked_pixels =
-        if outline_layer.is_none() && shadow_layer.is_none() && gradient_layers.is_none() {
-            display_source[4..].to_vec()
-        } else {
-            let mut pixels = vec![0u8; baked_width * baked_height * 4];
-            if let Some(layer) = &outline_shadow_layer {
-                draw_mask(&mut pixels, baked_width, min_x, min_y, layer);
-            }
-            if let Some(layer) = &shadow_layer {
-                draw_mask(&mut pixels, baked_width, min_x, min_y, layer);
-            }
-            if let Some(layer) = &outline_layer {
-                draw_mask(&mut pixels, baked_width, min_x, min_y, layer);
-            }
-            draw_basic(
-                &mut pixels,
-                baked_width,
-                min_x,
-                min_y,
-                display_source,
-                width,
-                height,
-            );
-            if let Some(settings) = &gradient {
-                if settings.image_overlay {
-                    if settings.stops.len() == 1 {
-                        let layer = gradient_layers
-                            .as_ref()
-                            .and_then(|layers| layers.first())
-                            .ok_or("missing image overlay mask")?;
-                        draw_mask(&mut pixels, baked_width, min_x, min_y, layer);
-                    } else {
-                        draw_image_gradient(
-                            &mut pixels,
-                            baked_width,
-                            min_x,
-                            min_y,
-                            source,
-                            width,
-                            height,
-                            settings,
-                        );
-                    }
-                } else if let Some(layers) = &gradient_layers {
-                    let base = (layers.len() - 1) / 2;
-                    draw_mask(&mut pixels, baked_width, min_x, min_y, &layers[base]);
-                    for layer in layers.iter().skip(base + 1) {
-                        draw_mask(&mut pixels, baked_width, min_x, min_y, layer);
-                    }
-                    for layer in layers[..base].iter().rev() {
-                        draw_mask(&mut pixels, baked_width, min_x, min_y, layer);
-                    }
+    let mut baked_pixels = if outline_layer.is_none()
+        && shadow_layer.is_none()
+        && gradient_layers.is_none()
+    {
+        display_source[4..].to_vec()
+    } else {
+        let mut pixels = vec![0u8; baked_width * baked_height * 4];
+        if let Some(layer) = &outline_shadow_layer {
+            draw_mask(&mut pixels, baked_width, min_x, min_y, layer);
+        }
+        if let Some(layer) = &shadow_layer {
+            draw_mask(&mut pixels, baked_width, min_x, min_y, layer);
+        }
+        if let Some(layer) = &outline_layer {
+            draw_mask(&mut pixels, baked_width, min_x, min_y, layer);
+        }
+        draw_basic(
+            &mut pixels,
+            baked_width,
+            min_x,
+            min_y,
+            display_source,
+            width,
+            height,
+        );
+        if let Some(settings) = &gradient {
+            if settings.image_overlay {
+                let layers = gradient_layers
+                    .as_ref()
+                    .ok_or("missing image overlay masks")?;
+                if layers.len() == 1 {
+                    draw_mask(&mut pixels, baked_width, min_x, min_y, &layers[0]);
+                } else {
+                    draw_image_gradient_from_masks(&mut pixels, baked_width, min_x, min_y, layers);
+                }
+            } else if let Some(layers) = &gradient_layers {
+                let base = (layers.len() - 1) / 2;
+                draw_mask(&mut pixels, baked_width, min_x, min_y, &layers[base]);
+                for layer in layers.iter().skip(base + 1) {
+                    draw_mask(&mut pixels, baked_width, min_x, min_y, layer);
+                }
+                for layer in layers[..base].iter().rev() {
+                    draw_mask(&mut pixels, baked_width, min_x, min_y, layer);
                 }
             }
-            pixels
-        };
+        }
+        pixels
+    };
     if let Some(settings) = glyph
         .sections
         .iter()

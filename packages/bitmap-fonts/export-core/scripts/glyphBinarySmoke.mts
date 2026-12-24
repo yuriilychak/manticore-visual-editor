@@ -952,6 +952,81 @@ for (let index = 0; index < canvasSolidPixels.length; index += 4) {
     );
   }
 }
+const multiStopSource = createCanvas(9, 7);
+const multiStopSourceContext = multiStopSource.getContext('2d');
+const multiStopSourceData = multiStopSourceContext.createImageData(9, 7);
+for (let pixel = 0; pixel < 9 * 7; pixel++) {
+  const offset = pixel * 4;
+  multiStopSourceData.data.set([
+    (pixel * 37) % 256,
+    (pixel * 53) % 256,
+    (pixel * 71) % 256,
+    [0, 1, 32, 64, 128, 192, 255][pixel % 7]
+  ], offset);
+}
+multiStopSourceContext.putImageData(multiStopSourceData, 0, 0);
+const multiStopBasic = packGlyphPixels({
+  width: 9,
+  height: 7,
+  pixels: new Uint8Array(multiStopSourceContext.getImageData(0, 0, 9, 7).data)
+});
+for (const scenario of [
+  { kind: 0 as const, angle: 0, count: 3 },
+  { kind: 0 as const, angle: 37, count: 5 },
+  { kind: 1 as const, angle: 0, count: 9 },
+  { kind: 0 as const, angle: 121, count: 16 }
+]) {
+  const stops = Array.from({ length: scenario.count }, (_, index) => ({
+    offset: index / (scenario.count - 1),
+    color: new Uint8Array([
+      (index * 61) % 256,
+      (255 - index * 29 + 256) % 256,
+      (index * 97) % 256,
+      [255, 64, 0, 192][index % 4]
+    ])
+  }));
+  const binary = await createGlyphFromSettings({
+    glyphId: 73,
+    basic: multiStopBasic,
+    gradient: { kind: scenario.kind, angle: scenario.angle, imageOverlay: true, stops }
+  });
+  const preview = await getBakedGlyphPreview(binary);
+  const baked = unpackGlyphPixels(preview.pixels);
+  assert.deepEqual([preview.xOffset, preview.yOffset, baked.width, baked.height], [0, 0, 9, 7]);
+  const maskLayer = createCanvas(9, 7);
+  const maskContext = maskLayer.getContext('2d');
+  maskContext.drawImage(multiStopSource, 0, 0);
+  maskContext.globalCompositeOperation = 'source-in';
+  const radius = 9 / 2;
+  const centerX = 9 / 2;
+  const centerY = 7 / 2;
+  const radians = scenario.angle * Math.PI / 180;
+  const gradient = scenario.kind === 0
+    ? maskContext.createLinearGradient(
+      centerX - Math.cos(radians) * radius, centerY - Math.sin(radians) * radius,
+      centerX + Math.cos(radians) * radius, centerY + Math.sin(radians) * radius
+    )
+    : maskContext.createRadialGradient(centerX, centerY, 0, centerX, centerY, radius);
+  for (const stop of stops)
+    gradient.addColorStop(stop.offset, `#${Array.from(stop.color, value => value.toString(16).padStart(2, '0')).join('')}`);
+  maskContext.fillStyle = gradient;
+  maskContext.fillRect(0, 0, 9, 7);
+  const canvasPreview = createCanvas(9, 7);
+  const canvasContext = canvasPreview.getContext('2d');
+  canvasContext.drawImage(multiStopSource, 0, 0);
+  canvasContext.drawImage(maskLayer, 0, 0);
+  const expected = canvasContext.getImageData(0, 0, 9, 7).data;
+  for (let index = 0; index < expected.length; index += 4) {
+    assert.ok(Math.abs(expected[index + 3] - baked.pixels[index + 3]) <= 2,
+      `${scenario.count}-stop overlay alpha differs at pixel ${index / 4}`);
+    for (let channel = 0; channel < 3; channel++) {
+      const actual = Math.round(baked.pixels[index + channel] * baked.pixels[index + 3] / 255);
+      const reference = Math.round(expected[index + channel] * expected[index + 3] / 255);
+      assert.ok(Math.abs(actual - reference) <= 2,
+        `${scenario.count}-stop overlay color differs at pixel ${index / 4}, channel ${channel}`);
+    }
+  }
+}
 const imageOverlayReplaced = (await applyGlyphChanges([imageOverlayGlyph], oneChange(73, 1, imageRaster)))[0].binary;
 assert.ok(imageOverlayReplaced);
 assert.deepEqual(section(imageOverlayReplaced, 7), new Uint8Array([1, 0, 0, 0]));
