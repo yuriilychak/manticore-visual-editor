@@ -2,16 +2,16 @@ import { useSelector } from '@legendapp/state/react'
 import { useRef } from 'react'
 import type { GradientPreset } from 'src/types/gradientPreset'
 
+import type { GlyphGroup } from './glyphGroups'
 import { glyphStore$ } from './glyphStore'
 import { projectStore$ } from './projectStore'
-import type { GlyphGroup } from './glyphGroups'
 import { gradientPresetStore$ } from './stores/gradientPresetStore'
 import { type LayoutData, layoutStore$ } from './stores/layoutStore'
 import {
   type FontResource,
   type MetricData,
-  type StyleStoreState,
   styleStore$,
+  type StyleStoreState,
 } from './stores/styleStore'
 import { uiStore$ } from './stores/uiStore'
 import type { FontGlyphData, ImageGlyphData } from './types'

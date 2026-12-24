@@ -1,8 +1,9 @@
 import { batch } from '@legendapp/state'
 
-import { createGlyphGroup, getGroupsText, hasCharsetCapacity, type GlyphGroup,normalizeGroups, updateGroupText as replaceGroupText } from '../glyphGroups'
 import { MAX_FONT_SIZE, MIN_FONT_SIZE } from '../fontSizeLimits'
+import { createGlyphGroup, getGroupsText, type GlyphGroup, hasCharsetCapacity, normalizeGroups, updateGroupText as replaceGroupText } from '../glyphGroups'
 import { projectStore$, setGlyphGroups } from '../projectStore'
+
 import { setText } from './glyphActions'
 import { packStyle } from './packingActions'
 

@@ -1,36 +1,36 @@
 /** Shared editor stores, actions and React hooks. */
 // Style Store - Font, Fill, Stroke, Shadow, Gradient configuration
 export {
-  styleStore$,
-  type GradientData,
-  type PatternTextureData,
-  type GradientPaletteItem,
-  type Repetition,
-  FillType,
-  GradientType,
-  getOpentype,
   addFont,
-  setCompositFont,
-  setFontSizeRange,
-  setFillType,
-  setGradientType,
-  setGradientAngle,
   addGradientColor,
-  updateGradientPalette,
-  setPatternImage,
-  setPatternRepetition,
-  setPatternScale,
-  setUseStroke,
-  setStrokeFillType,
-  setStrokeGradientType,
-  setUseShadow,
-  setShadowOffset,
-  setUseInnerShadow,
-  setInnerShadowOffset,
+  FillType,
+  getOpentype,
+  type GradientData,
+  type GradientPaletteItem,
+  GradientType,
+  type PatternTextureData,
+  type Repetition,
+  resetStyleStore,
+  setCompositFont,
+  setFillType,
+  setFontSizeRange,
   setGlobalXAdvance,
   setGlobalXOffset,
   setGlobalYOffset,
-  resetStyleStore,
+  setGradientAngle,
+  setGradientType,
+  setInnerShadowOffset,
+  setPatternImage,
+  setPatternRepetition,
+  setPatternScale,
+  setShadowOffset,
+  setStrokeFillType,
+  setStrokeGradientType,
+  setUseInnerShadow,
+  setUseShadow,
+  setUseStroke,
+  styleStore$,
+  updateGradientPalette,
 } from './stores/styleStore'
 
 // Layout Store - Packing configuration
@@ -41,70 +41,71 @@ export {
 
 // UI Store - Editor UI state
 export {
-  uiStore$,
-  setTransform,
-  setPreviewText,
+  clearSelection,
   setIsDarkBg,
-  setShowBaselines,
+  setPackFailed,
+  setPreviewText,
   setPreviewTransform,
   setSelectLetter,
-  clearSelection,
-  setPackFailed,
+  setShowBaselines,
+  setTransform,
+  uiStore$,
 } from './stores/uiStore'
 
 // Glyph Store
 export {
-  glyphStore$,
-  setPackingState,
   getPackCanvases,
+  glyphStore$,
   setPackCanvases,
+  setPackingState,
 } from './glyphStore'
 
 // Project Store
 export {
+  isInitializing,
   projectStore$,
   setGlyphGroups,
   setInitializing,
-  isInitializing,
 } from './projectStore'
 
-// React Hooks
+// Glyph groups
+export { addGlyphGroup, applyGlyphGroup, removeGlyphGroup } from './actions/glyphGroupActions'
+export { CHARSET_PRESETS, type GlyphGroup, MAX_ADDITIONAL_CHARSETS } from './glyphGroups'
+
+// React hooks
 export {
-  useGlyphDataVersion,
-  useImageGlyphs,
-  useImageGlyph,
-  useIsPacking,
-  useIsRenderingGlyphs,
-  usePreviewRevision,
   useCurrentProject,
-  useGlyphGroups,
-  useGlyphForLetter,
   useFontBaselines,
-  useFontSize,
-  useOutputFont,
   useFontResources,
+  useFontSize,
   useGlobalAdjustMetric,
-  useLayout,
-  useScale,
-  usePreviewScale,
-  usePreviewText,
-  useSelectLetter,
-  usePackFailed,
-  useIsDarkBg,
-  useShowBaselines,
-  useUiTransform,
-  usePreviewTransform,
+  useGlyphDataVersion,
+  useGlyphForLetter,
+  useGlyphGroups,
   useGlyphKerning,
   useGradientPresets,
+  useImageGlyph,
+  useImageGlyphs,
+  useIsDarkBg,
+  useIsPacking,
+  useIsRenderingGlyphs,
+  useLayout,
+  useOutputFont,
+  usePackFailed,
+  usePreviewRevision,
+  usePreviewScale,
+  usePreviewText,
+  usePreviewTransform,
+  useScale,
+  useSelectLetter,
+  useShowBaselines,
+  useUiTransform,
 } from './hooks'
-
-export { CHARSET_PRESETS, MAX_ADDITIONAL_CHARSETS, type GlyphGroup } from './glyphGroups'
-export { addGlyphGroup, applyGlyphGroup, removeGlyphGroup } from './actions/glyphGroupActions'
 
 // Gradient Preset Store
 export {
-  saveGradientPreset,
   deleteGradientPreset,
+  saveGradientPreset,
 } from './stores/gradientPresetStore'
 
 // ============================================================================
@@ -116,25 +117,25 @@ export { packStyle } from './actions/packingActions'
 
 // Glyph Actions
 export {
-  setText,
   addImages,
   applyImageGlyphConfig,
-  type ImageGlyphConfig,
+  clearAllImageGlyphs,
   ensureImageGlyphCharacters,
-  removeImage,
   findImageGlyphIndex,
-  setKerning,
+  type ImageGlyphConfig,
+  removeImage,
   setGlyphAdjustMetric,
   setImageGlyphAdjustMetric,
-  clearAllImageGlyphs,
+  setKerning,
+  setText,
 } from './actions/glyphActions'
 
 // Project Actions
 export {
-  initializeProject,
-  setupAutoRunListeners,
   cleanupListeners,
   getExportProjectData,
+  initializeProject,
+  setupAutoRunListeners,
 } from './actions/projectActions'
 
 // ============================================================================

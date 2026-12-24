@@ -5,10 +5,10 @@ import {
   type getFontGlyphs,
   type GlyphRenderConfig,
 } from '@snowb/font-renderer'
-
 import { characterChunks, prepareFont } from 'src/workers/fontChunks'
-import { measurements } from 'src/workers/glyphReuse'
 import { runFontJob } from 'src/workers/fontPool'
+import { measurements } from 'src/workers/glyphReuse'
+
 import type { GlyphGroup } from '../glyphGroups'
 import {
   batchUpdateGlyphInfo,

@@ -9,6 +9,13 @@
  * - Background color
  */
 import { batch, observable, opaqueObject } from '@legendapp/state'
+import { FontCache } from '@snowb/browser-core'
+import { type AdaptedFont, createAdaptedFont } from '@snowb/font-core'
+import {
+  getFontBaselinesFromCanvas,
+  getFontBaselinesFromMetrics,
+} from '@snowb/font-core'
+import { base64ToArrayBuffer } from 'src/file/conversion/bufferUtils'
 import {
   type FillData,
   FillType,
@@ -20,13 +27,7 @@ import {
   type StrokeData,
 } from 'src/types/style'
 import type { VariationAxis, VariationInstance } from 'src/types/variableFont'
-import { base64ToArrayBuffer } from 'src/file/conversion/bufferUtils'
-import { createAdaptedFont, type AdaptedFont } from '@snowb/font-core'
-import {
-  getFontBaselinesFromCanvas,
-  getFontBaselinesFromMetrics,
-} from '@snowb/font-core'
-import { FontCache } from '@snowb/browser-core'
+
 import { DEFAULT_FONT_SIZE, MAX_FONT_SIZE, MIN_FONT_SIZE } from '../fontSizeLimits'
 
 import { createFillSetters, resetPatternImages } from './styleSetterFactory'
@@ -35,19 +36,19 @@ import { createFillSetters, resetPatternImages } from './styleSetterFactory'
 // Re-export shared types for backward compatibility
 // ============================================================================
 
+export type { GradientColor } from 'src/types/style'
 export {
-  FillType,
-  GradientType,
   type FillData,
+  FillType,
   type GradientData,
   type GradientPaletteItem,
+  GradientType,
   type MetricData,
   type PatternTextureData,
   type Repetition,
   type ShadowData,
   type StrokeData,
 } from 'src/types/style'
-export type { GradientColor } from 'src/types/style'
 export type { VariationAxis, VariationInstance } from 'src/types/variableFont'
 
 // ============================================================================

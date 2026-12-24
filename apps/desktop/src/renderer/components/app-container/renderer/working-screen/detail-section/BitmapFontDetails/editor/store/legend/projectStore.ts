@@ -5,6 +5,7 @@
  * For glyph-specific state, use glyphStore.ts instead.
  */
 import { batch, observable } from '@legendapp/state'
+
 import type { GlyphGroup } from './glyphGroups'
 
 // ============================================================================

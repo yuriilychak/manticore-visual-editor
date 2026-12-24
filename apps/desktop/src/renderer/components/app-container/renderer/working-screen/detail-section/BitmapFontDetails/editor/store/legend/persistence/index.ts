@@ -14,7 +14,7 @@ export { serializeProject } from './serialize'
 
 // Deserialization
 export {
+  type DecodedProject,
   deserializeProject,
   initializeImageGlyphSources,
-  type DecodedProject,
 } from './deserialize'
