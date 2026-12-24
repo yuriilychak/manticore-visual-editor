@@ -102,7 +102,7 @@ test('saved layer bytes and effect order survive a project file round trip', asy
       cache,
       {
         atlases: [atlas as unknown as OffscreenCanvas],
-        textPreviews: [new Map([['A', binary]])],
+        textBinaries: [['A', binary]],
         atlasNames: ['Latin'],
         atlasPixels: [new Uint8Array(atlas.pixels)]
       },

@@ -162,6 +162,8 @@ test.each([true, false])(
     }).toMatchSnapshot();
     const cache = captureGlyphLayerCache(family, sizes);
     await capturePackedAtlasCache(cache, family, project, groups, baked);
+    expect(cache.textBinaries).toBe(family.textBinaries);
+    expect(cache.imageBinaries).toBe(family.imageBinaries);
     const partial = await getSharedFontFamily({ ...project, name: 'Partial' }, sizes, groups, {
       atlases: family.atlases,
       pages: new Set([0])
@@ -181,7 +183,7 @@ test.each([true, false])(
     const restored = decodeProject(encodeProject({ extensions: { glyphLayerCache: cache } }).buffer as ArrayBuffer)
       .extensions!.glyphLayerCache!;
     expect(restored.imageBinaries?.map(([letter]) => letter)).toEqual(['★']);
-    expect(restored.textBinaries?.map(([letter]) => letter)).toEqual(['A']);
+    expect(restored.textBinaries?.map(([letter]) => letter)).toEqual([' ', 'A']);
     expect(restored.sprites).toBeUndefined();
     expect(restored.kerningBinary?.slice(0, 4)).toEqual(new Uint8Array([77, 75, 82, 78]));
     expect(restored.metricBinary?.slice(0, 4)).toEqual(new Uint8Array([77, 77, 69, 84]));

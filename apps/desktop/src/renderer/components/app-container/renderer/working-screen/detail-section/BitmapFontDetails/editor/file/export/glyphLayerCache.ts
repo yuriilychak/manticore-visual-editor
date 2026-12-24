@@ -11,8 +11,7 @@ import {
   decodeMetricDirectory,
   encodeKerningDirectory,
   encodeMetricDirectory,
-  isValidGlyphBinary,
-  joinPreviewLevels
+  isValidGlyphBinary
 } from '@snowb/export-core/compositor-wasm';
 
 import { getAtlasNames, getAtlasPageByLetter, type GlyphGroup } from '../../store/legend/glyphGroups';
@@ -79,22 +78,6 @@ function fontDirectory(cache: StoredGlyphLayerCache, base: ExportProjectData, gr
   });
 }
 
-async function collectBinaries(
-  previews: Map<string, Uint8Array>[] | undefined,
-  saved: Array<[string, Uint8Array]> | undefined,
-  levelCount: number
-): Promise<Array<[string, Uint8Array]>> {
-  if (!previews) return saved ?? [];
-  const binaries: Array<[string, Uint8Array]> = [];
-  if (!levelCount || previews.length !== levelCount) return binaries;
-  for (const letter of previews[0].keys()) {
-    const levels = previews.map((level) => level.get(letter));
-    if (levels.every((binary): binary is Uint8Array => binary !== undefined))
-      binaries.push([letter, await joinPreviewLevels(letter, levels)]);
-  }
-  return binaries;
-}
-
 export async function capturePackedAtlasCache(
   cache: StoredGlyphLayerCache,
   family: {
@@ -103,8 +86,6 @@ export async function capturePackedAtlasCache(
     atlasPixels: Uint8Array[];
     levels?: ExportProjectData[];
     kerningByFirst?: Parameters<typeof encodeKerningDirectory>[0];
-    imagePreviews?: Map<string, Uint8Array>[];
-    textPreviews?: Map<string, Uint8Array>[];
     imageBinaries?: Array<[string, Uint8Array]>;
     textBinaries?: Array<[string, Uint8Array]>;
   },
@@ -112,8 +93,8 @@ export async function capturePackedAtlasCache(
   groups: GlyphGroup[],
   baked: boolean
 ): Promise<void> {
-  cache.imageBinaries = await collectBinaries(family.imagePreviews, family.imageBinaries, cache.levels.length);
-  cache.textBinaries = await collectBinaries(family.textPreviews, family.textBinaries, cache.levels.length);
+  cache.imageBinaries = family.imageBinaries ?? [];
+  cache.textBinaries = family.textBinaries ?? [];
   if (family.levels?.every((level) => level.runtimeMetrics))
     cache.metricBinary = await encodeMetricDirectory(family.levels);
   if (family.kerningByFirst)
