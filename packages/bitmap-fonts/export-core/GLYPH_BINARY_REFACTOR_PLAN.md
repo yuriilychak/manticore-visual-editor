@@ -403,8 +403,7 @@ These are individual smoke runs. Startup includes editor initialization. Rebuild
 ### 11. Performance
 
 - [x] Prioritize interactive frames over queued work, redistribute waiting jobs and transfer fresh image inputs.
-
-- [ ] Measure larger workloads, worker scheduling and transfers. Tune CPU parallelism based on measurements and assess SIMD.
+- [x] Measure larger workloads, worker scheduling and transfers. Tune CPU parallelism based on measurements and assess SIMD.
 
 #### Worker profiles after incremental regeneration
 
@@ -420,9 +419,20 @@ Each run used Ubuntu Sans at 36 px, a 384-character grid and 128 characters for 
 
 These are individual local runs. Cold text includes registration for the first weight. The small edit and kerning cases show no consistent benefit from extra slots. Keep hardware concurrency minus one, capped at four. Larger independent text batches benefit from idle slots taking queued work. Kerning jobs retain the full target alphabet but subdivide left-side ranges to let queued frames run between jobs.
 
+#### Rust preview measurements
+
+Run `node --import tsx packages/bitmap-fonts/export-core/scripts/profilePreview.mts` after building the release WASM. The optional first argument selects a different WASM file. The synthetic test draws 96 copies of a 64 × 64 RGBA glyph, warms up four times, then reports the median of eleven frames. The table gives the median of three runs in separate Node processes per build. It excludes UI, worker messaging and uploads.
+
+| Scale | Before | Optimized release | Optimized with SIMD disabled |
+| --- | ---: | ---: | ---: |
+| 1×, pixel aligned | 31.40 ms | 4.98 ms | 5.06 ms |
+| 1.25× | 57.19 ms | 46.16 ms | 46.82 ms |
+
+The SHA-256 frame hash matched across all nine runs at each scale. Native-size aligned quads bypass bilinear filtering. Scaled and fractional quads reuse horizontal filter weights across rows. Keep the existing SIMD-enabled release build. This workload shows little difference from automatically generated scalar code. Large fractional frames remain above a 16.7 ms frame budget. A future optimization should profile blending and sampling separately.
+
 ## Resume here
 
-Next, benchmark the aligned and fractional preview paths against scalar and SIMD-enabled builds.
+Steps 7–11 are complete. The v3 save format and MBF1 outputs remain unchanged. Further performance work can target cold fontkit pair extraction and large fractional preview frames using the recorded baselines.
 
 `9f633b8` implements preview rasterization. `428b93d` retains immutable MATL and straight RGBA pages in WASM and reuses request/output storage. PRV1 has a 48-byte header with magic, level, width and height (u32), scale, left, top and vertical shift (f64). Each ordered item contains a Unicode scalar (u32) and x and y (f64). Numbers are little endian. The renderer clips quads, applies ordered tints and source-over blending, and filters premultiplied colors before returning straight RGBA. Limits include 512 MiB of retained source bytes, 16,777,216 frame pixels and 32,767 pixels per axis. Check memory when several workers retain large assets.
 
@@ -447,6 +457,8 @@ Test Project 4 uses MBFP and glyph cache v3. The external project revisions are 
 - `encode_atlas_png_packed` takes packed RGBA dimensions and bytes and returns a PNG. Runtime MBF1 bytes and the MBFP container version are unchanged.
 
 ### Verification log
+
+- 2026-12-24 — The optimized preview passed 95 native tests, release bridge smoke, runtime parity, live export, Electron round trips, Rust formatting and all 110 focused desktop tests. Full desktop Jest passed 189 of 216 tests with the same 27 failures in seven suites as before step 7.
 
 - 2026-12-24 — Electron and all 110 focused tests passed at this checkpoint. The smoke harness checked one and four slots, including cold and repeated text and kerning. Interactive requests preserve source ordering. Idle workers may take independent jobs. Newly captured image buffers transfer to workers. Type checking and focused lint passed.
 

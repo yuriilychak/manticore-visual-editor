@@ -80,10 +80,48 @@ impl Frame<'_> {
             .budget
             .checked_sub((right - first_x) * (bottom - first_y))
             .ok_or("preview overdraw limit")?;
+        // Native-size pixel-aligned quads have one contributing texel. Clip
+        // first so a negative origin advances the source by the same amount.
+        if self.scale == 1.0 && left.fract() == 0.0 && top.fract() == 0.0 {
+            let width = (right - first_x) * 4;
+            let source_x = sx + (first_x as f64 - left) as usize;
+            for py in first_y..bottom {
+                let start = ((sy + (py as f64 - top) as usize) * page.width + source_x) * 4;
+                let output = (py * self.width + first_x) * 4;
+                let dst = &mut self.pixels[output..output + width];
+                for (pixel, target) in page.pixels[start..start + width]
+                    .chunks_exact(4)
+                    .zip(dst.chunks_exact_mut(4))
+                {
+                    let alpha = pixel[3];
+                    if alpha == 0 {
+                        continue;
+                    }
+                    if tint.is_none() && (target[3] == 0 || alpha == 255) {
+                        target.copy_from_slice(pixel);
+                    } else {
+                        let a = alpha as f32;
+                        over(
+                            target,
+                            [
+                                pixel[0] as f32 * a,
+                                pixel[1] as f32 * a,
+                                pixel[2] as f32 * a,
+                                a,
+                            ],
+                            tint,
+                        );
+                    }
+                }
+            }
+            return Ok(());
+        }
+        let columns: Vec<_> = (first_x..right)
+            .map(|px| axis(px, left, w, self.scale))
+            .collect();
         for py in first_y..bottom {
             let (y0, y1, fy, cy) = axis(py, top, h, self.scale);
-            for px in first_x..right {
-                let (x0, x1, fx, cx) = axis(px, left, w, self.scale);
+            for (px, &(x0, x1, fx, cx)) in (first_x..right).zip(&columns) {
                 let mut src = [0f32; 4];
                 for (row, wy) in [(y0, 1.0 - fy), (y1, fy)] {
                     for (col, wx) in [(x0, 1.0 - fx), (x1, fx)] {
@@ -258,6 +296,20 @@ mod tests {
             vec![255, 0, 0, 255, 0, 255, 0, 0, 0, 0, 255, 255],
             request,
         )
+    }
+
+    #[test]
+    fn aligned_clip_and_blend_preserve_straight_alpha() {
+        let (dir, mut pixels, mut request) = fixture();
+        pixels[7] = 128;
+        request[52..60].copy_from_slice(&(-1f64).to_le_bytes());
+        let mut out = [0; 16];
+        render(&dir, &pixels, &request, &mut out).unwrap();
+        assert_eq!(&out[..4], [0, 255, 0, 128]);
+        assert_eq!(&out[4..], [0; 12]);
+        request.extend_from_within(48..);
+        render(&dir, &pixels, &request, &mut out).unwrap();
+        assert_eq!(&out[..4], [0, 255, 0, 192]);
     }
 
     #[test]
