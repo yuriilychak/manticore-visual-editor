@@ -659,6 +659,10 @@ export async function createPreviewRenderer(directory: Uint8Array, pages: readon
   let capacity = 0;
   let disposed = false;
   return {
+    // Owned scratch bytes exclude the atlas and free space in WASM linear memory.
+    get scratchByteLength() {
+      return disposed ? 0 : capacity;
+    },
     dispose() {
       if (disposed) return;
       disposed = true;
@@ -676,7 +680,10 @@ export async function createPreviewRenderer(directory: Uint8Array, pages: readon
       const inputLength = 48 + layout.list.length * 20;
       const outputLength = width * height * 4;
       const needed = inputLength + outputLength;
-      if (needed > capacity) {
+      // Preserve fast reuse during typing and small zoom changes. A large
+      // zoom-out can otherwise pin a full 64 MiB frame until the next atlas.
+      const oversized = capacity >= 8 * 1024 * 1024 && needed <= capacity / 4;
+      if (needed > capacity || oversized) {
         if (capacity) wasm.dealloc(scratch, capacity);
         capacity = 0;
         scratch = wasm.alloc(needed);

@@ -465,11 +465,21 @@ Keep the worker pool, scheduling and SIMD paths. Compare fresh release instances
 - [x] Stream shadow convolution and write directly into caller buffers.
 - [x] Compose baked crops directly from borrowed glyph pixels.
 - [x] Write composite pages into the final output allocation.
-- [ ] Release oversized preview scratch space after zooming out.
+- [x] Release oversized preview scratch space after zooming out.
+
+Run `node --import tsx packages/bitmap-fonts/export-core/scripts/profileMemory.mts` after the release build. Pass an older module path to repeat the baseline. Each fixture gets a fresh WASM instance and checks a SHA-256 digest from 98e0665. Times are medians of five calls after two warmups. They exclude fixture preparation and worker messaging.
+
+| Fixture | Before | After | Reduction |
+| --- | ---: | ---: | ---: |
+| 1024 × 1024 composite shadow, blur 5 | 22.19 MiB | 9.69 MiB | 56% |
+| Baked crops, 49 glyphs at 245 × 245 | 51.06 MiB | 39.81 MiB | 22% |
+| Composite page, same glyphs | 67.63 MiB | 51.56 MiB | 24% |
+
+Only the first worker retains the preview atlas. Fontkit views the same registered source bytes used by the kerning bridge inside each worker. The modal still closes the pool on unmount. Returning scratch space to the allocator makes it reusable within that worker without shrinking the existing WebAssembly.Memory buffer.
 
 ## Resume here
 
-Next, return oversized scratch allocations to the WASM heap when previews shrink.
+Steps 7–14 are complete. The pool size, scheduler, SIMD paths and file formats are unchanged.
 
 `9f633b8` implements preview rasterization. `428b93d` retains immutable MATL and straight RGBA pages in WASM and reuses request/output storage. PRV1 has a 48-byte header with magic, level, width and height (u32), scale, left, top and vertical shift (f64). Each ordered item contains a Unicode scalar (u32) and x and y (f64). Numbers are little endian. The renderer clips quads, applies ordered tints and source-over blending, and filters premultiplied colors before returning straight RGBA. Limits include 512 MiB of retained source bytes, 16,777,216 frame pixels and 32,767 pixels per axis. Check memory when several workers retain large assets.
 
@@ -494,6 +504,8 @@ Test Project 4 uses MBFP and glyph cache v3. The external project revisions are 
 - `encode_atlas_png_packed` takes packed RGBA dimensions and bytes and returns a PNG. Runtime MBF1 bytes and the MBFP container version are unchanged.
 
 ### Verification log
+
+- 2026-12-24 — 14.4 — Reallocate preview scratch after a reduction to at most one quarter of a buffer of at least 8 MiB. A 2048 × 1024 test kept the allocation at 1536 × 1024, then dropped to 124 bytes at 4 × 1 and zero on disposal. The original frame matched. All 98 native tests, release bridge, runtime parity, live export, profile checks and desktop typecheck passed. Electron rebuilt 00267 and 00270 in memory and matched all eight restored export files.
 
 - 2026-12-24 — 14.3 — Reserve CPA1 metadata and page dimensions ahead of final RGBA storage. The 49-glyph composite fixture fell from 67.63 to 51.56 MiB and from 9.85 to 6.90 ms. Full output hashes, all 98 native tests, bridge smoke, runtime parity and live export passed.
 

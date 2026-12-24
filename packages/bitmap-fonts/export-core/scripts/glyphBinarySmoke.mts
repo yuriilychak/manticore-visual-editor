@@ -172,7 +172,17 @@ assert.throws(()=>renderer.render({...frameRequest,level:1}),RangeError);
 assert.throws(()=>renderer.render({...frameRequest,scale:NaN}),RangeError);
 assert.throws(()=>renderer.render({...frameRequest,layout:{...frameRequest.layout,width:40000}}),RangeError);
 assert.deepEqual([...redPage],[255,0,0,255]);
+// A zoom-out frees large scratch buffers without clearing the retained source.
+const zoomed = { ...frameRequest.layout, width: 2048, height: 1024 };
+renderer.render({ ...frameRequest, layout: zoomed });
+const peakScratch = renderer.scratchByteLength;
+assert.ok(peakScratch >= 8 * 1024 * 1024);
+renderer.render({ ...frameRequest, layout: { ...zoomed, width: 1536 } });
+assert.equal(renderer.scratchByteLength, peakScratch);
+assert.deepEqual(renderer.render(frameRequest), firstFrame);
+assert.equal(renderer.scratchByteLength, 48 + frameRequest.layout.list.length * 20 + firstFrame.pixels.length);
 renderer.dispose();
+assert.equal(renderer.scratchByteLength, 0);
 renderer.dispose();
 assert.throws(()=>renderer.render(frameRequest),/closed/);
 const directory = await buildEditorFontBinary(directorySettings);
