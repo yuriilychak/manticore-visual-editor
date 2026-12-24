@@ -552,14 +552,7 @@ fn gradient_layers(
 pub(crate) fn validate_outline_paint(paint: &[u8]) -> Result<(), &'static str> {
     match paint.split_first() {
         Some((1, payload)) => {
-            let gradient = parse_gradient_command(payload)?.ok_or("missing outline gradient")?;
-            if gradient
-                .stops
-                .windows(2)
-                .any(|pair| pair[0].offset >= pair[1].offset)
-            {
-                return Err("invalid outline gradient offsets");
-            }
+            parse_gradient_command(payload)?.ok_or("missing outline gradient")?;
         }
         Some((2, payload)) => {
             crate::glyph_binary::validate_pattern(payload)?;
@@ -845,13 +838,6 @@ fn rebuild_level(
 ) -> Result<Vec<u8>, &'static str> {
     if outline.is_some_and(|settings| !valid_outline(settings.width))
         || shadow.is_some_and(|settings| !valid_shadow(settings))
-        || gradient.as_ref().is_some_and(|settings| {
-            settings.image_overlay
-                && settings
-                    .stops
-                    .windows(2)
-                    .any(|pair| pair[0].offset >= pair[1].offset)
-        })
     {
         return Err("invalid glyph effect settings");
     }

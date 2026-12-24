@@ -68,7 +68,8 @@ fn ramp(offsets: &[f32], index: usize, base: usize, position: f32) -> f32 {
             0.0
         }
     };
-    if position <= offsets[0] {
+    // At a hard edge the last stop at this position takes effect.
+    if position < offsets[0] {
         return value(0);
     }
     for stop in 1..offsets.len() {

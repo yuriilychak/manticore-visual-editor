@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { createCanvas } from '@napi-rs/canvas';
 import { createAdaptedFont, pathDoSharp } from '@snowb/font-core';
 import { getFontGlyphs } from '@snowb/font-renderer';
-import { fillOutlineInterior } from '../../../../apps/desktop/src/renderer/components/app-container/renderer/working-screen/detail-section/BitmapFontDetails/editor/file/export/fillOutlineInterior.ts';
+import { fillOutlineInterior } from '../../../../apps/desktop/src/renderer/components/app-container/renderer/working-screen/detail-section/BitmapFontDetails/editor/file/export/__tests__/legacyFillOutlineInterior.ts';
 
 // Characterize the editor's vector text stroke against a filled GBRQ raster outline.
 // The font can be replaced with MANTICORE_SMOKE_FONT for another local fixture.

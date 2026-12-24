@@ -247,6 +247,35 @@ assert.deepEqual(
     color: new Uint8Array([0, 0, 0, 255])
   })
 );
+for (const offset of [0, 0.5, 1]) {
+  const canvas = createCanvas(5, 1);
+  const ctx = canvas.getContext('2d');
+  const paint = ctx.createLinearGradient(0, 0, 5, 0);
+  paint.addColorStop(offset, 'red');
+  paint.addColorStop(offset, 'blue');
+  ctx.fillStyle = paint;
+  ctx.fillRect(0, 0, 5, 1);
+  const expected = new Uint8Array(ctx.getImageData(0, 0, 5, 1).data);
+  const basic = packGlyphPixels({ width: 5, height: 1, pixels: new Uint8Array(20).fill(255) });
+  const gradient = {
+    kind: 0 as const,
+    angle: 0,
+    stops: [
+      { offset, color: new Uint8Array([255, 0, 0, 255]) },
+      { offset, color: new Uint8Array([0, 0, 255, 255]) }
+    ]
+  };
+  const overlay = await createGlyphFromSettings({ glyphId: 65, basic, gradient: { ...gradient, imageOverlay: true } });
+  assert.deepEqual(unpackGlyphPixels((await getBakedGlyphPreview(overlay)).pixels).pixels, expected);
+  const stroke = await createCompositeGlyphFromSettings(65, [{
+    basic,
+    gradient,
+    outline: { width: 1, color: new Uint8Array(4), gradient },
+    textStroke: { fillTrimLeft: 0, fillTrimTop: 0, trimOffsetLeft: 0, trimOffsetTop: 0, pixels: basic }
+  }], 'textMask');
+  assert.deepEqual(unpackGlyphPixels((await getCompositeGlyphOutlineDescriptor(stroke, 0)).pixels).pixels, expected);
+}
+
 const builtGradient = await createGlyphFromSettings({
   glyphId: 65,
   basic: raster,
@@ -2007,7 +2036,7 @@ globalThis.OffscreenCanvas = class {
   }
 } as typeof OffscreenCanvas;
 const { fillOutlineInterior } =
-  await import('../../../../apps/desktop/src/renderer/components/app-container/renderer/working-screen/detail-section/BitmapFontDetails/editor/file/export/fillOutlineInterior.ts');
+  await import('../../../../apps/desktop/src/renderer/components/app-container/renderer/working-screen/detail-section/BitmapFontDetails/editor/file/export/__tests__/legacyFillOutlineInterior.ts');
 const compositeParityResults: string[] = [];
 for (const mip of [
   { size: 1, outline: 0.5, blur: 0.5, offset: 1 },

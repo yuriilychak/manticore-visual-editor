@@ -206,8 +206,7 @@ async function buildTextStack(
   if (textStroke) {
     const stroke = config.stroke!;
     const gradient = stroke.type === 1 ? gradientSettings(stroke, false) : undefined;
-    if (gradient === null || gradient?.stops.some((stop, i) => i > 0 && stop.offset === gradient.stops[i - 1].offset))
-      return null;
+    if (gradient === null) return null;
     outline = {
       width: stroke.width,
       color: stroke.type === 0 ? tintBytes(stroke.color) : new Uint8Array(4),

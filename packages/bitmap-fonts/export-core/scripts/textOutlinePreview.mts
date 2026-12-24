@@ -2,7 +2,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { createCanvas } from '@napi-rs/canvas';
 import { createAdaptedFont, pathDoSharp } from '@snowb/font-core';
 import { getFontGlyphs } from '@snowb/font-renderer';
-import { fillOutlineInterior } from '../../../../apps/desktop/src/renderer/components/app-container/renderer/working-screen/detail-section/BitmapFontDetails/editor/file/export/fillOutlineInterior.ts';
+import { fillOutlineInterior } from '../../../../apps/desktop/src/renderer/components/app-container/renderer/working-screen/detail-section/BitmapFontDetails/editor/file/export/__tests__/legacyFillOutlineInterior.ts';
 
 globalThis.OffscreenCanvas = createCanvas as unknown as typeof OffscreenCanvas;
 globalThis.fetch = (async (input: RequestInfo | URL) => {

@@ -586,50 +586,7 @@ test('three-stop opaque radial image gradient uses Rust with its stop offsets', 
   });
 });
 
-test('duplicate gradient offsets stay on the canvas path', async () => {
-  const drawImage = jest.fn();
-  const addColorStop = jest.fn();
-  class FakeCanvas {
-    constructor(
-      readonly width: number,
-      readonly height: number
-    ) {}
-    getContext() {
-      return {
-        drawImage,
-        createLinearGradient: () => ({ addColorStop }),
-        fillRect: jest.fn(),
-        save: jest.fn(),
-        restore: jest.fn()
-      };
-    }
-  }
-  Object.defineProperty(globalThis, 'OffscreenCanvas', { configurable: true, value: FakeCanvas });
-  const style = {
-    fill: {
-      type: 1,
-      gradient: {
-        type: 0,
-        angle: 0,
-        palette: [
-          { offset: 0, color: '#ff000080' },
-          { offset: 0, color: '#0000ffff' }
-        ]
-      }
-    }
-  } as StyleData;
-
-  await renderImageGlyphEffects(new FakeCanvas(2, 2) as unknown as OffscreenCanvas, IMAGE_FILL, style, 1, {
-    fill: {} as ImageBitmap,
-    stroke: null
-  });
-
-  expect(createGlyphFromSettings).not.toHaveBeenCalled();
-  expect(addColorStop).toHaveBeenCalledTimes(2);
-  expect(drawImage).toHaveBeenCalled();
-});
-
-test('translucent gradient stops use Rust', async () => {
+test.each([0, 1])('translucent gradient stops ending at %i use Rust', async (offset) => {
   class FakeCanvas {
     constructor(
       readonly width: number,
@@ -658,7 +615,7 @@ test('translucent gradient stops use Rust', async () => {
         angle: 0,
         palette: [
           { offset: 0, color: '#ff000080' },
-          { offset: 1, color: '#0000ffff' }
+          { offset, color: '#0000ffff' }
         ]
       }
     }
@@ -675,7 +632,7 @@ test('translucent gradient stops use Rust', async () => {
       imageOverlay: true,
       stops: [
         { offset: 0, color: new Uint8Array([255, 0, 0, 128]) },
-        { offset: 1, color: new Uint8Array([0, 0, 255, 255]) }
+        { offset, color: new Uint8Array([0, 0, 255, 255]) }
       ]
     }
   });

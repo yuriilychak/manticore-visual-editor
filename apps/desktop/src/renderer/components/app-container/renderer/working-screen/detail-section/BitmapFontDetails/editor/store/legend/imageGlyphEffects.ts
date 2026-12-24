@@ -91,7 +91,7 @@ function imageFillSettings(fill: StyleData['fill'] | StyleData['stroke'], patter
     : fill.gradient
   if ((type !== 0 && type !== 1) || !Number.isFinite(angle) || !palette.length || palette.length > 16 ||
       palette.some((stop, index) => !Number.isFinite(stop.offset) || stop.offset < 0 || stop.offset > 1 ||
-        (index > 0 && stop.offset <= palette[index - 1].offset))) return null
+        (index > 0 && stop.offset < palette[index - 1].offset))) return null
   return { gradient: { kind: type, angle, ...(target === 'fill' ? { imageOverlay: true } : {}),
     stops: palette.map(({ offset, color }) => ({ offset, color: tintBytes(color) })) } }
 }
