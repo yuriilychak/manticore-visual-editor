@@ -2,13 +2,15 @@ import { expect, jest, test } from '@jest/globals';
 import { createCanvas } from '@napi-rs/canvas';
 import { CompositeGlyphEffect, type ExportGlyphData, type ExportProjectData } from '@snowb/export-core';
 import {
+  encodeTextOutlineRequest,
   getCompositeGlyphGradientLayer,
   getCompositeGlyphLayer,
-  gradientGlyphPixels
+  gradientGlyphPixels,
+  rasterizeTextOutline
 } from '@snowb/export-core/compositor-wasm';
 import { createCompositeGlyphFromSettings } from '@snowb/export-core/glyph-build-request';
 import { packGlyphPixels } from '@snowb/export-core/packed-glyph-pixels';
-import { getFontGlyphs } from '@snowb/font-renderer';
+import { getFontGlyphs, resolveGlyphFont } from '@snowb/font-renderer';
 import { TextDecoder, TextEncoder } from 'node:util';
 
 import { legacyGlyphBake } from '../BitmapFontDetails/editor/file/export/__tests__/legacyGlyphBake';
@@ -33,7 +35,7 @@ jest.mock('../BitmapFontDetails/editor/store/legend/actions/packingActions', () 
   createStyleConfig: jest.fn(),
   toGlyphRenderConfig: jest.fn()
 }));
-jest.mock('@snowb/font-renderer', () => ({ getFontGlyphs: jest.fn() }));
+jest.mock('@snowb/font-renderer', () => ({ getFontGlyphs: jest.fn(), resolveGlyphFont: jest.fn() }));
 jest.mock('../BitmapFontDetails/editor/file/export/bakeGlyphComposites', () => ({ bakeGlyphComposites: jest.fn() }));
 jest.mock('@snowb/export-core/compositor-wasm', () => {
   const unpackGlyphPixels = (packed: Uint8Array) => ({
@@ -48,6 +50,8 @@ jest.mock('@snowb/export-core/compositor-wasm', () => {
     return packed;
   };
   return {
+    encodeTextOutlineRequest: jest.fn(() => new Uint8Array([71, 80, 84, 72])),
+    rasterizeTextOutline: jest.fn(),
     getCompositeGlyphLayer: jest.fn(),
     getCompositeGlyphGradientLayer: jest.fn(),
     createBasicGlyphBinaries: jest.fn(async (items: Array<{ glyphId: number; raster: Uint8Array }>) => items),
@@ -762,4 +766,77 @@ test('text outline keeps a filled interior and draws before the fill', async () 
     result.atlas.getContext('2d') as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D
   ).getImageData(outline.x + 3, outline.y + 3, 1, 1).data;
   expect(pixel).toEqual(new Uint8ClampedArray([255, 255, 255, 255]));
+});
+
+test('adapted text outline uses the Rust path mask at the rendered stroke origin', async () => {
+  const { buildCompositAtlases } = await import('../BitmapFontDetails/editor/file/export/buildCompositAtlases');
+  jest.mocked(getGlyphList).mockReturnValue([]);
+  jest.mocked(createStyleConfig).mockReturnValue({} as never);
+  jest.mocked(toGlyphRenderConfig).mockReturnValue({
+    font: { fonts: [], size: 72, sharp: 0 },
+    fill: { type: 0, color: '#f00' },
+    stroke: { type: 0, color: '#00f', width: 4.5, strokeType: 0, lineCap: 'round', lineJoin: 'round' }
+  } as never);
+  jest.mocked(resolveGlyphFont).mockReturnValueOnce({
+    ascender: 800,
+    unitsPerEm: 1000,
+    charToGlyph: () => ({
+      getPath: () => ({
+        commands: [
+          { type: 'M', x: 0, y: 0 },
+          { type: 'L', x: 1, y: 1 }
+        ]
+      })
+    })
+  } as never);
+  jest.mocked(getFontGlyphs).mockImplementation(
+    (_, config) =>
+      ({
+        canvas: whiteMask(6) as never,
+        glyphs: new Map([
+          [
+            'A',
+            {
+              letter: 'A',
+              width: 6,
+              height: 6,
+              canvasX: 0,
+              canvasY: 0,
+              trimOffsetLeft: config.stroke ? -2 : -7,
+              trimOffsetTop: config.stroke ? -3 : -8
+            }
+          ]
+        ])
+      }) as never
+  );
+  const pixels = new Uint8Array(6 * 6 * 4);
+  pixels.set([255, 255, 255, 77], 0);
+  jest.mocked(rasterizeTextOutline).mockResolvedValueOnce(packGlyphPixels({ width: 6, height: 6, pixels }));
+  const level = {
+    outputFont: { size: 72, lineHeight: 90 },
+    style: { font: { size: 72 } },
+    layout: { page: 1, padding: 0, spacing: 1 },
+    glyphList: [{ letter: 'A', width: 6, height: 6, trimOffsetLeft: 0, trimOffsetTop: 0 }],
+    packCanvases: []
+  } as unknown as ExportProjectData;
+  const result = await buildCompositAtlases([level], [createGlyphGroup('Latin', 'A')], 72);
+  expect(encodeTextOutlineRequest).toHaveBeenCalledWith(
+    expect.objectContaining({
+      width: 6,
+      height: 6,
+      strokeWidth: 4.5,
+      translateX: -2,
+      translateY: -3,
+      lineCap: 'round',
+      lineJoin: 'round'
+    })
+  );
+  expect(rasterizeTextOutline).toHaveBeenCalledWith(new Uint8Array([71, 80, 84, 72]));
+  const stroke = glyphLayers(result.levels[0].glyphList[0]).find(
+    (layer) => layer.effect === CompositeGlyphEffect.Stroke
+  )!;
+  const pixel = (
+    result.atlas.getContext('2d') as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D
+  ).getImageData(stroke.x, stroke.y, 1, 1).data;
+  expect(pixel[3]).toBe(77);
 });

@@ -31,7 +31,7 @@ ctx.fillRect(0, 0, canvas.width, canvas.height);
 ctx.fillStyle = '#fff';
 ctx.font = '22px sans-serif';
 ctx.fillText('Canvas current', 120, 35);
-ctx.fillText('Rust vector (best aligned)', 460, 35);
+ctx.fillText('Rust vector (renderer aligned)', 460, 35);
 ctx.fillText('Alpha difference', 835, 35);
 ctx.font = '15px sans-serif';
 ctx.fillStyle = '#aab5c8';
@@ -77,27 +77,17 @@ for (const [row, letter] of letters.entries()) {
   const canvasPreview = tintOutline(old.data);
   const path = font.charToGlyph(letter).getPath(0, Math.ceil((font.ascender * 72) / font.unitsPerEm), 72);
   pathDoSharp(path, 0);
-  const bounds = path.getBoundingBox();
-  let best: { x: number; y: number; score: number; pixels: Uint8Array } | undefined;
-  const padding = Math.ceil(strokeWidth);
-  for (let y = padding - 1; y <= padding + 2; y++)
-    for (let x = padding - 1; x <= padding + 2; x++) {
-      const request = encodeTextOutlineRequest({
-        width: b.width,
-        height: b.height,
-        strokeWidth,
-        lineCap: 'round',
-        lineJoin: 'round',
-        commands: path.commands,
-        translateX: -Math.round(bounds.x1) + x,
-        translateY: -Math.round(bounds.y1) + y
-      });
-      const rendered = unpackGlyphPixels(await rasterizeTextOutline(request));
-      let score = 0;
-      for (let i = 3; i < old.data.length; i += 4) score += Math.abs(old.data[i] - rendered.pixels[i]);
-      if (!best || score < best.score) best = { x, y, score, pixels: rendered.pixels };
-    }
-  const result = best!;
+  const request = encodeTextOutlineRequest({
+    width: b.width,
+    height: b.height,
+    strokeWidth,
+    lineCap: 'round',
+    lineJoin: 'round',
+    commands: path.commands,
+    translateX: b.trimOffsetLeft,
+    translateY: b.trimOffsetTop
+  });
+  const result = unpackGlyphPixels(await rasterizeTextOutline(request));
   const rust = tintOutline(result.pixels);
   const diff = createCanvas(b.width, b.height);
   const diffContext = diff.getContext('2d');
@@ -126,7 +116,7 @@ for (const [row, letter] of letters.entries()) {
   ctx.drawImage(diff, 860, top + 5, b.width * 2, b.height * 2);
   ctx.fillStyle = '#aab5c8';
   ctx.font = '14px sans-serif';
-  ctx.fillText(`max Δ ${max}; ${aboveTwo} pixels >2; offset ${result.x},${result.y}`, 455, top + 143);
+  ctx.fillText(`max Δ ${max}; ${aboveTwo} pixels >2; origin ${b.trimOffsetLeft},${b.trimOffsetTop}`, 455, top + 143);
 }
 const output = process.env.MANTICORE_OUTLINE_PREVIEW ?? '/tmp/text-outline-rust-comparison.png';
 await writeFile(output, await canvas.encode('png'));

@@ -1,12 +1,15 @@
 import { CompositeGlyphEffect, CompositeGlyphLayer, type ExportProjectData } from '@snowb/export-core';
 import {
+  encodeTextOutlineRequest,
   getCompositeGlyphGradientLayer,
   getCompositeGlyphLayer,
-  gradientGlyphPixels
+  gradientGlyphPixels,
+  rasterizeTextOutline
 } from '@snowb/export-core/compositor-wasm';
 import { createCompositeGlyphFromSettings } from '@snowb/export-core/glyph-build-request';
 import { packGlyphPixels, unpackGlyphPixels } from '@snowb/export-core/packed-glyph-pixels';
-import { type FillRenderConfig, getFontGlyphs } from '@snowb/font-renderer';
+import { pathDoSharp } from '@snowb/font-core';
+import { type FillRenderConfig, getFontGlyphs, resolveGlyphFont } from '@snowb/font-renderer';
 import { createStyleConfig, toGlyphRenderConfig } from 'src/store/legend/actions/packingActions';
 import { ATLAS_PADDING } from 'src/store/legend/atlasLimits';
 import { getAtlasNames, getAtlasPageByLetter, type GlyphGroup } from 'src/store/legend/glyphGroups';
@@ -426,6 +429,37 @@ function extractTextMask(letter: string, rendered: ReturnType<typeof getFontGlyp
   return { canvas, trimOffsetLeft: glyph.trimOffsetLeft, trimOffsetTop: glyph.trimOffsetTop };
 }
 
+async function vectorTextOutlineMask(
+  letter: string,
+  config: ReturnType<typeof toGlyphRenderConfig>,
+  stroke: NonNullable<ReturnType<typeof extractTextMask>>
+): Promise<OffscreenCanvas | null> {
+  if (!config.stroke || config.stroke.strokeType !== 0 || config.stroke.width <= 0) return null;
+  const font = resolveGlyphFont(letter, config.font);
+  if (!font) return null;
+  const baseline = Math.ceil((font.ascender * config.font.size) / font.unitsPerEm);
+  const path = font.charToGlyph(letter).getPath(0, baseline, config.font.size);
+  pathDoSharp(path, config.font.sharp);
+  const request = encodeTextOutlineRequest({
+    width: stroke.canvas.width,
+    height: stroke.canvas.height,
+    strokeWidth: config.stroke.width,
+    lineCap: config.stroke.lineCap,
+    lineJoin: config.stroke.lineJoin,
+    commands: path.commands,
+    translateX: stroke.trimOffsetLeft,
+    translateY: stroke.trimOffsetTop
+  });
+  const result = unpackGlyphPixels(await rasterizeTextOutline(request));
+  const canvas = new OffscreenCanvas(result.width, result.height);
+  const context = canvas.getContext('2d');
+  if (!context) throw new Error('Could not draw text outline mask');
+  const image = context.createImageData(result.width, result.height);
+  image.data.set(result.pixels);
+  context.putImageData(image, 0, 0);
+  return canvas;
+}
+
 export async function buildCompositAtlases(
   levels: ExportProjectData[],
   groups: GlyphGroup[],
@@ -474,6 +508,7 @@ export async function buildCompositAtlases(
       let fillY = 0;
       let strokeX = 0;
       let strokeY = 0;
+      let vectorOutline = false;
       let imageLayer: CompositeGlyphLayer | null = null;
       if (image?.rawSource) {
         const source = await scaleImageBicubic(image.rawSource, image.scale * scale);
@@ -538,14 +573,17 @@ export async function buildCompositAtlases(
         if (rendered.stroke) {
           const stroke = extractTextMask(glyph.letter, rendered.stroke);
           if (stroke) {
-            strokeMask = stroke.canvas;
+            const vectorMask = await vectorTextOutlineMask(glyph.letter, config, stroke);
+            vectorOutline = vectorMask !== null;
+            strokeMask = vectorMask ?? stroke.canvas;
             strokeX = glyph.trimOffsetLeft - stroke.trimOffsetLeft;
             strokeY = glyph.trimOffsetTop - stroke.trimOffsetTop;
           }
         }
       }
       if (!fillMask) continue;
-      if (strokeMask && !image) fillOutlineInterior(strokeMask, fillMask, fillX - strokeX, fillY - strokeY);
+      if (strokeMask && !image && !vectorOutline)
+        fillOutlineInterior(strokeMask, fillMask, fillX - strokeX, fillY - strokeY);
       const effects = glyphEffects[levelIndex][glyphIndex];
       const shadow = image ? imageStyle.shadow : config.shadow;
       if (shadow && (!image || image.effectFlags & IMAGE_SHADOW)) {

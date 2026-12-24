@@ -208,6 +208,42 @@ export function glyphStartPosition(
   return { startX, startY }
 }
 
+/** Selects the same adapted outline used by the canvas glyph renderer. */
+export function resolveGlyphFont(
+  letter: string,
+  font: FontConfig,
+): AdaptedFont | undefined {
+  const variationSettings = font.variationSettings
+  const mainFontResource = font.fonts?.[0]
+  const hasNonDefaultVariation =
+    variationSettings &&
+    Object.keys(variationSettings).length > 0 &&
+    mainFontResource?.variationAxes?.some(
+      (axis: { tag: string; defaultValue: number }) =>
+        variationSettings[axis.tag] !== undefined &&
+        variationSettings[axis.tag] !== axis.defaultValue,
+    )
+
+  if (!mainFontResource?.opentype) return undefined
+  let activeOpentype = mainFontResource.opentype
+  if (hasNonDefaultVariation && variationSettings)
+    activeOpentype = activeOpentype.getVariation(variationSettings)
+  if (activeOpentype.charToGlyphIndex(letter) !== 0) return activeOpentype
+  for (let i = 1; i < (font.fonts?.length ?? 0); i++) {
+    const fallback = font.fonts[i]
+    if (!fallback.opentype) continue
+    let fallbackOpentype = fallback.opentype
+    if (
+      hasNonDefaultVariation &&
+      variationSettings &&
+      fallback.variationAxes?.length
+    )
+      fallbackOpentype = fallbackOpentype.getVariation(variationSettings)
+    if (fallbackOpentype.charToGlyphIndex(letter) !== 0) return fallbackOpentype
+  }
+  return undefined
+}
+
 export function renderSingleGlyph(
   index: number,
   letter: string,
@@ -223,52 +259,8 @@ export function renderSingleGlyph(
 
   let letterSize: GlyphItem
 
-  // Find a font resource that has the glyph.
-  // For variable fonts with non-default variation, apply getVariation()
-  // to get interpolated outlines (fontkit gvar support).
-  const variationSettings = font.variationSettings
-  const mainFontResource = font.fonts?.[0]
-  const hasNonDefaultVariation =
-    variationSettings &&
-    Object.keys(variationSettings).length > 0 &&
-    mainFontResource?.variationAxes?.some(
-      (axis: { tag: string; defaultValue: number }) =>
-        variationSettings[axis.tag] !== undefined &&
-        variationSettings[axis.tag] !== axis.defaultValue,
-    )
-
-  let fontResource: { opentype: AdaptedFont } | undefined
-  if (mainFontResource?.opentype) {
-    // Apply variation if needed, then check if the glyph exists
-    let activeOpentype = mainFontResource.opentype
-    if (hasNonDefaultVariation && variationSettings) {
-      activeOpentype = activeOpentype.getVariation(variationSettings)
-    }
-    const glyphIndex = activeOpentype.charToGlyphIndex(letter)
-    if (glyphIndex !== 0) {
-      fontResource = { opentype: activeOpentype }
-    } else {
-      // Try other font resources (fallback fonts)
-      for (let i = 1; i < (font.fonts?.length ?? 0); i++) {
-        const fb = font.fonts![i]
-        if (!fb.opentype) continue
-        let fbOpentype = fb.opentype
-        // Apply variation to fallback fonts that support it
-        if (
-          hasNonDefaultVariation &&
-          variationSettings &&
-          fb.variationAxes?.length
-        ) {
-          fbOpentype = fbOpentype.getVariation(variationSettings)
-        }
-        const fbGlyphIndex = fbOpentype.charToGlyphIndex(letter)
-        if (fbGlyphIndex !== 0) {
-          fontResource = { opentype: fbOpentype }
-          break
-        }
-      }
-    }
-  }
+  const opentype = resolveGlyphFont(letter, font)
+  const fontResource = opentype ? { opentype } : undefined
 
   if (fontResource) {
     letterSize = renderOpentypeGlyph(
