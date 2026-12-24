@@ -301,7 +301,8 @@ test('nine-stop gradients use one retained full-state mask request', async () =>
   expect(gradientGlyphPixels).not.toHaveBeenCalled();
 });
 
-test('gradients beyond the full-state stop limit keep the transient mask path', async () => {
+test('seventeen-stop gradients use retained masks', async () => {
+  mockGeneratedGradients();
   const { gradientLayer } = await import('../BitmapFontDetails/editor/file/export/buildCompositAtlases');
   const fill = {
     type: 1,
@@ -311,17 +312,9 @@ test('gradients beyond the full-state stop limit keep the transient mask path', 
       palette: Array.from({ length: 17 }, (_, index) => ({ offset: index / 16, color: '#fff' }))
     }
   } as never;
-
-  await gradientLayer(whiteMask(4) as unknown as HTMLCanvasElement, fill, 0);
-
-  expect(createCompositeGlyphFromSettings).not.toHaveBeenCalled();
-  expect(gradientGlyphPixels).toHaveBeenCalledWith(
-    expect.any(Uint8Array),
-    0,
-    0,
-    Array.from({ length: 17 }, (_, index) => index / 16),
-    0
-  );
+  await gradientLayer(whiteMask(4) as unknown as HTMLCanvasElement, fill, 16);
+  expect(getCompositeGlyphGradientLayer).toHaveBeenCalledWith(expect.any(Uint8Array), 0, 16);
+  expect(gradientGlyphPixels).not.toHaveBeenCalled();
 });
 
 test('composite pattern fill sends its basic mask to Rust', async () => {

@@ -1,3 +1,5 @@
+export const MAX_GRADIENT_STOPS = 256;
+
 export interface GlyphPixels {
   pixels: Uint8Array;
   width: number;

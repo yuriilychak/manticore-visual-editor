@@ -1,5 +1,5 @@
 import { buildGlyphBinary } from './compositorWasm';
-import { unpackGlyphPixels, type PackedGlyphPixels } from './packedGlyphPixels';
+import { MAX_GRADIENT_STOPS, unpackGlyphPixels, type PackedGlyphPixels } from './packedGlyphPixels';
 
 type Color = Uint8Array;
 type Shadow = { blur: number; offsetX: number; offsetY: number; color: Color };
@@ -57,7 +57,7 @@ function gradientPayload(gradient: Gradient): Uint8Array {
     (gradient.kind !== 0 && gradient.kind !== 1) ||
     !Number.isFinite(gradient.angle) ||
     gradient.stops.length < 1 ||
-    gradient.stops.length > 16 ||
+    gradient.stops.length > MAX_GRADIENT_STOPS ||
     gradient.stops.some(
       (stop, index) =>
         !Number.isFinite(stop.offset) ||

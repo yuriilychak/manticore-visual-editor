@@ -1,6 +1,6 @@
 import { applyInnerShadowGlyphPixels, blurGlyphPixels, getBakedGlyphPreview, getImageGlyphBounds, outlineGlyphPixels, scaleImageRaster } from '@snowb/export-core/compositor-wasm'
 import { createGlyphFromSettings, type GlyphBuildSettings } from '@snowb/export-core/glyph-build-request'
-import { packGlyphPixels, unpackGlyphPixels } from '@snowb/export-core/packed-glyph-pixels'
+import { MAX_GRADIENT_STOPS, packGlyphPixels, unpackGlyphPixels } from '@snowb/export-core/packed-glyph-pixels'
 import { getCanvasStyle } from '@snowb/font-core'
 import { packTint } from 'src/file/export/packedTint'
 
@@ -89,7 +89,7 @@ function imageFillSettings(fill: StyleData['fill'] | StyleData['stroke'], patter
   const { type, angle, palette } = fill.type === 0
     ? { type: 0 as const, angle: 0, palette: [{ offset: 0, color: fill.color }] }
     : fill.gradient
-  if ((type !== 0 && type !== 1) || !Number.isFinite(angle) || !palette.length || palette.length > 16 ||
+  if ((type !== 0 && type !== 1) || !Number.isFinite(angle) || !palette.length || palette.length > MAX_GRADIENT_STOPS ||
       palette.some((stop, index) => !Number.isFinite(stop.offset) || stop.offset < 0 || stop.offset > 1 ||
         (index > 0 && stop.offset < palette[index - 1].offset))) return null
   return { gradient: { kind: type, angle, ...(target === 'fill' ? { imageOverlay: true } : {}),

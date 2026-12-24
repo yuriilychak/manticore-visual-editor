@@ -12,7 +12,7 @@ import {
   rasterizeTextOutlineAuto
 } from '@snowb/export-core/compositor-wasm';
 import { createCompositeGlyphFromSettings, type GlyphLevelBuildSettings } from '@snowb/export-core/glyph-build-request';
-import { packGlyphPixels, unpackGlyphPixels } from '@snowb/export-core/packed-glyph-pixels';
+import { MAX_GRADIENT_STOPS, packGlyphPixels, unpackGlyphPixels } from '@snowb/export-core/packed-glyph-pixels';
 import { pathDoSharp } from '@snowb/font-core';
 import { type FillRenderConfig, getFontGlyphs, resolveGlyphFont } from '@snowb/font-renderer';
 import { createStyleConfig, toGlyphRenderConfig } from 'src/store/legend/actions/packingActions';
@@ -162,7 +162,7 @@ function gradientSettings(fill: FillRenderConfig, solid: boolean): GlyphLevelBui
     (type !== 0 && type !== 1) ||
     !Number.isFinite(angle) ||
     palette.length < 1 ||
-    palette.length > 16 ||
+    palette.length > MAX_GRADIENT_STOPS ||
     palette.some(
       (stop, index) =>
         !Number.isFinite(stop.offset) ||

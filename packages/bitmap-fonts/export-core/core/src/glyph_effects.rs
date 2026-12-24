@@ -63,7 +63,7 @@ pub fn parse_gradient_command(payload: &[u8]) -> Result<Option<GradientSettings>
     let count = read_u16(payload, 12);
     if kind > 1
         || !angle.is_finite()
-        || !(1..=16).contains(&count)
+        || !(1..=crate::gradient::MAX_STOPS).contains(&count)
         || read_u16(payload, 14) != 0
         || payload.len() != 16 + count * 8
     {
@@ -565,6 +565,10 @@ fn gradient_layers(
     height: usize,
     settings: &GradientSettings,
 ) -> Result<Vec<MaskLayer>, &'static str> {
+    // Bound retained mask bytes to the previous worst case of 16 full-size rasters.
+    if width * height > 4096 * 4096 * 16 / settings.stops.len().max(1) {
+        return Err("gradient masks exceed the glyph memory limit");
+    }
     let offsets: Vec<f32> = settings.stops.iter().map(|stop| stop.offset).collect();
     settings
         .stops

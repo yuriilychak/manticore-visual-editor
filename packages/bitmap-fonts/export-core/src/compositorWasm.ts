@@ -1,5 +1,5 @@
 import { loadCompositorBytes } from './compositorAsset';
-import { packGlyphPixels, unpackGlyphPixels, type PackedGlyphPixels } from './packedGlyphPixels';
+import { MAX_GRADIENT_STOPS, packGlyphPixels, unpackGlyphPixels, type PackedGlyphPixels } from './packedGlyphPixels';
 import { writeRuntimeFont, type RuntimeFont, type RuntimeFontBinaries } from './runtimeBinary';
 import type { ExportGlyphData, ExportProjectData } from './type';
 
@@ -1003,7 +1003,7 @@ async function readCompositeGlyphFillLayers(
     const output = new Uint8Array(wasm.memory.buffer, outputPointer, outputLength).slice();
     const view = new DataView(output.buffer);
     const count = view.getUint16(0, true);
-    if (count < 1 || count > 16 || view.getUint16(2, true) !== 0) throw new Error('Invalid composite fill draw order');
+    if (count < 1 || count > MAX_GRADIENT_STOPS || view.getUint16(2, true) !== 0) throw new Error('Invalid composite fill draw order');
     const layers: CompositeGlyphFillLayer[] = [];
     const seen = new Set<number>();
     let offset = 4;
@@ -1112,7 +1112,7 @@ export async function getCompositeGlyphDrawLayers(
     const view = new DataView(output.buffer);
     const count = view.getUint16(0, true);
     const maskMode = view.getUint16(2, true);
-    if (count < 1 || count > 21 || maskMode > 1) throw new Error('Invalid composite draw layer count');
+    if (count < 1 || count > MAX_GRADIENT_STOPS + 5 || maskMode > 1) throw new Error('Invalid composite draw layer count');
     const kinds = new Map<number, CompositeGlyphDrawLayer['kind']>([
       [9, 'outlineShadow'],
       [4, 'shadow'],
@@ -1479,7 +1479,7 @@ export async function setImageGlyphGradient(
     !Number.isFinite(gradient.angle) ||
     ![0, 1].includes(gradient.kind) ||
     gradient.stops.length < 1 ||
-    gradient.stops.length > 16 ||
+    gradient.stops.length > MAX_GRADIENT_STOPS ||
     gradient.stops.some(
       (stop, index) =>
         !Number.isFinite(stop.offset) ||
@@ -1543,7 +1543,7 @@ export async function setImageGlyphOutlineShadowGradient(
     !Number.isFinite(gradient.angle) ||
     ![0, 1].includes(gradient.kind) ||
     gradient.stops.length < 1 ||
-    gradient.stops.length > 16 ||
+    gradient.stops.length > MAX_GRADIENT_STOPS ||
     gradient.stops.some(
       (stop, index) =>
         !Number.isFinite(stop.offset) ||
@@ -1616,7 +1616,7 @@ export async function setImageGlyphGradientEffects(
     !Number.isFinite(gradient.angle) ||
     ![0, 1].includes(gradient.kind) ||
     gradient.stops.length < 1 ||
-    gradient.stops.length > 16 ||
+    gradient.stops.length > MAX_GRADIENT_STOPS ||
     gradient.stops.some(
       (stop, index) =>
         !Number.isFinite(stop.offset) ||
@@ -1704,7 +1704,7 @@ export async function setMipImageGlyphEffects(
       (!Number.isFinite(gradient.angle) ||
         ![0, 1].includes(gradient.kind) ||
         gradient.stops.length < 1 ||
-        gradient.stops.length > 16 ||
+        gradient.stops.length > MAX_GRADIENT_STOPS ||
         gradient.stops.some(
           (stop, index) =>
             !Number.isFinite(stop.offset) ||
@@ -2045,7 +2045,7 @@ export async function gradientGlyphPixels(
     (kind !== 0 && kind !== 1) ||
     !Number.isFinite(angle) ||
     offsets.length < 1 ||
-    offsets.length > 256 ||
+    offsets.length > MAX_GRADIENT_STOPS ||
     !Number.isInteger(index) ||
     index < 0 ||
     index >= offsets.length ||

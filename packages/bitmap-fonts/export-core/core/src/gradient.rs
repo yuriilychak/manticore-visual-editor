@@ -1,5 +1,7 @@
 use std::f32::consts::PI;
 
+pub const MAX_STOPS: usize = 256;
+
 /// Produce one white RGBA mask for a composite gradient stop.
 pub fn gradient_rgba(
     pixels: &[u8],
@@ -17,7 +19,7 @@ pub fn gradient_rgba(
         || pixels.len() != width.checked_mul(height)?.checked_mul(4)?
         || kind > 1
         || !angle.is_finite()
-        || !(1..=256).contains(&offsets.len())
+        || !(1..=MAX_STOPS).contains(&offsets.len())
         || index >= offsets.len()
         || offsets
             .iter()

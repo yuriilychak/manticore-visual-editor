@@ -82,7 +82,10 @@ fn validate_gradient(payload: &[u8]) -> Result<(), &'static str> {
     }
     let angle = f32::from_le_bytes(payload[4..8].try_into().unwrap());
     let count = read_u16(payload, 8)? as usize;
-    if !angle.is_finite() || !(1..=16).contains(&count) || read_u16(payload, 10)? != 0 {
+    if !angle.is_finite()
+        || !(1..=crate::gradient::MAX_STOPS).contains(&count)
+        || read_u16(payload, 10)? != 0
+    {
         return Err("invalid gradient settings");
     }
     let table_end = 12 + count * 8;

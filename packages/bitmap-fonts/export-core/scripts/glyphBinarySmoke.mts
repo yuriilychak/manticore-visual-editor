@@ -402,6 +402,25 @@ for (const layer of orderedNine) {
   assert.equal(layer.intrinsicColor, false);
   assert.deepEqual(layer.pixels, await getCompositeGlyphGradientLayer(nineStopGradient, 0, layer.index));
 }
+for (const count of [17, 256]) {
+  const stops = Array.from({ length: count }, (_, index) => ({
+    offset: index / (count - 1),
+    color: new Uint8Array([index, 0, 255, 255])
+  }));
+  const gradient = { kind: 0 as const, angle: 0, stops };
+  const text = await createCompositeGlyphFromSettings(65, [{ basic: raster, gradient }], 'textMask');
+  const layers = await getCompositeGlyphDrawLayers(text, 0);
+  assert.equal(layers.length, count);
+  assert.equal((await getCompositeGlyphFillLayers(text, 0)).length, count);
+  assert.equal(new Set(layers.map(({ index }) => index)).size, count);
+  const image = await createGlyphFromSettings({ glyphId: 65, basic: raster, gradient: { ...gradient, imageOverlay: true } });
+  assert.deepEqual((await getCompositeGlyphDrawLayers(image, 0)).map(({ kind }) => kind), ['basic', 'imageOverlay']);
+  if (count === 256) {
+    assert.throws(() => encodeGlyphBuildRequest({
+      glyphId: 65, basic: raster, gradient: { ...gradient, stops: [...stops, stops[count - 1]] }
+    }), RangeError);
+  }
+}
 const thirdLevelComposite = await createCompositeGlyphFromSettings(
   65,
   [{ basic: raster }, { basic: raster }, { basic: raster, outline: compositeSettings.outline,
