@@ -19,6 +19,7 @@ mod shadow;
 #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
 mod simd;
 mod source_kerning;
+mod text_grid;
 mod vector_outline;
 
 use glyph_binary::{

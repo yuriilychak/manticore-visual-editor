@@ -92,6 +92,7 @@ interface CompositorExports extends WebAssembly.Exports {
     resultPointer: number,
     resultLength: number
   ) => number;
+  extract_text_grid_packed: CompositorExports['write_runtime_font_packed'];
   build_glyph_binary_packed: (
     inputPointer: number,
     inputLength: number,
@@ -921,6 +922,92 @@ export async function createBasicGlyphBinary(glyphId: number, raster: PackedGlyp
     if (outputPointer) wasm.dealloc(outputPointer, outputLength);
     wasm.dealloc(resultPointer, 8);
     wasm.dealloc(inputPointer, raster.length);
+  }
+}
+
+interface TextCell {
+  canvasX: number;
+  canvasY: number;
+  width: number;
+  height: number;
+  trimOffsetLeft: number;
+  trimOffsetTop: number;
+}
+
+/** One upload per active Canvas region. Returned masks share one owned buffer. */
+export async function extractTextGrid(
+  region: Pick<ImageData, 'width' | 'height' | 'data'>,
+  originX: number,
+  originY: number,
+  cells: readonly TextCell[],
+  masks: boolean
+) {
+  const { width, height, data } = region;
+  if (
+    ![width, height, originX, originY].every((n) => Number.isSafeInteger(n) && n >= 0) ||
+    !width ||
+    !height ||
+    width * height > 16777216 ||
+    data.length !== width * height * 4 ||
+    !cells.length ||
+    cells.length > 128
+  )
+    throw new RangeError('Invalid text grid');
+  const length = 20 + cells.length * 32 + data.length;
+  const wasm = await getWasm();
+  const input = wasm.alloc(length);
+  const result = wasm.alloc(8);
+  let output = 0;
+  let size = 0;
+  try {
+    const view = new DataView(wasm.memory.buffer, input, length);
+    view.setUint32(0, 0x54475231);
+    [width, height, cells.length, Number(masks)].forEach((value, i) => view.setUint32(4 + i * 4, value, true));
+    cells.forEach((cell, i) => {
+      const at = 20 + i * 32;
+      const fields = [cell.canvasX - originX, cell.canvasY - originY, cell.width, cell.height];
+      fields.forEach((value, j) => {
+        if (!Number.isInteger(value) || value < 0 || value > 0xffffffff) throw new RangeError('Invalid text cell');
+        view.setUint32(at + j * 4, value, true);
+      });
+      view.setFloat64(at + 16, cell.trimOffsetLeft, true);
+      view.setFloat64(at + 24, cell.trimOffsetTop, true);
+    });
+    new Uint8Array(wasm.memory.buffer, input + length - data.length, data.length).set(data);
+    if (wasm.extract_text_grid_packed(input, length, result, 8) !== 0) throw new RangeError('Invalid text grid cells');
+    const header = new DataView(wasm.memory.buffer, result, 8);
+    output = header.getUint32(0, true);
+    size = header.getUint32(4, true);
+    const records = new DataView(wasm.memory.buffer, output, cells.length * 32);
+    const offset = records.byteLength;
+    const payload = new Uint8Array(wasm.memory.buffer, output + offset, size - offset).slice();
+    let cursor = 0;
+    const trimmed = cells.map((_, i) => {
+      const at = i * 32;
+      const width = records.getUint32(at + 8, true);
+      const height = records.getUint32(at + 12, true);
+      let basic: PackedGlyphPixels | undefined;
+      if (masks && width && height) {
+        const end = cursor + 4 + width * height * 4;
+        basic = payload.subarray(cursor, end);
+        cursor = end;
+      }
+      return {
+        canvasX: records.getUint32(at, true) + originX,
+        canvasY: records.getUint32(at + 4, true) + originY,
+        width,
+        height,
+        trimOffsetLeft: records.getFloat64(at + 16, true),
+        trimOffsetTop: records.getFloat64(at + 24, true),
+        basic
+      };
+    });
+    if (cursor !== payload.length) throw new Error('Invalid text mask lengths');
+    return trimmed;
+  } finally {
+    if (output) wasm.dealloc(output, size);
+    wasm.dealloc(result, 8);
+    wasm.dealloc(input, length);
   }
 }
 

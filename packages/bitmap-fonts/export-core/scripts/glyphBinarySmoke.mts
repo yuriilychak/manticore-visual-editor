@@ -38,6 +38,7 @@ const {
   decodeMetricDirectory,
   encodeKerningDirectory,
   extractSourceKerning,
+  extractTextGrid,
   decodeKerningDirectory,
   packCompositePage,
   isValidAtlasDirectory,
@@ -96,6 +97,21 @@ assert.deepEqual(await extractSourceKerning(fontBytes, sample, 1, 3), []);
 assert.equal(await extractSourceKerning(fontBytes, sample, 0, 4), null);
 assert.equal(await extractSourceKerning(fontBytes.slice(0, 9), sample, 0, 3), null);
 assert.equal(await extractSourceKerning(fontBytes, sample, 0, 3, { wght: 640 }), null);
+
+const grid = { width: 4, height: 1, data: new Uint8ClampedArray([0,0,0,0, 1,2,3,1, 0,0,0,0, 8,7,6,255]) };
+const cells = [4, 6].map((canvasX) => ({
+  canvasX, canvasY: 7, width: 2, height: 1, trimOffsetLeft: -1, trimOffsetTop: 0.5
+}));
+const extracted = await extractTextGrid(grid, 4, 7, cells, true);
+const measured = await extractTextGrid(grid, 4, 7, cells, false);
+assert.deepEqual(measured, extracted.map((cell) => ({ ...cell, basic: undefined })));
+assert.deepEqual(measured.map((cell) => cell.canvasX), [5, 7]);
+assert.equal(measured[0].trimOffsetLeft, -2);
+assert.deepEqual([...extracted[0].basic!], [1,0,1,0,1,2,3,1]);
+assert.deepEqual([...extracted[1].basic!], [1,0,1,0,8,7,6,255]);
+assert.equal(extracted[0].basic!.buffer, extracted[1].basic!.buffer);
+await assert.rejects(extractTextGrid(grid, 5, 7, cells, true), RangeError);
+await assert.rejects(extractTextGrid(grid, 4, 7, [{ ...cells[0], width: 5 }], true), RangeError);
 
 const metricLevel = { globalAdjustMetric: { xAdvance: 0.111, xOffset: 0.111, yOffset: -0.111 } } as ExportProjectData;
 const metricGlyph = {

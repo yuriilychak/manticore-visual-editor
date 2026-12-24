@@ -477,9 +477,16 @@ Run `node --import tsx packages/bitmap-fonts/export-core/scripts/profileMemory.m
 
 Only the first worker retains the preview atlas. Fontkit views the same registered source bytes used by the kerning bridge inside each worker. The modal still closes the pool on unmount. Returning scratch space to the allocator makes it reusable within that worker without shrinking the existing WebAssembly.Memory buffer.
 
+## 15. Single-read Canvas text masks
+
+Retain Chromium rasterization and stable grid coordinates. Compare complete MGLY hashes, trims, empty cells and both editor exports.
+
+- [x] Add Rust trimming and packed mask extraction for an RGBA grid.
+- [ ] Route measurement and effect workers through a single Canvas read per active region.
+
 ## Resume here
 
-Steps 7–14 are complete. The pool size, scheduler, SIMD paths and file formats are unchanged.
+Next, use the Rust grid extractor in the worker measurement and text jobs.
 
 `9f633b8` implements preview rasterization. `428b93d` retains immutable MATL and straight RGBA pages in WASM and reuses request/output storage. PRV1 has a 48-byte header with magic, level, width and height (u32), scale, left, top and vertical shift (f64). Each ordered item contains a Unicode scalar (u32) and x and y (f64). Numbers are little endian. The renderer clips quads, applies ordered tints and source-over blending, and filters premultiplied colors before returning straight RGBA. Limits include 512 MiB of retained source bytes, 16,777,216 frame pixels and 32,767 pixels per axis. Check memory when several workers retain large assets.
 
@@ -504,6 +511,8 @@ Test Project 4 uses MBFP and glyph cache v3. The external project revisions are 
 - `encode_atlas_png_packed` takes packed RGBA dimensions and bytes and returns a PNG. Runtime MBF1 bytes and the MBFP container version are unchanged.
 
 ### Verification log
+
+- 2026-12-24 — 15.1 — TGR1 uploads one RGBA region and up to 128 cell rectangles with float trim origins. Rust checks bounds and work limits, scans nonzero alpha and returns adjusted rectangles. Measurement omits pixels. Text returns visible packed masks in one shared output buffer. Empty cells retain the original bottom-right convention. All 100 native tests and the release bridge smoke passed, including alpha 1, missing coverage, fractional offsets, clipped regions and malformed input.
 
 - 2026-12-24 — 14.4 — Reallocate preview scratch after a reduction to at most one quarter of a buffer of at least 8 MiB. A 2048 × 1024 test kept the allocation at 1536 × 1024, then dropped to 124 bytes at 4 × 1 and zero on disposal. The original frame matched. All 98 native tests, release bridge, runtime parity, live export, profile checks and desktop typecheck passed. Electron rebuilt 00267 and 00270 in memory and matched all eight restored export files.
 
