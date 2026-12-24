@@ -53,7 +53,7 @@ jest.mock(
   'texture-compressor',
   () => ({
     createTextureCompressor: async () => ({
-      compress: async (_format: string, source: { pixels: Uint8Array }) => ({ data: source.pixels })
+      compress: async (_format: string, source: { pixels: Uint8Array }) => ({ ...source, data: source.pixels })
     })
   }),
   { virtual: true }

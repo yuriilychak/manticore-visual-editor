@@ -18,7 +18,7 @@ The layer migration is complete only when each glyph level has one Rust-owned, o
 - For baked fonts, `combineRetainedAtlases` sends single-level MGLY previews to the Rust packer once per charset page. It checks placement count, identity, dimensions and padded bounds. Empty glyphs need no rectangle. Empty pages pass through the same packer. Missing visible glyphs fail explicitly. Composite mode sends a page of MGLY records to CPK1 and receives ordered quads and page bytes.
 - `imageGlyphCache.ts` shares the binary and display canvas across refresh, packing and export for a source, scale and enabled settings. The renderer invokes the WASM builder directly. Plain images, solid or gradient fills, patterns, painted outlines and both shadow types use Rust. Image preview builds now reject invalid colors, out-of-range settings and oversize bounds.
 - `glyphLayerCache.ts` persists the MFNT directory, complete text and image MGLY levels, atlas pixels and placement records without separate sprite pixel buffers in the optional `project.mbfp` extension.
-- `generateRuntimeFont.ts` uses the Rust game `.mbf` writer and PNG encoder, and coordinates DXT5 and ETC2 from the stored margin-expanded bytes. `runtimeBinary.ts` remains for parity and validation fallback.
+- `generateRuntimeFont.ts` uses the Rust game `.mbf` writer and PNG encoder, and sends the stored margin-expanded bytes to the shared texture output pipeline. `runtimeBinary.ts` remains for parity and validation fallback.
 - PreviewCanvas uses Rust layout and the selected shared atlas for both text and images. Generation restores the saved RGBA pages and level placements. Restore uses the MATL directory for composite placements and tints.
 
 ## Editor glyph container: version 1 draft
@@ -238,6 +238,8 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 
 ### 4. Export and persistence
 
+- [x] Prepare font margins once with the shared pipeline and reuse completed page bytes for Rust PNG and both GPU encoders during generation.
+
 - [x] Add the atlas-output-pipeline workspace with checked straight RGBA inputs, margin preparation and PNG, DXT5 and ETC2 page encoding. Support optional compressed previews.
 
 - [x] MBWR v2 accepts raw atlas placements, level padding and separate glyph and layer offsets. Rust includes the transparent edge and combines fractional offsets without changing MBF1.
@@ -274,7 +276,9 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 
 ## Resume here
 
-The shared page functions accept encoder kernels and return binary output. Next connect the font and sprite callers. Main-process worker scheduling and storage remain separate steps.
+Font output returns binary files to the existing generation transaction. Next connect AtlasPreviewBuilder to the same pipeline.
+
+The shared page functions accept encoder kernels and return binary output. Main-process worker scheduling and storage remain separate steps.
 
 Zoom selection now shares the same WASM instance as the mip sequence. Live editor profiling remains unverified.
 
@@ -323,6 +327,8 @@ Save now joins complete text mask levels in optional `glyphLayerCache.textBinari
 - `encode_atlas_png_packed` takes packed RGBA dimensions and bytes and returns a PNG. Runtime MBF1 bytes and the MBFP container version are unchanged.
 
 ### Verification log
+
+- 2026-12-24 — Live export passed on two 64×64 pages with real margin and compressor workers. DXT5 and ETC2 matched independent kernels, encoding preserved source bytes and both mip levels rendered correctly. Three desktop tests, two snapshots, TypeScript and scoped ESLint passed.
 
 - 2026-12-24 — Four atlas-output-pipeline tests, TypeScript and ESLint passed. Lockfile generation warned that two existing Electron dependencies require Node 22.12+ on this Node 20.20.2 host.
 

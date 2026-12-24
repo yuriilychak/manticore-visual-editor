@@ -1,5 +1,6 @@
 import { type ExportProjectData, getRuntimeKerningWithRust } from '@snowb/export-core';
 import { calculateRuntimeGlyphMetrics } from '@snowb/export-core/compositor-wasm';
+import { prepareAtlasPage } from 'atlas-output-pipeline';
 import type { GlyphGroup } from 'src/store/legend/glyphGroups';
 import { getAtlasPageByLetter } from 'src/store/legend/glyphGroups';
 import { projectStore$ } from 'src/store/legend/projectStore';
@@ -98,11 +99,18 @@ async function finishAtlasPages(family: Build, groups: GlyphGroup[]): Promise<Bu
               if (quad.width && quad.height)
                 sprites.set(`${quad.x}:${quad.y}:${quad.width}:${quad.height}`, { ...quad, scaleFix: false });
           }
-        if (sprites.size) {
-          await clusterizer.applyColorMargins(pixels.data, canvas.width, [...sprites.values()]);
-        }
-        context.putImageData(pixels, 0, 0);
         const bytes = new Uint8Array(pixels.data.buffer, pixels.data.byteOffset, pixels.data.length);
+        await prepareAtlasPage(
+          {
+            pixels: bytes,
+            width: canvas.width,
+            height: canvas.height,
+            marginsApplied: false,
+            sprites: [...sprites.values()]
+          },
+          clusterizer
+        );
+        context.putImageData(pixels, 0, 0);
         rememberFinishedPage(atlas, canvas, bytes);
         return { canvas, pixels: bytes };
       })

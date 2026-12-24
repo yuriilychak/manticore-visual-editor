@@ -12,6 +12,7 @@ export default defineConfig({
       '@manticore/project/image-polygon-settings': fileURLToPath(new URL('../../packages/project/src/image-polygon-settings.ts', import.meta.url)),
       '@manticore/project': fileURLToPath(new URL('../../packages/project/src/index.ts', import.meta.url)),
       'src': fileURLToPath(new URL('./src/renderer/components/app-container/renderer/working-screen/detail-section/BitmapFontDetails/editor', import.meta.url)),
+      'atlas-output-pipeline': fileURLToPath(new URL('../../packages/texture/atlas-output-pipeline/src/index.ts', import.meta.url)),
       'atlas-packer': fileURLToPath(new URL('../../packages/texture/atlas-packer/src/index.ts', import.meta.url)),
       'polygon-pack': fileURLToPath(new URL('../../packages/texture/polygon-pack/adapter/src/index.ts', import.meta.url)),
       'texture-compressor': fileURLToPath(new URL('../../packages/texture/texture-compressor/adapter/src/index.ts', import.meta.url)),

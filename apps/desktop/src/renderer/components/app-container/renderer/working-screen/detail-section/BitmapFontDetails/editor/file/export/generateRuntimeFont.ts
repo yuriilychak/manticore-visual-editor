@@ -1,11 +1,13 @@
 import { CompositeGlyphEffect, type RuntimeGlyph, type RuntimeLayer } from '@snowb/export-core';
-import { encodeAtlasPng, getFontMipSizes, writeRuntimeFontWithRust } from '@snowb/export-core/compositor-wasm';
-import { packGlyphPixels } from '@snowb/export-core/packed-glyph-pixels';
+import { getFontMipSizes, writeRuntimeFontWithRust } from '@snowb/export-core/compositor-wasm';
+import { encodeAtlasPage } from 'atlas-output-pipeline';
 import { getExportProjectData } from 'src/store/legend';
 import { getAtlasPageByLetter } from 'src/store/legend/glyphGroups';
 import { projectStore$ } from 'src/store/legend/projectStore';
 import { styleStore$ } from 'src/store/legend/stores/styleStore';
 import { createTextureCompressor } from 'texture-compressor';
+
+import { atlasEncoders } from '../../../../atlasEncoders';
 
 import { getFontSnapshot } from './sharedFontFamily';
 
@@ -98,29 +100,29 @@ export async function generateRuntimeFont(
     levels.map((level) => level.layout.padding)
   );
   onProgress(`Preparing texture encoders for ${atlases.length} atlas pages`, 1, 4);
-  const compressor = await createTextureCompressor();
+  const encoders = atlasEncoders(await createTextureCompressor());
   const files: GeneratedRuntimeFile[] = [
     { name: 'font.mbf', data: font.main },
     ...font.sides.map(({ id, data }) => ({ name: `font-${id}.mbf`, data }))
   ];
   for (const [page, atlas] of atlases.entries()) {
     const pageLabel = `Atlas ${page + 1}/${atlases.length} (${atlas.width} × ${atlas.height} px)`;
-    const pageProgress = (step: number) => 1 + ((page + step / 4) / atlases.length) * 2;
-    onProgress(`${pageLabel}: reading pixels`, pageProgress(0), 4);
-    const { width, height } = atlas;
-    const rgba = atlasPixels[page];
     const stem = page === 0 ? 'font' : `font-${page}`;
-    onProgress(`${pageLabel}: encoding PNG`, pageProgress(2), 4);
-    files.push({
-      name: `${stem}.png`,
-      data: await encodeAtlasPng(packGlyphPixels({ pixels: rgba, width, height }))
-    });
-    for (const [formatIndex, format] of (['dxt5', 'etc2'] as const).entries()) {
-      onProgress(`${pageLabel}: compressing ${format.toUpperCase()}`, pageProgress(2 + formatIndex), 4);
-      const result = await compressor.compress(format, { pixels: rgba.slice(), width, height });
-      files.push({ name: `${stem}.${format}`, data: result.data });
-    }
-    onProgress(`${pageLabel}: complete`, 1 + ((page + 1) / atlases.length) * 2, 4);
+    let completed = 0;
+    const encoded = await encodeAtlasPage(
+      { width: atlas.width, height: atlas.height, pixels: atlasPixels[page], marginsApplied: true },
+      encoders,
+      false,
+      (step) => {
+        completed++;
+        onProgress(`${pageLabel}: ${step.toUpperCase()} ready`, 1 + ((page + completed / 3) / atlases.length) * 2, 4);
+      }
+    );
+    files.push(
+      { name: `${stem}.png`, data: encoded.png },
+      { name: `${stem}.dxt5`, data: encoded.dxt5.data },
+      { name: `${stem}.etc2`, data: encoded.etc2.data }
+    );
   }
   return files;
 }

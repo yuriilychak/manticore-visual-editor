@@ -1,3 +1,4 @@
+import { encodeAtlasPage, prepareAtlasPage } from '../../../texture/atlas-output-pipeline/src/index.ts';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -40,8 +41,13 @@ globalThis.fetch = (async (input: RequestInfo | URL) => {
   } as Response;
 }) as typeof fetch;
 
-const { createBasicGlyphBinary, encodeAtlasPng, packBakedGlyphLevels, setMipImageGlyphEffects, writeRuntimeFontWithRust } =
-  await import('../src/compositorWasm.ts');
+const {
+  createBasicGlyphBinary,
+  encodeAtlasPng,
+  packBakedGlyphLevels,
+  setMipImageGlyphEffects,
+  writeRuntimeFontWithRust
+} = await import('../src/compositorWasm.ts');
 assert.ok(GlobalFonts.registerFromPath(FONT_PATH, 'ExportSmoke'));
 const compressorWasm = await readFile(
   new URL('../../../texture/texture-compressor/core/dist/texture-compressor.wasm', import.meta.url)
@@ -168,30 +174,32 @@ for (const { letter, page } of CHARACTERS) {
       pixels.set(expanded.subarray(row * width * 4, (row + 1) * width * 4), ((y + row) * atlas.width + x) * 4);
   }
   const workerPixels = new Uint8ClampedArray(atlas.pixels);
-  await clusterizer.applyColorMargins(
-    workerPixels,
-    atlas.width,
-    placements.map(({ x, y, width, height }) => ({ x, y, width, height, scaleFix: false }))
+  const source = { width: atlas.width, height: atlas.height, pixels: new Uint8Array(workerPixels.buffer) };
+  await prepareAtlasPage(
+    {
+      ...source,
+      marginsApplied: false,
+      sprites: placements.map(({ x, y, width, height }) => ({ x, y, width, height, scaleFix: false }))
+    },
+    clusterizer
   );
   assert.deepEqual(workerPixels, pixels, `${letter} worker color margins differ`);
   assert.notDeepEqual(workerPixels, new Uint8ClampedArray(atlas.pixels), `${letter} margins did not change the atlas`);
-  const png = Buffer.from(
-    await encodeAtlasPng(packGlyphPixels({ width: atlas.width, height: atlas.height, pixels: new Uint8Array(pixels) }))
+  const output = await encodeAtlasPage(
+    { ...source, marginsApplied: true },
+    {
+      encodePng: (page) => encodeAtlasPng(packGlyphPixels(page)),
+      compress: compressor.compress.bind(compressor)
+    }
   );
+  const png = Buffer.from(output.png);
   pngByPage.set(page, png);
   assert.deepEqual([...png.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
   const dxt5 = compress('dxt5', new Uint8Array(pixels), atlas.width);
   const etc2 = compress('etc2', new Uint8Array(pixels), atlas.width);
-  assert.deepEqual(
-    (await compressor.compress('dxt5', { pixels: new Uint8Array(pixels), width: atlas.width, height: atlas.height }))
-      .data,
-    dxt5
-  );
-  assert.deepEqual(
-    (await compressor.compress('etc2', { pixels: new Uint8Array(pixels), width: atlas.width, height: atlas.height }))
-      .data,
-    etc2
-  );
+  assert.deepEqual(output.dxt5.data, dxt5);
+  assert.deepEqual(output.etc2.data, etc2);
+  assert.deepEqual(workerPixels, pixels, 'Encoding mutated the preview');
   assert.ok(dxt5.length > 0 && etc2.length > 0);
   glyphs.push({
     codePoint: glyphId,

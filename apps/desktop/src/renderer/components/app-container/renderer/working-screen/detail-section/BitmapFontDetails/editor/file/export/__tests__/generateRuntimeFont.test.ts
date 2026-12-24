@@ -114,7 +114,7 @@ test('exports main and side binaries and three textures per page across two size
   jest.mocked(combineRuntimeKerning).mockResolvedValue(new Map());
   jest.mocked(writeRuntimeFontWithRust).mockImplementation(async (font) => writeRuntimeFont(font));
   const compress = jest.fn<(format: string, source: { pixels: Uint8Array }) => Promise<{ data: Uint8Array }>>(
-    async () => ({ data: new Uint8Array([1, 2, 3]) })
+    async () => ({ width: 8, height: 8, data: new Uint8Array([1, 2, 3]) })
   );
   jest
     .mocked(createTextureCompressor)
