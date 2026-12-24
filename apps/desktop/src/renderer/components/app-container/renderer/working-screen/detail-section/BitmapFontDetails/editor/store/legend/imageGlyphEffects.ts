@@ -134,8 +134,12 @@ export async function renderImageGlyphEffects(raw: CanvasSource, flags: number, 
   const outlineFill = flags === (IMAGE_FILL | IMAGE_STROKE)
   const shadowFill = flags === (IMAGE_FILL | IMAGE_SHADOW)
   const effectFill = combinedFill || outlineFill || shadowFill
-  const fillGradient = flags & IMAGE_FILL ? style.fill.gradient : null
-  if ((flags === IMAGE_FILL || effectFill) && fillGradient && style.fill.type === 1 &&
+  const fillGradient = flags & IMAGE_FILL
+    ? style.fill.type === 0
+      ? { type: 0 as const, angle: 0, palette: [{ offset: 0, color: style.fill.color }] }
+      : style.fill.gradient
+    : null
+  if ((flags === IMAGE_FILL || effectFill) && fillGradient && (style.fill.type === 0 || style.fill.type === 1) &&
       (fillGradient.type === 0 || fillGradient.type === 1) &&
       Number.isFinite(fillGradient.angle) && fillGradient.palette.length >= 1 && fillGradient.palette.length <= 16 &&
       fillGradient.palette.every((stop, index) => Number.isFinite(stop.offset) && stop.offset >= 0 && stop.offset <= 1 &&

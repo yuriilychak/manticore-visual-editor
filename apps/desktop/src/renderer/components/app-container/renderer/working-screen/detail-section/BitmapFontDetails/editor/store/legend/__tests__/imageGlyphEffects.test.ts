@@ -1,9 +1,5 @@
 import { afterEach, expect, jest, test } from '@jest/globals';
-import {
-  blurGlyphPixels,
-  getBakedGlyphPreview,
-  getGlyphPreviewDrawList
-} from '@snowb/export-core/compositor-wasm';
+import { blurGlyphPixels, getBakedGlyphPreview, getGlyphPreviewDrawList } from '@snowb/export-core/compositor-wasm';
 import { createGlyphFromSettings } from '@snowb/export-core/glyph-build-request';
 import { packGlyphPixels } from '@snowb/export-core/packed-glyph-pixels';
 
@@ -93,6 +89,47 @@ afterEach(() => {
   jest.clearAllMocks();
 });
 
+test('solid image fill uses a one-stop Rust overlay', async () => {
+  const pixels = new Uint8ClampedArray([220, 30, 10, 128]);
+  const putImageData = jest.fn();
+  class FakeCanvas {
+    readonly width = 1;
+    readonly height = 1;
+    getContext() {
+      return {
+        getImageData: () => ({ data: pixels }),
+        createImageData: () => ({ data: new Uint8ClampedArray(4) }),
+        putImageData
+      };
+    }
+  }
+  Object.defineProperty(globalThis, 'OffscreenCanvas', { configurable: true, value: FakeCanvas });
+  jest.mocked(createGlyphFromSettings).mockResolvedValue(new Uint8Array([2]));
+  jest.mocked(getBakedGlyphPreview).mockResolvedValue({
+    xOffset: 0,
+    yOffset: 0,
+    pixels: packGlyphPixels({ width: 1, height: 1, pixels: new Uint8Array([100, 40, 50, 200]) })
+  });
+  const style = { fill: { type: 0, color: '#64321980' } } as StyleData;
+
+  const result = await renderImageGlyphEffects(new FakeCanvas() as unknown as OffscreenCanvas, IMAGE_FILL, style);
+
+  expect(createGlyphFromSettings).toHaveBeenCalledWith({
+    glyphId: 0,
+    basic: packGlyphPixels({ width: 1, height: 1, pixels: new Uint8Array(pixels) }),
+    outline: undefined,
+    shadow: undefined,
+    gradient: {
+      kind: 0,
+      angle: 0,
+      imageOverlay: true,
+      stops: [{ offset: 0, color: new Uint8Array([100, 50, 25, 128]) }]
+    }
+  });
+  expect(putImageData).toHaveBeenCalled();
+  expect(result).toMatchObject({ padding: 0, canvas: { width: 1, height: 1 } });
+});
+
 test.each([
   {
     name: 'outline',
@@ -157,7 +194,9 @@ test.each([
     outline: effect.outline,
     shadow: effect.shadow ? { ...effect.shadow, baseOnly: true } : undefined,
     gradient: {
-      kind: 0, angle: 0, imageOverlay: true,
+      kind: 0,
+      angle: 0,
+      imageOverlay: true,
       stops: [
         { offset: 0, color: new Uint8Array([255, 0, 0, 255]) },
         { offset: 1, color: new Uint8Array([0, 0, 255, 255]) }

@@ -908,6 +908,40 @@ for (let index = 0; index < gradientCanvasPixels.length; index += 4) {
     );
   }
 }
+const solidColor = new Uint8Array([100, 50, 25, 128]);
+const solidOverlayGlyph = await createGlyphFromSettings({
+  glyphId: 73,
+  basic: imageRaster,
+  gradient: { kind: 0, angle: 0, imageOverlay: true, stops: [{ offset: 0, color: solidColor }] }
+});
+const solidOverlayPreview = unpackGlyphPixels((await getBakedGlyphPreview(solidOverlayGlyph)).pixels);
+const canvasSolidLayer = createCanvas(2, 2);
+const canvasSolidLayerContext = canvasSolidLayer.getContext('2d');
+canvasSolidLayerContext.drawImage(imageCanvas, 0, 0);
+canvasSolidLayerContext.globalCompositeOperation = 'source-in';
+canvasSolidLayerContext.fillStyle = '#64321980';
+canvasSolidLayerContext.fillRect(0, 0, 2, 2);
+const canvasSolidPreview = createCanvas(2, 2);
+const canvasSolidPreviewContext = canvasSolidPreview.getContext('2d');
+canvasSolidPreviewContext.drawImage(imageCanvas, 0, 0);
+canvasSolidPreviewContext.drawImage(canvasSolidLayer, 0, 0);
+const canvasSolidPixels = canvasSolidPreviewContext.getImageData(0, 0, 2, 2).data;
+for (let index = 0; index < canvasSolidPixels.length; index += 4) {
+  assert.ok(
+    Math.abs(canvasSolidPixels[index + 3] - solidOverlayPreview.pixels[index + 3]) <= 2,
+    `solid image fill alpha differs at pixel ${index / 4}`
+  );
+  for (let channel = 0; channel < 3; channel++) {
+    const actual = Math.round(
+      (solidOverlayPreview.pixels[index + channel] * solidOverlayPreview.pixels[index + 3]) / 255
+    );
+    const expected = Math.round((canvasSolidPixels[index + channel] * canvasSolidPixels[index + 3]) / 255);
+    assert.ok(
+      Math.abs(actual - expected) <= 2,
+      `solid image fill color differs at pixel ${index / 4}, channel ${channel}`
+    );
+  }
+}
 const imageOverlayReplaced = (await applyGlyphChanges([imageOverlayGlyph], oneChange(73, 1, imageRaster)))[0].binary;
 assert.ok(imageOverlayReplaced);
 assert.deepEqual(section(imageOverlayReplaced, 7), new Uint8Array([1, 0, 0, 0]));
