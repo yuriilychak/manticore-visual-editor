@@ -35,6 +35,7 @@ const {
   createBasicGlyphBinary,
   getBakedGlyphPreview,
   getCompositeGlyphGradientLayer,
+  getCompositeGlyphGradientLayers,
   getCompositeGlyphLayer,
   getGlyphPreviewDrawList,
   fillPatternGlyphPixels,
@@ -282,6 +283,11 @@ for (const index of nineOffsets.keys()) {
     await getCompositeGlyphGradientLayer(nineStopGradient, 0, index),
     await gradientGlyphPixels(raster, 0, 0, nineOffsets, index)
   );
+}
+const orderedNine = await getCompositeGlyphGradientLayers(nineStopGradient, 0);
+assert.deepEqual(orderedNine.map((layer) => layer.index), [4, 5, 6, 7, 8, 3, 2, 1, 0]);
+for (const layer of orderedNine) {
+  assert.deepEqual(layer.pixels, await getCompositeGlyphGradientLayer(nineStopGradient, 0, layer.index));
 }
 const thirdLevelComposite = await createCompositeGlyphFromSettings(
   65,

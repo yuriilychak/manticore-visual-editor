@@ -518,6 +518,50 @@ pub fn extract_composite_gradient_layer(
     Err("glyph has no requested composite gradient layer")
 }
 
+/// Returns all checked composite gradient masks in their preview draw order.
+/// Each record is index:u16, reserved:u16, length:u32, packed mask bytes.
+pub fn extract_composite_gradient_layers(
+    binary: &[u8],
+    level: u16,
+) -> Result<Vec<u8>, &'static str> {
+    let glyph = GlyphBinary::decode(binary)?;
+    let payload = glyph
+        .sections
+        .iter()
+        .find(|section| section.level == level && section.kind == GRADIENT_FILL)
+        .map(|section| section.payload)
+        .ok_or("glyph has no requested composite gradient")?;
+    let count = read_u16(payload, 8)? as usize;
+    let mut cursor = 12 + count * 8;
+    let mut masks = Vec::with_capacity(count);
+    for _ in 0..count {
+        let width = read_u16(payload, cursor)? as usize;
+        let height = read_u16(payload, cursor + 2)? as usize;
+        let length = width
+            .checked_mul(height)
+            .and_then(|size| size.checked_mul(4))
+            .and_then(|size| size.checked_add(4))
+            .ok_or("composite gradient mask is too large")?;
+        masks.push(&payload[cursor..cursor + length]);
+        cursor += length;
+    }
+    let base = (count - 1) / 2;
+    let order = std::iter::once(base)
+        .chain(base + 1..count)
+        .chain((0..base).rev());
+    let mut output =
+        Vec::with_capacity(4 + count * 8 + masks.iter().map(|mask| mask.len()).sum::<usize>());
+    output.extend_from_slice(&(count as u16).to_le_bytes());
+    output.extend_from_slice(&0u16.to_le_bytes());
+    for index in order {
+        output.extend_from_slice(&(index as u16).to_le_bytes());
+        output.extend_from_slice(&0u16.to_le_bytes());
+        output.extend_from_slice(&(masks[index].len() as u32).to_le_bytes());
+        output.extend_from_slice(masks[index]);
+    }
+    Ok(output)
+}
+
 /// Rebuilds the base-level outline and baked preview from the stored basic raster.
 pub fn set_outline_glyph(
     binary: &[u8],

@@ -100,6 +100,7 @@ interface CompositorExports extends WebAssembly.Exports {
     resultPointer: number,
     resultLength: number
   ) => number;
+  extract_composite_gradient_layers_packed: CompositorExports['extract_baked_glyph_packed'];
   extract_preview_draw_list_packed: (
     inputPointer: number,
     inputLength: number,
@@ -640,6 +641,56 @@ export async function getCompositeGlyphGradientLayer(
     const output = new Uint8Array(wasm.memory.buffer, outputPointer, outputLength).slice();
     unpackGlyphPixels(output);
     return output;
+  } finally {
+    if (outputPointer) wasm.dealloc(outputPointer, outputLength);
+    wasm.dealloc(resultPointer, 8);
+    wasm.dealloc(inputPointer, binary.length);
+  }
+}
+
+/** Reads all checked composite gradient masks in Rust draw order. */
+export async function getCompositeGlyphGradientLayers(
+  binary: Uint8Array,
+  level: number
+): Promise<Array<{ index: number; pixels: PackedGlyphPixels }>> {
+  if (!Number.isInteger(level) || level < 0 || level > 0xffff) throw new RangeError('Invalid glyph level');
+  const wasm = await getWasm();
+  const inputPointer = wasm.alloc(binary.length);
+  const resultPointer = wasm.alloc(8);
+  let outputPointer = 0;
+  let outputLength = 0;
+  try {
+    new Uint8Array(wasm.memory.buffer).set(binary, inputPointer);
+    if (wasm.extract_composite_gradient_layers_packed(inputPointer, binary.length, level, resultPointer, 8) !== 0)
+      throw new RangeError('Glyph has no requested composite gradient');
+    const result = new DataView(wasm.memory.buffer);
+    outputPointer = result.getUint32(resultPointer, true);
+    outputLength = result.getUint32(resultPointer + 4, true);
+    if (outputLength < 4 || outputPointer + outputLength > wasm.memory.buffer.byteLength)
+      throw new Error('Invalid composite gradient layers result');
+    const output = new Uint8Array(wasm.memory.buffer, outputPointer, outputLength).slice();
+    const view = new DataView(output.buffer);
+    const count = view.getUint16(0, true);
+    if (count < 1 || count > 16 || view.getUint16(2, true) !== 0) throw new Error('Invalid gradient draw order');
+    const layers: Array<{ index: number; pixels: PackedGlyphPixels }> = [];
+    const seen = new Set<number>();
+    let offset = 4;
+    for (let position = 0; position < count; position++) {
+      if (offset + 8 > output.length) throw new Error('Truncated gradient draw order');
+      const index = view.getUint16(offset, true);
+      const reserved = view.getUint16(offset + 2, true);
+      const length = view.getUint32(offset + 4, true);
+      offset += 8;
+      if (index >= count || seen.has(index) || reserved !== 0 || length < 4 || offset + length > output.length)
+        throw new Error('Invalid gradient draw record');
+      seen.add(index);
+      const pixels = output.subarray(offset, offset + length);
+      unpackGlyphPixels(pixels);
+      layers.push({ index, pixels });
+      offset += length;
+    }
+    if (offset !== output.length) throw new Error('Trailing gradient draw bytes');
+    return layers;
   } finally {
     if (outputPointer) wasm.dealloc(outputPointer, outputLength);
     wasm.dealloc(resultPointer, 8);

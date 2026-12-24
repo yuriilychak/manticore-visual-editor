@@ -4,6 +4,7 @@ import { CompositeGlyphEffect, type ExportGlyphData, type ExportProjectData } fr
 import {
   encodeTextOutlineAutoRequest,
   getCompositeGlyphGradientLayer,
+  getCompositeGlyphGradientLayers,
   getCompositeGlyphLayer,
   gradientGlyphPixels,
   rasterizeTextOutlineAuto
@@ -54,6 +55,7 @@ jest.mock('@snowb/export-core/compositor-wasm', () => {
     rasterizeTextOutlineAuto: jest.fn(),
     getCompositeGlyphLayer: jest.fn(),
     getCompositeGlyphGradientLayer: jest.fn(),
+    getCompositeGlyphGradientLayers: jest.fn(),
     createBasicGlyphBinaries: jest.fn(async (items: Array<{ glyphId: number; raster: Uint8Array }>) => items),
     packBakedGlyphs: jest.fn(async (items: Array<{ glyphId: number; raster: Uint8Array }>) => {
       const source = unpackGlyphPixels(items[0].raster);
@@ -172,6 +174,17 @@ function whiteMask(size: number) {
 function mockGeneratedGradients(): void {
   jest.mocked(createCompositeGlyphFromSettings).mockImplementation(async (_glyphId, levels) => levels[0].basic);
   jest.mocked(getCompositeGlyphGradientLayer).mockImplementation(async (binary) => binary);
+  jest.mocked(getCompositeGlyphGradientLayers).mockImplementation(async (binary) => {
+    const calls = jest.mocked(createCompositeGlyphFromSettings).mock.calls;
+    const count = calls[calls.length - 1][1][0].gradient!.stops.length;
+    const base = Math.floor((count - 1) / 2);
+    const order = [
+      base,
+      ...Array.from({ length: count - base - 1 }, (_, index) => base + index + 1),
+      ...Array.from({ length: base }, (_, index) => base - index - 1)
+    ];
+    return order.map((index) => ({ index, pixels: binary }));
+  });
 }
 
 test('three gradient levels send geometry and stop indices to Rust', async () => {
@@ -528,6 +541,9 @@ test('a three-stop text fill packs three tintable sprites', async () => {
   ]);
   expect(layers.every((layer) => layer.effect === CompositeGlyphEffect.Fill)).toBe(true);
   expect(new Set(layers.map((layer) => layer.sprite)).size).toBe(3);
+  expect(getCompositeGlyphGradientLayers).toHaveBeenCalledTimes(1);
+  expect(getCompositeGlyphGradientLayer).not.toHaveBeenCalled();
+  expect(gradientGlyphPixels).not.toHaveBeenCalled();
 });
 
 test('a larger gradient family waits for mask rendering before packing', async () => {
