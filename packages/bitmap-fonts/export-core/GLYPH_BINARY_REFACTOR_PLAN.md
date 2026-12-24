@@ -127,7 +127,7 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 ### 0. Baseline and format
 
 - [x] Record the current data paths and define the editor glyph container header and section directory in this document.
-- [ ] Record output fixtures for text glyphs, image glyphs, empty glyphs, mip levels, all effects, kerning, and multi-page atlases.
+- [x] Record output fixtures for text glyphs, image glyphs, empty glyphs, mip levels, all effects, kerning, and multi-page atlases.
 - [ ] Freeze section layouts for metrics, kerning, effect metadata, pixels, and baked preview pixels.
 - [x] Specify straight versus premultiplied alpha at each Rust, PNG, compressor, and game renderer boundary. See the [current alpha contract](BINARY_FORMAT_PROPOSAL.md#current-alpha-contract).
 
@@ -210,6 +210,8 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 
 ### 4. Export and persistence
 
+- [x] Freeze main and side runtime records and raw atlas bytes for a mixed two-level project in baked and composite mode.
+
 - [x] Use validated MATL quads and tints for restored composite glyphs and omit duplicate effect and tint records from new snapshots.
 
 - [x] Move GlyphComposite and the batch bake adapter to test fixtures. Keep independent pixel parity coverage.
@@ -236,7 +238,9 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 
 ## Resume here
 
-Version 2 compact caches restore layer order, fractional offsets and tints from MATL. Test a complete size and page matrix through the editor codec next.
+The round-trip fixture checks two pages and sizes through generation, project encoding, restore and generation again. Next align source kerning in the preview with the runtime snapshot.
+
+Version 2 compact caches restore layer order, fractional offsets and tints from MATL.
 
 The editor no longer builds GlyphComposite objects. The parity suite retains that model in __tests__.
 
@@ -280,6 +284,8 @@ Save now joins complete text mask levels in optional `glyphLayerCache.textBinari
 - `encode_atlas_png_packed` takes packed RGBA dimensions and bytes and returns a PNG. Runtime MBF1 bytes and the MBFP container version are unchanged.
 
 ### Verification log
+
+- 2026-12-24 — 84 tests passed in 14 desktop suites and both snapshots matched. The new fixture uses real WASM layer building, placement, runtime writing and PNG encoding, a supplied basic text mask, an in-process packing worker substitute, a no-op margin pass and compressor doubles that expose raw inputs. It checks unchanged tints, pages and all file bytes after restore without rerasterizing. Separate live export tests exercise actual margins and codecs.
 
 - 2026-12-24 — Project round trip and runtime generation tests passed. Recapturing the restored composite produced byte-identical MATL. The tests also check a corrupted placement, an older cache without a directory, and baked coordinate changes. Desktop TypeScript and scoped ESLint passed.
 

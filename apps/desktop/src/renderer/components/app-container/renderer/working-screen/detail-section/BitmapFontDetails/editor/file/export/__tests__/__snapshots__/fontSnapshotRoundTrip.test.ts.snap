@@ -1,0 +1,43 @@
+// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
+
+exports[`save and reopen preserve runtime files across two levels and two pages (baked=false) 1`] = `
+{
+  "pages": [
+    [
+      32,
+      32,
+      "cbb4b9250a9da421d27ac04b9a400e985a62e4bf6e7adaf93c78c348c2d66090",
+    ],
+    [
+      64,
+      64,
+      "cd1474e3eaa53f6fc65a85ad00108fe61ccf1e3dac7146f71ae0d77b52a0d818",
+    ],
+  ],
+  "runtime": [
+    "f0e422e8446064e0a1e63e6e7280fb1ca4fba71fe71203b5c600d37ec08f5357",
+    "66edf939124b9fb9c293ec57f18bf27ab084764bd65ddd6ec2e20f0db4eba228",
+  ],
+}
+`;
+
+exports[`save and reopen preserve runtime files across two levels and two pages (baked=true) 1`] = `
+{
+  "pages": [
+    [
+      64,
+      64,
+      "cd7e723886f2ece36f452e6c51166c2151fbb9722a5f50ff0ce510c9ebf140c0",
+    ],
+    [
+      64,
+      64,
+      "4016016313d4b84072203d298945bfd6e6438e6e465d446fc829eaf304193c13",
+    ],
+  ],
+  "runtime": [
+    "b0e37ea4e878234f1efe9d5730af12d19b80a19a9f14a2b783dd58be109f861f",
+    "6b9e75ef4ad0149468a4fe0bf3536434b2b65f7a572ec964dcfc2a75efe2ea31",
+  ],
+}
+`;
