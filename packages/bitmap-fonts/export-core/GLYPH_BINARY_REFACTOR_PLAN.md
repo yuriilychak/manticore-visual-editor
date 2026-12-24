@@ -378,7 +378,7 @@ These are individual smoke runs. Startup includes editor initialization. Rebuild
 #### Current Rust boundary
 
 - Worker-local Rust extracts raw kerning pairs across chunk boundaries. Fontkit handles unsupported sources and shaping cases. Rust scales and combines them with manual adjustments. The public helper still supports serial extraction for non-editor callers.
-- Workers rasterize browser coverage and invoke Rust for effects, outlines and packing. MAQ1 transports page-local placements, glyph identities and trim data. Rust constructs MATL and assigns global sprite IDs. TypeScript retains display layer objects for editor controls and the color-margin pass.
+- Workers draw basic coverage into one Canvas grid and invoke Rust for trimming, mask extraction, effects, outlines and packing. MAQ1 transports page-local placements, glyph identities and trim data. Rust constructs MATL and assigns global sprite IDs. TypeScript retains display layer objects for editor controls and the color-margin pass.
 - MBWR 3 carries the validated MATL, MMET and MKRN buffers. Rust assembles ordered layers, rounds line heights, applies the atlas margin and writes MBF1. The other transient writer inputs remain available to parity scripts. Saved project and game format versions are unchanged.
 - `sharedFontFamily.ts` maintains the project and revision key. `glyphReuse.ts` caches measurement and effect records per raster cell and style in the modal. Unchanged mip records share joined binaries. `atlasPageCache.ts` checks retained bytes and crops before reusing finished pages. Changing a grid's dimensions or moving a glyph can invalidate multiple cells to preserve antialiasing.
 
@@ -482,11 +482,20 @@ Only the first worker retains the preview atlas. Fontkit views the same register
 Retain Chromium rasterization and stable grid coordinates. Compare complete MGLY hashes, trims, empty cells and both editor exports.
 
 - [x] Add Rust trimming and packed mask extraction for an RGBA grid.
-- [ ] Route measurement and effect workers through a single Canvas read per active region.
+- [x] Route measurement and effect workers through a single Canvas read per active region.
+
+The editor requests raw fill cells from getFontGlyphs. The display and progressive paths keep their existing behavior. Workers retain the original grid size and cell coordinates for antialiasing, skip the stroke and display canvases and call getImageData once for the bounding region of active cells. An empty range needs no read. Rust scans the region in one call. Measurement requests return metadata only. Text jobs use subarrays of one JS-owned packed mask buffer so later WASM heap growth cannot invalidate them. The existing GBRQ builder sends each mask with its settings to Rust for effects and baking.
+
+Four-worker Ubuntu Sans at 36 px, 384 input characters, 382 nonempty glyphs per weight. One Electron run per build on the same machine. Cold elapsed times include worker scheduling, and the first weight includes font registration. Cached runs remain below 1 ms. The complete MGLY SHA-256 digests matched at both weights.
+
+| Weight | Before | Single read |
+| --- | ---: | ---: |
+| 100 | 879.4 ms | 642.9 ms |
+| 800 | 640.2 ms | 213.1 ms |
 
 ## Resume here
 
-Next, use the Rust grid extractor in the worker measurement and text jobs.
+Steps 7–15 are complete. Canvas still draws basic character coverage. The editor workers use Rust to trim and extract it. No new dependencies or persisted formats were introduced.
 
 `9f633b8` implements preview rasterization. `428b93d` retains immutable MATL and straight RGBA pages in WASM and reuses request/output storage. PRV1 has a 48-byte header with magic, level, width and height (u32), scale, left, top and vertical shift (f64). Each ordered item contains a Unicode scalar (u32) and x and y (f64). Numbers are little endian. The renderer clips quads, applies ordered tints and source-over blending, and filters premultiplied colors before returning straight RGBA. Limits include 512 MiB of retained source bytes, 16,777,216 frame pixels and 32,767 pixels per axis. Check memory when several workers retain large assets.
 
@@ -511,6 +520,8 @@ Test Project 4 uses MBFP and glyph cache v3. The external project revisions are 
 - `encode_atlas_png_packed` takes packed RGBA dimensions and bytes and returns a PNG. Runtime MBF1 bytes and the MBFP container version are unchanged.
 
 ### Verification log
+
+- 2026-12-24 — 15.2 — Removed worker display copies and individual Canvas crops and reads. A partial-grid test compares each mask and metric with the original Canvas renderer and counts exactly one read per job. Updated the pathless outline fixture to supply untrimmed cells while keeping output expectations. All 33 focused desktop tests, desktop typecheck, scoped lint, runtime parity and live export passed. Four-worker Electron smoke matched variable-font hashes and both Test Project 4 fonts rebuilt in memory with all eight exports matching restored bytes.
 
 - 2026-12-24 — 15.1 — TGR1 uploads one RGBA region and up to 128 cell rectangles with float trim origins. Rust checks bounds and work limits, scans nonzero alpha and returns adjusted rectangles. Measurement omits pixels. Text returns visible packed masks in one shared output buffer. Empty cells retain the original bottom-right convention. All 100 native tests and the release bridge smoke passed, including alpha 1, missing coverage, fractional offsets, clipped regions and malformed input.
 

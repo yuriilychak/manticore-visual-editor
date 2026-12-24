@@ -12,43 +12,14 @@ import {
   type GlyphBuildSettings,
   type GlyphLevelBuildSettings
 } from '@snowb/export-core/glyph-build-request';
-import { packGlyphPixels, unpackGlyphPixels } from '@snowb/export-core/packed-glyph-pixels';
+import { unpackGlyphPixels } from '@snowb/export-core/packed-glyph-pixels';
 import { pathDoSharp } from '@snowb/font-core';
-import {
-  type FontRenderConfig,
-  type getFontGlyphs,
-  resolveGlyphFont,
-  type StrokeRenderConfig
-} from '@snowb/font-renderer';
+import { type FontRenderConfig, resolveGlyphFont, type StrokeRenderConfig } from '@snowb/font-renderer';
 
 import { type CharacterChunk, rasterize } from './fontRaster';
 
 type Stroke = Pick<StrokeRenderConfig, 'strokeType' | 'width' | 'lineCap' | 'lineJoin'>;
 type TextChunk = CharacterChunk & { stroke?: Stroke; settings: Omit<GlyphLevelBuildSettings, 'basic' | 'textStroke'> };
-
-function crop(source: OffscreenCanvas, x: number, y: number, width: number, height: number): OffscreenCanvas {
-  const canvas = new OffscreenCanvas(width, height);
-  canvas.getContext('2d')!.drawImage(source, x, y, width, height, 0, 0, width, height);
-  return canvas;
-}
-
-function readMask(mask: OffscreenCanvas) {
-  const source = mask.getContext('2d', { willReadFrequently: true }) as
-    CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
-  if (!source) throw new Error('Could not read composite gradient mask');
-  return packGlyphPixels({
-    width: mask.width,
-    height: mask.height,
-    pixels: new Uint8Array(source.getImageData(0, 0, mask.width, mask.height).data)
-  });
-}
-
-function extractTextMask(letter: string, rendered: ReturnType<typeof getFontGlyphs>) {
-  const glyph = rendered.glyphs.get(letter);
-  if (!glyph || glyph.width <= 0 || glyph.height <= 0) return null;
-  const canvas = crop(rendered.canvas, glyph.canvasX, glyph.canvasY, glyph.width, glyph.height);
-  return { canvas, trimOffsetLeft: glyph.trimOffsetLeft, trimOffsetTop: glyph.trimOffsetTop };
-}
 
 async function vectorTextOutlineMask(letter: string, config: { font: FontRenderConfig; stroke?: Stroke }) {
   if (!config.stroke || config.stroke.strokeType !== 0 || config.stroke.width <= 0) return null;
@@ -67,11 +38,12 @@ async function vectorTextOutlineMask(letter: string, config: { font: FontRenderC
 }
 
 export async function text(chunk: TextChunk) {
-  const { font, rendered } = rasterize(chunk);
+  const { font, glyphs, fills } = await rasterize(chunk, true);
   const records = [];
   for (const letter of chunk.letters.slice(chunk.start, chunk.end)) {
-    const fill = extractTextMask(letter, rendered);
-    if (!fill) continue;
+    const basic = fills.get(letter);
+    if (!basic) continue;
+    const fill = glyphs.get(letter)!;
     const stroke = await vectorTextOutlineMask(letter, { font, stroke: chunk.stroke });
     const textStroke = stroke
       ? {
@@ -85,7 +57,7 @@ export async function text(chunk: TextChunk) {
 
     const binary = await createCompositeGlyphFromSettings(
       letter.codePointAt(0)!,
-      [{ ...chunk.settings, basic: readMask(fill.canvas), textStroke }],
+      [{ ...chunk.settings, basic, textStroke }],
       'textMask'
     );
     const bounds =

@@ -694,18 +694,20 @@ test('Rust outlines pathless text from one basic raster, keeps a filled interior
       fill: { type: 0, color: '#f00' },
       stroke: { type: 0, color: '#00f', width: 1, strokeType: 0 }
     } as never);
-  jest.mocked(getFontGlyphs).mockImplementation((_, config) => {
-    const canvas = createCanvas(6, 6);
+  jest.mocked(getFontGlyphs).mockImplementation((_, config, options) => {
+    // A six-pixel glyph with a one-pixel Canvas cell margin, before Rust trimming.
+    expect(options?.rawCells).toBe(true);
+    const canvas = createCanvas(8, 8);
     const ctx = canvas.getContext('2d');
     expect(config.stroke).toBeUndefined();
     if (config.fill.color === 'rgba(255,255,255,1)') {
       ctx.fillStyle = '#fff';
-      ctx.fillRect(1, 1, 4, 4);
+      ctx.fillRect(1, 1, 6, 6);
     }
     return {
       canvas,
       glyphs: new Map([
-        ['A', { letter: 'A', width: 6, height: 6, canvasX: 0, canvasY: 0, trimOffsetLeft: 0, trimOffsetTop: 0 }]
+        ['A', { letter: 'A', width: 8, height: 8, canvasX: 0, canvasY: 0, trimOffsetLeft: 1, trimOffsetTop: 1 }]
       ])
     } as never;
   });

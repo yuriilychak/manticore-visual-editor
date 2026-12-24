@@ -20,7 +20,7 @@ export type Config = GlyphRenderConfig
 export default function getFontGlyphs(
   text: string[],
   config: Config,
-  { start, end } = { start: 0, end: text.length },
+  { start = 0, end = text.length, rawCells = false } = {},
 ) {
   const { stroke, shadow, innerShadow } = config
   const layout = computeLayout(text.length, config)
@@ -28,14 +28,36 @@ export default function getFontGlyphs(
     layout
 
   let { canvas, ctx } = createCanvas2D()
-  const { canvas: strokeCanvas, ctx: strokeCtx } = createCanvas2D()
 
   canvas.width = (itemWidth + padding * 2) * columnNum
   canvas.height = (itemHeight + padding * 2) * lineNum
+  const map = new Map<string, GlyphItem>()
+
+  // Workers need the original fill grid, before trimming or copying into
+  // a display canvas. Keep every cell at its normal antialiasing origin.
+  if (rawCells) {
+    if (stroke || shadow || innerShadow || config.noTrim)
+      throw new Error('Raw text cells require a basic fill')
+    const width = itemWidth + padding * 2
+    const height = itemHeight + padding * 2
+    for (let i = start; i < end; i++) {
+      // With no stroke, renderSingleGlyph never touches the stroke context.
+      renderSingleGlyph(i, text[i], ctx, ctx, map, config, layout)
+      const glyph = map.get(text[i])!
+      if (!glyph.width || !glyph.height) continue
+      glyph.canvasX = (i % columnNum) * width
+      glyph.canvasY = Math.floor(i / columnNum) * height
+      glyph.width = width
+      glyph.height = height
+      glyph.trimOffsetLeft += layout.addX + padding
+      glyph.trimOffsetTop += layout.addY + padding
+    }
+    return { canvas, glyphs: map }
+  }
+
+  const { canvas: strokeCanvas, ctx: strokeCtx } = createCanvas2D()
   strokeCanvas.width = canvas.width
   strokeCanvas.height = canvas.height
-
-  const map = new Map<string, GlyphItem>()
 
   setupStrokeContext(ctx, strokeCtx, stroke, lineWidth)
 

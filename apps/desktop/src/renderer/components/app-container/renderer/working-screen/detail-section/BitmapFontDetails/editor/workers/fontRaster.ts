@@ -1,5 +1,5 @@
 import { type KerningGroup, sourceKerningRows } from '@snowb/export-core';
-import { extractSourceKerning } from '@snowb/export-core/compositor-wasm';
+import { extractSourceKerning, extractTextGrid } from '@snowb/export-core/compositor-wasm';
 import { createAdaptedFont } from '@snowb/font-core';
 import { type FontRenderConfig, getFontGlyphs } from '@snowb/font-renderer';
 
@@ -28,7 +28,7 @@ export interface CharacterChunk {
   font: ChunkFont;
 }
 
-export function rasterize({ letters, font, start, end }: CharacterChunk) {
+export async function rasterize({ letters, font, start, end }: CharacterChunk, masks: boolean) {
   const resolved: FontRenderConfig = {
     ...font,
     fonts: font.fonts.map(({ id, variationAxes }) => {
@@ -37,7 +37,7 @@ export function rasterize({ letters, font, start, end }: CharacterChunk) {
       return { opentype, variationAxes };
     })
   };
-  const rendered = getFontGlyphs(
+  const { canvas, glyphs } = getFontGlyphs(
     letters,
     {
       font: resolved,
@@ -48,13 +48,31 @@ export function rasterize({ letters, font, start, end }: CharacterChunk) {
         patternTexture: { repetition: 'repeat', scale: 1 }
       }
     },
-    { start, end }
+    { start, end, rawCells: true }
   );
-  return { font: resolved, rendered };
+  const visible = [...glyphs].filter(([, cell]) => cell.width > 0 && cell.height > 0);
+  const fills = new Map<string, Uint8Array>();
+  if (visible.length) {
+    const cells = visible.map(([, cell]) => cell);
+    const x = Math.min(...cells.map((cell) => cell.canvasX));
+    const y = Math.min(...cells.map((cell) => cell.canvasY));
+    const right = Math.max(...cells.map((cell) => cell.canvasX + cell.width));
+    const bottom = Math.max(...cells.map((cell) => cell.canvasY + cell.height));
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Cannot read text coverage');
+    const region = ctx.getImageData(x, y, right - x, bottom - y);
+    const results = await extractTextGrid(region, x, y, cells, masks);
+    results.forEach(({ basic, ...bounds }, index) => {
+      const [letter, cell] = visible[index];
+      Object.assign(cell, bounds);
+      if (basic) fills.set(letter, basic);
+    });
+  }
+  return { font: resolved, glyphs, fills };
 }
 
-export function measure(chunk: CharacterChunk) {
-  return rasterize(chunk).rendered.glyphs;
+export async function measure(chunk: CharacterChunk) {
+  return (await rasterize(chunk, false)).glyphs;
 }
 
 export async function kerning({
