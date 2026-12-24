@@ -1,6 +1,7 @@
 import { getCompositorModule } from '@snowb/export-core/compositor-wasm';
 
 import type { JobInput, JobKind, JobResult } from './fontJobs';
+import { measurements, textRecords } from './glyphReuse';
 import { FontWorkerPool } from './FontWorkerPool';
 
 // Each worker owns a WASM heap and canvas scratch space. Leave a core for the UI.
@@ -15,7 +16,11 @@ export function mountFontPool() {
   );
   active = pool;
   return () => {
-    if (active === pool) active = undefined;
+    if (active === pool) {
+      measurements.clear();
+      textRecords.clear();
+      active = undefined;
+    }
     pool.close();
   };
 }

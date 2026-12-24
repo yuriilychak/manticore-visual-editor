@@ -13,6 +13,7 @@ import { getPatternImage } from 'src/store/legend/stores/styleSetterFactory';
 import { styleStore$ } from 'src/store/legend/stores/styleStore';
 import type { CanvasSource, ImageGlyphData } from 'src/store/legend/types';
 import { characterChunks, prepareFont } from 'src/workers/fontChunks';
+import { textRecords } from 'src/workers/glyphReuse';
 import { runFontJob } from 'src/workers/fontPool';
 
 import { patternSettings } from '../../utils/patternRaster';
@@ -94,10 +95,10 @@ async function renderText(letters: string[], config: ReturnType<typeof toGlyphRe
     lineJoin: config.stroke.lineJoin
   };
   const font = await prepareFont(config.font);
-  const results = await Promise.all(
-    characterChunks(letters, font.size).map((chunk) => runFontJob('text', { ...chunk, font, stroke, settings }))
-  );
-  return new Map(results.flat().map((record) => [record.letter, record]));
+  return textRecords.render(characterChunks(letters, font.size), { font, stroke, settings }, async (chunk) => {
+    const records = await runFontJob('text', { ...chunk, font, stroke, settings });
+    return new Map(records.map((record) => [record.letter, record]));
+  });
 }
 
 export async function buildCompositAtlases(

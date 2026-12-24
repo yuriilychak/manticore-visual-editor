@@ -7,6 +7,7 @@ import {
 } from '@snowb/font-renderer'
 
 import { characterChunks, prepareFont } from 'src/workers/fontChunks'
+import { measurements } from 'src/workers/glyphReuse'
 import { runFontJob } from 'src/workers/fontPool'
 import type { GlyphGroup } from '../glyphGroups'
 import {
@@ -224,10 +225,9 @@ export async function renderGlyphGroups(scale = 1, signal?: AbortSignal, changed
     let result = cached?.letters === letterKey ? cached.render : undefined
     if (!result) {
       const font = await prepareFont(createStyleConfig(group, scale).font)
-      const chunks = await Promise.all(characterChunks(letters, font.size).map((chunk) =>
+      result = await measurements.render(characterChunks(letters, font.size), { font }, (chunk) =>
         runFontJob('measure', { ...chunk, font }, signal)
-      ))
-      result = new Map(chunks.flatMap((chunk) => [...chunk]))
+      )
     }
     if (signal?.aborted) throw new DOMException('Rendering cancelled', 'AbortError')
     for (const [letter, glyph] of result) glyphs.set(letter, glyph)

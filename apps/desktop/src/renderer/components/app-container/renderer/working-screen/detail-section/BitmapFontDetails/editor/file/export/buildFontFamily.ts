@@ -19,6 +19,9 @@ import {
 } from './glyphLayerCache';
 import { type ImageMipSource, renderMipLevel } from './renderMipLevel';
 
+// A level record is immutable. Rejoin only when a contributing mip changed.
+const joined = new WeakMap<Uint8Array, { letter: string; records: Uint8Array[]; binary: Uint8Array }>();
+
 async function assembleGlyphBinaries({
   imagePreviews,
   textPreviews,
@@ -52,7 +55,14 @@ async function assembleGlyphBinaries({
       }
       records.push(record);
     }
-    const binary = await joinPreviewLevels(glyph.letter, records);
+    const previous = joined.get(records[0]);
+    const binary =
+      previous?.letter === glyph.letter &&
+      previous.records.length === records.length &&
+      records.every((record, i) => record === previous.records[i])
+        ? previous.binary
+        : await joinPreviewLevels(glyph.letter, records);
+    joined.set(records[0], { letter: glyph.letter, records, binary });
     (image ? imageBinaries : textBinaries).push([glyph.letter, binary]);
   }
   return { ...family, imageBinaries, textBinaries };
