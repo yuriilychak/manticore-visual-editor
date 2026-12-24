@@ -201,6 +201,8 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 
 ### 3. Font and atlas pipeline
 
+- [x] Compute image centering, text trim deltas and signed baked crop origins in one checked Rust batch.
+
 - [x] Select the nearest mip with the Rust geometric midpoint rule using the packed level sequence. PreviewCanvas uses the returned level index directly.
 
 - [x] Use runtime_binary::levels for preview, save, restore and generation. Discard cancelled preview requests after loading WASM.
@@ -278,7 +280,9 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 
 ## Resume here
 
-Next migrate the remaining text and image raster origin calculations.
+The raster origin bridge is available for both output modes. Next switch the desktop page inputs.
+
+Rust owns the raster origin calculation.
 
 Both font and sprite exports use atlas-output-pipeline for margin preparation and binary encoding. The renderer still invokes existing WASM adapters and delivers files to project storage. The main-process pool and worker-owned storage in the texture proposal remain open. Font generation retains its version check and atomic generated-directory replacement.
 
@@ -304,6 +308,8 @@ Save now joins complete text mask levels in optional `glyphLayerCache.textBinari
 
 ### Additional transient contracts
 
+- `raster_origins_packed` consumes 48 bytes per glyph. Five f64 fields hold the target and source pairs and image padding. A kind byte selects text trim or image dimensions and seven reserved bytes are zero. The first pair becomes the draw origin or signed integer crop origin.
+
 - `image_glyph_bounds` takes scaled raster dimensions and stroke width, blur and shadow offset settings. Six little-endian u32 values return display width, height, inset, outline padding, shadow padding and whether the cropped layers fit MGLY. The display inset covers the independently rounded mask and position.
 
 - `CBK1` layer color mode 0 uses intrinsic RGBA, mode 1 tints an alpha mask and mode 2 tints a translated shadow mask. Mode 2 samples alpha bilinearly inside the rounded draw bounds, clamping at the mask edges. Unchanged integer offsets use exact texels.
@@ -315,6 +321,8 @@ Save now joins complete text mask levels in optional `glyphLayerCache.textBinari
 - `encode_atlas_png_packed` takes packed RGBA dimensions and bytes and returns a PNG. Runtime MBF1 bytes and the MBFP container version are unchanged.
 
 ### Verification log
+
+- 2026-12-24 — 86 native tests, release WASM smoke and runtime binary parity passed. The bridge preserved fractional draw positions and rejected fractional source crops. Clippy reported its previous 24 warnings.
 
 - 2026-12-24 — Both sprite tests passed, covering successful delivery and failure before storage, with margin worker cleanup. Desktop TypeScript and scoped lint passed. 98 tests across 20 suites passed with both frozen snapshots.
 

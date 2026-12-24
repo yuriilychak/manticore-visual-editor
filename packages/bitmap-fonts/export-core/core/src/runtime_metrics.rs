@@ -9,6 +9,58 @@ fn number(input: &[u8], offset: usize) -> Result<f64, &'static str> {
     Ok(value)
 }
 
+/// Each record holds two pairs (glyph trim / fill trim or target size / display size),
+/// image padding, kind and reserved bytes. Replace the first pair with the draw or crop origin.
+pub fn raster_origins(records: &mut [u8], baked: bool) -> Result<(), &'static str> {
+    const STRIDE: usize = 48;
+    let (chunks, remainder) = records.as_chunks_mut::<STRIDE>();
+    if !remainder.is_empty() {
+        return Err("partial glyph origin record");
+    }
+    for record in chunks {
+        let padding = number(record, 32)?;
+        if record[41..].iter().any(|&v| v != 0) {
+            return Err("invalid origin flags");
+        }
+        for axis in [0, 8] {
+            let target = number(record, axis)?;
+            let source = number(record, axis + 16)?;
+            let origin = match record[40] {
+                0 if padding == 0.0 => target - source,
+                1 if [target, source]
+                    .iter()
+                    .all(|v| (1.0..=4096.0).contains(v) && v.fract() == 0.0)
+                    && padding >= 0.0
+                    && padding.fract() == 0.0
+                    && padding * 2.0 < source =>
+                {
+                    padding + ((target - source) / 2.0 + 0.5).floor()
+                }
+                _ => return Err("invalid glyph origin inputs"),
+            };
+            let value = if baked { -origin } else { origin };
+            if !(-32768.0..=32767.0).contains(&value) || (baked && value.fract() != 0.0) {
+                return Err("invalid glyph origin");
+            }
+            record[axis..axis + 8].copy_from_slice(&value.to_le_bytes());
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn raster_origin_validation() {
+    let mut record = [0u8; 48];
+    assert!(raster_origins(&mut record[..47], false).is_err());
+    record[0..8].copy_from_slice(&(-0.5f64).to_le_bytes());
+    assert!(raster_origins(&mut record, true).is_err());
+    assert!(raster_origins(&mut record, false).is_ok());
+    record[40] = 1;
+    assert!(raster_origins(&mut record, false).is_err());
+    record[40] = 2;
+    assert!(raster_origins(&mut record, false).is_err());
+}
+
 fn round_hundredth(value: f64) -> f64 {
     ((value * 100.0) + 0.5).floor() / 100.0
 }

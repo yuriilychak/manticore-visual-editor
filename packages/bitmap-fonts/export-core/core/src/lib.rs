@@ -389,6 +389,22 @@ pub unsafe extern "C" fn scale_image_raster_packed(
     0
 }
 
+/// Calculate one origin per 48-byte input record in place.
+/// # Safety
+/// The pointer must address a uniquely borrowed buffer of the given length.
+#[no_mangle]
+pub unsafe extern "C" fn raster_origins_packed(pointer: *mut u8, length: usize, baked: u32) -> i32 {
+    if pointer.is_null() || baked > 1 {
+        return 2;
+    }
+    let records = std::slice::from_raw_parts_mut(pointer, length);
+    if runtime_metrics::raster_origins(records, baked == 1).is_err() {
+        2
+    } else {
+        0
+    }
+}
+
 /// Calculates runtime glyph metrics from fixed 104-byte records into 24-byte records.
 /// Returns 0 on success or 2 for malformed values or lengths.
 /// # Safety

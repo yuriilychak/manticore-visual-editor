@@ -2,7 +2,13 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
 import { getMipSizes, selectBitmapFontLevel } from '../src/mipLevels.ts';
-import { calculateRuntimeGlyphMetrics, getFontMipPlan, getFontMipSizes, writeRuntimeFontWithRust } from '../src/compositorWasm.ts';
+import {
+  calculateRasterOrigins,
+  calculateRuntimeGlyphMetrics,
+  getFontMipPlan,
+  getFontMipSizes,
+  writeRuntimeFontWithRust
+} from '../src/compositorWasm.ts';
 import { getRuntimeGlyphMetrics, getRuntimeKerning, getRuntimeKerningWithRust } from '../src/runtimeMetrics.ts';
 import { writeRuntimeFont, type RuntimeFont, type RuntimeGlyph, type RuntimeLayer } from '../src/runtimeBinary.ts';
 import {
@@ -22,14 +28,21 @@ globalThis.fetch = (async (input: RequestInfo | URL) => {
 }) as typeof fetch;
 
 for (let base = 4; base <= 255; base++) {
-  for (const [min, max] of [[1, 255], [base, base], [9, 100]]) {
+  for (const [min, max] of [
+    [1, 255],
+    [base, base],
+    [9, 100]
+  ]) {
     assert.deepEqual(await getFontMipSizes(base, min, max), getMipSizes(base, min, max));
   }
 }
 for (const baseSize of [4, 7, 24, 64, 73, 128]) {
   const { sizes, selectIndex } = await getFontMipPlan(baseSize, 4, 128);
   const family = {
-    version: 1 as const, baseSize, selection: 'nearest-logarithmic' as const, atlas: '',
+    version: 1 as const,
+    baseSize,
+    selection: 'nearest-logarithmic' as const,
+    atlas: '',
     levels: sizes.map((size) => ({ size, lineHeight: 0, file: '' }))
   };
   for (let requested = 0; requested <= 160; requested += 0.25) {
@@ -37,6 +50,22 @@ for (const baseSize of [4, 7, 24, 64, 73, 128]) {
   }
 }
 await assert.rejects(getFontMipSizes(24, 1, Infinity), /size range/);
+
+const origins = [
+  { kind: 'text' as const, trimLeft: 2, trimTop: -1, fillLeft: 3, fillTop: -4 },
+  { kind: 'image' as const, width: 9, height: 13, displayWidth: 12, displayHeight: 10, padding: 2 }
+];
+assert.deepEqual(await calculateRasterOrigins(origins, false), [
+  { x: -1, y: 3 },
+  { x: 1, y: 4 }
+]);
+assert.deepEqual(await calculateRasterOrigins(origins, true), [
+  { x: 1, y: -3 },
+  { x: -1, y: -4 }
+]);
+const fractional = [{ kind: 'text' as const, trimLeft: 1.25, trimTop: 2, fillLeft: 2, fillTop: 1.5 }];
+assert.deepEqual(await calculateRasterOrigins(fractional, false), [{ x: -0.75, y: 0.5 }]);
+await assert.rejects(calculateRasterOrigins(fractional, true), /origins/);
 
 const sourceFont = {
   unitsPerEm: 1000,

@@ -43,6 +43,7 @@ interface CompositorExports extends WebAssembly.Exports {
   dealloc: (pointer: number, length: number) => void;
   select_font_mip: (packed: bigint, requested: number) => number;
   font_mip_sizes: (base: number, min: number, max: number) => bigint;
+  raster_origins_packed: (pointer: number, length: number, baked: number) => number;
   calculate_runtime_metrics_packed: (
     inputPointer: number,
     inputLength: number,
@@ -286,6 +287,39 @@ export async function scaleImageRaster(source: PackedGlyphPixels, factor: number
     if (outputPointer) wasm.dealloc(outputPointer, outputLength);
     wasm.dealloc(resultPointer, 8);
     wasm.dealloc(inputPointer, source.length);
+  }
+}
+
+export type RasterOriginInput =
+  | { kind: 'text'; trimLeft: number; trimTop: number; fillLeft: number; fillTop: number }
+  | { kind: 'image'; width: number; height: number; displayWidth: number; displayHeight: number; padding: number };
+
+/** Return basic raster draw origins for composite pages or source crop origins for baked pages. */
+export async function calculateRasterOrigins(records: readonly RasterOriginInput[], baked: boolean) {
+  if (!records.length) return [];
+  if (records.length > 65535) throw new RangeError('Too many glyph origins');
+  const wasm = await getWasm();
+  const length = 48 * records.length;
+  const pointer = wasm.alloc(length);
+  try {
+    const view = new DataView(wasm.memory.buffer, pointer, length);
+    records.forEach((record, index) => {
+      const offset = index * 48;
+      const values =
+        record.kind === 'image'
+          ? [record.width, record.height, record.displayWidth, record.displayHeight, record.padding]
+          : [record.trimLeft, record.trimTop, record.fillLeft, record.fillTop, 0];
+      values.forEach((value, field) => view.setFloat64(offset + field * 8, value, true));
+      view.setBigUint64(offset + 40, record.kind === 'image' ? 1n : 0n, true);
+    });
+    if (wasm.raster_origins_packed(pointer, length, Number(baked)) !== 0)
+      throw new RangeError('Invalid glyph raster origins');
+    return records.map((_, index) => ({
+      x: view.getFloat64(index * 48, true),
+      y: view.getFloat64(index * 48 + 8, true)
+    }));
+  } finally {
+    wasm.dealloc(pointer, length);
   }
 }
 
