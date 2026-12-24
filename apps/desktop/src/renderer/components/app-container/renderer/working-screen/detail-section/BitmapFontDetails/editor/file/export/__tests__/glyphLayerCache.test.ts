@@ -7,7 +7,6 @@ import { createGlyphGroup } from '../../../store/legend/glyphGroups';
 
 import { decodeProject, encodeProject } from '../../conversion/fileTypes/mbfp/codec';
 
-import { GlyphComposite } from '../GlyphComposite';
 import {
   buildCachedFontFamily,
   captureGlyphLayerCache,
@@ -17,8 +16,6 @@ import {
   restoreGenerationFamily
 } from '../glyphLayerCache';
 import { packGlyphRectangles } from '../packGlyphRectangles';
-
-import { legacyGlyphBake } from './legacyGlyphBake';
 
 jest.mock('../bakeGlyphComposites', () => ({ bakeGlyphComposites: jest.fn() }));
 jest.mock('../packGlyphRectangles', () => ({
@@ -54,11 +51,8 @@ test('saved layer bytes and effect order survive a project file round trip', asy
     ui: { width: 8, height: 8 },
     packCanvases: []
   } as unknown as ExportProjectData;
-  const composite = new GlyphComposite(1, 1);
   const pixels = new Uint8Array([255, 255, 255, 255]);
   const layer = { sprite: 7, x: 0, y: 0, width: 1, height: 1, xOffset: 0, yOffset: 0 };
-  composite.add(CompositeGlyphEffect.Shadow, layer, pixels);
-  composite.add(CompositeGlyphEffect.Fill, layer, pixels);
   level.glyphList[0].effects = new Map([
     [CompositeGlyphEffect.Shadow, [new CompositeGlyphLayer({ ...layer, x: 2, y: 2 })]],
     [CompositeGlyphEffect.Fill, [new CompositeGlyphLayer({ ...layer, x: 2, y: 2 })]]
@@ -66,12 +60,12 @@ test('saved layer bytes and effect order survive a project file round trip', asy
   const cache = captureGlyphLayerCache(
     {
       levels: [level],
-      composites: [[composite]],
       tints: new Map([[CompositeGlyphEffect.Fill, new Map([[7, 0xff0000ff]])]])
     },
     [72]
   );
-  expect(cache.sprites).toHaveLength(1);
+  expect(cache.version).toBe(2);
+  expect(cache.sprites).toBeUndefined();
   expect(cache.levels[0].glyphs[0].effects[0][1][0].x).toBe(2);
   expect(hasInvalidSavedCompositePlacements(cache)).toBe(false);
   const decoded = decodeProject(encodeProject({ extensions: { glyphLayerCache: cache } }).buffer as ArrayBuffer);
@@ -132,13 +126,26 @@ test('saved layer bytes and effect order survive a project file round trip', asy
     jest.mocked(packGlyphRectangles).mockClear();
     expect(saved.packed?.directory?.slice(0, 4)).toEqual(new Uint8Array([77, 65, 84, 76]));
     const packed = saved.packed!;
+    await expect(
+      buildCachedFontFamily({ ...saved, packed: { ...packed, directory: undefined } }, level, groups, false)
+    ).rejects.toThrow('Missing saved atlas placement');
     const damaged = packed.directory!.slice();
     damaged[4] = 2;
     await expect(
       buildCachedFontFamily({ ...saved, packed: { ...packed, directory: damaged } }, level, groups, false)
     ).rejects.toThrow('placement directory');
     await expect(
-      buildCachedFontFamily({ ...saved, packed: { ...packed, directory: undefined } }, level, groups, false)
+      buildCachedFontFamily(
+        {
+          ...saved,
+          version: 1,
+          sprites: [{ id: 7, width: 1, height: 1, pixels }],
+          packed: { ...packed, directory: undefined }
+        },
+        level,
+        groups,
+        false
+      )
     ).resolves.toHaveProperty('levels');
     expect(saved.fontBinary?.slice(0, 4)).toEqual(new Uint8Array([77, 70, 78, 84]));
     await expect(
@@ -187,7 +194,7 @@ test('saved layer bytes and effect order survive a project file round trip', asy
       CompositeGlyphEffect.Shadow,
       CompositeGlyphEffect.Fill
     ]);
-    expect(legacyGlyphBake(restoredFamily.composites[0][0])).toEqual(new Uint8Array([255, 0, 0, 255]));
+    expect(restoredFamily.tints.get(CompositeGlyphEffect.Fill)?.get(7)).toBe(0xff0000ff);
     const stale = decodeProject(encodeProject({ extensions: { glyphLayerCache: saved } }).buffer as ArrayBuffer)
       .extensions!.glyphLayerCache!;
     stale.levels[0].glyphs[0].effects[0][1][0].x = 0;

@@ -22,7 +22,6 @@ import type { CanvasSource, ImageGlyphData } from 'src/store/legend/types';
 import { patternSettings } from '../../utils/patternRaster';
 
 import { combineRetainedAtlases, type RetainedPreview } from './combineMipAtlases';
-import { GlyphComposite } from './GlyphComposite';
 import { packTint } from './packedTint';
 import { type GlyphAtlasRectangle, packGlyphRectangles } from './packGlyphRectangles';
 
@@ -277,13 +276,17 @@ export async function buildCompositAtlases(
         const preview = await getImageGlyphPreview(image.rawSource, image.effectFlags, imageStyle, image.scale * scale);
         if (!preview.binary) throw new Error('Missing image glyph binary');
         imagePreviews[levelIndex].set(glyph.letter, preview.binary);
-        const commands = await getCompositeGlyphDrawLayers(preview.binary, 0);
-        const basic = commands.find(({ kind }) => kind === 'basic')!;
-        const origin = unpackGlyphPixels(basic.pixels);
-        const x = Math.round((glyph.width - origin.width) / 2);
-        const y = Math.round((glyph.height - origin.height) / 2);
+        const x = preview.padding + Math.round((glyph.width - preview.canvas.width) / 2);
+        const y = preview.padding + Math.round((glyph.height - preview.canvas.height) / 2);
         if (baked) retained[levelIndex].set(glyph.letter, { binary: preview.binary, x, y });
-        appendCommands(commands, glyphEffects[levelIndex][glyphIndex], page, x, y);
+        else
+          appendCommands(
+            await getCompositeGlyphDrawLayers(preview.binary, 0),
+            glyphEffects[levelIndex][glyphIndex],
+            page,
+            x,
+            y
+          );
         continue;
       }
       const groupKey = group?.name ?? '';
@@ -321,29 +324,19 @@ export async function buildCompositAtlases(
       const binary = await buildTextStack(glyph.letter, fill.canvas, config, textStroke);
       textPreviews[levelIndex].set(glyph.letter, binary);
       if (baked) retained[levelIndex].set(glyph.letter, { binary, x: fillX, y: fillY });
-      appendCommands(
-        await getCompositeGlyphDrawLayers(binary, 0),
-        glyphEffects[levelIndex][glyphIndex],
-        page,
-        fillX,
-        fillY
-      );
+      else
+        appendCommands(
+          await getCompositeGlyphDrawLayers(binary, 0),
+          glyphEffects[levelIndex][glyphIndex],
+          page,
+          fillX,
+          fillY
+        );
     }
   }
-  const composites = glyphEffects.map((glyphs, levelIndex) =>
-    glyphs.map((effects, glyphIndex) => {
-      const glyph = levels[levelIndex].glyphList[glyphIndex];
-      const composite = new GlyphComposite(glyph.width, glyph.height, tints);
-      for (const [effect, layers] of effects) {
-        for (const layer of layers) composite.add(effect, layer, sprites[layer.sprite].pixels);
-      }
-      return composite;
-    })
-  );
-
   if (baked) {
     const atlas = await combineRetainedAtlases(levels, groups, retained, reuse);
-    return { ...atlas, composites, tints, imagePreviews, textPreviews };
+    return { ...atlas, tints, imagePreviews, textPreviews };
   }
 
   const rectangles: Rect[] = sprites.map((sprite, index) => ({
@@ -369,7 +362,6 @@ export async function buildCompositAtlases(
     atlas: atlases[0],
     atlases,
     atlasNames,
-    composites,
     imagePreviews,
     textPreviews,
     tints,

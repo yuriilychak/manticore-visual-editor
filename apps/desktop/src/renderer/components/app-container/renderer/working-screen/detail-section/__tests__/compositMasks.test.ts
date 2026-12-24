@@ -15,7 +15,6 @@ import { packGlyphPixels } from '@snowb/export-core/packed-glyph-pixels';
 import { getFontGlyphs, resolveGlyphFont } from '@snowb/font-renderer';
 import { TextDecoder, TextEncoder } from 'node:util';
 
-import { legacyGlyphBake } from '../BitmapFontDetails/editor/file/export/__tests__/legacyGlyphBake';
 import {
   createStyleConfig,
   toGlyphRenderConfig
@@ -63,22 +62,6 @@ jest.mock('@snowb/export-core/compositor-wasm', () => {
     getCompositeGlyphGradientLayers: jest.fn(),
     getCompositeGlyphDrawLayers: jest.fn(),
     getCompositeGlyphFillLayers: jest.fn(),
-    createBasicGlyphBinaries: jest.fn(async (items: Array<{ glyphId: number; raster: Uint8Array }>) => items),
-    packBakedGlyphs: jest.fn(async (items: Array<{ glyphId: number; raster: Uint8Array }>) => {
-      const source = unpackGlyphPixels(items[0].raster);
-      const pixels = new Uint8Array(8 * 8 * 4);
-      for (let row = 0; row < source.height; row++)
-        pixels.set(
-          source.pixels.subarray(row * source.width * 4, (row + 1) * source.width * 4),
-          ((row + 2) * 8 + 2) * 4
-        );
-      return {
-        atlas: packGlyphPixels({ pixels, width: 8, height: 8 }),
-        placements: [
-          { glyphId: items[0].glyphId, x: 2, y: 2, xOffset: 0, yOffset: 0, width: source.width, height: source.height }
-        ]
-      };
-    }),
     gradientGlyphPixels: jest.fn(async (packed: Uint8Array) => {
       const source = unpackGlyphPixels(packed);
       const pixels = new Uint8Array(source.pixels.length);
@@ -171,6 +154,7 @@ jest.mock('../BitmapFontDetails/editor/utils/canvasComposition', () => ({
 }));
 
 beforeEach(() => {
+  jest.mocked(getCompositeGlyphDrawLayers).mockReset();
   jest
     .mocked(getImageGlyphPreview)
     .mockReset()
@@ -529,7 +513,9 @@ test('a transparent image tint uses normal layer composition', async () => {
   expect(createCompositeGlyphFromSettings).not.toHaveBeenCalled();
   expect(getCompositeGlyphDrawLayers).toHaveBeenCalledWith(previewBinary, 0);
   expect(result.tints.get(CompositeGlyphEffect.Fill)?.get(layers[1].sprite)).toBeUndefined();
-  const [red, , blue, alpha] = legacyGlyphBake(result.composites[0][0]);
+  const display = createCanvas(1, 1).getContext('2d');
+  for (const layer of layers) display.drawImage(result.atlas as never, layer.x, layer.y, 1, 1, 0, 0, 1, 1);
+  const [red, , blue, alpha] = display.getImageData(0, 0, 1, 1).data;
   expect(red).toBeGreaterThan(120);
   expect(blue).toBeGreaterThan(120);
   expect(alpha).toBe(255);
@@ -1110,7 +1096,9 @@ test('baked pages pack retained text and shared image previews at both sizes wit
     jest.mocked(getImageGlyphPreview).mockResolvedValueOnce({ canvas: source as never, padding: 0, binary });
   }
   const groups = [createGlyphGroup('Latin', 'A '), { ...createGlyphGroup('Cyrillic', 'Б'), useOwnAtlas: true }];
+  jest.mocked(getCompositeGlyphDrawLayers).mockClear();
   const result = await buildCompositAtlases(levels, groups, 16, true);
+  expect(getCompositeGlyphDrawLayers).not.toHaveBeenCalled();
   expect(result.atlasNames).toEqual(['Latin', 'Cyrillic']);
   for (const [level, data] of result.levels.entries()) {
     for (const [page, glyph] of data.glyphList.slice(0, 2).entries()) {

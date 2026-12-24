@@ -11,7 +11,6 @@ import { getAtlasNames, getAtlasPageByLetter, type GlyphGroup } from '../../stor
 import type { CanvasSource } from '../../store/legend/types';
 
 import { atlasDirectory } from './atlasDirectory';
-import { GlyphComposite } from './GlyphComposite';
 
 interface StoredGlyph extends Omit<ExportGlyphData, 'effects'> {
   effects: Array<[CompositeGlyphEffect, CompositeGlyphLayerData[]]>;
@@ -30,13 +29,13 @@ interface StoredLevel {
 }
 
 export interface StoredGlyphLayerCache {
-  version: 1;
+  version: 1 | 2;
   fontBinary?: Uint8Array;
   imageBinaries?: Array<[string, Uint8Array]>;
   textBinaries?: Array<[string, Uint8Array]>;
   sizes: number[];
   levels: StoredLevel[];
-  sprites: Array<{ id: number; width: number; height: number; pixels: Uint8Array }>;
+  sprites?: Array<{ id: number; width: number; height: number; pixels: Uint8Array }>;
   tints: Array<[CompositeGlyphEffect, Array<[number, number]>]>;
   packed?: {
     directory?: Uint8Array;
@@ -116,15 +115,13 @@ export async function capturePackedAtlasCache(
   cache.packed.directory = await atlasDirectory(cache, groups, baked);
 }
 
-interface FamilyWithComposites {
+interface PackedFamily {
   levels: ExportProjectData[];
-  composites: GlyphComposite[][];
   tints: Map<CompositeGlyphEffect, Map<number, number>>;
 }
 
-/** Keep one byte buffer per sprite even when several glyph layers reuse it. */
-export function captureGlyphLayerCache(family: FamilyWithComposites, sizes: number[]): StoredGlyphLayerCache {
-  const sprites = new Map<number, StoredGlyphLayerCache['sprites'][number]>();
+/** Version 2 keeps the completed pages and editable glyphs without duplicating sprite rasters. */
+export function captureGlyphLayerCache(family: PackedFamily, sizes: number[]): StoredGlyphLayerCache {
   const levels = family.levels.map((level, levelIndex): StoredLevel => ({
     size: level.outputFont?.size ?? sizes[levelIndex],
     lineHeight: level.outputFont?.lineHeight ?? sizes[levelIndex],
@@ -134,35 +131,19 @@ export function captureGlyphLayerCache(family: FamilyWithComposites, sizes: numb
     glyphFontSizes: level.glyphFonts?.map((font) => font.size) ?? [],
     layout: { ...level.layout },
     globalAdjustMetric: { ...level.globalAdjustMetric },
-    glyphs: level.glyphList.map((glyph, glyphIndex) => {
-      const data = { ...glyph };
-      delete data.effects;
-      const effects = Array.from(family.composites[levelIndex][glyphIndex].effects, ([effect, layers]) => {
-        const placed = glyph.effects?.get(effect);
-        if (glyph.effects && (!placed || placed.length !== layers.length))
-          throw new Error(`Packed glyph layers do not match ${glyph.letter}`);
-        return [
-          effect,
-          layers.map(({ layer, pixels }, index) => {
-            if (!sprites.has(layer.sprite))
-              sprites.set(layer.sprite, {
-                id: layer.sprite,
-                width: layer.width,
-                height: layer.height,
-                pixels
-              });
-            return (placed?.[index] ?? layer).toObject();
-          })
-        ] as [CompositeGlyphEffect, CompositeGlyphLayerData[]];
-      });
-      return { ...data, effects };
-    })
+    glyphs: level.glyphList.map(({ effects, ...glyph }) => ({
+      ...glyph,
+      effects: Array.from(
+        effects ?? [],
+        ([effect, layers]) =>
+          [effect, layers.map((layer) => layer.toObject())] as [CompositeGlyphEffect, CompositeGlyphLayerData[]]
+      )
+    }))
   }));
   return {
-    version: 1,
+    version: 2,
     sizes: [...sizes],
     levels,
-    sprites: [...sprites.values()],
     tints: Array.from(family.tints, ([effect, colors]) => [effect, [...colors]])
   };
 }
@@ -189,10 +170,9 @@ export function isUsableGlyphLayerCache(
   base: ExportProjectData
 ): cache is StoredGlyphLayerCache {
   return (
-    cache?.version === 1 &&
+    (cache?.version === 1 || cache?.version === 2) &&
     Array.isArray(cache.sizes) &&
     Array.isArray(cache.levels) &&
-    Array.isArray(cache.sprites) &&
     Array.isArray(cache.tints) &&
     cache.sizes.length === sizes.length &&
     cache.sizes.every((size, index) => size === sizes[index]) &&
@@ -203,9 +183,11 @@ export function isUsableGlyphLayerCache(
         level.glyphs.length === base.glyphList.length &&
         level.glyphs.every((glyph, index) => glyph.letter === base.glyphList[index].letter)
     ) &&
-    cache.sprites.every(
-      (sprite) => sprite.pixels instanceof Uint8Array && sprite.pixels.length === sprite.width * sprite.height * 4
-    )
+    (cache.version === 2 ||
+      (Array.isArray(cache.sprites) &&
+        cache.sprites.every(
+          (sprite) => sprite.pixels instanceof Uint8Array && sprite.pixels.length === sprite.width * sprite.height * 4
+        )))
   );
 }
 
@@ -313,20 +295,7 @@ export async function buildCachedFontFamily(
         throw new Error(`Invalid saved ${type} glyph for ${letter}.`);
     }
   }
-  const sprites = new Map(cache.sprites.map((sprite) => [sprite.id, sprite]));
   const tints = new Map(cache.tints.map(([effect, colors]) => [effect, new Map(colors)]));
-  const composites = cache.levels.map((level) =>
-    level.glyphs.map((glyph) => {
-      const composite = new GlyphComposite(glyph.width, glyph.height, tints);
-      for (const [effect, layers] of glyph.effects)
-        for (const layer of layers) {
-          const sprite = sprites.get(layer.sprite);
-          if (!sprite) throw new Error(`Missing cached bitmap font sprite ${layer.sprite}`);
-          composite.add(effect, layer, sprite.pixels);
-        }
-      return composite;
-    })
-  );
   const levels: ExportProjectData[] = cache.levels.map((level) => ({
     ...base,
     outputFont: { size: level.size, lineHeight: level.lineHeight },
@@ -361,6 +330,7 @@ export async function buildCachedFontFamily(
     )
   )
     throw new Error('The saved bitmap font atlas is missing or does not match the project.');
+  if (cache.version === 2 && packed.directory === undefined) throw new Error('Missing saved atlas placement directory');
   if (packed.directory !== undefined) {
     const stored = packed.directory;
     const expected = await atlasDirectory(cache, groups, baked);
@@ -386,7 +356,6 @@ export async function buildCachedFontFamily(
     atlasPixels: packed.pages.map(({ pixels }) => pixels),
     atlasNames: packed.names,
     levels,
-    composites,
     tints,
     imageBinaries: cache.imageBinaries,
     textBinaries: cache.textBinaries,
