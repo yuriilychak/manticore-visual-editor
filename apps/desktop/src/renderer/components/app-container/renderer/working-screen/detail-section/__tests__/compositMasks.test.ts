@@ -56,6 +56,9 @@ jest.mock('@snowb/export-core/compositor-wasm', () => {
     return packed;
   };
   return {
+    packBakedGlyphLevels: jest.requireActual<typeof import('@snowb/export-core/compositor-wasm')>(
+      '@snowb/export-core/compositor-wasm'
+    ).packBakedGlyphLevels,
     buildGlyphBinary: jest.requireActual<typeof import('@snowb/export-core/compositor-wasm')>(
       '@snowb/export-core/compositor-wasm'
     ).buildGlyphBinary,
@@ -1016,7 +1019,7 @@ test('image shadow blur uses the Rust mask path during composite export', async 
   expect(shadow.xOffset).toBe(-1);
 });
 
-function useTextCompositor() {
+function enableTextCompositor() {
   const bridge = jest.requireActual<typeof import('@snowb/export-core/compositor-wasm')>(
     '@snowb/export-core/compositor-wasm'
   );
@@ -1054,7 +1057,7 @@ test('text outline keeps a filled interior and draws before the fill', async () 
       ])
     } as never;
   });
-  const bridge = useTextCompositor();
+  const bridge = enableTextCompositor();
   const level = {
     outputFont: { size: 72, lineHeight: 90 },
     style: { font: { size: 72 } },
@@ -1122,7 +1125,7 @@ test('adapted text outline uses Rust cropped bounds without a Canvas stroke rend
     trimOffsetLeft: -2,
     trimOffsetTop: -3
   });
-  const bridge = useTextCompositor();
+  const bridge = enableTextCompositor();
   const level = {
     outputFont: { size: 72, lineHeight: 90 },
     style: { font: { size: 72 } },
@@ -1156,4 +1159,65 @@ test('adapted text outline uses Rust cropped bounds without a Canvas stroke rend
     result.atlas.getContext('2d') as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D
   ).getImageData(stroke.x, stroke.y, 1, 1).data;
   expect(pixel[3]).toBe(77);
+});
+
+test('baked pages pack retained text and shared image previews at both sizes without another bake', async () => {
+  const { buildCompositAtlases } = await import('../BitmapFontDetails/editor/file/export/buildCompositAtlases');
+  const bridge = jest.requireActual<typeof import('@snowb/export-core/compositor-wasm')>(
+    '@snowb/export-core/compositor-wasm'
+  );
+  const source = whiteMask(1);
+  jest
+    .mocked(getGlyphList)
+    .mockReturnValue([
+      { type: 'image', letter: 'Б', selected: true, rawSource: source, scale: 1, effectFlags: 0 }
+    ] as never);
+  jest.mocked(createStyleConfig).mockReturnValue({} as never);
+  jest.mocked(toGlyphRenderConfig).mockReturnValue({ fill: { type: 0, color: '#ff0000' } } as never);
+  jest.mocked(getFontGlyphs).mockReturnValue({
+    canvas: source,
+    glyphs: new Map([['A', { width: 1, height: 1, canvasX: 0, canvasY: 0, trimOffsetLeft: 0, trimOffsetTop: 0 }]])
+  } as never);
+  const levels = [8, 16].map(
+    (size) =>
+      ({
+        outputFont: { size, lineHeight: size },
+        style: { font: { size } },
+        layout: { padding: 0 },
+        glyphList: [
+          { letter: 'A', width: 3, height: 3, trimOffsetLeft: 1, trimOffsetTop: 1 },
+          { letter: 'Б', width: 3, height: 3 },
+          { letter: ' ', width: 0, height: 0 }
+        ],
+        packCanvases: []
+      }) as unknown as ExportProjectData
+  );
+  for (const red of [48, 112]) {
+    enableTextCompositor();
+    jest.mocked(getCompositeGlyphDrawLayers).mockImplementationOnce(bridge.getCompositeGlyphDrawLayers);
+    const binary = await bridge.createBasicGlyphBinary(
+      0,
+      packGlyphPixels({
+        width: 1,
+        height: 1,
+        pixels: new Uint8Array([red, 100, 200, 255])
+      })
+    );
+    jest.mocked(getImageGlyphPreview).mockResolvedValueOnce({ canvas: source as never, padding: 0, binary });
+  }
+  const groups = [createGlyphGroup('Latin', 'A '), { ...createGlyphGroup('Cyrillic', 'Б'), useOwnAtlas: true }];
+  const result = await buildCompositAtlases(levels, groups, 16, true);
+  expect(bakeGlyphComposites).not.toHaveBeenCalled();
+  expect(result.atlasNames).toEqual(['Latin', 'Cyrillic']);
+  for (const [level, data] of result.levels.entries()) {
+    for (const [page, glyph] of data.glyphList.slice(0, 2).entries()) {
+      expect(glyph.page).toBe(page);
+      const canvas = result.atlases[page] as OffscreenCanvas;
+      const pixels = canvas
+        .getContext('2d')!
+        .getImageData(glyph.x + data.layout.padding, glyph.y + data.layout.padding, 3, 3).data;
+      expect(pixels[3]).toBe(0);
+      expect([...pixels.slice(16, 20)]).toEqual(page === 0 ? [255, 0, 0, 255] : [level ? 112 : 48, 100, 200, 255]);
+    }
+  }
 });

@@ -37,7 +37,7 @@ import { buildPatternLayerBinary, patternSettings } from '../../utils/patternRas
 
 import { bakeGlyphComposites } from './bakeGlyphComposites';
 import { type BakedImageMip, bakeImageMipWithRust } from './bakeImageMipWithRust';
-import { combineMipAtlases } from './combineMipAtlases';
+import { combineMipAtlases, combineRetainedAtlases, type RetainedPreview } from './combineMipAtlases';
 import { GlyphComposite } from './GlyphComposite';
 import { packTint } from './packedTint';
 import { type GlyphAtlasRectangle, packGlyphRectangles } from './packGlyphRectangles';
@@ -589,6 +589,7 @@ export async function buildCompositAtlases(
   );
   const imagePreviews = levels.map(() => new Map<string, Uint8Array>());
   const textPreviews = levels.map(() => new Map<string, Uint8Array>());
+  const retained = levels.map(() => new Map<string, RetainedPreview>());
   function appendCommands(
     commands: Awaited<ReturnType<typeof getCompositeGlyphDrawLayers>>,
     effects: Map<CompositeGlyphEffect, CompositeGlyphLayer[]>,
@@ -658,6 +659,7 @@ export async function buildCompositAtlases(
           const origin = unpackGlyphPixels(basic.pixels);
           const x = Math.round((glyph.width - origin.width) / 2);
           const y = Math.round((glyph.height - origin.height) / 2);
+          if (baked) retained[levelIndex].set(glyph.letter, { binary: preview.binary, x, y });
           appendCommands(commands, glyphEffects[levelIndex][glyphIndex], page, x, y);
           continue;
         }
@@ -744,6 +746,7 @@ export async function buildCompositAtlases(
         const binary = await buildTextStack(glyph.letter, fillMask, config, textStroke);
         if (binary) {
           textPreviews[levelIndex].set(glyph.letter, binary);
+          if (baked) retained[levelIndex].set(glyph.letter, { binary, x: fillX, y: fillY });
           appendCommands(
             await getCompositeGlyphDrawLayers(binary, 0),
             glyphEffects[levelIndex][glyphIndex],
@@ -888,6 +891,8 @@ export async function buildCompositAtlases(
   );
 
   if (baked) {
+    const atlas = await combineRetainedAtlases(levels, groups, retained, reuse);
+    if (atlas) return { ...atlas, composites, tints, imagePreviews, textPreviews };
     const rawImageMips: Array<Map<string, BakedImageMip>> = levels.map(() => new Map());
     const bakedComposites = await bakeGlyphComposites(composites);
     const bakedPixels = levels.map(

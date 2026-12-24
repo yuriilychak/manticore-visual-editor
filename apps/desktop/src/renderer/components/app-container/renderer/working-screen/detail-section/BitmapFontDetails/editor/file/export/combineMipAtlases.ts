@@ -125,6 +125,19 @@ async function packMultiBakedAtlas(
         : {})
     }))
   );
+  const keyed = new Map(valid.map((item) => [`${item.rectangle.level}:${item.glyphId}`, item.rectangle]));
+  return finishBakedPage(packed, keyed, page, reuse);
+}
+
+type Placement = Pick<GlyphRectangle, 'level' | 'glyph' | 'page' | 'pixelWidth' | 'pixelHeight'>;
+type Reuse = { atlases: CanvasSource[]; pages: ReadonlySet<number> };
+
+function finishBakedPage<T extends Placement>(
+  packed: Awaited<ReturnType<typeof packBakedGlyphLevels>>,
+  keyed: Map<string, T>,
+  page: number,
+  reuse?: Reuse
+) {
   if (!packed) throw new Error('Font glyphs cannot fit in one 4096 × 4096 px atlas.');
   const { width, pixels } = unpackGlyphPixels(packed.atlas);
   const canvas = new OffscreenCanvas(width, width);
@@ -133,11 +146,21 @@ async function packMultiBakedAtlas(
   const image = context.createImageData(width, width);
   image.data.set(pixels);
   context.putImageData(image, 0, 0);
-  const keyed = new Map(valid.map((item) => [`${item.rectangle.level}:${item.glyphId}`, item.rectangle]));
+  if (packed.placements.length !== keyed.size) throw new Error('Incomplete baked glyph level atlas');
   const placed = packed.placements.map((placement) => {
-    const rectangle = keyed.get(`${placement.level}:${placement.glyphId}`);
-    if (!rectangle || placement.width !== rectangle.pixelWidth || placement.height !== rectangle.pixelHeight)
+    const key = `${placement.level}:${placement.glyphId}`;
+    const rectangle = keyed.get(key);
+    if (
+      !rectangle ||
+      placement.width !== rectangle.pixelWidth ||
+      placement.height !== rectangle.pixelHeight ||
+      placement.x < ATLAS_PADDING ||
+      placement.y < ATLAS_PADDING ||
+      placement.x + placement.width + ATLAS_PADDING > width ||
+      placement.y + placement.height + ATLAS_PADDING > width
+    )
       throw new Error('Invalid baked glyph level atlas placement');
+    keyed.delete(key);
     return { ...rectangle, x: placement.x - ATLAS_PADDING, y: placement.y - ATLAS_PADDING };
   });
   const previous = reuse?.pages.has(page) ? reuse.atlases[page] : undefined;
@@ -146,6 +169,57 @@ async function packMultiBakedAtlas(
     placed,
     largest: width
   };
+}
+
+export interface RetainedPreview {
+  binary: Uint8Array;
+  x: number;
+  y: number;
+}
+
+/** Pack the retained baked sections when every visible glyph has one. */
+export async function combineRetainedAtlases(
+  levels: ExportProjectData[],
+  groups: GlyphGroup[],
+  previews: Map<string, RetainedPreview>[],
+  reuse?: Reuse
+) {
+  const atlasNames = getAtlasNames(groups);
+  const pageByLetter = getAtlasPageByLetter(groups);
+  const pages = atlasNames.map(() => ({
+    entries: [] as Parameters<typeof packBakedGlyphLevels>[0],
+    keyed: new Map<string, Placement>()
+  }));
+  for (const [level, data] of levels.entries()) {
+    for (const [glyph, { letter, width, height }] of data.glyphList.entries()) {
+      if (!width || !height) continue;
+      const preview = previews[level]?.get(letter);
+      if (!preview || Array.from(letter).length !== 1 || level >= 64) return null;
+      const { binary, x, y } = preview;
+      if (![x, y].every((v) => Number.isInteger(v) && v >= -32767 && v <= 32768)) return null;
+      const previewGlyphId = letter.codePointAt(0)!;
+      const page = pageByLetter.get(letter) ?? 0;
+      const { entries, keyed } = pages[page];
+      const key = `${level}:${previewGlyphId}`;
+      if (keyed.has(key) || entries.length >= 32768) return null;
+      keyed.set(key, { level, glyph, page, pixelWidth: width, pixelHeight: height });
+      entries.push({ binary, previewGlyphId, level, crop: { x: -x, y: -y, width, height } });
+    }
+  }
+  if (pages.some(({ entries }) => !entries.length)) return null;
+  const packed = await Promise.all(
+    pages.map(async ({ entries, keyed }, page) =>
+      finishBakedPage(await packBakedGlyphLevels(entries), keyed, page, reuse)
+    )
+  );
+  return assembleLevels(
+    levels,
+    atlasNames,
+    pageByLetter,
+    packed.map((result) => result.atlases[0]),
+    packed.flatMap((result) => result.placed),
+    Math.max(...packed.map((result) => result.largest))
+  );
 }
 
 /** Combine every size level into one page per enabled charset atlas. */
@@ -199,6 +273,17 @@ export async function combineMipAtlases(
       }
     : null;
   const { atlases, placed, largest } = binaryPacked ?? (await packGlyphRectangles(rectangles, atlasNames, reuse));
+  return assembleLevels(levels, atlasNames, pageByLetter, atlases, placed, largest);
+}
+
+function assembleLevels(
+  levels: ExportProjectData[],
+  atlasNames: string[],
+  pageByLetter: ReadonlyMap<string, number>,
+  atlases: CanvasSource[],
+  placed: Pick<GlyphRectangle, 'level' | 'glyph' | 'page' | 'x' | 'y'>[],
+  largest: number
+) {
   const positions = new Map(
     placed.map(
       (rectangle) =>
