@@ -8,7 +8,6 @@ import { ATLAS_PADDING } from 'src/store/legend/atlasLimits';
 import { getAtlasNames, getAtlasPageByLetter, type GlyphGroup } from 'src/store/legend/glyphGroups';
 import { getGlyphList } from 'src/store/legend/glyphStore';
 import {
-  createStrokeMask,
   IMAGE_FILL,
   IMAGE_INNER_SHADOW,
   IMAGE_SHADOW,
@@ -92,6 +91,34 @@ function maskFrom(source: CanvasSource): OffscreenCanvas {
 function crop(source: CanvasSource, x: number, y: number, width: number, height: number): OffscreenCanvas {
   const canvas = new OffscreenCanvas(width, height);
   canvas.getContext('2d')!.drawImage(source, x, y, width, height, 0, 0, width, height);
+  return canvas;
+}
+
+async function imageOutlineMask(source: CanvasSource, width: number): Promise<OffscreenCanvas> {
+  const context = source.getContext('2d', { willReadFrequently: true }) as
+    CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
+  if (!context) throw new Error('Could not read image outline source');
+  const binary = await createCompositeGlyphFromSettings(
+    0,
+    [
+      {
+        basic: packGlyphPixels({
+          width: source.width,
+          height: source.height,
+          pixels: new Uint8Array(context.getImageData(0, 0, source.width, source.height).data)
+        }),
+        outline: { width, color: new Uint8Array([0, 0, 0, 255]) }
+      }
+    ],
+    'image'
+  );
+  const result = unpackGlyphPixels(await getCompositeGlyphLayer(binary, 0, 'outline'));
+  const canvas = new OffscreenCanvas(result.width, result.height);
+  const output = canvas.getContext('2d');
+  if (!output) throw new Error('Could not draw image outline mask');
+  const image = output.createImageData(result.width, result.height);
+  image.data.set(result.pixels);
+  output.putImageData(image, 0, 0);
   return canvas;
 }
 
@@ -429,7 +456,7 @@ export async function buildCompositAtlases(
           });
         if (image.effectFlags & IMAGE_STROKE && imageStyle.stroke.width > 0) {
           const radius = Math.ceil(imageStyle.stroke.width);
-          strokeMask = maskFrom(await createStrokeMask(source, imageStyle.stroke.width));
+          strokeMask = await imageOutlineMask(source, imageStyle.stroke.width);
           strokeX = fillX - radius;
           strokeY = fillY - radius;
         }
@@ -462,7 +489,7 @@ export async function buildCompositAtlases(
         }
       }
       if (!fillMask) continue;
-      if (strokeMask) fillOutlineInterior(strokeMask, fillMask, fillX - strokeX, fillY - strokeY);
+      if (strokeMask && !image) fillOutlineInterior(strokeMask, fillMask, fillX - strokeX, fillY - strokeY);
       const effects = glyphEffects[levelIndex][glyphIndex];
       const shadow = image ? imageStyle.shadow : config.shadow;
       if (shadow && (!image || image.effectFlags & IMAGE_SHADOW)) {

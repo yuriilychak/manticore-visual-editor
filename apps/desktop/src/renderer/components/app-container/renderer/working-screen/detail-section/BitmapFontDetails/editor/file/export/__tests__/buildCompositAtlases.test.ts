@@ -4,6 +4,7 @@ import { getCompositeGlyphLayer } from '@snowb/export-core/compositor-wasm';
 import { createCompositeGlyphFromSettings } from '@snowb/export-core/glyph-build-request';
 import { packGlyphPixels } from '@snowb/export-core/packed-glyph-pixels';
 
+import { getGlyphList } from '../../../store/legend/glyphStore';
 import { scaleImageEffectStyle } from '../../../store/legend/imageGlyphEffects';
 
 import { blurMask, buildCompositAtlases, innerShadowMask } from '../buildCompositAtlases';
@@ -108,6 +109,53 @@ test.each([0, 1])('image shadow atlas stores a white tint mask with blur %i', as
   expect(result.tints.get(CompositeGlyphEffect.Shadow)?.get(shadow.sprite)).toBe(0xff0000ff);
   expect(createCompositeGlyphFromSettings).toHaveBeenCalledTimes(blur ? 1 : 0);
   if (blur) expect(getCompositeGlyphLayer).toHaveBeenCalledWith(new Uint8Array([43]), 0, 'shadow');
+});
+
+test('image stroke atlas uses the filled outline from the glyph binary', async () => {
+  Object.defineProperty(globalThis, 'OffscreenCanvas', { configurable: true, value: FakeCanvas });
+  jest
+    .mocked(getGlyphList)
+    .mockReturnValueOnce([{ letter: 'A', type: 'image', rawSource: {}, scale: 1, effectFlags: 2 }] as never);
+  jest.mocked(scaleImageEffectStyle).mockReturnValueOnce({
+    stroke: { type: 0, width: 1, color: '#00ff00' }
+  } as never);
+  jest.mocked(createCompositeGlyphFromSettings).mockResolvedValue(new Uint8Array([44]));
+  const outlinePixels = new Uint8Array(3 * 3 * 4).fill(255);
+  jest.mocked(getCompositeGlyphLayer).mockResolvedValue(
+    packGlyphPixels({
+      width: 3,
+      height: 3,
+      pixels: outlinePixels
+    })
+  );
+  jest.mocked(packGlyphRectangles).mockImplementation(async (rectangles) => ({
+    atlases: [new FakeCanvas(3, 3) as unknown as OffscreenCanvas],
+    placed: rectangles.map((rectangle) => ({ ...rectangle, x: 0, y: 0 })),
+    largest: 3
+  }));
+  const level = {
+    glyphList: [{ letter: 'A', width: 3, height: 3 }],
+    style: { font: { size: 1 } },
+    layout: {}
+  } as unknown as ExportProjectData;
+
+  const result = await buildCompositAtlases([level], [{ name: 'main', text: 'A' }] as never, 1);
+
+  expect(createCompositeGlyphFromSettings).toHaveBeenCalledWith(
+    0,
+    [
+      {
+        basic: packGlyphPixels({ width: 1, height: 1, pixels: new Uint8Array([80, 90, 100, 255]) }),
+        outline: { width: 1, color: new Uint8Array([0, 0, 0, 255]) }
+      }
+    ],
+    'image'
+  );
+  expect(getCompositeGlyphLayer).toHaveBeenCalledWith(new Uint8Array([44]), 0, 'outline');
+  const stroke = result.composites[0][0].effects.get(CompositeGlyphEffect.Stroke)![0].layer;
+  const source = jest.mocked(packGlyphRectangles).mock.calls[0][0][stroke.sprite].source as { pixels: Uint8Array };
+  expect(source.pixels).toEqual(outlinePixels);
+  expect(result.tints.get(CompositeGlyphEffect.Stroke)?.get(stroke.sprite)).toBe(0x00ff00ff);
 });
 
 test('inner shadow uses the generated composite glyph mask', async () => {

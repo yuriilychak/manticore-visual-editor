@@ -457,7 +457,11 @@ pub fn extract_composite_layer(
     level: u16,
     kind: u16,
 ) -> Result<Vec<u8>, &'static str> {
-    if kind != SHADOW_LAYER && kind != PATTERN_LAYER && kind != INNER_SHADOW_LAYER {
+    if kind != OUTLINE_LAYER
+        && kind != SHADOW_LAYER
+        && kind != PATTERN_LAYER
+        && kind != INNER_SHADOW_LAYER
+    {
         return Err("unsupported composite effect layer kind");
     }
     let glyph = GlyphBinary::decode(binary)?;
@@ -467,8 +471,8 @@ pub fn extract_composite_layer(
         .find(|section| section.level == level && section.kind == kind)
         .map(|section| section.payload)
         .ok_or("glyph has no requested composite effect layer")?;
-    if kind == SHADOW_LAYER {
-        let mut packed = payload[20..].to_vec();
+    if kind == OUTLINE_LAYER || kind == SHADOW_LAYER {
+        let mut packed = payload[if kind == OUTLINE_LAYER { 12 } else { 20 }..].to_vec();
         for pixel in packed[4..].chunks_exact_mut(4) {
             if pixel[3] > 0 {
                 pixel[..3].fill(255);
