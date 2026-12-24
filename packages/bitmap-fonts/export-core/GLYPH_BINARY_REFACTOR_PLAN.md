@@ -8,7 +8,7 @@ This is the working plan for moving editable bitmap font data and transformation
 - Rust owns every non-basic glyph operation: image scaling, effects and layer construction, glyph state changes, baking, layout, metrics and kerning, atlas packing and composition, color margins, and output encoding. Packing runs when the preview atlas is rebuilt, not again during generation. Boundaries between Rust modules use checked binary buffers rather than TypeScript layer and rectangle object graphs.
 - TypeScript stores each editable glyph as an opaque versioned `Uint8Array`. Changes are sent to Rust in batches; Rust returns replacement glyph binaries and rebuilds affected atlas pages from those binaries. Those pages are the preview images and the generation input.
 - Every working glyph contains basic raster pixels and a baked preview image, including when runtime export uses composite layers. Atlas placement belongs in a shared atlas result, so repacking does not rewrite every glyph. The preview displays the same atlas page pixels that generation consumes.
-- Rust can return a compact preview draw list with floating point positions; JavaScript can draw it with canvas without decoding effect layers.
+- Rust renders straight RGBA preview frames from float layout positions and the saved atlas data. The editor displays them and overlays interactive selection and optional baseline guides.
 
 The layer migration is complete only when each glyph level has one Rust-owned, ordered layer stack in its glyph binary. Effect masks are white rasters with separate tint, float placement, and blend metadata; basic image pixels and intrinsically colored pattern output keep their color. Rust builds the baked preview and composite export layers from that same stack. The editor passes basic raster pixels and UI settings into Rust, then displays or exports returned pixels and placements without constructing effect layers, deciding their order, or baking them in TypeScript. A Rust baked preview alone does not satisfy this boundary while `ImageGlyph.worker.ts`, `renderImageGlyphEffects`, or `buildCompositAtlases.ts` independently constructs effects. Remove those paths only after preview, every mip level, and both baked and composite export use the same retained stack and pass the canvas characterization fixtures.
 
@@ -314,9 +314,18 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 - [x] Remove obsolete TypeScript layer, bake, atlas, and export logic after migration tests pass.
 - [x] Verify live preview, packing, save/reopen, and generation against the same binary glyph and atlas snapshots for text, image, empty glyphs, all effect types, fractional offsets, patterns, multiple mip sizes, and side pages. Compare alpha and premultiplied color with existing characterization fixtures, then remove the old implementations and their mocks. Check both composite and baked runtime outputs.
 
+### 5. Rust preview rendering
+
+- [ ] Build a checked Rust CPU renderer for baked and composite MATL quads with fractional placement, scale, tint, clipping and premultiplied bilinear sampling.
+- [ ] Retain atlas bytes in WASM across frames and reuse output storage. Check the binary boundary and compare render fixtures at multiple scales and page counts.
+- [ ] Run preview rendering in a dedicated worker. Replace per-layer Canvas drawing with a single RGBA upload. Preserve selection, zoom, guides and cancellation.
+- [ ] Verify live baked and composite previews and measure repeated renders. Record remaining main-thread work and SIMD or GPU opportunities based on measurements.
+
 ## Resume here
 
-The migration checklist is complete. Test Project 4 was reopened from disk with the v3-only build. Project files and backups live outside this Git repository.
+Basic character rasterization, glyph effects and atlas packing currently run on the renderer thread. The old image and base packing workers were removed. Texture margins and compression still have worker pools. Section 5 covers preview composition. Moving source rasterization and atlas construction off the UI thread is separate work.
+
+The v3 migration is complete. Section 5 tracks interactive preview rendering. Test Project 4 was reopened from disk with the v3-only build. Project files and backups live outside this Git repository.
 
 Project revisions are 6 for Test (00267) and 3 for MyFont (00270). The archive .mbfp-v1-backup-20261224 in Test Project 4 preserves both former projects and their version files. Existing generated assets were left untouched.
 
