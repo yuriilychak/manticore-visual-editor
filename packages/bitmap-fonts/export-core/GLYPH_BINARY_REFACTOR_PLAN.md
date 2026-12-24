@@ -328,7 +328,7 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 - [x] Connect populated baked and composite pages to the pool. Preserve page order, cache identity, and globally unique sprite references.
 - [x] Split basic character measurements and rasterization into independent chunks. Register source fonts and keep parsed fonts in worker memory.
 - [x] Run Rust effect generation alongside rasterization in each chunk. Route image scaling and effects through the same pool.
-- [ ] Verify changes with real fonts, variable axes, missing glyphs, multi-page projects, rapid edits and modal close/reopen. Profile UI responsiveness and peak memory.
+- [x] Verify changes with real fonts, variable axes, missing glyphs, multi-page projects, rapid edits and modal close/reopen. Profile UI responsiveness and peak memory.
 
 #### Worker lifetime and ownership
 
@@ -356,17 +356,33 @@ Each slot handles one job at a time. The shortest queue receives independent job
 4. **Effects.** Keep basic pixels in the worker that rasterized each chunk. Send decoded pattern pixels, paints, scales and shadow settings as data. Use the existing Rust path, GBRQ v3 and MGLY builders and return checked bounds and binaries. Schedule image jobs through the same pool, retaining the shared promise cache and stale-result checks. Avoid one message per layer. Do not rebuild glyphs or repack pages during generation.
 5. **Measure.** Record cold modal startup, warm typing, zoom, dirty-group updates, whole-font rebuild, UI long tasks, transferred bytes and peak per-worker memory at one and several workers. Use representative large alphabets and several pages. Check visual differences at fractional scales before deciding on SIMD or GPU work.
 
-#### Remaining Rust boundary
+#### Worker verification and measurements
 
-After worker integration, audit source kerning extraction and unit conversion in `runtimeMetrics.ts`, runtime layer assembly in `generateRuntimeFont.ts`, MATL construction, cache invalidation and snapshot assembly. Moving TypeScript to a worker changes scheduling only. The intended boundary keeps UI, browser source rasterization, transport, display and file I/O in TypeScript. Rust owns derived font geometry, layer operations, layout, rendering and binary transformations.
+Run `npm run test:bitmap-font-editor -w @manticore/desktop`. Set `FONT_SMOKE_WORKERS` to 1 or 4 for a controlled pool size. To include the optional variable-font check, set `FONT_SMOKE_VARIABLE` to a local TTF with a weight axis and Latin coverage. The smoke build embeds the fixture only in its disposable profile. The default fixture exercises two pages, two mips, both atlas modes, image effects, rapid edits, zoom, modal teardown, strict reopen and generation.
+
+On Linux, Ubuntu Sans at 36 px produced 382 visible glyph binaries out of 384 inputs. Weights 100 and 800 returned 2,035,944 and 2,521,344 bytes respectively. The SHA-256 of each complete ordered batch matched across worker counts. The missing scalar U+10FFFD returned finite fallback metrics. Three successive Latin size edits replaced the main page and preserved the side canvas. The exact straight RGBA encoding matched each exported PNG. Display readback checks alpha exactly and allows one unit of premultiplied color rounding.
+
+| Measurement | One worker | Four workers |
+| --- | ---: | ---: |
+| Cold modal ready, ms | 2085 | 1719 |
+| Baked / composite rebuild, ms | 618 / 654 | 345 / 479 |
+| Dirty Latin page, baked / composite, ms | 286 / 389 | 287 / 194 |
+| Twenty warm preview requests across tested zooms, ms per batch | 18–37 | 10–43 |
+| Variable text at weight 100 / 800, ms | 1508 / 1627 | 1930 / 805 |
+| UI tasks over 50 ms / longest in ms | 23 / 1134 | 20 / 879 |
+| Renderer peak working set, MiB | 350 | 513 |
+
+These are individual smoke runs. Startup includes editor initialization. Rebuilds include polling, and the first weight includes registration. Long tasks cover the whole test, including setup, hashing, image readback and generation. Peak working set covers the renderer process with its workers. Electron does not isolate each worker's resident memory in this measurement. The four-worker cap remains provisional. Profile larger projects before raising it or choosing SIMD or GPU rendering.
+
+#### Rust boundary audit
+
+- `runtimeMetrics.ts` extracts fontkit pairs in a quadratic loop on the renderer and converts source units using group size and units per em. Rust combines manual and source pairs. The next migration candidate is to extract raw pairs from the workers' parsed fonts and convert units in Rust, checking fractional values and manual overrides against MBF1 fixtures.
+- `generateRuntimeFont.ts` reconstructs ordered layers from effect maps and rounds line heights before the Rust writer. `atlasDirectory.ts` writes MATL fields in TypeScript. Both still depend on the same placements. A Rust writer consuming validated MATL and metrics could remove the duplicate mapping.
+- `sharedFontFamily.ts` computes a JSON key from project, glyph and style state, checks canvas identities and publishes the finished pages with metrics. `atlasPageCache.ts` checks retained bytes and crops. Keep editor revision and request cancellation in TypeScript. Check cache invalidation and saved v3 parity before changing these boundaries.
 
 ## Resume here
 
-All planned job types run in the modal pool. Next, profile and verify worker behavior under load.
-
-
-
-
+Sections 5 and 6 are complete. The modal pool runs all planned jobs. See the Rust boundary audit above for remaining TypeScript work and the worker measurements for memory tradeoffs.
 
 `9f633b8` implements preview rasterization. `428b93d` retains immutable MATL and straight RGBA pages in WASM and reuses request/output storage. PRV1 has a 48-byte header with magic, level, width and height (u32), scale, left, top and vertical shift (f64). Each ordered item contains a Unicode scalar (u32) and x and y (f64). Numbers are little endian. The renderer clips quads, applies ordered tints and source-over blending, and filters premultiplied colors before returning straight RGBA. Limits include 512 MiB of retained source bytes, 16,777,216 frame pixels and 32,767 pixels per axis. Check memory when several workers retain large assets.
 
@@ -391,6 +407,8 @@ Test Project 4 uses MBFP and glyph cache v3. The external project revisions are 
 - `encode_atlas_png_packed` takes packed RGBA dimensions and bytes and returns a PNG. Runtime MBF1 bytes and the MBFP container version are unchanged.
 
 ### Verification log
+
+- 2026-12-24 — Electron passed at one and four workers, including variable weights, fallback, rapid edits and clean page reuse. Both installed fonts passed byte comparisons on all outputs. The full desktop Jest run passed 184 tests and both snapshots with the same 27 pre-existing failures in seven suites. Smoke script formatting passed.
 
 - 2026-12-24 — Fresh in-memory rebuilds of Test and MyFont matched all eight installed MBF1, PNG, DXT5 and ETC2 outputs. The first split changed antialiasing of the MyFont question mark. Assigning ranges within stable bounded grids restored byte parity. Desktop type checking, focused lint and 103 Jest tests with two snapshots passed. The standalone font-renderer typecheck prints compiler help because it has no tsconfig. The desktop config checks its imported sources.
 

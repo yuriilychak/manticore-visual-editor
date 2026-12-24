@@ -13,7 +13,11 @@ app.whenReady().then(async () => {
   });
   win.webContents.on('console-message', ({ message: text }) => {
     console.log(text);
-    if (text === 'SMOKE_PASS') app.exit(0);
+    if (text === 'SMOKE_PASS') {
+      const renderer = app.getAppMetrics().find((metric) => metric.pid === win.webContents.getOSProcessId());
+      console.log('PROFILE renderer peak KiB', renderer?.memory.peakWorkingSetSize);
+      app.exit(0);
+    }
     if (text.startsWith('SMOKE_FAIL')) app.exit(1);
   });
   win.webContents.on('render-process-gone', () => app.exit(1));

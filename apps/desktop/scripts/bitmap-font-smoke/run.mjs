@@ -1,6 +1,6 @@
 import electron from 'electron';
 import { spawn } from 'node:child_process';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import process from 'node:process';
@@ -10,7 +10,13 @@ import { build } from 'vite';
 const root = fileURLToPath(new URL('.', import.meta.url));
 const profile = await mkdtemp(join(tmpdir(), 'bitmap-font-smoke-'));
 try {
+  const workers = Number(process.env.FONT_SMOKE_WORKERS);
+  const variable = process.env.FONT_SMOKE_VARIABLE;
   await build({
+    define: {
+      __VARIABLE_FONT__: JSON.stringify(variable ? (await readFile(variable)).toString('base64') : ''),
+      ...(workers ? { 'navigator.hardwareConcurrency': String(workers + 1) } : {})
+    },
     root,
     configFile: fileURLToPath(new URL('../../vite.config.ts', import.meta.url)),
     build: { outDir: join(profile, 'build'), emptyOutDir: false, minify: false },

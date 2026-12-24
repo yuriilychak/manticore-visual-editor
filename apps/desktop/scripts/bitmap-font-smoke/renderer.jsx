@@ -1,6 +1,8 @@
+import { verifyVariableFont } from './profile.js';
 import { getFontSnapshot } from 'src/file/export/sharedFontFamily';
 import { runFontJob } from 'src/workers/fontPool';
-import { getFontMipSizes, layoutGlyphPreview } from '@snowb/export-core/compositor-wasm';
+import { packGlyphPixels } from '@snowb/export-core/packed-glyph-pixels';
+import { encodeAtlasPng, getFontMipSizes, layoutGlyphPreview } from '@snowb/export-core/compositor-wasm';
 import React, { createRef } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from 'src/app/App';
@@ -78,6 +80,11 @@ async function applyEffects(composit) {
   applyImageGlyphConfig(0, { letter: '★', selected: true, scale: 1.25, xOffset: 0.25, yOffset: -0.5, effectFlags: 15 });
 }
 async function run() {
+  const longTasks = [];
+  const observer = new PerformanceObserver((list) =>
+    longTasks.push(...list.getEntries().map((entry) => entry.duration))
+  );
+  observer.observe({ type: 'longtask' });
   const buffer = await (await fetch(fontUrl)).arrayBuffer();
   const fonts = [{ id: 1, name: 'NotoSansLycian-Regular.ttf', buffer }];
   async function open(data, strictFonts, key) {
@@ -98,8 +105,9 @@ async function run() {
     );
   }
   for (const composit of [false, true]) {
+    const opened = performance.now();
     await open(null, false, 'edit' + composit);
-    console.log('Editor ready', composit);
+    console.log('PROFILE editor ready', composit, (performance.now() - opened).toFixed(1));
     const previousPages = getPackCanvases();
     const size = styleStore$.outputFont.size.get();
     setCompositFont(composit);
@@ -110,7 +118,8 @@ async function run() {
     setShowBaselines(false);
     setPreviewText('𐊀★');
     await applyEffects(composit);
-    await packStyle();
+    const rebuilding = performance.now();
+    await Promise.all([packStyle(), packStyle(), packStyle()]);
     const deadline = performance.now() + 30000;
     const sizes = await getFontMipSizes(size, ...styleStore$.outputFont.sizeRange.get());
     let family;
@@ -133,6 +142,7 @@ async function run() {
       }
     }
     if (!family) throw new Error('No matching preview was published');
+    console.log('PROFILE rebuild including polling', composit, (performance.now() - rebuilding).toFixed(1));
     const pages = getPackCanvases();
     if (family.levels.length !== 2 || family.atlases !== pages) throw new Error('Missing shared multi-size preview');
     for (const level of family.levels) {
@@ -186,10 +196,16 @@ async function run() {
       for (let i = 0; i < 20; i++) await runFontJob('preview', request);
       console.log('20 warm worker frames', level, (performance.now() - started).toFixed(1), 'ms');
     }
+
     const before = await ref.current.generate(() => {});
     if (before.length !== 8) throw new Error('Incomplete export');
     for (const [index, page] of pages.entries()) {
       const png = before.find((file) => file.name === (index ? 'font-1.png' : 'font.png'));
+      const expected = await encodeAtlasPng(
+        packGlyphPixels({ width: page.width, height: page.height, pixels: family.atlasPixels[index] })
+      );
+      if ((await digest(expected)) !== (await digest(png.data)))
+        throw new Error('Snapshot and PNG differ on page ' + index);
       const image = await createImageBitmap(new Blob([png.data], { type: 'image/png' }));
       const copy = new OffscreenCanvas(image.width, image.height);
       const ctx = copy.getContext('2d');
@@ -197,9 +213,32 @@ async function run() {
       image.close();
       const rgba = (canvas) => canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
       const pixels = rgba(page);
-      if (!pixels.some((value) => value) || (await digest(pixels)) !== (await digest(rgba(copy))))
-        throw new Error('Preview and PNG differ on page ' + index);
+      const decoded = rgba(copy);
+      // Canvas readback rounds premultiplied channels. The straight RGBA encoding above must match exactly.
+      if (
+        !pixels.some(Boolean) ||
+        pixels.length !== decoded.length ||
+        pixels.some((value, i) => {
+          if (i % 4 === 3) return value !== decoded[i];
+          const alpha = pixels[i | 3];
+          return Math.abs(Math.round((value * alpha) / 255) - Math.round((decoded[i] * alpha) / 255)) > 1;
+        })
+      )
+        throw new Error('Displayed preview differs from PNG on page ' + index);
     }
+    const dirty = performance.now();
+    const initial = getPackCanvases();
+    for (const delta of [1, 2, 3]) {
+      setGlyphGroups([{ ...groups[0], size: groups[0].size + delta * 4 }, groups[1]]);
+      void packStyle('Latin');
+    }
+    const expires = dirty + 10000;
+    while (getPackCanvases()[0] === initial[0] && performance.now() < expires) await delay(20);
+    const refreshed = getPackCanvases();
+    if (refreshed[0] === initial[0]) throw new Error('Dirty page unchanged');
+    if (refreshed[1] !== initial[1]) throw new Error('Dirty group lost the clean page');
+    console.log('PROFILE dirty group', composit, (performance.now() - dirty).toFixed(1));
+    if (!composit && __VARIABLE_FONT__) await verifyVariableFont(__VARIABLE_FONT__);
     await open(saved, true, 'generate' + composit);
     const after = await ref.current.generate(() => {});
     if (after.length !== before.length) throw new Error('Missing files after restore');
@@ -221,6 +260,8 @@ async function run() {
   }
   console.log('Legacy projects rejected');
   root.unmount();
+  observer.disconnect();
+  console.log('PROFILE UI tasks over 50ms', longTasks.length, 'longest', Math.max(0, ...longTasks).toFixed(1));
 }
 run().then(
   () => console.log('SMOKE_PASS'),
