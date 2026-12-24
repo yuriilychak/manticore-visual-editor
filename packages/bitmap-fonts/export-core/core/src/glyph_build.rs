@@ -1,15 +1,12 @@
 //! Versioned full-state request for an editor glyph and its size levels.
 
-use crate::glyph_binary::{create_basic_glyph, validate_pattern, validate_raster};
-use crate::glyph_effects::set_painted_outline;
+use crate::glyph_binary::{create_basic_glyph, validate_raster};
 use crate::glyph_effects::{
-    build_glyph_level, parse_gradient_command, set_gradient_glyph, set_image_gradient_glyph,
-    set_inner_shadow_payload, set_pattern_fill_glyph, set_shadow_glyph, GradientSettings,
-    ShadowSettings,
+    build_glyph_level, parse_gradient_command, GradientSettings, ShadowSettings,
 };
 
 const MAGIC: &[u8; 4] = b"GBRQ";
-const VERSION: u16 = 1;
+const VERSION: u16 = 3;
 const HEADER_SIZE: usize = 20;
 const ENTRY_SIZE: usize = 8;
 
@@ -29,132 +26,13 @@ pub fn build_glyph(request: &[u8]) -> Result<Vec<u8>, &'static str> {
     }
     let read_u16 = |offset| u16::from_le_bytes(request[offset..offset + 2].try_into().unwrap());
     let read_u32 = |offset| u32::from_le_bytes(request[offset..offset + 4].try_into().unwrap());
-    if read_u16(4) == 2 || read_u16(4) == 3 {
-        return build_multi_level_glyph(request);
-    }
     if read_u16(4) != VERSION {
         return Err("unsupported glyph build version");
     }
-    if read_u16(6) != 0 {
-        return Err("unsupported glyph build output mode");
-    }
-    let glyph_id = read_u32(8);
-    if char::from_u32(glyph_id).is_none() || read_u32(12) as usize != request.len() {
-        return Err("invalid glyph build ID or length");
-    }
-    let count = read_u16(16) as usize;
-    if count == 0 || count > 7 || read_u16(18) != 0 {
-        return Err("invalid glyph build record count");
-    }
-    let directory_end = HEADER_SIZE + count * ENTRY_SIZE;
-    if directory_end > request.len() {
-        return Err("truncated glyph build directory");
-    }
-    let mut cursor = directory_end;
-    let mut prior_kind = 0;
-    let mut records = Vec::with_capacity(count);
-    for index in 0..count {
-        let entry = HEADER_SIZE + index * ENTRY_SIZE;
-        let kind = read_u16(entry);
-        let level = read_u16(entry + 2);
-        let length = read_u32(entry + 4) as usize;
-        if kind <= prior_kind || kind > IMAGE_GRADIENT || level != 0 {
-            return Err("invalid glyph build record kind or level");
-        }
-        prior_kind = kind;
-        let end = cursor
-            .checked_add(length)
-            .ok_or("glyph build length overflow")?;
-        let payload = request
-            .get(cursor..end)
-            .ok_or("truncated glyph build payload")?;
-        records.push((kind, payload));
-        cursor = end;
-    }
-    if cursor != request.len() || records[0].0 != BASIC {
-        return Err("glyph build needs one basic raster and no trailing bytes");
-    }
-    validate_raster(records[0].1)?;
-    if records.iter().any(|(kind, _)| *kind == PATTERN)
-        && records
-            .iter()
-            .any(|(kind, _)| *kind == GRADIENT || *kind == IMAGE_GRADIENT)
-    {
-        return Err("pattern and gradient cannot share a glyph level");
-    }
-    if records.iter().any(|(kind, _)| *kind == GRADIENT)
-        && records.iter().any(|(kind, _)| *kind == IMAGE_GRADIENT)
-    {
-        return Err("duplicate glyph gradient");
-    }
-    let mut binary = create_basic_glyph(glyph_id, records[0].1)?;
-    for (kind, payload) in records.into_iter().skip(1) {
-        binary = match kind {
-            OUTLINE => {
-                if payload.len() < 8 {
-                    return Err("invalid glyph build outline length");
-                }
-                let width = f32::from_le_bytes(payload[..4].try_into().unwrap());
-                if !width.is_finite() || width <= 0.0 || width > 1024.0 {
-                    return Err("invalid glyph build outline width");
-                }
-                set_painted_outline(
-                    &binary,
-                    width,
-                    payload[4..8].try_into().unwrap(),
-                    (payload.len() > 8).then_some(&payload[8..]),
-                )?
-            }
-            SHADOW => {
-                if payload.len() != 20 {
-                    return Err("invalid glyph build shadow length");
-                }
-                let scope = u32::from_le_bytes(payload[16..20].try_into().unwrap());
-                if scope > 1 {
-                    return Err("invalid glyph build shadow scope");
-                }
-                set_shadow_glyph(
-                    &binary,
-                    Some(ShadowSettings {
-                        blur: f32::from_le_bytes(payload[..4].try_into().unwrap()),
-                        offset_x: f32::from_le_bytes(payload[4..8].try_into().unwrap()),
-                        offset_y: f32::from_le_bytes(payload[8..12].try_into().unwrap()),
-                        color: payload[12..16].try_into().unwrap(),
-                        base_only: scope == 1,
-                    }),
-                )?
-            }
-            GRADIENT | IMAGE_GRADIENT => {
-                let gradient = parse_gradient_command(payload)?
-                    .ok_or("glyph build gradient cannot be disabled")?;
-                if kind == IMAGE_GRADIENT {
-                    set_image_gradient_glyph(&binary, gradient)?
-                } else {
-                    set_gradient_glyph(&binary, Some(gradient))?
-                }
-            }
-            INNER_SHADOW => set_inner_shadow_payload(&binary, Some(payload))?,
-            PATTERN => {
-                validate_pattern(payload)?;
-                set_pattern_fill_glyph(&binary, Some(payload))?
-            }
-            _ => return Err("unknown glyph build record"),
-        };
-    }
-    Ok(binary)
-}
-
-/// Versions 2 and 3 order full-state records by (level, kind).
-fn build_multi_level_glyph(request: &[u8]) -> Result<Vec<u8>, &'static str> {
-    let read_u16 = |offset| u16::from_le_bytes(request[offset..offset + 2].try_into().unwrap());
-    let read_u32 = |offset| u32::from_le_bytes(request[offset..offset + 4].try_into().unwrap());
-    let version = read_u16(4);
     let mode = read_u16(6);
     let source_kind = read_u16(18);
-    if (version == 2 && (mode != 0 || source_kind != 0))
-        || (version == 3 && (mode > 1 || source_kind > 2 || (source_kind == 2 && mode != 1)))
-    {
-        return Err("unsupported multi-level glyph build flags");
+    if mode > 1 || source_kind > 2 || (source_kind == 2 && mode != 1) {
+        return Err("unsupported glyph build flags");
     }
     let glyph_id = read_u32(8);
     if char::from_u32(glyph_id).is_none() || read_u32(12) as usize != request.len() {
@@ -310,26 +188,11 @@ mod tests {
     };
 
     fn request(glyph_id: u32, records: &[(u16, &[u8])]) -> Vec<u8> {
-        let length = HEADER_SIZE
-            + records.len() * ENTRY_SIZE
-            + records.iter().map(|(_, p)| p.len()).sum::<usize>();
-        let mut bytes = Vec::with_capacity(length);
-        bytes.extend_from_slice(MAGIC);
-        bytes.extend_from_slice(&VERSION.to_le_bytes());
-        bytes.extend_from_slice(&0u16.to_le_bytes());
-        bytes.extend_from_slice(&glyph_id.to_le_bytes());
-        bytes.extend_from_slice(&(length as u32).to_le_bytes());
-        bytes.extend_from_slice(&(records.len() as u16).to_le_bytes());
-        bytes.extend_from_slice(&0u16.to_le_bytes());
-        for (kind, payload) in records {
-            bytes.extend_from_slice(&kind.to_le_bytes());
-            bytes.extend_from_slice(&0u16.to_le_bytes());
-            bytes.extend_from_slice(&(payload.len() as u32).to_le_bytes());
-        }
-        for (_, payload) in records {
-            bytes.extend_from_slice(payload);
-        }
-        bytes
+        let records: Vec<_> = records
+            .iter()
+            .map(|&(kind, data)| (0, kind, data))
+            .collect();
+        multi_request(glyph_id, &records)
     }
 
     fn multi_request(glyph_id: u32, records: &[(u16, u16, &[u8])]) -> Vec<u8> {
@@ -341,7 +204,7 @@ mod tests {
                 .sum::<usize>();
         let mut bytes = Vec::with_capacity(length);
         bytes.extend_from_slice(MAGIC);
-        bytes.extend_from_slice(&2u16.to_le_bytes());
+        bytes.extend_from_slice(&VERSION.to_le_bytes());
         bytes.extend_from_slice(&0u16.to_le_bytes());
         bytes.extend_from_slice(&glyph_id.to_le_bytes());
         bytes.extend_from_slice(&(length as u32).to_le_bytes());
@@ -424,7 +287,6 @@ mod tests {
             (1, SHADOW, shadow.as_slice()),
         ];
         let mut request = multi_request('I' as u32, &records);
-        request[4] = 3;
         request[6] = 1;
         request[18] = 1;
         let binary = build_glyph(&request).unwrap();
@@ -473,6 +335,14 @@ mod tests {
         let basic = [0, 0, 0, 0];
         let valid = request('A' as u32, &[(BASIC, &basic)]);
         assert!(build_glyph(&valid).is_ok());
+        for version in [1, 2, 4] {
+            let mut unsupported = valid.clone();
+            unsupported[4] = version;
+            assert_eq!(
+                build_glyph(&unsupported),
+                Err("unsupported glyph build version")
+            );
+        }
         let mut wrong_length = valid.clone();
         wrong_length[12] = 0;
         assert!(build_glyph(&wrong_length).is_err());
@@ -480,7 +350,7 @@ mod tests {
         wrong_level[22] = 1;
         assert!(build_glyph(&wrong_level).is_err());
         let mut unsupported_mode = valid.clone();
-        unsupported_mode[6] = 1;
+        unsupported_mode[6] = 2;
         assert!(build_glyph(&unsupported_mode).is_err());
         let mut trailing = valid.clone();
         trailing.push(0);

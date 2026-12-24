@@ -334,7 +334,7 @@ for (const version of [1, 2]) {
   const old = malformedBuild.slice();
   old[4] = version;
   old[18] = 0;
-  assert.deepEqual(await buildGlyphBinary(old), glyph);
+  await assert.rejects(buildGlyphBinary(old), RangeError);
 }
 const invalidWidth = encodeGlyphBuildRequest({
   glyphId: 65, basic: raster, outline: { width: 1, color: new Uint8Array(4) }

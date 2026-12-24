@@ -14,6 +14,8 @@ The layer migration is complete only when each glyph level has one Rust-owned, o
 
 ## Current implementation
 
+- The editor accepts only version 3 for MBFP projects, glyphLayerCache and GBRQ requests. The embedded MGLY, MFNT and MATL binaries and the game MBF1 format have independent versions. Entries in the verification log describe the revisions tested at that time.
+
 - Rust builds retained image and text layers, including cropped strokes, seam repair, fills and shadows. The desktop maps ordered commands to sprite objects. Invalid settings propagate to the caller.
 - For baked fonts, `combineRetainedAtlases` sends single-level MGLY previews to the Rust packer once per charset page. It checks placement count, identity, dimensions and padded bounds. Empty glyphs need no rectangle. Empty pages pass through the same packer. Missing visible glyphs fail explicitly. Composite mode sends a page of MGLY records to CPK1 and receives ordered quads and page bytes.
 - `imageGlyphCache.ts` shares the binary and display canvas across refresh, packing and export for a source, scale and enabled settings. The renderer invokes the WASM builder directly. Plain images, solid or gradient fills, patterns, painted outlines and both shadow types use Rust. Image preview builds now reject invalid colors, out-of-range settings and oversize bounds.
@@ -90,11 +92,11 @@ Flags 3 uses 20-byte entries, appending a Unicode scalar ID to the flags 1 recor
 
 `GPTH` version 1 is a transient text path raster request. The 24-byte header is `magic:u8[4], version:u16, flags:u16, width:u16, height:u16, strokeWidth:f32, commandCount:u32, totalLength:u32`. Flags encode cap in bits 0–1 (butt, round, square) and join in bits 2–3 (miter, round, bevel). Each 28-byte command has `kind:u8, reserved:u8[3], coordinates:f32[6]`; kinds 0–4 are move, line, quadratic, cubic, close. Unused coordinates and reserved bytes are zero. Coordinates include the caller's glyph-local translation after path snapping. Rust checks bounds, finite coordinates, command sequence, and exact length, then returns packed straight-alpha white RGBA for the filled path plus centered stroke of twice `strokeWidth`. Version 2 keeps the header and commands but requires zero width and height and unshifted coordinates. Rust computes stroke geometry, rasterizes into a bounded scratch image, crops nontransparent pixels, and returns `trimOffsetLeft:i32, trimOffsetTop:i32, packedRaster`. Version 1 remains for fixed-size parity probes; version 2 is the composite text outline route. Neither version is persisted in `MGLY`.
 
-`GBRQ` version 1 builds one complete level-zero baked glyph from a full-state request. Its 20-byte header is `magic:u8[4]` (`GBRQ`), `version:u16` (1), `outputMode:u16` (0 baked; other modes rejected), `glyphId:u32`, `totalLength:u32`, `recordCount:u16`, `reserved:u16` (zero). It has `recordCount` eight-byte directory entries, each `kind:u16, level:u16, payloadLength:u32`, followed by contiguous payloads in directory order. Kinds are unique and ascending, levels must be zero, and kind 1 (basic packed RGBA raster) is required first. Kind 2 is solid outline `width:f32, color:u8[4]`; kind 3 is outer shadow `blur:f32, offsetX:f32, offsetY:f32, color:u8[4], baseOnly:u32` (0 or 1); kind 4 is a regular gradient using the enabled operation 6 payload; kind 5 is inner shadow `blur:f32, offsetX:f32, offsetY:f32, color:u8[4]`; kind 6 is the kind 11 pattern payload; and kind 7 is an image gradient overlay using the enabled operation 8 payload. Kinds 4 and 7 are mutually exclusive, and either gradient excludes kind 6 at the same level. Rust validates all records, then returns one `MGLY` binary through `build_glyph_binary_packed`; it returns status 2 for malformed or unsupported requests. This is the first full-state builder contract, not yet the complete multi-level/composite contract required by the section 2 checklist.
+Only `GBRQ` version 3 is accepted. Its 20-byte little-endian header contains `magic:u8[4]` (GBRQ), `version:u16` (3), `outputMode:u16`, `glyphId:u32`, `totalLength:u32`, `recordCount:u16` and `sourceKind:u16`. A directory of up to 448 entries (`kind:u16, level:u16, payloadLength:u32`) precedes contiguous payloads in directory order. Entries are strictly ordered by (level, kind). Up to 64 consecutive levels start at zero. The build returns one MGLY containing the layers and baked preview for each level. The WASM function returns status 2 on invalid input.
 
-`GBRQ` version 2 keeps the same header, record kinds, and payloads, but orders entries by `(level, kind)` and permits consecutive levels starting at zero, up to 64 levels and 448 records. Every level starts with kind 1. Each level has independent basic pixels, settings, masks, and baked preview sections in one `MGLY`. Pattern and gradient remain mutually exclusive within a level; different levels may use different effects. Version 2 still accepts only output mode 0 (baked). The TypeScript encoder takes one full-state settings object per level, serializes the same values as version 1, and combines them without calculating effect pixels or bounds.
+Each level begins with kind 1 (basic packed RGBA). Kind 2 supplies a positive outline width (f32), RGBA color and optional paint. Kind 3 supplies three f32 values for blur and offsets, RGBA color and a u32 base-only flag. Kind 4 supplies a gradient. Kind 5 supplies an inner shadow with an optional composed-alpha flag. Kind 6 supplies a pattern. Kind 7 supplies an image gradient overlay. A level accepts at most one of kinds 4, 6 and 7.
 
-`GBRQ` version 3 keeps the version 2 record layout and uses `outputMode=1` for composite effect-mask semantics. The former reserved header field at offset 18 becomes `sourceKind:u16`: 0 legacy text, 1 image, or 2 text coverage mask. Source kind 2 requires composite output and one gradient or pattern fill. MGLY kind 15 contains a little-endian u32 of 1 for this level. The ordered draw result sets the second header word to 1 and omits the visible basic raster. Rust bakes that same command stream into kind 3, with inner shadows clipped to source coverage. Legacy commands keep header word 0 and one visible basic raster. For image sources, Rust builds a filled outline mask (MGLY kind 8) and, when the shadow includes that outline, stores the base and outline shadow masks separately (kinds 4 and 9) at every level, including level zero. Text sources without a cropped stroke keep the ring outline. Version 3 also accepts mode 0. Composite mode supports kind 5 inner shadow and kind 6 pattern through generated MGLY kinds 13 and 12. It rejects kind 7 image-gradient overlay; a regular kind 4 gradient is supported. The request returns a baked preview alongside its effect-mask sections; atlas placement and runtime layer selection remain separate work.
+Mode 0 builds an RGBA stack with optional image overlays. Mode 1 builds composite masks and rejects kind 7. Source kind 0 includes the visible basic raster. Source kind 1 identifies image pixels. Source kind 2 requires mode 1 with a gradient or pattern and treats basic pixels as coverage. A one-stop gradient represents a solid text fill. Mode 1 fills outline interiors for images and text coverage. Text with no vector path uses a raster outline. The two runtime atlas modes share these builds.
 
 For source kind 2 only, optional GBRQ record 8 supplies four signed little-endian i16 trims (fill left and top, stroke left and top) followed by a nonempty packed stroke raster. It requires record 2. Rust subtracts stroke trims from fill trims and stores the independent mask and origin in MGLY kind 2. Kinds 15 and 8 together mark a cropped text stroke. Fill and stroke shadows remain separate. Replacing the basic raster keeps the stroke, while replacing the outline drops the crop.
 
@@ -151,7 +153,9 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 
 ### 2. Glyph updates and baking
 
-- [x] Use one GBRQ v3 encoder for single and multi-level image and text requests. Retain version 1 and 2 decoders.
+- [x] Delete the v1 sequential and v2 multi-level GBRQ readers. Reject non-v3 requests in native and WASM tests.
+
+- [x] Use one GBRQ v3 encoder for single and multi-level image and text requests. Reject versions 1 and 2 at the Rust boundary.
 
 - [x] Scale enabled stroke widths and outer and inner shadow distances in Rust once per level for text and image builds.
 
@@ -312,13 +316,15 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 
 ## Resume here
 
-Project revision counters now read 6 and 3. The archive .mbfp-v1-backup-20261224 in Test Project 4 preserves both former projects and their version files. Existing generated assets were left untouched.
+The migration checklist is complete. Test Project 4 was reopened from disk with the v3-only build. Project files and backups live outside this Git repository.
+
+Project revisions are 6 for Test (00267) and 3 for MyFont (00270). The archive .mbfp-v1-backup-20261224 in Test Project 4 preserves both former projects and their version files. Existing generated assets were left untouched.
 
 The base and mip measurements share the same scale and padding rules.
 
 The editor emits GBRQ v3. Rust builds the layers and previews, scales effects, calculates image trims and text bounds, packs the pages and writes runtime fonts. Save reuses the shared snapshot. Generation restores validated straight RGBA pages from the saved project.
 
-The two external Test Project 4 assets now use MBFP and glyph cache v3. Retire the old GBRQ readers next. The game renderer and large font memory usage remain unverified. Raster and vector strokes can differ from platform Canvas joins.
+The two external Test Project 4 assets now use MBFP and glyph cache v3. The editor and Rust builder now require GBRQ v3. The game renderer and large font memory usage remain unverified. Raster and vector strokes can differ from platform Canvas joins.
 
 Run `npm run test:bitmap-font-editor -w @manticore/desktop` with desktop and texture WASM artifacts available for the isolated save, reopen and generation test.
 
@@ -339,6 +345,8 @@ Run `npm run test:bitmap-font-editor -w @manticore/desktop` with desktop and tex
 - `encode_atlas_png_packed` takes packed RGBA dimensions and bytes and returns a PNG. Runtime MBF1 bytes and the MBFP container version are unchanged.
 
 ### Verification log
+
+- 2026-12-24 — The v3-only build passed 88 Rust tests, release WASM smoke, MBF1 parity and live export. Electron reopened both installed assets and matched all four generated files per asset between edit and strict generation modes. Desktop Jest passed 179 tests and 2 snapshots. The 27 failures across seven UI suites match the prior run by name. Clippy retained 24 existing warnings.
 
 - 2026-12-24 — Both migrated files retain all non-cache data byte-for-byte after decoding. Each has 95 glyphs at 12 and 24 px. Both generated identical MBF1, PNG, DXT5 and ETC2 files on strict reopen. Chromium reported overlapping source font tables. Four suites passed (10 tests, 2 snapshots), desktop check and Electron smoke passed including v1/v2 rejection. BitmapFontDetails.tsx has the same 3 lint errors as HEAD. ESLint skips the JSX harness.
 
