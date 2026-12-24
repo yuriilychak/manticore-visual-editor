@@ -727,20 +727,3 @@ export async function initializeImageGlyphSources(): Promise<void> {
 
   await Promise.all(loadPromises)
 }
-
-/**
- * Validate decoded project data
- */
-export function validateDecodedProject(data: DecodedProject): boolean {
-  if (!data) {
-    return false
-  }
-
-  // ID is required
-  if (typeof data.id !== 'number' || data.id <= 0) {
-    console.error('[Deserialize] Invalid project ID')
-    return false
-  }
-
-  return true
-}

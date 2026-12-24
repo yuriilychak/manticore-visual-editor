@@ -2,33 +2,18 @@ import { useSelector } from '@legendapp/state/react'
 import { useRef } from 'react'
 import type { GradientPreset } from 'src/types/gradientPreset'
 
-import { getPackCanvases, glyphStore$ } from './glyphStore'
-import type { CanvasSource } from './types'
+import { glyphStore$ } from './glyphStore'
 import { projectStore$ } from './projectStore'
 import type { GlyphGroup } from './glyphGroups'
 import { gradientPresetStore$ } from './stores/gradientPresetStore'
 import { type LayoutData, layoutStore$ } from './stores/layoutStore'
 import {
-  type FillData,
-  FillType,
-  type FontData,
   type FontResource,
-  type GradientData,
   type MetricData,
-  type PatternTextureData,
-  type ShadowData,
-  type StrokeData,
-  type StyleData,
   type StyleStoreState,
-  getMainFont,
   styleStore$,
 } from './stores/styleStore'
-import { type UiData, uiStore$ } from './stores/uiStore'
-import {
-  type ProjectMeta,
-  type WorkspaceData,
-  workspaceStore$,
-} from './stores/workspaceStore'
+import { uiStore$ } from './stores/uiStore'
 import type { FontGlyphData, ImageGlyphData } from './types'
 
 /**
@@ -62,86 +47,10 @@ function useSelectorShallow<T extends Record<string, unknown>>(
   return result
 }
 
-/**
- * Shallow comparison helper for arrays of objects.
- * Returns the previous array reference if all elements are identical by reference.
- */
-function useArrayShallow<T>(
-  current: T[],
-  prevRef: React.MutableRefObject<T[] | undefined>,
-): T[] {
-  const prev = prevRef.current
-  if (
-    prev !== undefined &&
-    prev.length === current.length &&
-    prev.every((item, i) => item === current[i])
-  ) {
-    return prev
-  }
-  prevRef.current = current
-  return current
-}
-
 // Glyph Hooks
-
-export function useGlyph(letter: string): FontGlyphData | undefined {
-  return useSelector(() => glyphStore$.glyphs[letter].get())
-}
-
-export function useGlyphPosition(letter: string): {
-  x: number
-  y: number
-  page: number
-} {
-  return useSelectorShallow(() => {
-    const glyph = glyphStore$.glyphs[letter].get()
-    if (!glyph) {
-      return { x: 0, y: 0, page: -1 }
-    }
-    return {
-      x: glyph.x,
-      y: glyph.y,
-      page: glyph.page,
-    }
-  })
-}
-
-export function useGlyphDimensions(letter: string): {
-  width: number
-  height: number
-  fontWidth: number
-  fontHeight: number
-} {
-  return useSelectorShallow(() => {
-    const glyph = glyphStore$.glyphs[letter].get()
-    if (!glyph) {
-      return { width: 0, height: 0, fontWidth: 0, fontHeight: 0 }
-    }
-    return {
-      width: glyph.width,
-      height: glyph.height,
-      fontWidth: glyph.fontWidth,
-      fontHeight: glyph.fontHeight,
-    }
-  })
-}
-
-export function useGlyphLetters(): string[] {
-  const prevRef = useRef<string[] | undefined>(undefined)
-  const result = useSelector(() => Object.keys(glyphStore$.glyphs.get()))
-  return useArrayShallow(result, prevRef)
-}
-
-export function useGlyphCount(): number {
-  return useSelector(() => Object.keys(glyphStore$.glyphs.get()).length)
-}
 
 export function useGlyphDataVersion(): number {
   return useSelector(() => glyphStore$.glyphDataVersion.get())
-}
-
-export function useAllGlyphs(): Record<string, FontGlyphData> {
-  return useSelector(() => glyphStore$.glyphs.get())
 }
 
 export function useGlyphKerning(
@@ -168,10 +77,6 @@ export function useImageGlyphs(): ImageGlyphData[] {
   return useSelector(() => glyphStore$.imageGlyphs.get())
 }
 
-export function useImageGlyphCount(): number {
-  return useSelector(() => glyphStore$.imageGlyphs.get().length)
-}
-
 export function useImageGlyph(index: number): ImageGlyphData | undefined {
   return useSelector(() => glyphStore$.imageGlyphs[index].get())
 }
@@ -190,11 +95,6 @@ export function usePreviewRevision(): number {
   return useSelector(() => glyphStore$.packing.previewRevision.get())
 }
 
-export function usePackCanvases(): CanvasSource[] {
-  useSelector(() => glyphStore$.packing.packCanvasesVersion.get())
-  return getPackCanvases()
-}
-
 // Project State Hooks
 
 export function useCurrentProject(): {
@@ -205,35 +105,11 @@ export function useCurrentProject(): {
   return useSelector(() => projectStore$.current.get())
 }
 
-export function useProjectName(): string {
-  return useSelector(() => projectStore$.current.name.get())
-}
-
-export function useProjectText(): string {
-  return useSelector(() => projectStore$.current.text.get())
-}
-
 export function useGlyphGroups(): GlyphGroup[] {
   return useSelector(() => projectStore$.glyphGroups.get())
 }
 
-export function useIsInitializing(): boolean {
-  return useSelector(() => projectStore$.initialization.isInitializing.get())
-}
-
 // Combined Hooks
-
-export function useLoadingStates(): {
-  isPacking: boolean
-  isRenderingGlyphs: boolean
-  isInitializing: boolean
-} {
-  return useSelectorShallow(() => ({
-    isPacking: glyphStore$.packing.isPacking.get(),
-    isRenderingGlyphs: glyphStore$.packing.isRenderingGlyphs.get(),
-    isInitializing: projectStore$.initialization.isInitializing.get(),
-  }))
-}
 
 export function useGlyphForLetter(
   letter: string,
@@ -256,48 +132,7 @@ export function useGlyphForLetter(
   })
 }
 
-/**
- * Uses shallow array comparison to avoid unnecessary re-renders when the
- * underlying glyph references have not changed.
- */
-export function useGlyphsForPage(
-  pageIndex: number,
-): Array<FontGlyphData | ImageGlyphData> {
-  const prevRef = useRef<Array<FontGlyphData | ImageGlyphData> | undefined>(
-    undefined,
-  )
-
-  const result = useSelector(() => {
-    const items: Array<FontGlyphData | ImageGlyphData> = []
-
-    const glyphs = glyphStore$.glyphs.get()
-    Object.values(glyphs).forEach((glyph) => {
-      if (glyph.page === pageIndex) {
-        items.push(glyph)
-      }
-    })
-
-    glyphStore$.imageGlyphs.get().forEach((img) => {
-      if (img.page === pageIndex && img.selected) {
-        items.push(img)
-      }
-    })
-
-    return items
-  })
-
-  return useArrayShallow(result, prevRef)
-}
-
 // Style Hooks
-
-export function useStyle(): StyleData {
-  return useSelector(() => styleStore$.style.get())
-}
-
-export function useFont(): FontData {
-  return useSelector(() => styleStore$.style.font.get())
-}
 
 export function useFontBaselines(): {
   middle: number
@@ -325,80 +160,8 @@ export function useOutputFont(): StyleStoreState['outputFont'] {
   return useSelector(() => styleStore$.outputFont.get())
 }
 
-export function useFontLineHeight(): number {
-  return useSelector(() => styleStore$.style.font.lineHeight.get())
-}
-
-export function useFontSharp(): number {
-  return useSelector(() => styleStore$.style.font.sharp.get())
-}
-
 export function useFontResources(): FontResource[] {
   return useSelector(() => styleStore$.style.font.fonts.get())
-}
-
-export function useFontVariationSettings(): Record<string, number> {
-  return useSelector(() => styleStore$.style.font.variationSettings.get())
-}
-
-export function useMainFontFamily(): string {
-  return useSelector(() => {
-    const fonts = styleStore$.style.font.fonts.get()
-    if (fonts.length > 0 && fonts[0].family) {
-      return fonts[0].family
-    }
-    return 'sans-serif'
-  })
-}
-
-export function useMainFont(): FontResource | null {
-  // Observe fonts array changes, then return the computed result
-  useSelector(() => styleStore$.style.font.fonts.get())
-  return getMainFont()
-}
-
-export function useFill(): FillData {
-  return useSelector(() => styleStore$.style.fill.get())
-}
-
-export function useFillColor(): string {
-  return useSelector(() => styleStore$.style.fill.color.get())
-}
-
-export function useFillType(): FillType {
-  return useSelector(() => styleStore$.style.fill.type.get())
-}
-
-export function useGradient(): GradientData {
-  return useSelector(() => styleStore$.style.fill.gradient.get())
-}
-
-export function usePatternTexture(): PatternTextureData {
-  return useSelector(() => styleStore$.style.fill.patternTexture.get())
-}
-
-export function useStrokeEnabled(): boolean {
-  return useSelector(() => styleStore$.style.useStroke.get())
-}
-
-export function useStroke(): StrokeData {
-  return useSelector(() => styleStore$.style.stroke.get())
-}
-
-export function useShadowEnabled(): boolean {
-  return useSelector(() => styleStore$.style.useShadow.get())
-}
-
-export function useShadow(): ShadowData {
-  return useSelector(() => styleStore$.style.shadow.get())
-}
-
-export function useInnerShadowEnabled(): boolean {
-  return useSelector(() => styleStore$.style.useInnerShadow.get())
-}
-
-export function useInnerShadow(): ShadowData {
-  return useSelector(() => styleStore$.style.innerShadow.get())
 }
 
 export function useGlobalAdjustMetric(): MetricData {
@@ -411,34 +174,7 @@ export function useLayout(): LayoutData {
   return useSelector(() => layoutStore$.layout.get())
 }
 
-export function usePadding(): number {
-  return useSelector(() => layoutStore$.layout.padding.get())
-}
-
-export function usePackDimensions(): {
-  packWidth: number
-  packHeight: number
-  page: number
-} {
-  return useSelectorShallow(() => ({
-    packWidth: layoutStore$.layout.packWidth.get(),
-    packHeight: layoutStore$.layout.packHeight.get(),
-    page: layoutStore$.layout.page.get(),
-  }))
-}
-
 // UI Hooks
-
-export function useUi(): UiData {
-  return useSelector(() => uiStore$.ui.get())
-}
-
-export function useUiDimensions(): { width: number; height: number } {
-  return useSelectorShallow(() => ({
-    width: uiStore$.ui.width.get(),
-    height: uiStore$.ui.height.get(),
-  }))
-}
 
 export function useScale(): number {
   return useSelector(() => uiStore$.ui.scale.get())
@@ -498,42 +234,8 @@ export function usePreviewTransform(): {
   }))
 }
 
-// Workspace Hooks
-
-export function useWorkspace(): WorkspaceData {
-  return useSelector(() => workspaceStore$.workspace.get())
-}
-
-export function useActiveProjectId(): number {
-  return useSelector(() => workspaceStore$.workspace.activeId.get())
-}
-
-export function useProjectList(): ProjectMeta[] {
-  const prevRef = useRef<ProjectMeta[] | undefined>(undefined)
-  const result = useSelector(() =>
-    Object.values(workspaceStore$.workspace.projectList.get()),
-  )
-  return useArrayShallow(result, prevRef)
-}
-
-export function useProjectCount(): number {
-  return useSelector(
-    () => Object.keys(workspaceStore$.workspace.projectList.get()).length,
-  )
-}
-
-export function useProjectMeta(projectId: number): ProjectMeta | undefined {
-  return useSelector(() =>
-    workspaceStore$.workspace.projectList[projectId].get(),
-  )
-}
-
 // Gradient Preset Hooks
 
 export function useGradientPresets(): GradientPreset[] {
   return useSelector(() => gradientPresetStore$.presets.get())
-}
-
-export function useGradientPresetsLoaded(): boolean {
-  return useSelector(() => gradientPresetStore$.isLoaded.get())
 }

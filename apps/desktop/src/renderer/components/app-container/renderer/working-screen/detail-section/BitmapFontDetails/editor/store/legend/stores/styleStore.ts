@@ -245,38 +245,6 @@ export function getOpentype(): AdaptedFont | null {
 }
 
 /**
- * Get min baseline
- */
-export function getMinBaseLine(): number {
-  const font = styleStore$.style.font.get()
-  const min = Math.min(
-    font.middle,
-    font.hanging,
-    font.top,
-    font.alphabetic,
-    font.ideographic,
-    font.bottom,
-  )
-  return Number.isNaN(Number(min)) ? 0 : min
-}
-
-/**
- * Get max baseline
- */
-export function getMaxBaseLine(): number {
-  const font = styleStore$.style.font.get()
-  const max = Math.max(
-    font.middle,
-    font.hanging,
-    font.top,
-    font.alphabetic,
-    font.ideographic,
-    font.bottom,
-  )
-  return Number.isNaN(Number(max)) ? font.size : max
-}
-
-/**
  * Update font baselines
  */
 export function updateBaselines(): void {
@@ -383,28 +351,6 @@ export async function addFont(
   updateBaselines()
 }
 
-export function selectMainFont(family: string): void {
-  const fonts = styleStore$.style.font.fonts.get()
-  const selectedIndex = fonts.findIndex((font) => font.family === family)
-  if (selectedIndex <= 0) return
-
-  const selected = fonts[selectedIndex]
-  const fallbacks = fonts
-    .filter((_, index) => index !== selectedIndex)
-    .sort((a, b) => (a.sourceIndex ?? Infinity) - (b.sourceIndex ?? Infinity))
-  styleStore$.style.font.fonts.set([
-    selected,
-    ...fallbacks,
-  ])
-
-  const defaults: Record<string, number> = {}
-  for (const axis of selected.variationAxes ?? []) {
-    defaults[axis.tag] = axis.defaultValue
-  }
-  styleStore$.style.font.variationSettings.set(defaults)
-  updateBaselines()
-}
-
 /**
  * Set font size
  */
@@ -437,32 +383,10 @@ export function setFontSizeRange(range: [number, number]): void {
 }
 
 /**
- * Set line height
- */
-export function setLineHeight(lineHeight: number): void {
-  lineHeightManuallySet = true
-  styleStore$.style.font.lineHeight.set(lineHeight)
-}
-
-/**
- * Set sharp (font rendering sharpness)
- */
-export function setSharp(sharp: number): void {
-  styleStore$.style.font.sharp.set(sharp)
-}
-
-/**
  * Set variation settings for variable fonts
  */
 export function setVariationSettings(settings: Record<string, number>): void {
   styleStore$.style.font.variationSettings.set(settings)
-}
-
-/**
- * Set a single variation axis value
- */
-export function setVariationAxisValue(tag: string, value: number): void {
-  styleStore$.style.font.variationSettings[tag].set(value)
 }
 
 // ============================================================================
@@ -474,7 +398,6 @@ const strokeFillSetters = createFillSetters(styleStore$.style.stroke, 'stroke')
 
 // Fill setters
 export const setFillType = fillSetters.setType
-export const setFillColor = fillSetters.setColor
 export const setGradientType = fillSetters.setGradientType
 export const setGradientAngle = fillSetters.setGradientAngle
 export const addGradientColor = fillSetters.addGradientColor
@@ -488,34 +411,9 @@ export function setUseStroke(useStroke: boolean): void {
   styleStore$.style.useStroke.set(useStroke)
 }
 
-export function setStrokeWidth(width: number): void {
-  styleStore$.style.stroke.width.set(width)
-}
-
-export function setStrokeScaleWithFont(enabled: boolean): void {
-  styleStore$.style.stroke.scaleWithFont.set(enabled)
-}
-
-export function setStrokeLineCap(lineCap: CanvasLineCap): void {
-  styleStore$.style.stroke.lineCap.set(lineCap)
-}
-
-export function setStrokeLineJoin(lineJoin: CanvasLineJoin): void {
-  styleStore$.style.stroke.lineJoin.set(lineJoin)
-}
-
 // Stroke fill setters (delegate to factory)
 export const setStrokeFillType = strokeFillSetters.setType
-export const setStrokeColor = strokeFillSetters.setColor
 export const setStrokeGradientType = strokeFillSetters.setGradientType
-export const setStrokeGradientAngle = strokeFillSetters.setGradientAngle
-export const addStrokeGradientColor = strokeFillSetters.addGradientColor
-export const updateStrokeGradientPalette =
-  strokeFillSetters.updateGradientPalette
-export const setStrokePatternImage = strokeFillSetters.setPatternImage
-export const setStrokePatternRepetition = strokeFillSetters.setPatternRepetition
-export const setStrokePatternScale = strokeFillSetters.setPatternScale
-
 // ============================================================================
 // Shadow Management
 // ============================================================================
@@ -525,38 +423,6 @@ export const setStrokePatternScale = strokeFillSetters.setPatternScale
  */
 export function setUseShadow(useShadow: boolean): void {
   styleStore$.style.useShadow.set(useShadow)
-}
-
-/**
- * Set shadow color
- */
-export function setShadowColor(color: string): void {
-  styleStore$.style.shadow.color.set(color)
-}
-
-/**
- * Set shadow blur
- */
-export function setShadowBlur(blur: number): void {
-  styleStore$.style.shadow.blur.set(blur)
-}
-
-export function setShadowScaleWithFont(enabled: boolean): void {
-  styleStore$.style.shadow.scaleWithFont.set(enabled)
-}
-
-/**
- * Set shadow offset X
- */
-export function setShadowOffsetX(offsetX: number): void {
-  styleStore$.style.shadow.offsetX.set(offsetX)
-}
-
-/**
- * Set shadow offset Y
- */
-export function setShadowOffsetY(offsetY: number): void {
-  styleStore$.style.shadow.offsetY.set(offsetY)
 }
 
 /**
@@ -577,36 +443,12 @@ export function setUseInnerShadow(useInnerShadow: boolean): void {
   styleStore$.style.useInnerShadow.set(useInnerShadow)
 }
 
-export function setInnerShadowColor(color: string): void {
-  styleStore$.style.innerShadow.color.set(color)
-}
-
-export function setInnerShadowBlur(blur: number): void {
-  styleStore$.style.innerShadow.blur.set(blur)
-}
-
-export function setInnerShadowScaleWithFont(enabled: boolean): void {
-  styleStore$.style.innerShadow.scaleWithFont.set(enabled)
-}
-
-export function setInnerShadowOffsetX(offsetX: number): void {
-  styleStore$.style.innerShadow.offsetX.set(offsetX)
-}
-
-export function setInnerShadowOffsetY(offsetY: number): void {
-  styleStore$.style.innerShadow.offsetY.set(offsetY)
-}
-
 export function setInnerShadowOffset(offsetX: number, offsetY: number): void {
   batch(() => {
     styleStore$.style.innerShadow.offsetX.set(offsetX)
     styleStore$.style.innerShadow.offsetY.set(offsetY)
   })
 }
-
-// ============================================================================
-// Background Color Management
-// ============================================================================
 
 // ============================================================================
 // Global Adjust Metric Management
@@ -736,11 +578,4 @@ export function resetStyleStore(): void {
     styleStore$.globalAdjustMetric.set(createDefaultMetric())
     styleStore$.outputFont.set({ size: DEFAULT_FONT_SIZE, lineHeight: 30, sizeRange: [DEFAULT_FONT_SIZE, DEFAULT_FONT_SIZE], composit: false })
   })
-}
-
-/**
- * Get style store snapshot for serialization
- */
-export function getStyleSnapshot(): StyleStoreState {
-  return styleStore$.get()
 }

@@ -93,20 +93,6 @@ export function isAtlasRegenerating(name: string): boolean {
   return regeneratingAtlasNames === null || regeneratingAtlasNames.has(name)
 }
 
-export function clearPackingCache(): void {
-  pendingRenderGroups.clear()
-  fullRenderRequired = true
-  pendingGroupChanges = null
-  packIsScheduled = false
-  regeneratingAtlasNames = null
-  baseGroupRenders.clear()
-  imageRenderTasks.clear()
-  if (glyphRenderingAbortController) {
-    glyphRenderingAbortController.abort()
-    glyphRenderingAbortController = null
-  }
-}
-
 /** Request one shared atlas build after the base glyph measurements are ready. */
 export function pack(changedGroups: ReadonlySet<string> | null = null): void {
   regeneratingAtlasNames = changedGroups ? atlasNamesForGroups(changedGroups, projectStore$.glyphGroups.get()) : null

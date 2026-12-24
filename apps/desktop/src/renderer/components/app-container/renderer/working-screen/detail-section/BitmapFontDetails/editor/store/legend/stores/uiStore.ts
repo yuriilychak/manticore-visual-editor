@@ -135,56 +135,6 @@ export function setTransform(trans: {
   })
 }
 
-/**
- * Set canvas size
- */
-export function setSize(width: number, height: number): void {
-  const current = uiStore$.ui.get()
-
-  const constrained = constrainOffset(
-    current.offsetX,
-    current.offsetY,
-    width,
-    height,
-    current.scale,
-  )
-
-  batch(() => {
-    uiStore$.ui.width.set(width)
-    uiStore$.ui.height.set(height)
-    uiStore$.ui.scale.set(constrained.scale)
-    uiStore$.ui.offsetX.set(constrained.offsetX)
-    uiStore$.ui.offsetY.set(constrained.offsetY)
-  })
-}
-
-/**
- * Set scale only
- */
-export function setScale(scale: number): void {
-  uiStore$.ui.scale.set(Math.min(Math.max(scale, 0.01), MAX_SCALE))
-}
-
-/**
- * Set offset only
- */
-export function setOffset(offsetX: number, offsetY: number): void {
-  const current = uiStore$.ui.get()
-
-  const constrained = constrainOffset(
-    offsetX,
-    offsetY,
-    current.width,
-    current.height,
-    current.scale,
-  )
-
-  batch(() => {
-    uiStore$.ui.offsetX.set(constrained.offsetX)
-    uiStore$.ui.offsetY.set(constrained.offsetY)
-  })
-}
-
 // ============================================================================
 // Preview Actions
 // ============================================================================
@@ -233,27 +183,6 @@ export function setPreviewTransform(trans: {
   })
 }
 
-/**
- * Set preview scale
- */
-export function setPreviewScale(scale: number): void {
-  uiStore$.ui.previewScale.set(Math.min(Math.max(scale, 0.01), MAX_SCALE))
-}
-
-/**
- * Set preview offset
- */
-export function setPreviewOffset(offsetX: number, offsetY: number): void {
-  batch(() => {
-    uiStore$.ui.previewOffsetX.set(offsetX)
-    uiStore$.ui.previewOffsetY.set(offsetY)
-  })
-}
-
-// ============================================================================
-// Preview Actions
-// ============================================================================
-
 // ============================================================================
 // Selection Actions
 // ============================================================================
@@ -290,88 +219,6 @@ export function setPackFailed(packFailed: boolean): void {
 }
 
 // ============================================================================
-// Selectors
-// ============================================================================
-
-/**
- * Get current UI state
- */
-export function getUi(): UiData {
-  return uiStore$.ui.get()
-}
-
-/**
- * Get canvas transform
- */
-export function getTransform(): {
-  scale: number
-  offsetX: number
-  offsetY: number
-} {
-  const ui = uiStore$.ui.get()
-  return {
-    scale: ui.scale,
-    offsetX: ui.offsetX,
-    offsetY: ui.offsetY,
-  }
-}
-
-/**
- * Get canvas dimensions
- */
-export function getDimensions(): { width: number; height: number } {
-  return {
-    width: uiStore$.ui.width.get(),
-    height: uiStore$.ui.height.get(),
-  }
-}
-
-/**
- * Get preview state
- */
-export function getPreviewState(): {
-  previewText: string
-  previewScale: number
-  previewOffsetX: number
-  previewOffsetY: number
-} {
-  const ui = uiStore$.ui.get()
-  return {
-    previewText: ui.previewText,
-    previewScale: ui.previewScale,
-    previewOffsetX: ui.previewOffsetX,
-    previewOffsetY: ui.previewOffsetY,
-  }
-}
-
-/**
- * Get selection state
- */
-export function getSelection(): {
-  selectLetter: string
-  selectNextLetter: string
-} {
-  return {
-    selectLetter: uiStore$.ui.selectLetter.get(),
-    selectNextLetter: uiStore$.ui.selectNextLetter.get(),
-  }
-}
-
-/**
- * Check if a letter is selected
- */
-export function hasSelection(): boolean {
-  return uiStore$.ui.selectLetter.get() !== ''
-}
-
-/**
- * Check if packing failed
- */
-export function isPackFailed(): boolean {
-  return uiStore$.ui.packFailed.get()
-}
-
-// ============================================================================
 // Store Initialization / Reset
 // ============================================================================
 
@@ -384,29 +231,4 @@ export function initializeUiStore(data: Partial<UiData>): void {
     ...currentUi,
     ...data,
   })
-}
-
-/**
- * Reset UI store to default values
- */
-export function resetUiStore(): void {
-  uiStore$.ui.set(createDefaultUi())
-}
-
-/**
- * Get UI store snapshot for serialization
- * Note: Only persistent data should be serialized (previewText)
- */
-export function getUiSnapshot(): Partial<UiData> {
-  const ui = uiStore$.ui.get()
-  return {
-    previewText: ui.previewText,
-  }
-}
-
-/**
- * Get full UI store state (for debugging/inspection)
- */
-export function getUiStoreState(): UiStoreState {
-  return uiStore$.get()
 }

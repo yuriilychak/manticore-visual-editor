@@ -8,10 +8,9 @@ import {
   generateImageGlyphUid,
   glyphStore$,
   incrementGlyphDataVersion,
-  setPackCanvases,
 } from '../glyphStore'
 import { getProjectText, projectStore$, setGlyphGroups, setProjectText } from '../projectStore'
-import type { FontGlyphData, ImageGlyphData } from '../types'
+import type { ImageGlyphData } from '../types'
 
 import { packStyle, refreshImageGlyph, throttlePack } from './packingActions'
 
@@ -311,57 +310,6 @@ export function applyImageGlyphConfig(index: number, config: ImageGlyphConfig): 
   else if (needsPack) throttlePack()
 }
 
-export function removeImageByData(imageGlyph: ImageGlyphData): void {
-  const imageGlyphs = glyphStore$.imageGlyphs.get()
-  const index = imageGlyphs.findIndex(
-    (img) =>
-      img.letter === imageGlyph.letter && img.fileName === imageGlyph.fileName,
-  )
-
-  if (index !== -1) {
-    removeImage(index)
-  }
-}
-
-export function setImageGlyphLetter(index: number, letter: string): void {
-  const imageGlyphs = glyphStore$.imageGlyphs.get()
-
-  if (index >= 0 && index < imageGlyphs.length) {
-    glyphStore$.imageGlyphs[index].letter.set(Array.from(letter)[0] || '')
-    ensureImageGlyphCharacters()
-    incrementGlyphDataVersion()
-    throttlePack()
-  }
-}
-
-export function setImageGlyphSelected(index: number, selected: boolean): void {
-  const imageGlyphs = glyphStore$.imageGlyphs.get()
-
-  if (index >= 0 && index < imageGlyphs.length) {
-    glyphStore$.imageGlyphs[index].selected.set(selected)
-    if (selected) ensureImageGlyphCharacters()
-    incrementGlyphDataVersion()
-    throttlePack()
-  }
-}
-
-export function setImageGlyphScale(index: number, scale: number): void {
-  const glyph = glyphStore$.imageGlyphs[index]
-  const image = glyph?.get()
-  if (!image || !Number.isFinite(scale) || scale <= 0) return
-  const nextScale = Math.max(0.01, Math.min(scale, 10))
-  glyph.scale.set(nextScale)
-  glyph.fontWidth.set(Math.round(image.naturalWidth * nextScale))
-  glyph.fontHeight.set(Math.round(image.naturalHeight * nextScale))
-  void refreshImageGlyph(index)
-}
-
-export function setImageGlyphEffectFlags(index: number, flags: number): void {
-  if (!glyphStore$.imageGlyphs[index].get()) return
-  glyphStore$.imageGlyphs[index].effectFlags.set(flags & 15)
-  void refreshImageGlyph(index)
-}
-
 export function findImageGlyphIndex(letter: string): number {
   const imageGlyphs = glyphStore$.imageGlyphs.get()
   return imageGlyphs.findIndex((img) => img.letter === letter && img.selected)
@@ -417,29 +365,6 @@ export function setKerning(
   }
 }
 
-export function batchSetKerning(updates: KerningUpdate[]): void {
-  batch(() => {
-    updates.forEach(({ letter, nextLetter, value }) => {
-      setKerning(letter, nextLetter, value)
-    })
-  })
-}
-
-export function getKerning(letter: string, nextLetter: string): number {
-  // Image glyph first (consistent with getGlyphForLetter priority)
-  const imageGlyph = glyphStore$.imageGlyphs
-    .get()
-    .find((img) => img.letter === letter && img.selected)
-  if (imageGlyph) {
-    return imageGlyph.kerning[nextLetter] || 0
-  }
-  const glyph = glyphStore$.glyphs[letter].get()
-  if (glyph) {
-    return glyph.kerning[nextLetter] || 0
-  }
-  return 0
-}
-
 /**
  * Apply metric adjustments to an observable adjustMetric node.
  * Shared helper for both font and image glyph metric updates.
@@ -489,37 +414,6 @@ export function setImageGlyphAdjustMetric(
   }
 }
 
-// Glyph Data Access
-
-export function getFontGlyph(letter: string): FontGlyphData | undefined {
-  return glyphStore$.glyphs[letter].get()
-}
-
-export function getImageGlyph(index: number): ImageGlyphData | undefined {
-  const imageGlyphs = glyphStore$.imageGlyphs.get()
-  return imageGlyphs[index]
-}
-
-export function getAllFontGlyphs(): Record<string, FontGlyphData> {
-  return glyphStore$.glyphs.get()
-}
-
-export function getAllImageGlyphs(): ImageGlyphData[] {
-  return glyphStore$.imageGlyphs.get()
-}
-
-export function getSelectedImageGlyphs(): ImageGlyphData[] {
-  return glyphStore$.imageGlyphs.get().filter((img) => img.selected)
-}
-
-export function getTotalGlyphCount(): number {
-  const fontCount = Object.keys(glyphStore$.glyphs.get()).length
-  const imageCount = glyphStore$.imageGlyphs
-    .get()
-    .filter((img) => img.selected).length
-  return fontCount + imageCount
-}
-
 // Cleanup
 
 export function clearAllImageGlyphs(): void {
@@ -532,13 +426,4 @@ export function clearAllImageGlyphs(): void {
   })
 
   glyphStore$.imageGlyphs.set([])
-}
-
-export function resetAllGlyphs(): void {
-  clearAllImageGlyphs()
-  batch(() => {
-    glyphStore$.packing.previewRevision.set(0)
-    setPackCanvases([])
-    glyphStore$.glyphs.set({})
-  })
 }

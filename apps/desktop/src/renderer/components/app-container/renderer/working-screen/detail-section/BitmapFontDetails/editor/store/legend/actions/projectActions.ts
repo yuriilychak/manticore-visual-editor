@@ -3,40 +3,32 @@ import type { ExportGlyphData, ExportProjectData } from '@snowb/export-core'
 import { MAX_ATLAS_SIZE } from '../atlasLimits'
 import { DEBUG_CONFIG } from '../config'
 import { CHARSET_PRESETS, createGlyphGroup } from '../glyphGroups'
-import { getGlyphList, glyphStore$, resetGlyphStore } from '../glyphStore'
+import { getGlyphList, glyphStore$ } from '../glyphStore'
 import {
-  clearPackTimer,
-  DEFAULT_PROJECT_TEXT,
   projectStore$,
   setCurrentProject,
   setGlyphGroups,
   setInitializing,
-  setProjectName as setProjectStoreName,
 } from '../projectStore'
 import { resetEffectDraft } from '../stores/effectDraftStore'
 import { resetFontDraft } from '../stores/fontDraftStore'
-import { layoutStore$, resetLayoutStore } from '../stores/layoutStore'
+import { layoutStore$ } from '../stores/layoutStore'
 import {
   getMainFamily,
   getOpentype,
-  resetStyleStore,
   styleStore$,
 } from '../stores/styleStore'
-import { resetUiStore, uiStore$ } from '../stores/uiStore'
+import { uiStore$ } from '../stores/uiStore'
 import {
   addProject,
-  getActiveId,
-  setProjectName as setWorkspaceProjectName,
 } from '../stores/workspaceStore'
 
 import {
-  clearAllImageGlyphs,
   ensureSpaceGlyph,
   initializeGlyphsFromText,
 } from './glyphActions'
 import {
   cancelAllOperations,
-  clearPackingCache,
   isApplyingPackingBatch,
   packStyle,
 } from './packingActions'
@@ -101,61 +93,6 @@ export async function initializeProject(
     }
   } catch (error) {
     console.error('[Project] Initialization failed:', error)
-    setInitializing(false)
-    throw error
-  }
-}
-
-export async function initializeProjectFromData(data: {
-  id: number
-  name: string
-  text: string
-  // Additional data can be passed for style, layout, glyphs, etc.
-}): Promise<void> {
-  if (DEBUG_CONFIG.logBatchUpdates)
-    console.log(`[Project] Loading: ${data.name}`)
-
-  setInitializing(true)
-
-  try {
-    // Cancel any pending operations
-    cancelAllOperations()
-
-    // Set project info
-    setCurrentProject({
-      id: data.id,
-      name: data.name,
-      text: data.text,
-    })
-    setGlyphGroups([createGlyphGroup('Latin', data.text)])
-
-    // Initialize glyphs from text
-    initializeGlyphsFromText(data.text)
-    ensureSpaceGlyph()
-
-    // Guard: track current project ID for async safety
-    const currentProjectId = data.id
-
-    // Initial packing first, then setup listeners
-    // (matches initializeProject order to avoid redundant packing during init)
-    await packStyle()
-
-    // Re-check after async operation — abort if project switched
-    if (projectStore$.current.id.get() !== currentProjectId) {
-      if (DEBUG_CONFIG.logBatchUpdates) {
-        console.log('[Project] Aborted: project switched during loading')
-      }
-      return
-    }
-
-    // Setup auto-run listeners after initial pack
-    setupAutoRunListeners()
-
-    setInitializing(false)
-    if (DEBUG_CONFIG.logBatchUpdates)
-      console.log('[Project] Loaded successfully')
-  } catch (error) {
-    console.error('[Project] Loading failed:', error)
     setInitializing(false)
     throw error
   }
@@ -268,93 +205,7 @@ export function cleanupListeners(): void {
 // Project Management
 // ============================================================================
 
-/**
- * Set project name and sync to workspace.
- *
- * Note: Sync is intentionally one-way (projectStore → workspaceStore).
- * Call this action when renaming the active project so its serialized name
- * (and therefore its save/export filename) stays in sync with its tab label.
- */
-export function setProjectName(name: string): void {
-  if (name) {
-    setProjectStoreName(name)
-    // Sync the workspace project list name to keep both stores in sync
-    const activeId = getActiveId()
-    if (activeId) {
-      setWorkspaceProjectName(activeId, name)
-    }
-  }
-}
-
-export function getProjectName(): string {
-  return projectStore$.current.name.get()
-}
-
-export function getProjectId(): number {
-  return projectStore$.current.id.get()
-}
-
 export { setText } from './glyphActions'
-
-export function destroyProject(): void {
-  if (DEBUG_CONFIG.logBatchUpdates) console.log('[Project] Destroying...')
-
-  cancelAllOperations()
-  clearPackTimer()
-  cleanupListeners()
-  clearPackingCache()
-  clearAllImageGlyphs()
-  resetGlyphStore()
-  resetStyleStore()
-  resetLayoutStore()
-  resetUiStore()
-
-  if (DEBUG_CONFIG.logBatchUpdates) console.log('[Project] Destroyed')
-}
-
-export function resetProject(): void {
-  if (DEBUG_CONFIG.logBatchUpdates) console.log('[Project] Resetting...')
-
-  cancelAllOperations()
-  clearAllImageGlyphs()
-  resetGlyphStore()
-
-  setCurrentProject({
-    id: Date.now(),
-    name: 'Unnamed',
-    text: DEFAULT_PROJECT_TEXT,
-  })
-
-  initializeGlyphsFromText(DEFAULT_PROJECT_TEXT)
-  ensureSpaceGlyph()
-  packStyle()
-
-  if (DEBUG_CONFIG.logBatchUpdates) console.log('[Project] Reset complete')
-}
-
-export function isProjectInitializing(): boolean {
-  return projectStore$.initialization.isInitializing.get()
-}
-
-export function isProjectPacking(): boolean {
-  return glyphStore$.packing.isPacking.get()
-}
-
-export function isRenderingGlyphs(): boolean {
-  return glyphStore$.packing.isRenderingGlyphs.get()
-}
-
-export function getProjectSnapshot(): {
-  id: number
-  name: string
-  text: string
-} {
-  return {
-    id: projectStore$.current.id.get(),
-    name: projectStore$.current.name.get(),
-    text: projectStore$.current.text.get(),
-  }
-}
 
 /**
  * Collect all necessary data from Legend State stores

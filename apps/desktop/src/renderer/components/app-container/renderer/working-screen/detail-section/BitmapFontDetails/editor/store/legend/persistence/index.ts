@@ -12,9 +12,6 @@
 // Serialization
 export {
   serializeProject,
-  serializeProjectById,
-  getProjectMeta,
-  validateSerializedProject,
   type SerializableProject,
 } from './serialize'
 
@@ -22,6 +19,5 @@ export {
 export {
   deserializeProject,
   initializeImageGlyphSources,
-  validateDecodedProject,
   type DecodedProject,
 } from './deserialize'

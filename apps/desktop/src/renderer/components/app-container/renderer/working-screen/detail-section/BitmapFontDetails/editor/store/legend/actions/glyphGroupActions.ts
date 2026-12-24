@@ -3,8 +3,6 @@ import { batch } from '@legendapp/state'
 import { createGlyphGroup, getGroupsText, hasCharsetCapacity, type GlyphGroup,normalizeGroups, updateGroupText as replaceGroupText } from '../glyphGroups'
 import { MAX_FONT_SIZE, MIN_FONT_SIZE } from '../fontSizeLimits'
 import { projectStore$, setGlyphGroups } from '../projectStore'
-import { setFontSizeRange } from '../stores/styleStore'
-
 import { setText } from './glyphActions'
 import { packStyle } from './packingActions'
 
@@ -55,25 +53,4 @@ export function applyGlyphGroup(name: string, draft: GlyphGroup): GlyphGroup | u
   if (getGroupsText(next) !== getGroupsText(groups)) setText(getGroupsText(next), changedGroupName)
   else void packStyle(changedGroupName)
   return next.find((group) => group.name === name)
-}
-
-export function setGlyphGroupText(name: string, text: string): void {
-  commit(replaceGroupText(projectStore$.glyphGroups.get(), name, text), name)
-}
-
-export function updateGlyphGroup(name: string, changes: Partial<Pick<GlyphGroup, 'fontSourceIndex' | 'size' | 'lineHeight' | 'sharp' | 'useOwnAtlas'>>): void {
-  if (name === 'Latin' && changes.useOwnAtlas !== undefined) changes = { ...changes, useOwnAtlas: false }
-  if (changes.size !== undefined) changes = { ...changes, size: Math.max(MIN_FONT_SIZE, Math.min(MAX_FONT_SIZE, Math.round(changes.size))) }
-  const previous = projectStore$.glyphGroups.get().find((group) => group.name === name)
-  const groups = projectStore$.glyphGroups.get().map((group) => group.name === name ? { ...group, ...changes } : group)
-  setGlyphGroups(normalizeGroups(groups))
-  void packStyle(previous?.useOwnAtlas === changes.useOwnAtlas || changes.useOwnAtlas === undefined ? name : undefined)
-}
-
-export function setGlyphFontSizeRange(range: [number, number]): void {
-  setFontSizeRange(range)
-}
-
-export function restoreGlyphGroups(groups: GlyphGroup[]): void {
-  setGlyphGroups(normalizeGroups(groups))
 }

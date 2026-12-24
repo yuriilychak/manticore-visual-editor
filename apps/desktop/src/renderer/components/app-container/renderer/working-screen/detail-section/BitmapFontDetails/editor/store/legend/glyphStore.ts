@@ -1,15 +1,5 @@
-/**
- * Glyph Store - Legend State implementation
- *
- * Provides fine-grained reactive state management for glyphs,
- * optimized for high-frequency batch updates during packing operations.
- *
- * Key optimizations:
- * 1. batch() for grouping multiple updates into single notification
- * 2. Observable objects with direct property access via get()/set()
- * 3. Memo/For components for fine-grained DOM updates
- */
-import { batch, observable, observe } from '@legendapp/state'
+/** Observable glyph measurements and image glyphs used by the editor. */
+import { batch, observable } from '@legendapp/state'
 
 import { DEBUG_CONFIG, PERFORMANCE_THRESHOLDS } from './config'
 import type {
@@ -23,7 +13,6 @@ import type {
 // Module-level DOM element storage
 // HTMLCanvasElement is kept outside the observable to avoid Legend State
 // "[legend-state] Set an HTMLElement into state" warnings.
-// The observable uses a version counter to trigger reactivity.
 // ============================================================================
 
 let _packCanvases: CanvasSource[] = []
@@ -54,8 +43,7 @@ export const glyphStore$ = observable({
     previewRevision: 0,
   },
 
-  // Version counter: increments on glyph data changes (dimensions/style),
-  // but NOT on position-only changes (x, y, page from packing).
+  // Invalidate cached exports when glyph data changes.
   glyphDataVersion: 0,
 })
 
@@ -152,52 +140,15 @@ export function addGlyph(letter: string): FontGlyphData {
 }
 
 /**
- * Remove a font glyph from the store
- */
-export function removeGlyph(letter: string): void {
-  glyphStore$.glyphs[letter].delete()
-}
-
-/**
  * Get a font glyph by letter
  */
 export function getGlyph(letter: string): FontGlyphData | undefined {
   return glyphStore$.glyphs[letter].get()
 }
 
-/**
- * Add multiple glyphs in batch
- */
-export function addGlyphsBatch(letters: string[]): void {
-  batch(() => {
-    letters.forEach((letter) => {
-      if (!glyphStore$.glyphs[letter].get()) {
-        glyphStore$.glyphs[letter].set(createFontGlyph(letter))
-      }
-    })
-  })
-}
-
 // ============================================================================
 // Image Glyph Management
 // ============================================================================
-
-/**
- * Add an image glyph
- */
-export function addImageGlyph(imageGlyph: ImageGlyphData): void {
-  glyphStore$.imageGlyphs.push(imageGlyph)
-}
-
-/**
- * Remove an image glyph
- */
-export function removeImageGlyph(index: number): void {
-  const imageGlyphs = glyphStore$.imageGlyphs.get()
-  if (index >= 0 && index < imageGlyphs.length) {
-    glyphStore$.imageGlyphs.set(imageGlyphs.filter((_, i) => i !== index))
-  }
-}
 
 /**
  * Find image glyph by letter
@@ -286,20 +237,6 @@ export function setPackCanvases(canvases: CanvasSource[]): void {
 // ============================================================================
 
 /**
- * Get all glyph letters
- */
-export function getGlyphLetters(): string[] {
-  return Object.keys(glyphStore$.glyphs.get())
-}
-
-/**
- * Get glyph count
- */
-export function getGlyphCount(): number {
-  return getGlyphLetters().length
-}
-
-/**
  * Get glyph for rendering (font or image)
  */
 export function getGlyphForLetter(
@@ -330,33 +267,6 @@ export function getGlyphList(
   return uniqueChars
     .map((letter) => getGlyphForLetter(letter))
     .filter((g): g is FontGlyphData | ImageGlyphData => g !== undefined)
-}
-
-// ============================================================================
-// Observers / Reactions
-// ============================================================================
-
-/**
- * Observe glyph count changes
- */
-export function observeGlyphCount(
-  callback: (count: number) => void,
-): () => void {
-  return observe(() => {
-    const count = Object.keys(glyphStore$.glyphs.get()).length
-    callback(count)
-  })
-}
-
-/**
- * Observe packing state changes
- */
-export function observePackingState(
-  callback: (isPacking: boolean) => void,
-): () => void {
-  return observe(() => {
-    callback(glyphStore$.packing.isPacking.get())
-  })
 }
 
 // ============================================================================

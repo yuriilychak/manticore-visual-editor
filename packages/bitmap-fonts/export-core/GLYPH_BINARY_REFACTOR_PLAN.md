@@ -498,14 +498,14 @@ Four-worker Ubuntu Sans at 36 px, 384 input characters, 382 nonempty glyphs per 
 Audit app and module-worker entry points, barrel exports, tests and smoke scripts together. Keep serial parity fixtures and live compatibility fallbacks.
 
 - [x] Remove retired pattern and rectangle packing helpers and update their tests.
-- [ ] Remove unused store functions and hooks.
+- [x] Remove unused store functions and hooks.
 - [ ] Prune unused types, imports and barrel exports.
 - [ ] Review test-only helpers, mocks and dependencies.
 - [ ] Verify desktop regressions, workers and real font exports.
 
 ## Resume here
 
-Next, prune unused state functions and hooks.
+Next, prune unused types and re-exports.
 
 `9f633b8` implements preview rasterization. `428b93d` retains immutable MATL and straight RGBA pages in WASM and reuses request/output storage. PRV1 has a 48-byte header with magic, level, width and height (u32), scale, left, top and vertical shift (f64). Each ordered item contains a Unicode scalar (u32) and x and y (f64). Numbers are little endian. The renderer clips quads, applies ordered tints and source-over blending, and filters premultiplied colors before returning straight RGBA. Limits include 512 MiB of retained source bytes, 16,777,216 frame pixels and 32,767 pixels per axis. Check memory when several workers retain large assets.
 
@@ -530,6 +530,8 @@ Test Project 4 uses MBFP and glyph cache v3. The external project revisions are 
 - `encode_atlas_png_packed` takes packed RGBA dimensions and bytes and returns a PNG. Runtime MBF1 bytes and the MBFP container version are unchanged.
 
 ### Verification log
+
+- 2026-12-24 — 16.2 — Removed unused store actions, selectors, hooks and the empty Legend initialization call. Checked symbol references across desktop sources, tests and smoke scripts. Desktop type checking and 125 focused tests passed.
 
 - 2026-12-24 — 16.1 — Retired the Canvas pattern mask helpers and the old rectangle list and glyph position update path. Tests now check decoded pattern reuse and selected image pixels and padding through the retained Rust atlas path. All 42 focused tests passed.
 

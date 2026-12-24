@@ -20,7 +20,6 @@ import {
   getExportProjectData,
   glyphStore$,
   initializeProject,
-  initLegendState,
   isInitializing,
   layoutStore$,
   packStyle,
@@ -127,7 +126,6 @@ const App = forwardRef<BitmapFontAppHandle, AppProps>(function App(
       if (cancelled) return;
       setRestoredGlyphLayerCache(null);
       clearSharedFontFamily();
-      initLegendState();
       loadGradientPresets();
       try {
         let savedLayerCache: StoredGlyphLayerCache | null = null;

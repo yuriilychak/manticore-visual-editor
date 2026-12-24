@@ -74,56 +74,6 @@ export function setPackSize(width: number, height: number): void {
 }
 
 // ============================================================================
-// Batch Updates
-// ============================================================================
-
-/**
- * Update multiple layout properties at once
- */
-export function updateLayout(updates: Partial<LayoutData>): void {
-  batch(() => {
-    if (updates.packWidth !== undefined) {
-      layoutStore$.layout.packWidth.set(updates.packWidth)
-    }
-    if (updates.packHeight !== undefined) {
-      layoutStore$.layout.packHeight.set(updates.packHeight)
-    }
-  })
-}
-
-// ============================================================================
-// Selectors
-// ============================================================================
-
-/**
- * Get current layout configuration
- */
-export function getLayout(): LayoutData {
-  return layoutStore$.layout.get()
-}
-
-/**
- * Get packing parameters for the packing algorithm
- */
-export function getPackingParams(): {
-  padding: number
-} {
-  return {
-    padding: ATLAS_PADDING,
-  }
-}
-
-/**
- * Get computed pack dimensions
- */
-export function getPackDimensions(): { width: number; height: number } {
-  return {
-    width: layoutStore$.layout.packWidth.get(),
-    height: layoutStore$.layout.packHeight.get(),
-  }
-}
-
-// ============================================================================
 // Store Initialization / Reset
 // ============================================================================
 
@@ -139,18 +89,4 @@ export function initializeLayoutStore(data: Partial<LayoutData>): void {
     spacing: 1,
     page: 1,
   })
-}
-
-/**
- * Reset layout store to default values
- */
-export function resetLayoutStore(): void {
-  layoutStore$.layout.set(createDefaultLayout())
-}
-
-/**
- * Get layout store snapshot for serialization
- */
-export function getLayoutSnapshot(): LayoutStoreState {
-  return layoutStore$.get()
 }

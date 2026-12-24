@@ -62,13 +62,6 @@ export function setCurrentProject(project: {
 }
 
 /**
- * Set project name
- */
-export function setProjectName(name: string): void {
-  projectStore$.current.name.set(name)
-}
-
-/**
  * Set project text
  */
 export function setProjectText(text: string): void {
@@ -146,25 +139,4 @@ export function setInitializing(isInitializing: boolean): void {
  */
 export function isInitializing(): boolean {
   return projectStore$.initialization.isInitializing.get()
-}
-
-// ============================================================================
-// Store Reset
-// ============================================================================
-
-/**
- * Reset project store to initial state
- */
-export function resetProjectStore(): void {
-  // Clear any pending pack timer before resetting
-  clearPackTimer()
-  packLastExecuteTime = 0
-
-  batch(() => {
-    projectStore$.current.id.set(0)
-    projectStore$.current.name.set('Unnamed')
-    projectStore$.current.text.set(DEFAULT_PROJECT_TEXT)
-    projectStore$.glyphGroups.set([])
-    projectStore$.initialization.isInitializing.set(false)
-  })
 }
