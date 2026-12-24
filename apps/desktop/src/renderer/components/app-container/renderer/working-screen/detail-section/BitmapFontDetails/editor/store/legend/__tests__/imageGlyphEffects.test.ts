@@ -1,5 +1,5 @@
 import { afterEach, expect, jest, test } from '@jest/globals';
-import { blurGlyphPixels, getBakedGlyphPreview, getCompositeGlyphDrawLayers } from '@snowb/export-core/compositor-wasm';
+import { blurGlyphPixels, getBakedGlyphPreview } from '@snowb/export-core/compositor-wasm';
 import { createGlyphFromSettings } from '@snowb/export-core/glyph-build-request';
 import { packGlyphPixels } from '@snowb/export-core/packed-glyph-pixels';
 
@@ -17,7 +17,6 @@ import type { StyleData } from '../stores/styleStore';
 jest.mock('@snowb/export-core/compositor-wasm', () => ({
   blurGlyphPixels: jest.fn(),
   getBakedGlyphPreview: jest.fn(),
-  getCompositeGlyphDrawLayers: jest.fn(),
   outlineGlyphPixels: jest.fn()
 }));
 jest.mock('@snowb/export-core/glyph-build-request', () => ({ createGlyphFromSettings: jest.fn() }));
@@ -52,7 +51,7 @@ test.each([
     innerShadow: { blur: 1, offsetX: 0.5, offsetY: 0, color: '#000' },
     fill: { type: 2, patternTexture: { scale: 1.5, repetition: 'repeat-x' } },
     stroke: { type: 0, width: 1, color: '#ff0000' },
-    shadow: { blur: 0, offsetX: 1, offsetY: 0, color: '#000' }
+    shadow: { blur: 0, offsetX: -0.5, offsetY: 0, color: '#000' }
   } as StyleData;
   const result = await renderImageGlyphEffects(new FakeCanvas() as unknown as OffscreenCanvas, flags, style, 1, {
     fill: pattern,
@@ -70,7 +69,7 @@ test.each([
     outline: flags & IMAGE_STROKE ? { width: 1, color: new Uint8Array([255, 0, 0, 255]) } : undefined,
     shadow:
       flags & IMAGE_SHADOW
-        ? { blur: 0, offsetX: 1, offsetY: 0, baseOnly: true, color: new Uint8Array([0, 0, 0, 255]) }
+        ? { blur: 0, offsetX: -0.5, offsetY: 0, baseOnly: true, color: new Uint8Array([0, 0, 0, 255]) }
         : undefined
   });
   expect(result.binary).toBe(binary);
@@ -417,23 +416,7 @@ test.each([false, true])('fractional shadow retains float positions with fill %s
   Object.defineProperty(globalThis, 'OffscreenCanvas', { configurable: true, value: FakeCanvas });
   jest.mocked(createGlyphFromSettings).mockResolvedValue(new Uint8Array([2]));
   const packed = packGlyphPixels({ width: 1, height: 1, pixels: new Uint8Array(pixels) });
-  jest.mocked(getCompositeGlyphDrawLayers).mockResolvedValue([
-    { kind: 'shadow', xOffset: 0.5, yOffset: 0, tint: 0x091e50c8, intrinsicColor: false, index: 0, pixels: packed },
-    { kind: 'basic', xOffset: 0, yOffset: 0, tint: 0, intrinsicColor: true, index: 0, pixels: packed },
-    ...(withFill
-      ? [
-          {
-            kind: 'pattern' as const,
-            xOffset: 0,
-            yOffset: 0,
-            tint: 0,
-            intrinsicColor: true,
-            index: 0,
-            pixels: packed
-          }
-        ]
-      : [])
-  ]);
+  jest.mocked(getBakedGlyphPreview).mockResolvedValue({ pixels: packed, xOffset: 0, yOffset: 0 });
   const pattern = { scale: 1, repetition: 0 as const, raster: packed };
   jest.mocked(patternSettings).mockReturnValue(pattern);
   const style = {
@@ -456,10 +439,9 @@ test.each([false, true])('fractional shadow retains float positions with fill %s
     outline: undefined,
     shadow: { blur: 0, offsetX: 0.5, offsetY: 0, color: new Uint8Array([9, 30, 80, 200]), baseOnly: withFill }
   });
-  expect(getCompositeGlyphDrawLayers).toHaveBeenCalledWith(new Uint8Array([2]), 0);
-  expect(drawImage).toHaveBeenCalledTimes(withFill ? 3 : 2);
+  expect(getBakedGlyphPreview).toHaveBeenCalledWith(new Uint8Array([2]));
   expect(blurGlyphPixels).not.toHaveBeenCalled();
-  expect(drawImage).toHaveBeenCalledWith(expect.anything(), 1.5, 1);
+  expect(drawImage).not.toHaveBeenCalled();
   expect(result).toMatchObject({ padding: 1, canvas: { width: 3, height: 3 } });
 });
 

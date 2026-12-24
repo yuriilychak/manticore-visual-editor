@@ -1,3 +1,4 @@
+import { CompositeGlyphEffect } from '@snowb/export-core';
 import { bakeCompositeGlyphs, type CompositeBakeGlyph } from '@snowb/export-core/compositor-wasm';
 
 import type { GlyphComposite } from './GlyphComposite';
@@ -15,6 +16,7 @@ export async function bakeGlyphComposites(levels: readonly (readonly GlyphCompos
           height: layer.height,
           xOffset: layer.xOffset,
           yOffset: layer.yOffset,
+          ...(effect === CompositeGlyphEffect.Shadow ? { sampleShadow: true } : {}),
           tint: glyph.tints.get(effect)?.get(layer.sprite)
         }))
       )

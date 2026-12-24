@@ -127,6 +127,8 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 
 ### 2. Glyph updates and baking
 
+- [x] Bake fractional outer shadows in both retained previews and the batched atlas baker. Combine them with composed inner shadows.
+
 - [x] Retain pattern and linear or radial gradient image strokes and expose intrinsic outline colors in Rust draw commands.
 
 - [x] Retain image inner shadows over combined fills, solid outlines and integer-position outer shadows.
@@ -146,7 +148,7 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 - [ ] Remove `ImageGlyph.worker.ts`, `imageGlyphWorker.ts`, and the remaining JavaScript effect generation in `imageGlyphEffects.ts` after all callers use the binary route. Keep only basic glyph canvas rasterization and canvas drawing in the renderer.
 - [x] Require a baked preview at level zero in every working glyph binary and rebuild it for basic, outline, shadow, and gradient changes. Other effects remain to be added.
 - [x] Apply a batch of basic raster, removal, full replacement, outline, shadow, and gradient changes to glyph binaries in one WASM call and return only changed glyphs. Other effect commands remain to be defined.
-- [x] Route supported shadow and solid outline image effects through glyph binaries, including fractional shadow positions through float preview draw commands.
+- [x] Route supported shadow and solid outline image effects through glyph binaries, including fractional shadow positions through Rust mask sampling.
 - [x] Route one to seven stop linear and radial image gradient fills through Rust baking with canvas-compatible overlay alpha, including translucent stops.
 - [x] Route the solid outline, shadow, and gradient fill image combination through one glyph change batch.
 - [x] Route gradient fill with either solid outline or integer-offset shadow through one glyph change batch.
@@ -194,9 +196,11 @@ Supported image glyphs supply one ordered Rust draw result per size, including f
 
 The shared snapshot keeps straight RGBA bytes alongside the display canvases so transparent margin colors survive Save and Generate. The generation-only editor loads saved pages, checks sizes, names, glyph order and quad bounds and skips source packing. Rust encodes PNG from the same bytes used for DXT5 and ETC2. Preview builds can regenerate missing or stale legacy caches. Keep the generated-directory version check and atomic replacement.
 
-Next complete the shared layer stack for text and combinations still handled by the image worker. Image pattern fills now preserve the source underneath. Inner shadows use the composed alpha for supported combinations. Fractional outer shadows combined with inner shadows still require subpixel baking. Keep the worker until all combinations are covered. Move the remaining sprite selection, placement and packing out of TypeScript. Persist a checked binary placement table and all editable glyphs, then retire the separate base packer and legacy sprite cache. Finish the shared texture output worker package and verify the running editor across effects, sizes, groups, both output modes and save/reopen.
+Next complete the shared layer stack for text and combinations still handled by the image worker. Image pattern fills now preserve the source underneath. Inner shadows use the composed alpha for supported combinations. The baked preview now samples fractional outer shadows before deriving the inner mask. Keep the worker until all combinations are covered. Move the remaining sprite selection, placement and packing out of TypeScript. Persist a checked binary placement table and all editable glyphs, then retire the separate base packer and legacy sprite cache. Finish the shared texture output worker package and verify the running editor across effects, sizes, groups, both output modes and save/reopen.
 
 ### Additional transient contracts
+
+- `CBK1` layer color mode 0 uses intrinsic RGBA, mode 1 tints an alpha mask and mode 2 tints a translated shadow mask. Mode 2 samples alpha bilinearly inside the rounded draw bounds, clamping at the mask edges. Unchanged integer offsets use exact texels.
 
 - `PLY1` uses a 40-byte header with magic, line count (u32), scale, line height and empty glyph height (f64), count and zero reserved word (u32). Each 56-byte record contains line index and zero reserved word followed by six f64 values for advance, offsets, dimensions and pair spacing. The result contains a bounds rectangle followed by one rectangle per record, each with four f64 values.
 - `FBR1` carries mode, base/min/max, level count and group count as u16, then size/height pairs (u16/f32), group flags and UTF-8 byte lengths (u16) with names, then scalar/group pairs (u32/u16). Rust validates and sorts references into MFNT.
@@ -204,6 +208,8 @@ Next complete the shared layer stack for text and combinations still handled by 
 - `encode_atlas_png_packed` takes packed RGBA dimensions and bytes and returns a PNG. Runtime MBF1 bytes and the MBFP container version are unchanged.
 
 ### Verification log
+
+- 2026-12-24 — Four fractional XY translations matched Canvas alpha and premultiplied color in both Rust bakers within two units. Passed 72 Rust tests, release WASM smoke, desktop checking, targeted lint and all 80 tests across 18 bitmap font suites.
 
 - 2026-12-24 — Stroke pixels and baked previews matched Canvas within two units of alpha and premultiplied color. Mip, basic replacement and solid override checks passed. Passed 71 Rust tests, release WASM smoke, 48 desktop tests, targeted lint, desktop checking, runtime parity and live export. The export-core typecheck script lacks a tsconfig. A focused strict check passed with the desktop fontkit declarations.
 

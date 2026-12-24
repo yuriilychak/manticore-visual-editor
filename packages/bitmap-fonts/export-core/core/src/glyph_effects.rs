@@ -639,9 +639,21 @@ fn draw_mask(
     origin_y: i32,
     layer: &MaskLayer,
 ) {
+    draw_shifted_mask(output, output_width, origin_x, origin_y, layer, (0.0, 0.0));
+}
+
+fn draw_shifted_mask(
+    output: &mut [u8],
+    output_width: usize,
+    origin_x: i32,
+    origin_y: i32,
+    layer: &MaskLayer,
+    shift: (f32, f32),
+) {
     for y in 0..layer.height {
         for x in 0..layer.width {
-            let alpha = layer.pixels[(y * layer.width + x) * 4 + 3];
+            let alpha =
+                crate::shadow::sample_alpha(&layer.pixels, layer.width, layer.height, x, y, shift);
             let tinted_alpha = ((alpha as u16 * layer.color[3] as u16 + 127) / 255) as u8;
             let index = (((y as i32 + layer.y - origin_y) as usize * output_width)
                 + (x as i32 + layer.x - origin_x) as usize)
@@ -970,11 +982,14 @@ fn rebuild_level(
         display_source[4..].to_vec()
     } else {
         let mut pixels = vec![0u8; baked_width * baked_height * 4];
-        if let Some(layer) = &outline_shadow_layer {
-            draw_mask(&mut pixels, baked_width, min_x, min_y, layer);
-        }
-        if let Some(layer) = &shadow_layer {
-            draw_mask(&mut pixels, baked_width, min_x, min_y, layer);
+        if let Some(settings) = shadow {
+            let shift = (
+                round_canvas(settings.offset_x) as f32 - settings.offset_x,
+                round_canvas(settings.offset_y) as f32 - settings.offset_y,
+            );
+            for layer in [&outline_shadow_layer, &shadow_layer].into_iter().flatten() {
+                draw_shifted_mask(&mut pixels, baked_width, min_x, min_y, layer, shift);
+            }
         }
         if let Some(layer) = &outline_layer {
             if let Some(paint) = glyph

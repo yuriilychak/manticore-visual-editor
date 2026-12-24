@@ -84,6 +84,28 @@ pub fn blur_white_rgba(pixels: &[u8], width: usize, height: usize, blur: f32) ->
 }
 
 /// Blurs the inverse alpha outside a glyph, offsets it, then clips it to the glyph.
+/// Sample a translated alpha mask inside its rounded Canvas draw rectangle.
+/// Clamp edge texels instead of adding a transparent border to unblurred masks.
+pub(crate) fn sample_alpha(
+    pixels: &[u8],
+    width: usize,
+    height: usize,
+    x: usize,
+    y: usize,
+    shift: (f32, f32),
+) -> u8 {
+    if shift == (0.0, 0.0) {
+        return pixels[(y * width + x) * 4 + 3];
+    }
+    let sx = (x as f32 + shift.0).clamp(0.0, (width - 1) as f32);
+    let sy = (y as f32 + shift.1).clamp(0.0, (height - 1) as f32);
+    let (x0, y0) = (sx as usize, sy as usize);
+    let x1 = (x0 + 1).min(width - 1);
+    let alpha = |x: usize, y: usize| pixels[(y * width + x) * 4 + 3] as f32;
+    let row = |y| alpha(x0, y) * (1.0 - sx.fract()) + alpha(x1, y) * sx.fract();
+    (row(y0) * (1.0 - sy.fract()) + row((y0 + 1).min(height - 1)) * sy.fract()).round() as u8
+}
+
 /// Returns an untinted white inner-shadow mask in the original raster bounds.
 pub fn inner_shadow_rgba(
     pixels: &[u8],
@@ -203,6 +225,15 @@ pub(crate) fn blend_inner_shadow(output: &mut [u8], mask: &[u8], color: [u8; 4])
 #[cfg(test)]
 mod tests {
     use super::{apply_inner_shadow_rgba, blur_rgba, blur_white_rgba, inner_shadow_rgba};
+
+    #[test]
+    fn fractional_mask_sampling_clamps_at_edges() {
+        let mask = [0, 0, 0, 255, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+        assert_eq!(super::sample_alpha(&mask, 2, 2, 0, 0, (-0.25, -0.25)), 255);
+        assert_eq!(super::sample_alpha(&mask, 2, 2, 0, 0, (0.5, 0.5)), 64);
+        assert_eq!(super::sample_alpha(&mask, 2, 2, 1, 0, (-0.25, 0.0)), 64);
+        assert_eq!(super::sample_alpha(&mask, 2, 2, 1, 1, (0.5, 0.5)), 0);
+    }
 
     #[test]
     fn zero_blur_preserves_alpha() {

@@ -29,7 +29,7 @@ test('sends ordered layers, tints, offsets, and levels to one Rust batch', async
       height: 1,
       layers: [
         { pixels: new Uint8Array([5, 6, 7, 8]), width: 1, height: 1, xOffset: 0.5, yOffset: 0, tint: 0xff000080 },
-        { pixels: new Uint8Array([1, 2, 3, 4]), width: 1, height: 1, xOffset: -0.5, yOffset: 1, tint: undefined }
+        { pixels: new Uint8Array([1, 2, 3, 4]), width: 1, height: 1, xOffset: -0.5, yOffset: 1, sampleShadow: true, tint: undefined }
       ]
     },
     { width: 0, height: 0, layers: [] }

@@ -25,6 +25,7 @@ globalThis.fetch = (async (input: RequestInfo | URL) => {
 }) as typeof fetch;
 
 const {
+  bakeCompositeGlyphs,
   calculateRuntimeGlyphMetrics,
   layoutGlyphPreview,
   joinPreviewLevels,
@@ -903,27 +904,48 @@ const fractionalShadowGlyph = await setGlyphShadow(imageBasic, 73, {
   offsetY: 0.5,
   color: new Uint8Array([9, 30, 80, 200])
 });
-const fractionalPreview = await getBakedGlyphPreview(fractionalShadowGlyph);
-const fractionalPixels = unpackGlyphPixels(fractionalPreview.pixels);
+for (const [dx, dy] of [[0.5, 0.5], [-0.25, 0.75], [0.125, -0.625], [-0.5, -0.5]]) {
+  const sampled = await setGlyphShadow(imageBasic, 73, {
+    blur: 1, offsetX: dx, offsetY: dy, color: new Uint8Array([9, 30, 80, 200])
+  });
+  const fractionalPreview = await getBakedGlyphPreview(sampled);
+  const fractionalPixels = unpackGlyphPixels(fractionalPreview.pixels);
+  const fractionalCanvas = createCanvas(canvasSide, canvasSide);
+  const fractionalCanvasContext = fractionalCanvas.getContext('2d');
+  fractionalCanvasContext.drawImage(canvasShadow, canvasPadding - 3 + dx, canvasPadding - 3 + dy);
+  fractionalCanvasContext.drawImage(imageCanvas, canvasPadding, canvasPadding);
+  const fractionalRustCanvas = createCanvas(canvasSide, canvasSide);
+  const fractionalRustContext = fractionalRustCanvas.getContext('2d');
+  const fractionalData = fractionalRustContext.createImageData(fractionalPixels.width, fractionalPixels.height);
+  fractionalData.data.set(fractionalPixels.pixels);
+  fractionalRustContext.putImageData(
+    fractionalData,
+    canvasPadding + fractionalPreview.xOffset,
+    canvasPadding + fractionalPreview.yOffset
+  );
+  const fractionalCanvasPixels = fractionalCanvasContext.getImageData(0, 0, canvasSide, canvasSide).data;
+  const fractionalRustPixels = fractionalRustContext.getImageData(0, 0, canvasSide, canvasSide).data;
+  const [fractionalBatch] = await bakeCompositeGlyphs([{
+    width: canvasSide, height: canvasSide,
+    layers: (await getCompositeGlyphDrawLayers(sampled, 0)).reverse().map(layer => ({
+      ...unpackGlyphPixels(layer.pixels),
+      xOffset: canvasPadding + layer.xOffset, yOffset: canvasPadding + layer.yOffset,
+      tint: layer.intrinsicColor ? undefined : layer.tint, sampleShadow: layer.kind === 'shadow'
+    }))
+  }]);
+  for (const actual of [fractionalRustPixels, fractionalBatch]) {
+    for (let i = 0; i < actual.length; i += 4) {
+      assert.ok(Math.abs(fractionalCanvasPixels[i + 3] - actual[i + 3]) <= 2, 'fractional baked alpha');
+      for (let c = i; c < i + 3; c++)
+        assert.ok(Math.abs(fractionalCanvasPixels[c] * fractionalCanvasPixels[i + 3] - actual[c] * actual[i + 3]) <= 2 * 255, 'fractional baked color');
+    }
+  }
+}
 const fractionalCanvas = createCanvas(canvasSide, canvasSide);
 const fractionalCanvasContext = fractionalCanvas.getContext('2d');
 fractionalCanvasContext.drawImage(canvasShadow, canvasPadding - 3 + 0.5, canvasPadding - 3 + 0.5);
 fractionalCanvasContext.drawImage(imageCanvas, canvasPadding, canvasPadding);
-const fractionalRustCanvas = createCanvas(canvasSide, canvasSide);
-const fractionalRustContext = fractionalRustCanvas.getContext('2d');
-const fractionalData = fractionalRustContext.createImageData(fractionalPixels.width, fractionalPixels.height);
-fractionalData.data.set(fractionalPixels.pixels);
-fractionalRustContext.putImageData(
-  fractionalData,
-  canvasPadding + fractionalPreview.xOffset,
-  canvasPadding + fractionalPreview.yOffset
-);
 const fractionalCanvasPixels = fractionalCanvasContext.getImageData(0, 0, canvasSide, canvasSide).data;
-const fractionalRustPixels = fractionalRustContext.getImageData(0, 0, canvasSide, canvasSide).data;
-assert.ok(
-  fractionalCanvasPixels.some((value, index) => index % 4 === 3 && Math.abs(value - fractionalRustPixels[index]) > 2),
-  'fractional canvas shadow should expose the current integer Rust placement'
-);
 const fractionalDrawList = await getGlyphPreviewDrawList(fractionalShadowGlyph);
 assert.deepEqual(
   fractionalDrawList.map((command) => command.kind),

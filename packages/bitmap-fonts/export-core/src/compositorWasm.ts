@@ -2435,6 +2435,7 @@ export interface CompositeBakeLayer {
   xOffset: number;
   yOffset: number;
   tint?: number;
+  sampleShadow?: boolean;
 }
 
 export interface CompositeBakeGlyph {
@@ -2485,7 +2486,7 @@ export async function bakeCompositeGlyphs(glyphs: readonly CompositeBakeGlyph[])
       view.setFloat64(offset + 8, layer.yOffset, true);
       view.setUint16(offset + 16, layer.width, true);
       view.setUint16(offset + 18, layer.height, true);
-      view.setUint8(offset + 20, layer.tint === undefined ? 0 : 1);
+      view.setUint8(offset + 20, layer.tint === undefined ? 0 : layer.sampleShadow ? 2 : 1);
       view.setUint32(offset + 21, layer.tint ?? 0, true);
       view.setUint32(offset + 25, layer.pixels.length, true);
       offset += 29;

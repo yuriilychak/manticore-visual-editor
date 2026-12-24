@@ -1,4 +1,4 @@
-import { applyInnerShadowGlyphPixels, blurGlyphPixels, getBakedGlyphPreview, getCompositeGlyphDrawLayers, outlineGlyphPixels, scaleImageRaster } from '@snowb/export-core/compositor-wasm'
+import { applyInnerShadowGlyphPixels, blurGlyphPixels, getBakedGlyphPreview, outlineGlyphPixels, scaleImageRaster } from '@snowb/export-core/compositor-wasm'
 import { createGlyphFromSettings, type GlyphBuildSettings } from '@snowb/export-core/glyph-build-request'
 import { packGlyphPixels, unpackGlyphPixels } from '@snowb/export-core/packed-glyph-pixels'
 import { getCanvasStyle } from '@snowb/font-core'
@@ -31,28 +31,6 @@ export function scaleImageEffectStyle(style: StyleData, ratio: number): StyleDat
 
 function createImageCanvas(width: number, height: number): OffscreenCanvas {
   return new OffscreenCanvas(width, height)
-}
-
-async function drawGlyphPreviewLayers(binary: Uint8Array, width: number, height: number, padding: number): Promise<OffscreenCanvas> {
-  const canvas = createImageCanvas(width, height)
-  const context = canvas.getContext('2d')
-  if (!context) throw new Error('Could not create a glyph preview canvas')
-  for (const command of await getCompositeGlyphDrawLayers(binary, 0)) {
-    const { pixels, width: layerWidth, height: layerHeight } = unpackGlyphPixels(command.pixels)
-    const layer = createImageCanvas(layerWidth, layerHeight)
-    const layerContext = layer.getContext('2d')
-    if (!layerContext) throw new Error('Could not create a glyph preview layer')
-    const data = layerContext.createImageData(layerWidth, layerHeight)
-    data.data.set(pixels)
-    layerContext.putImageData(data, 0, 0)
-    if (!command.intrinsicColor) {
-      layerContext.globalCompositeOperation = 'source-in'
-      layerContext.fillStyle = `#${command.tint.toString(16).padStart(8, '0')}`
-      layerContext.fillRect(0, 0, layerWidth, layerHeight)
-    }
-    context.drawImage(layer, padding + command.xOffset, padding + command.yOffset)
-  }
-  return canvas
 }
 
 export async function scaleImageBicubic(raw: CanvasSource, scale: number): Promise<CanvasSource> {
@@ -130,9 +108,7 @@ export async function renderImageGlyphEffects(raw: CanvasSource, flags: number, 
   const binaryOutline = flags & IMAGE_STROKE && [0, 1, 2].includes(style.stroke.type) &&
     Number.isFinite(strokeWidth) && strokeWidth > 0 && strokeWidth <= 1024
   const inner = flags & IMAGE_INNER_SHADOW ? style.innerShadow : null
-  const fractionalShadow = shadow && (!Number.isInteger(shadow.offsetX) || !Number.isInteger(shadow.offsetY))
   const binaryEffects = flags === (flags & (IMAGE_FILL | IMAGE_SHADOW | IMAGE_STROKE | IMAGE_INNER_SHADOW)) &&
-    !(inner && fractionalShadow) &&
     (!(flags & IMAGE_SHADOW) || binaryShadow) && (!(flags & IMAGE_STROKE) || binaryOutline)
   const effectPadding = Math.max(binaryShadow ? Math.ceil(Math.fround(Math.fround(shadow.blur) * 3)) : 0,
     binaryOutline ? Math.ceil(strokeWidth) : 0)
@@ -169,10 +145,6 @@ export async function renderImageGlyphEffects(raw: CanvasSource, flags: number, 
         basic: packGlyphPixels({ pixels, width: image.width, height: image.height }),
         ...settings
       })
-      if (fractionalShadow) {
-        const canvas = await drawGlyphPreviewLayers(effected, image.width + padding * 2, image.height + padding * 2, padding)
-        return { canvas, padding, binary: effected }
-      }
       const preview = await getBakedGlyphPreview(effected)
       const baked = unpackGlyphPixels(preview.pixels)
       const result = createImageCanvas(image.width + padding * 2, image.height + padding * 2)

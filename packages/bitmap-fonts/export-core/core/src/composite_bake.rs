@@ -47,6 +47,7 @@ fn draw(
     offset_x: i64,
     offset_y: i64,
     tint: Option<u32>,
+    shift: (f32, f32),
 ) {
     for y in 0..height {
         let destination_y = offset_y + y as i64;
@@ -64,7 +65,8 @@ fn draw(
             if front_alpha == 1.0 {
                 continue;
             }
-            let mut back_alpha = pixels[source + 3] as f64 / 255.0;
+            let mut back_alpha =
+                crate::shadow::sample_alpha(pixels, width, height, x, y, shift) as f64 / 255.0;
             if back_alpha == 0.0 {
                 continue;
             }
@@ -134,7 +136,7 @@ pub fn bake(input: &[u8], output: &mut [u8]) -> Result<(), ()> {
             let layer_width = reader.u16()? as usize;
             let layer_height = reader.u16()? as usize;
             let tinted = reader.u8()?;
-            if tinted > 1 {
+            if tinted > 2 {
                 return Err(());
             }
             let color = reader.u32()?;
@@ -146,6 +148,8 @@ pub fn bake(input: &[u8], output: &mut [u8]) -> Result<(), ()> {
                 return Err(());
             }
             let pixels = reader.take(pixels_length)?;
+            let rounded_x = (x + 0.5).floor();
+            let rounded_y = (y + 0.5).floor();
             draw(
                 target,
                 width,
@@ -153,9 +157,14 @@ pub fn bake(input: &[u8], output: &mut [u8]) -> Result<(), ()> {
                 pixels,
                 layer_width,
                 layer_height,
-                (x + 0.5).floor() as i64,
-                (y + 0.5).floor() as i64,
-                if tinted == 1 { Some(color) } else { None },
+                rounded_x as i64,
+                rounded_y as i64,
+                if tinted != 0 { Some(color) } else { None },
+                if tinted == 2 {
+                    ((rounded_x - x) as f32, (rounded_y - y) as f32)
+                } else {
+                    (0.0, 0.0)
+                },
             );
         }
         output_offset = end;
