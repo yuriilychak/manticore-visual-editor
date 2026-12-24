@@ -768,11 +768,11 @@ export async function decodeKerningDirectory(bytes: Uint8Array, base: number): P
 /** Combines ordered manual overrides and source-font pair values in Rust. */
 export async function combineRuntimeKerning(
   manual: readonly RuntimeKerningPair[],
-  source: readonly RuntimeKerningPair[]
+  source: readonly (RuntimeKerningPair & { size?: number; unitsPerEm?: number })[]
 ): Promise<Map<number, Array<{ target: number; amount: number }>>> {
   const count = manual.length + source.length;
   if (count > 1_000_000) throw new RangeError('Too many runtime kerning pairs');
-  const inputLength = 8 + count * 16;
+  const inputLength = 8 + (count + source.length) * 16;
   const outputLength = 4 + count * 16;
   const wasm = await getWasm();
   const inputPointer = wasm.alloc(inputLength);
@@ -792,7 +792,12 @@ export async function combineRuntimeKerning(
         !Number.isFinite(amount)
       )
         throw new RangeError('Invalid runtime kerning pair');
-      const offset = inputPointer + 8 + index * 16;
+      const row = index - manual.length;
+      const offset = inputPointer + 8 + (index + Math.max(0, row)) * 16;
+      if (row >= 0) {
+        view.setFloat64(offset + 16, source[row].size ?? 1, true);
+        view.setFloat64(offset + 24, source[row].unitsPerEm ?? 1, true);
+      }
       view.setUint32(offset, first, true);
       view.setUint32(offset + 4, target, true);
       view.setFloat64(offset + 8, amount, true);

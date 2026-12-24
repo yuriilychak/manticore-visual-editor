@@ -28,28 +28,29 @@ pub fn combine(input: &[u8], output: &mut [u8]) -> Result<(), &'static str> {
     let count = manual_count
         .checked_add(source_count)
         .ok_or("too many kerning pairs")?;
-    let length = HEADER_SIZE
-        .checked_add(
-            count
-                .checked_mul(RECORD_SIZE)
-                .ok_or("too many kerning pairs")?,
-        )
-        .ok_or("too many kerning pairs")?;
-    if input.len() != length || output.len() != 4 + count * RECORD_SIZE {
+    // Source records append the group size and units per em as f64 values.
+    if count > 1_000_000
+        || input.len() != HEADER_SIZE + (count + source_count) * RECORD_SIZE
+        || output.len() != 4 + count * RECORD_SIZE
+    {
         return Err("invalid kerning buffer lengths");
     }
-    let records: Vec<_> = input[HEADER_SIZE..]
-        .chunks_exact(RECORD_SIZE)
-        .map(record)
-        .collect::<Result<_, _>>()?;
+    let (manual, source) = input[HEADER_SIZE..].split_at(manual_count * RECORD_SIZE);
     let mut pairs = BTreeMap::<(u32, u32), f64>::new();
-    for &(first, target, amount) in &records[..manual_count] {
+    for item in manual.chunks_exact(RECORD_SIZE) {
+        let (first, target, amount) = record(item)?;
         if amount != 0.0 {
             pairs.insert((first, target), round_hundredth(amount));
         }
     }
-    for &(first, target, raw_amount) in &records[manual_count..] {
-        let amount = round_hundredth(raw_amount);
+    for item in source.chunks_exact(32) {
+        let (first, target, raw_amount) = record(item)?;
+        let size = f64::from_le_bytes(item[16..24].try_into().unwrap());
+        let units = f64::from_le_bytes(item[24..32].try_into().unwrap());
+        let amount = round_hundredth(raw_amount * (size / units));
+        if !(size > 0.0 && units > 0.0 && units.is_finite() && amount.is_finite()) {
+            return Err("invalid source kerning scale");
+        }
         if amount == 0.0 {
             continue;
         }
@@ -107,10 +108,13 @@ mod tests {
         let mut bytes = Vec::new();
         bytes.extend_from_slice(&(manual.len() as u32).to_le_bytes());
         bytes.extend_from_slice(&(source.len() as u32).to_le_bytes());
-        for &(first, target, amount) in manual.iter().chain(source) {
+        for (i, &(first, target, amount)) in manual.iter().chain(source).enumerate() {
             bytes.extend_from_slice(&first.to_le_bytes());
             bytes.extend_from_slice(&target.to_le_bytes());
             bytes.extend_from_slice(&amount.to_le_bytes());
+            if i >= manual.len() {
+                bytes.extend(1f64.to_le_bytes().repeat(2));
+            }
         }
         bytes
     }
@@ -146,6 +150,18 @@ mod tests {
         assert_eq!(u32::from_le_bytes(output[0..4].try_into().unwrap()), 2);
         assert_eq!(record(&output[4..20]).unwrap(), (65, 86, -0.02));
         assert_eq!(record(&output[20..36]).unwrap(), (1041, 65, 2.0));
+    }
+
+    #[test]
+    fn scales_before_rounding_and_rejects_invalid_units() {
+        let mut bytes = input(&[], &[(65, 86, -13.0)]);
+        bytes[24..32].copy_from_slice(&12.5f64.to_le_bytes());
+        bytes[32..40].copy_from_slice(&1000f64.to_le_bytes());
+        let mut out = [0; 20];
+        combine(&bytes, &mut out).unwrap();
+        assert_eq!(record(&out[4..]).unwrap(), (65, 86, -0.16));
+        bytes[32..].fill(0);
+        assert!(combine(&bytes, &mut out).is_err());
     }
 
     #[test]

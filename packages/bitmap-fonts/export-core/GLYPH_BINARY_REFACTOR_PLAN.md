@@ -380,9 +380,30 @@ These are individual smoke runs. Startup includes editor initialization. Rebuild
 - `generateRuntimeFont.ts` reconstructs ordered layers from effect maps and rounds line heights before the Rust writer. `atlasDirectory.ts` writes MATL fields in TypeScript. Both still depend on the same placements. A Rust writer consuming validated MATL and metrics could remove the duplicate mapping.
 - `sharedFontFamily.ts` computes a JSON key from project, glyph and style state, checks canvas identities and publishes the finished pages with metrics. `atlasPageCache.ts` checks retained bytes and crops. Keep editor revision and request cancellation in TypeScript. Check cache invalidation and saved v3 parity before changing these boundaries.
 
+### 7. Kerning
+
+- [x] Scale raw source pairs in Rust before combining with manual adjustments. Keep the serial implementation as a parity oracle.
+- [ ] Partition source pair rows across modal workers, including cross-chunk pairs. Cache by source, variation coordinates, size and ordered charset.
+
+### 8. Runtime generation
+
+- [ ] Assemble MBF1 layers in Rust from MATL and binary metrics and kerning, preserving side files and padded coordinates.
+
+### 9. Atlas directory
+
+- [ ] Construct MATL in Rust from placement buffers and glyph identities. Return packed placement data from page workers.
+
+### 10. Incremental regeneration
+
+- [ ] Cache unchanged glyphs by source and effective style per mip. Reuse unaffected pages and avoid stale results.
+
+### 11. Performance
+
+- [ ] Measure larger workloads, worker scheduling and transfers. Tune CPU parallelism based on measurements and assess SIMD.
+
 ## Resume here
 
-Sections 5 and 6 are complete. The modal pool runs all planned jobs. See the Rust boundary audit above for remaining TypeScript work and the worker measurements for memory tradeoffs.
+Next, distribute source kerning rows across the worker pool.
 
 `9f633b8` implements preview rasterization. `428b93d` retains immutable MATL and straight RGBA pages in WASM and reuses request/output storage. PRV1 has a 48-byte header with magic, level, width and height (u32), scale, left, top and vertical shift (f64). Each ordered item contains a Unicode scalar (u32) and x and y (f64). Numbers are little endian. The renderer clips quads, applies ordered tints and source-over blending, and filters premultiplied colors before returning straight RGBA. Limits include 512 MiB of retained source bytes, 16,777,216 frame pixels and 32,767 pixels per axis. Check memory when several workers retain large assets.
 
@@ -407,6 +428,8 @@ Test Project 4 uses MBFP and glyph cache v3. The external project revisions are 
 - `encode_atlas_png_packed` takes packed RGBA dimensions and bytes and returns a PNG. Runtime MBF1 bytes and the MBFP container version are unchanged.
 
 ### Verification log
+
+- 2026-12-24 — Rust scales source pairs before hundredth rounding. All 92 native tests, the release WASM bridge and baked and composite MBF1 parity passed against the independent serial fixture.
 
 - 2026-12-24 — Electron passed at one and four workers, including variable weights, fallback, rapid edits and clean page reuse. Both installed fonts passed byte comparisons on all outputs. The full desktop Jest run passed 184 tests and both snapshots with the same 27 pre-existing failures in seven suites. Smoke script formatting passed.
 
