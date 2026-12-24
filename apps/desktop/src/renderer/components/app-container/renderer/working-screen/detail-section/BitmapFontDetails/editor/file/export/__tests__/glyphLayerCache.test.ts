@@ -1,5 +1,7 @@
 import { expect, jest, test } from '@jest/globals';
 import { CompositeGlyphEffect, CompositeGlyphLayer, type ExportProjectData } from '@snowb/export-core';
+import { createCompositeGlyphFromSettings } from '@snowb/export-core/glyph-build-request';
+import { packGlyphPixels } from '@snowb/export-core/packed-glyph-pixels';
 
 import { createGlyphGroup } from '../../../store/legend/glyphGroups';
 
@@ -19,9 +21,6 @@ import { packGlyphRectangles } from '../packGlyphRectangles';
 import { legacyGlyphBake } from './legacyGlyphBake';
 
 jest.mock('../bakeGlyphComposites', () => ({ bakeGlyphComposites: jest.fn() }));
-jest.mock('@snowb/export-core/compositor-wasm', () => ({
-  buildEditorFontBinary: async () => new Uint8Array([77, 70, 78, 84])
-}));
 jest.mock('../packGlyphRectangles', () => ({
   packGlyphRectangles: jest.fn(async (rectangles: Array<{ x: number; y: number }>) => ({
     atlases: [{ width: 8, height: 8 }],
@@ -104,10 +103,22 @@ test('saved layer bytes and effect order survive a project file round trip', asy
     atlas.pixels.set([5, 10, 20, 255], 0);
     atlas.pixels.set([99, 77, 22, 0], 4);
     const groups = [createGlyphGroup('Latin', 'A')];
+    const basic = packGlyphPixels({ width: 1, height: 1, pixels });
+    const binary = await createCompositeGlyphFromSettings(
+      65,
+      [
+        {
+          basic,
+          gradient: { kind: 0, angle: 0, stops: [{ offset: 0, color: new Uint8Array([255, 0, 0, 255]) }] }
+        }
+      ],
+      'textMask'
+    );
     await capturePackedAtlasCache(
       cache,
       {
         atlases: [atlas as unknown as OffscreenCanvas],
+        textPreviews: [new Map([['A', binary]])],
         atlasNames: ['Latin'],
         atlasPixels: [new Uint8Array(atlas.pixels)]
       },
@@ -119,10 +130,25 @@ test('saved layer bytes and effect order survive a project file round trip', asy
       .extensions?.glyphLayerCache;
     if (!saved) throw new Error('Saved atlas is missing');
     jest.mocked(packGlyphRectangles).mockClear();
-    expect(saved.fontBinary).toEqual(new Uint8Array([77, 70, 78, 84]));
+    expect(saved.fontBinary?.slice(0, 4)).toEqual(new Uint8Array([77, 70, 78, 84]));
     await expect(
       buildCachedFontFamily({ ...saved, fontBinary: new Uint8Array(4) }, level, groups, false)
     ).rejects.toThrow('directory');
+    expect(saved.textBinaries).toEqual([['A', binary]]);
+    for (const invalid of [
+      {
+        textBinaries: [
+          ['A', binary],
+          ['A', binary]
+        ]
+      },
+      { textBinaries: [['A', binary.slice(1)]] },
+      { imageBinaries: [['A', binary]] }
+    ] as Partial<typeof saved>[]) {
+      await expect(buildCachedFontFamily({ ...saved, ...invalid }, level, groups, false)).rejects.toThrow(
+        'glyph for A'
+      );
+    }
     const unplaced = {
       ...level,
       glyphList: [{ ...level.glyphList[0], width: 0, height: 0 }],
@@ -136,6 +162,7 @@ test('saved layer bytes and effect order survive a project file round trip', asy
       'Invalid saved atlas placement'
     );
     saved.levels[0].glyphs[0].effects[0][1][0].x = 2;
+    expect(restoredFamily.textBinaries).toEqual(saved.textBinaries);
     expect(restoredFamily.atlasPixels[0].slice(4, 8)).toEqual(new Uint8Array([99, 77, 22, 0]));
     expect(packGlyphRectangles).not.toHaveBeenCalled();
     expect((restoredFamily.atlases[0] as unknown as Canvas).pixels.slice(0, 4)).toEqual(

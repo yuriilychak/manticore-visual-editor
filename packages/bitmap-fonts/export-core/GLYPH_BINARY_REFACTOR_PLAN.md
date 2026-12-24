@@ -183,6 +183,7 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 - [ ] Move color margin processing, PNG encoding, and compression orchestration into the proposed [shared atlas output pipeline](../../texture/ATLAS_OUTPUT_PIPELINE_PROPOSAL.md), with an explicit alpha contract.
 - [ ] Make the output pipeline consume completed binary atlas pages and return or store binary PNG and compressed texture files. Rust/WASM owns color margins and all pixel and encoding transformations; TypeScript only starts jobs, reports progress, and delivers the resulting files.
 - [x] Update the shared atlas output proposal so font generation encodes stored, already margin-expanded pages and does not change their pixels. Margin expansion belongs to the atlas rebuild that creates the preview snapshot.
+- [x] Save and restore complete per-size text mask binaries alongside image binaries.
 - [ ] Save new glyph/font binaries in `project.mbfp` and load or regenerate older `glyphLayerCache` data.
 - [ ] Save the atlas pages and placement binary with the glyph/font data. The project now saves completed RGBA pages beside the existing packed glyph level records, and restores matching pages without packing. A dedicated versioned binary placement format and glyph-binary validation remain. Missing or mismatched saved pages now raise an error instead of repacking cached layer objects.
 - [x] Generate `.mbf`, PNG, DXT5, and ETC2 from the validated stored atlas snapshot without calling `buildFontFamily`, an atlas packer, or color-margin processing. The generation-only editor restores and validates the saved pages without invoking packStyle. Missing snapshots require opening and saving the project.
@@ -197,7 +198,7 @@ Supported image glyphs supply one ordered Rust draw result per size, including f
 
 The shared snapshot keeps straight RGBA bytes alongside the display canvases so transparent margin colors survive Save and Generate. The generation-only editor loads saved pages, checks sizes, names, glyph order and quad bounds and skips source packing. Rust encodes PNG from the same bytes used for DXT5 and ETC2. Preview builds can regenerate missing or stale legacy caches. Keep the generated-directory version check and atomic replacement.
 
-Next persist text masks, integrate independently cropped text strokes into the Rust layer stack and remove the remaining fallback for unsupported styles and bounds. The image cache is shared by refresh, packing and export, including plain images. Image pattern fills now preserve the source underneath. Inner shadows use the composed alpha for supported combinations. The baked preview now samples fractional outer shadows before deriving the inner mask. Keep the worker until all combinations are covered. Move the remaining sprite selection, placement and packing out of TypeScript. Persist a checked binary placement table and all editable glyphs, then retire the separate base packer and legacy sprite cache. Finish the shared texture output worker package and verify the running editor across effects, sizes, groups, both output modes and save/reopen.
+Save now joins complete text mask levels in optional `glyphLayerCache.textBinaries` entries and preserves them on resave. Next integrate independently cropped text strokes into the Rust layer stack and remove the remaining fallback for unsupported styles and bounds. The image cache is shared by refresh, packing and export, including plain images. Image pattern fills now preserve the source underneath. Inner shadows use the composed alpha for supported combinations. The baked preview now samples fractional outer shadows before deriving the inner mask. Keep the worker until all combinations are covered. Move the remaining sprite selection, placement and packing out of TypeScript. Persist a checked binary placement table and all editable glyphs, then retire the separate base packer and legacy sprite cache. Finish the shared texture output worker package and verify the running editor across effects, sizes, groups, both output modes and save/reopen.
 
 ### Additional transient contracts
 
@@ -209,6 +210,8 @@ Next persist text masks, integrate independently cropped text strokes into the R
 - `encode_atlas_png_packed` takes packed RGBA dimensions and bytes and returns a PNG. Runtime MBF1 bytes and the MBFP container version are unchanged.
 
 ### Verification log
+
+- 2026-12-24 — Restored all 22 empty Git objects by exact hash and verified the repository with `git fsck`. The cache test now uses release WASM for the font directory and text mask round trip through the project codec. Duplicate, corrupt and misclassified cache entries fail restore. Desktop type checking, targeted ESLint and whitespace checks passed.
 
 - 2026-12-24 — The desktop atlas path shares command handling between retained image and text glyphs. All 27 composite mask and atlas tests passed alongside desktop type checking, targeted lint and whitespace checks.
 

@@ -32,6 +32,7 @@ export interface StoredGlyphLayerCache {
   version: 1;
   fontBinary?: Uint8Array;
   imageBinaries?: Array<[string, Uint8Array]>;
+  textBinaries?: Array<[string, Uint8Array]>;
   sizes: number[];
   levels: StoredLevel[];
   sprites: Array<{ id: number; width: number; height: number; pixels: Uint8Array }>;
@@ -67,6 +68,22 @@ function fontDirectory(cache: StoredGlyphLayerCache, base: ExportProjectData, gr
   });
 }
 
+async function collectBinaries(
+  previews: Map<string, Uint8Array>[] | undefined,
+  saved: Array<[string, Uint8Array]> | undefined,
+  levelCount: number
+): Promise<Array<[string, Uint8Array]>> {
+  if (!previews) return saved ?? [];
+  const binaries: Array<[string, Uint8Array]> = [];
+  if (!levelCount || previews.length !== levelCount) return binaries;
+  for (const letter of previews[0].keys()) {
+    const levels = previews.map((level) => level.get(letter));
+    if (levels.every((binary): binary is Uint8Array => binary !== undefined))
+      binaries.push([letter, await joinPreviewLevels(letter, levels)]);
+  }
+  return binaries;
+}
+
 export async function capturePackedAtlasCache(
   cache: StoredGlyphLayerCache,
   family: {
@@ -74,20 +91,16 @@ export async function capturePackedAtlasCache(
     atlasNames: string[];
     atlasPixels: Uint8Array[];
     imagePreviews?: Map<string, Uint8Array>[];
+    textPreviews?: Map<string, Uint8Array>[];
     imageBinaries?: Array<[string, Uint8Array]>;
+    textBinaries?: Array<[string, Uint8Array]>;
   },
   base: ExportProjectData,
   groups: GlyphGroup[],
   baked: boolean
 ): Promise<void> {
-  cache.imageBinaries = family.imageBinaries ?? [];
-  if (family.imagePreviews?.length === cache.levels.length) {
-    for (const letter of family.imagePreviews[0].keys()) {
-      const previews = family.imagePreviews.map((level) => level.get(letter));
-      if (previews.every((binary): binary is Uint8Array => binary !== undefined))
-        cache.imageBinaries.push([letter, await joinPreviewLevels(letter, previews)]);
-    }
-  }
+  cache.imageBinaries = await collectBinaries(family.imagePreviews, family.imageBinaries, cache.levels.length);
+  cache.textBinaries = await collectBinaries(family.textPreviews, family.textBinaries, cache.levels.length);
   cache.fontBinary = await fontDirectory(cache, base, groups, baked);
   cache.packed = {
     key: packedAtlasKey(base, groups, baked),
@@ -283,14 +296,17 @@ export async function buildCachedFontFamily(
     )
       throw new Error('The saved bitmap font directory does not match the project.');
   }
-  const images = new Set(base.glyphList.filter((glyph) => glyph.type === 'image').map((glyph) => glyph.letter));
-  for (const [letter, binary] of cache.imageBinaries ?? []) {
-    if (
-      !images.delete(letter) ||
-      !(binary instanceof Uint8Array) ||
-      !(await isValidGlyphBinary(binary, letter, cache.levels.length))
-    )
-      throw new Error(`Invalid saved image glyph for ${letter}.`);
+  for (const type of ['image', 'text'] as const) {
+    const letters = new Set(base.glyphList.filter((glyph) => glyph.type === type).map((glyph) => glyph.letter));
+    const binaries = type === 'image' ? cache.imageBinaries : cache.textBinaries;
+    for (const [letter, binary] of binaries ?? []) {
+      if (
+        !letters.delete(letter) ||
+        !(binary instanceof Uint8Array) ||
+        !(await isValidGlyphBinary(binary, letter, cache.levels.length))
+      )
+        throw new Error(`Invalid saved ${type} glyph for ${letter}.`);
+    }
   }
   const sprites = new Map(cache.sprites.map((sprite) => [sprite.id, sprite]));
   const tints = new Map(cache.tints.map(([effect, colors]) => [effect, new Map(colors)]));
@@ -358,6 +374,7 @@ export async function buildCachedFontFamily(
     composites,
     tints,
     imageBinaries: cache.imageBinaries,
+    textBinaries: cache.textBinaries,
     marginsApplied: true
   };
 }
