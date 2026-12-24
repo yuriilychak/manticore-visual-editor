@@ -592,14 +592,33 @@ pub fn extract_composite_gradient_layer(
     Err("glyph has no requested composite gradient layer")
 }
 
-/// Returns all checked composite gradient masks in their preview draw order.
+/// Returns all checked composite gradient layers in their preview draw order.
 /// Each record is index:u16, reserved:u16, color:u8[4], x:f32, y:f32,
-/// mode:u32 (zero for tinted source-over), length:u32, packed mask bytes.
+/// mode:u32 (zero for tinted masks, one for a colored image overlay), length:u32, packed bytes.
 pub fn extract_composite_gradient_layers(
     binary: &[u8],
     level: u16,
 ) -> Result<Vec<u8>, &'static str> {
     let glyph = GlyphBinary::decode(binary)?;
+    if glyph
+        .sections
+        .iter()
+        .any(|section| section.level == level && section.kind == IMAGE_GRADIENT_OVERLAY)
+    {
+        let overlay = crate::glyph_effects::image_gradient_overlay_from_glyph(&glyph, level)?;
+        let mut output = Vec::with_capacity(28 + overlay.len());
+        output.extend_from_slice(&1u16.to_le_bytes());
+        output.extend_from_slice(&0u16.to_le_bytes());
+        output.extend_from_slice(&0u16.to_le_bytes());
+        output.extend_from_slice(&0u16.to_le_bytes());
+        output.extend_from_slice(&[0u8; 4]);
+        output.extend_from_slice(&0f32.to_le_bytes());
+        output.extend_from_slice(&0f32.to_le_bytes());
+        output.extend_from_slice(&1u32.to_le_bytes());
+        output.extend_from_slice(&(overlay.len() as u32).to_le_bytes());
+        output.extend_from_slice(&overlay);
+        return Ok(output);
+    }
     let payload = glyph
         .sections
         .iter()
@@ -680,6 +699,14 @@ mod tests {
         assert_eq!(&descriptor[12..16], &1u32.to_le_bytes());
         assert_eq!(&descriptor[16..20], &[1, 0, 1, 0]);
         assert_eq!(&descriptor[20..24], &[20, 40, 60, 64]);
+        let layers = extract_composite_gradient_layers(&filled, 0).unwrap();
+        assert_eq!(
+            &layers[..20],
+            &[1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+        );
+        assert_eq!(&layers[20..24], &1u32.to_le_bytes());
+        assert_eq!(&layers[24..28], &8u32.to_le_bytes());
+        assert_eq!(&layers[28..], &[1, 0, 1, 0, 20, 40, 60, 64]);
         assert!(extract_composite_effect_descriptor(&basic, 0, IMAGE_GRADIENT_OVERLAY).is_err());
     }
 

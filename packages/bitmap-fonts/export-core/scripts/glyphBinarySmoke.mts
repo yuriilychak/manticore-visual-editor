@@ -296,6 +296,7 @@ for (const layer of orderedNine) {
   assert.equal(layer.xOffset, 0);
   assert.equal(layer.yOffset, 0);
   assert.equal(layer.blend, 'source-over');
+  assert.equal(layer.intrinsicColor, false);
   assert.deepEqual(layer.pixels, await getCompositeGlyphGradientLayer(nineStopGradient, 0, layer.index));
 }
 const thirdLevelComposite = await createCompositeGlyphFromSettings(
@@ -943,6 +944,12 @@ assert.equal(imageOverlayDescriptor.xOffset, 0);
 assert.equal(imageOverlayDescriptor.yOffset, 0);
 assert.equal(imageOverlayDescriptor.blend, 'source-over');
 const imageOverlayPixels = unpackGlyphPixels(imageOverlayDescriptor.pixels);
+const orderedOverlay = await getCompositeGlyphGradientLayers(imageOverlayGlyph, 0);
+assert.equal(orderedOverlay.length, 1);
+assert.equal(orderedOverlay[0].index, 0);
+assert.equal(orderedOverlay[0].tint, 0);
+assert.equal(orderedOverlay[0].intrinsicColor, true);
+assert.deepEqual(orderedOverlay[0].pixels, imageOverlayDescriptor.pixels);
 const compositeOverlayCanvas = createCanvas(2, 2);
 const compositeOverlayContext = compositeOverlayCanvas.getContext('2d');
 compositeOverlayContext.drawImage(imageCanvas, 0, 0);
@@ -979,8 +986,10 @@ const solidOverlayGlyph = await createGlyphFromSettings({
 });
 const retainedSolidLayers = await getCompositeGlyphGradientLayers(solidOverlayGlyph, 0);
 assert.equal(retainedSolidLayers.length, 1);
-assert.equal(retainedSolidLayers[0].tint, 0x64321980);
-const retainedSolidMask = unpackGlyphPixels(retainedSolidLayers[0].pixels);
+assert.equal(retainedSolidLayers[0].tint, 0);
+assert.equal(retainedSolidLayers[0].intrinsicColor, true);
+assert.deepEqual(retainedSolidLayers[0].pixels, (await getCompositeGlyphImageOverlayDescriptor(solidOverlayGlyph, 0)).pixels);
+const retainedSolidMask = unpackGlyphPixels(await getCompositeGlyphGradientLayer(solidOverlayGlyph, 0, 0));
 const basicSolidPixels = unpackGlyphPixels(imageRaster).pixels;
 for (let index = 0; index < retainedSolidMask.pixels.length; index += 4) {
   if (basicSolidPixels[index + 3] > 0)

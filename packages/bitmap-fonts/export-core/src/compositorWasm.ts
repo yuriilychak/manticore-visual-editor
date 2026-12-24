@@ -732,7 +732,7 @@ export async function getCompositeGlyphGradientLayer(
   }
 }
 
-/** Reads ordered tinted source-over layers from a retained MGLY gradient. */
+/** Reads ordered tinted masks or one colored image overlay from a retained MGLY gradient. */
 export async function getCompositeGlyphGradientLayers(
   binary: Uint8Array,
   level: number
@@ -743,6 +743,7 @@ export async function getCompositeGlyphGradientLayers(
     xOffset: number;
     yOffset: number;
     blend: 'source-over';
+    intrinsicColor: boolean;
     pixels: PackedGlyphPixels;
   }>
 > {
@@ -771,6 +772,7 @@ export async function getCompositeGlyphGradientLayers(
       xOffset: number;
       yOffset: number;
       blend: 'source-over';
+      intrinsicColor: boolean;
       pixels: PackedGlyphPixels;
     }> = [];
     const seen = new Set<number>();
@@ -791,7 +793,8 @@ export async function getCompositeGlyphGradientLayers(
         reserved !== 0 ||
         !Number.isFinite(xOffset) ||
         !Number.isFinite(yOffset) ||
-        mode !== 0 ||
+        (mode !== 0 && mode !== 1) ||
+        (mode === 1 && (count !== 1 || tint !== 0)) ||
         length < 4 ||
         offset + length > output.length
       )
@@ -799,7 +802,7 @@ export async function getCompositeGlyphGradientLayers(
       seen.add(index);
       const pixels = output.subarray(offset, offset + length);
       unpackGlyphPixels(pixels);
-      layers.push({ index, tint, xOffset, yOffset, blend: 'source-over', pixels });
+      layers.push({ index, tint, xOffset, yOffset, blend: 'source-over', intrinsicColor: mode === 1, pixels });
       offset += length;
     }
     if (offset !== output.length) throw new Error('Trailing gradient draw bytes');

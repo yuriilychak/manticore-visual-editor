@@ -3,7 +3,6 @@ import {
   encodeTextOutlineAutoRequest,
   getCompositeGlyphGradientLayer,
   getCompositeGlyphGradientLayers,
-  getCompositeGlyphImageOverlayDescriptor,
   getCompositeGlyphInnerShadowDescriptor,
   getCompositeGlyphLayer,
   getCompositeGlyphOutlineDescriptor,
@@ -394,23 +393,13 @@ async function addFillLayers(
   yOffset: number,
   pending: Promise<void>[],
   retainedBinary?: Uint8Array,
-  solidTint?: number,
-  imageOverlay = false
+  solidTint?: number
 ): Promise<CompositeGlyphLayer[]> {
   const added: CompositeGlyphLayer[] = [];
   const solidFromBinary = fill.type === 0 && solidTint === undefined;
-  let overlayDescriptor: Awaited<ReturnType<typeof getCompositeGlyphImageOverlayDescriptor>> | null = null;
-  if (imageOverlay && retainedBinary) {
-    try {
-      overlayDescriptor = await getCompositeGlyphImageOverlayDescriptor(retainedBinary, 0);
-    } catch (error) {
-      if (!(error instanceof RangeError)) throw error;
-    }
-  }
-  if (overlayDescriptor && !overlayDescriptor.intrinsicColor) throw new Error('Invalid image gradient overlay');
   const stops = fill.type === 1 ? fill.gradient.palette : solidFromBinary ? [{ offset: 0, color: fill.color }] : [];
   const gradientBinary =
-    !overlayDescriptor && (fill.type === 1 || solidFromBinary)
+    fill.type === 1 || solidFromBinary
       ? (retainedBinary ?? (await createGradientBinary(mask, fill, solidFromBinary)))
       : null;
   const ordered = gradientBinary ? await getCompositeGlyphGradientLayers(gradientBinary, 0) : null;
@@ -424,38 +413,32 @@ async function addFillLayers(
         )
       : null;
   if (patternDescriptor && !patternDescriptor.intrinsicColor) throw new Error('Invalid colored pattern layer');
-  if (ordered && ordered.length !== stops.length) throw new Error('Incomplete composite gradient masks');
+  if (ordered && !ordered[0].intrinsicColor && ordered.length !== stops.length)
+    throw new Error('Incomplete composite gradient masks');
   const base = Math.floor((stops.length - 1) / 2);
-  const indices = overlayDescriptor
-    ? [0]
-    : ordered
-      ? ordered.map((layer) => layer.index)
-      : fill.type === 1
-        ? [
-            base,
-            ...stops.map((_, index) => index).filter((index) => index > base),
-            ...stops
-              .map((_, index) => index)
-              .filter((index) => index < base)
-              .reverse()
-          ]
-        : [0];
+  const indices = ordered
+    ? ordered.map((layer) => layer.index)
+    : fill.type === 1
+      ? [
+          base,
+          ...stops.map((_, index) => index).filter((index) => index > base),
+          ...stops
+            .map((_, index) => index)
+            .filter((index) => index < base)
+            .reverse()
+        ]
+      : [0];
   indices.forEach((index, position) => {
-    const color =
-      overlayDescriptor || ordered || fill.type === 2 ? undefined : fill.type === 1 ? stops[index].color : fill.color;
-    const canvas = overlayDescriptor
-      ? canvasFromPackedMask(overlayDescriptor.pixels)
-      : patternDescriptor
-        ? canvasFromPackedMask(patternDescriptor.pixels)
-        : ordered
-          ? canvasFromPackedMask(ordered[position].pixels)
-          : fill.type === 1
-            ? queueGradientLayer(mask, fill, index, pending, Promise.resolve(null))
-            : mask;
-    const layerX =
-      xOffset + (overlayDescriptor?.xOffset ?? patternDescriptor?.xOffset ?? ordered?.[position].xOffset ?? 0);
-    const layerY =
-      yOffset + (overlayDescriptor?.yOffset ?? patternDescriptor?.yOffset ?? ordered?.[position].yOffset ?? 0);
+    const color = ordered || fill.type === 2 ? undefined : fill.type === 1 ? stops[index].color : fill.color;
+    const canvas = patternDescriptor
+      ? canvasFromPackedMask(patternDescriptor.pixels)
+      : ordered
+        ? canvasFromPackedMask(ordered[position].pixels)
+        : fill.type === 1
+          ? queueGradientLayer(mask, fill, index, pending, Promise.resolve(null))
+          : mask;
+    const layerX = xOffset + (patternDescriptor?.xOffset ?? ordered?.[position].xOffset ?? 0);
+    const layerY = yOffset + (patternDescriptor?.yOffset ?? ordered?.[position].yOffset ?? 0);
     let sprite = findSprite(spriteIndex, canvas, page);
     if (sprite < 0) {
       sprite = sprites.length;
@@ -473,7 +456,7 @@ async function addFillLayers(
         })
       });
     }
-    if (ordered) setPackedTint(tints, effect, sprite, ordered[position].tint);
+    if (ordered && !ordered[position].intrinsicColor) setPackedTint(tints, effect, sprite, ordered[position].tint);
     else if (fill.type === 0 && solidTint !== undefined) setPackedTint(tints, effect, sprite, solidTint);
     else if (color) setTint(tints, effect, sprite, color);
     added.push(
@@ -765,9 +748,7 @@ export async function buildCompositAtlases(
           fillX,
           fillY,
           pendingMaskRenders,
-          retainedImageBinary,
-          undefined,
-          Boolean(image && fill.type === 1)
+          retainedImageBinary
         );
         appendEffectLayers(effects, CompositeGlyphEffect.Fill, fillLayers);
       }
