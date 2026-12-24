@@ -19,7 +19,7 @@ The layer migration is complete only when each glyph level has one Rust-owned, o
 - `imageGlyphCache.ts` shares the binary and display canvas across refresh, packing and export for a source, scale and enabled settings. The renderer invokes the WASM builder directly. Plain images, solid or gradient fills, patterns, painted outlines and both shadow types use Rust. Image preview builds now reject invalid colors, out-of-range settings and oversize bounds.
 - `glyphLayerCache.ts` persists the MFNT directory, complete text and image MGLY levels, atlas pixels and placement records without separate sprite pixel buffers in the optional `project.mbfp` extension.
 - `generateRuntimeFont.ts` uses the Rust game `.mbf` writer and PNG encoder, and coordinates DXT5 and ETC2 from the stored margin-expanded bytes. `runtimeBinary.ts` remains for parity and validation fallback.
-- PreviewCanvas uses Rust layout and the selected shared atlas for both text and images. Generation restores the saved RGBA pages and level placements. Restore checks the project records against MATL when present.
+- PreviewCanvas uses Rust layout and the selected shared atlas for both text and images. Generation restores the saved RGBA pages and level placements. Restore uses the MATL directory for composite placements and tints.
 
 ## Editor glyph container: version 1 draft
 
@@ -210,6 +210,8 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 
 ### 4. Export and persistence
 
+- [x] Use validated MATL quads and tints for restored composite glyphs and omit duplicate effect and tint records from new snapshots.
+
 - [x] Move GlyphComposite and the batch bake adapter to test fixtures. Keep independent pixel parity coverage.
 
 - [x] Remove the duplicate sprite rasters from new project snapshots and skip layer extraction in baked mode.
@@ -234,11 +236,13 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 
 ## Resume here
 
-The editor no longer builds GlyphComposite objects. The parity suite retains that model in __tests__. Next make MATL the source of restored quads and tints.
+Version 2 compact caches restore layer order, fractional offsets and tints from MATL. Test a complete size and page matrix through the editor codec next.
+
+The editor no longer builds GlyphComposite objects. The parity suite retains that model in __tests__.
 
 Cache version 2 requires MATL on restore and omits sprite rasters. Version 1 snapshots remain readable.
 
-New project snapshots carry packed.directory alongside RGBA pages. Restore reproduces the directory from compatibility records and requires byte equality after Rust validation. Legacy snapshots still use the old checks. The editor still needs to consume placements directly from the binary.
+New project snapshots carry packed.directory alongside RGBA pages. Restore reads validated quads and tints from MATL. Compatibility records, when present, must produce the same directory.
 
 MATL v1 validation runs on save and restore.
 
@@ -276,6 +280,8 @@ Save now joins complete text mask levels in optional `glyphLayerCache.textBinari
 - `encode_atlas_png_packed` takes packed RGBA dimensions and bytes and returns a PNG. Runtime MBF1 bytes and the MBFP container version are unchanged.
 
 ### Verification log
+
+- 2026-12-24 — Project round trip and runtime generation tests passed. Recapturing the restored composite produced byte-identical MATL. The tests also check a corrupted placement, an older cache without a directory, and baked coordinate changes. Desktop TypeScript and scoped ESLint passed.
 
 - 2026-12-24 — All 79 native tests, release glyph WASM smoke and seven desktop parity and cache tests passed with the relocated fixtures. Scoped ESLint passed after sorting the test imports.
 

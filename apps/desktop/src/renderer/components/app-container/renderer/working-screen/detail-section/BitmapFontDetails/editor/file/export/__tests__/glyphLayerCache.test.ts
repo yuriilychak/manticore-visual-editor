@@ -124,6 +124,8 @@ test('saved layer bytes and effect order survive a project file round trip', asy
     if (!saved) throw new Error('Saved atlas is missing');
     jest.mocked(packGlyphRectangles).mockClear();
     expect(saved.packed?.directory?.slice(0, 4)).toEqual(new Uint8Array([77, 65, 84, 76]));
+    expect(saved.tints).toEqual([]);
+    expect(saved.levels[0].glyphs[0].effects).toEqual([]);
     const packed = saved.packed!;
     await expect(
       buildCachedFontFamily({ ...saved, packed: { ...packed, directory: undefined } }, level, groups, false)
@@ -138,6 +140,8 @@ test('saved layer bytes and effect order survive a project file round trip', asy
         {
           ...saved,
           version: 1,
+          levels: restored.levels,
+          tints: restored.tints,
           sprites: [{ id: 7, width: 1, height: 1, pixels }],
           packed: { ...packed, directory: undefined }
         },
@@ -175,11 +179,17 @@ test('saved layer bytes and effect order survive a project file round trip', asy
     const restoredFamily = await restoreGenerationFamily(saved, unplaced, [72], groups, false);
     await expect(restoreGenerationFamily(saved, unplaced, [72], groups, true)).rejects.toThrow('does not match');
     await expect(restoreGenerationFamily(null, unplaced, [72], groups, false)).rejects.toThrow('Open and save');
-    saved.levels[0].glyphs[0].effects[0][1][0].x = 4;
+    const originalDirectory = packed.directory!.slice();
+    // First quad starts after the header, page and glyph records.
+    packed.directory![48 + 12] = 7;
     await expect(restoreGenerationFamily(saved, unplaced, [72], groups, false)).rejects.toThrow(
       'Invalid saved atlas placement'
     );
-    saved.levels[0].glyphs[0].effects[0][1][0].x = 2;
+    packed.directory = originalDirectory;
+    expect(restoredFamily.levels[0].glyphList[0].effects!.get(CompositeGlyphEffect.Fill)![0].x).toBe(2);
+    const recaptured = captureGlyphLayerCache(restoredFamily, [72]);
+    await capturePackedAtlasCache(recaptured, restoredFamily, level, groups, false);
+    expect(recaptured.packed!.directory).toEqual(originalDirectory);
     expect(restoredFamily.textBinaries).toEqual(saved.textBinaries);
     expect(restoredFamily.atlasPixels[0].slice(4, 8)).toEqual(new Uint8Array([99, 77, 22, 0]));
     expect(packGlyphRectangles).not.toHaveBeenCalled();
@@ -196,6 +206,7 @@ test('saved layer bytes and effect order survive a project file round trip', asy
     expect(restoredFamily.tints.get(CompositeGlyphEffect.Fill)?.get(7)).toBe(0xff0000ff);
     const stale = decodeProject(encodeProject({ extensions: { glyphLayerCache: saved } }).buffer as ArrayBuffer)
       .extensions!.glyphLayerCache!;
+    stale.levels = restored.levels;
     stale.levels[0].glyphs[0].effects[0][1][0].x = 0;
     expect(hasInvalidSavedCompositePlacements(stale)).toBe(true);
     await expect(buildCachedFontFamily(stale, level, groups, false)).rejects.toThrow('unpositioned composite layers');

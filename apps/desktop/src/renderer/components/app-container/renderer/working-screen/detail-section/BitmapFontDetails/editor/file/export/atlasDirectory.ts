@@ -1,3 +1,4 @@
+import type { CompositeGlyphEffect, CompositeGlyphLayerData } from '@snowb/export-core';
 import { isValidAtlasDirectory } from '@snowb/export-core/compositor-wasm';
 
 import { ATLAS_PADDING } from '../../store/legend/atlasLimits';
@@ -108,4 +109,93 @@ export async function atlasDirectory(cache: StoredGlyphLayerCache, groups: Glyph
   if (cursor !== size || !(await isValidAtlasDirectory(bytes)))
     throw new Error('Invalid saved atlas placement directory');
   return bytes;
+}
+
+/** Read quads only after Rust checks the whole buffer, including every variable-length record. */
+export async function restoreAtlasDirectory(
+  cache: StoredGlyphLayerCache,
+  groups: GlyphGroup[],
+  baked: boolean
+): Promise<StoredGlyphLayerCache> {
+  const packed = cache.packed;
+  const bytes = packed?.directory;
+  const invalid = () => new Error('Invalid saved atlas placement directory');
+  if (!packed || !(bytes instanceof Uint8Array) || !(await isValidAtlasDirectory(bytes))) throw invalid();
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const word = (at: number) => view.getUint16(at, true);
+  const uint = (at: number) => view.getUint32(at, true);
+  const float = (at: number) => view.getFloat32(at, true);
+  const padding = word(8);
+  if (
+    word(6) !== Number(!baked) ||
+    (!baked && padding !== ATLAS_PADDING) ||
+    word(10) !== packed.pages.length ||
+    word(12) !== cache.levels.length
+  )
+    throw invalid();
+  let cursor = HEADER_BYTES;
+  for (const page of packed.pages) {
+    if (word(cursor) !== page.width || word(cursor + 2) !== page.height || uint(cursor + 4) !== page.pixels.byteLength)
+      throw invalid();
+    cursor += PAGE_BYTES;
+  }
+  const pages = getAtlasPageByLetter(groups);
+  const tints = new Map<CompositeGlyphEffect, Map<number, number>>();
+  const levels = cache.levels.map((level) => {
+    if ((baked && level.layout.padding !== padding) || level.glyphs.length !== uint(16)) throw invalid();
+    const glyphs = level.glyphs.map((glyph) => {
+      const page = word(cursor + 4);
+      const count = word(cursor + 6);
+      const visible = Boolean(glyph.width && glyph.height);
+      if (
+        String.fromCodePoint(uint(cursor)) !== glyph.letter ||
+        page !== (pages.get(glyph.letter) ?? 0) ||
+        page !== glyph.page ||
+        word(cursor + 8) !== (visible ? glyph.width : 0) ||
+        word(cursor + 10) !== (visible ? glyph.height : 0) ||
+        float(cursor + 12) !== Math.fround(glyph.trimOffsetLeft) ||
+        float(cursor + 16) !== Math.fround(glyph.trimOffsetTop)
+      )
+        throw invalid();
+      cursor += GLYPH_BYTES;
+      const effects = new Map<CompositeGlyphEffect, CompositeGlyphLayerData[]>();
+      for (let i = 0; i < count; i++, cursor += QUAD_BYTES) {
+        const x = word(cursor + 12),
+          y = word(cursor + 14);
+        if (baked) {
+          if (glyph.x !== x - padding || glyph.y !== y - padding) throw invalid();
+          continue;
+        }
+        const sprite = uint(cursor);
+        const kind = word(cursor + 4) as CompositeGlyphEffect;
+        let layers = effects.get(kind);
+        if (!layers) {
+          layers = [];
+          effects.set(kind, layers);
+        } else if (word(cursor - QUAD_BYTES + 4) !== kind) throw invalid();
+        layers.push({
+          sprite,
+          x,
+          y,
+          width: word(cursor + 16),
+          height: word(cursor + 18),
+          xOffset: float(cursor + 20),
+          yOffset: float(cursor + 24)
+        });
+        if (word(cursor + 6)) {
+          let colors = tints.get(kind);
+          if (!colors) {
+            colors = new Map();
+            tints.set(kind, colors);
+          }
+          const tint = uint(cursor + 8);
+          if (colors.has(sprite) && colors.get(sprite) !== tint) throw invalid();
+          colors.set(sprite, tint);
+        }
+      }
+      return { ...glyph, effects: [...effects] };
+    });
+    return { ...level, glyphs };
+  });
+  return { ...cache, levels, tints: Array.from(tints, ([effect, colors]) => [effect, [...colors]]) };
 }

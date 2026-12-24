@@ -10,7 +10,7 @@ import { buildEditorFontBinary, isValidGlyphBinary, joinPreviewLevels } from '@s
 import { getAtlasNames, getAtlasPageByLetter, type GlyphGroup } from '../../store/legend/glyphGroups';
 import type { CanvasSource } from '../../store/legend/types';
 
-import { atlasDirectory } from './atlasDirectory';
+import { atlasDirectory, restoreAtlasDirectory } from './atlasDirectory';
 
 interface StoredGlyph extends Omit<ExportGlyphData, 'effects'> {
   effects: Array<[CompositeGlyphEffect, CompositeGlyphLayerData[]]>;
@@ -113,6 +113,10 @@ export async function capturePackedAtlasCache(
     })
   };
   cache.packed.directory = await atlasDirectory(cache, groups, baked);
+  if (cache.version === 2) {
+    cache.tints = [];
+    for (const level of cache.levels) for (const glyph of level.glyphs) glyph.effects = [];
+  }
 }
 
 interface PackedFamily {
@@ -295,22 +299,6 @@ export async function buildCachedFontFamily(
         throw new Error(`Invalid saved ${type} glyph for ${letter}.`);
     }
   }
-  const tints = new Map(cache.tints.map(([effect, colors]) => [effect, new Map(colors)]));
-  const levels: ExportProjectData[] = cache.levels.map((level) => ({
-    ...base,
-    outputFont: { size: level.size, lineHeight: level.lineHeight },
-    style: { font: { ...base.style.font, size: level.fontSize, top: level.fontTop, alphabetic: level.fontAlphabetic } },
-    glyphFonts: base.glyphFonts?.map((font, index) => ({ ...font, size: level.glyphFontSizes[index] ?? font.size })),
-    layout: { ...level.layout },
-    globalAdjustMetric: { ...level.globalAdjustMetric },
-    glyphList: level.glyphs.map(({ effects, ...glyph }) => ({
-      ...glyph,
-      effects: baked
-        ? undefined
-        : new Map(effects.map(([effect, layers]) => [effect, layers.map((layer) => new CompositeGlyphLayer(layer))]))
-    })),
-    packCanvases: []
-  }));
   const packed = cache.packed;
   if (
     packed?.key !== packedAtlasKey(base, groups, baked) ||
@@ -331,7 +319,13 @@ export async function buildCachedFontFamily(
   )
     throw new Error('The saved bitmap font atlas is missing or does not match the project.');
   if (cache.version === 2 && packed.directory === undefined) throw new Error('Missing saved atlas placement directory');
-  if (packed.directory !== undefined) {
+  if (
+    cache.version === 2 &&
+    cache.tints.length === 0 &&
+    cache.levels.every((level) => level.glyphs.every((glyph) => glyph.effects.length === 0))
+  ) {
+    cache = await restoreAtlasDirectory(cache, groups, baked);
+  } else if (packed.directory !== undefined) {
     const stored = packed.directory;
     const expected = await atlasDirectory(cache, groups, baked);
     if (
@@ -341,6 +335,22 @@ export async function buildCachedFontFamily(
     )
       throw new Error('Invalid saved atlas placement directory');
   }
+  const tints = new Map(cache.tints.map(([effect, colors]) => [effect, new Map(colors)]));
+  const levels: ExportProjectData[] = cache.levels.map((level) => ({
+    ...base,
+    outputFont: { size: level.size, lineHeight: level.lineHeight },
+    style: { font: { ...base.style.font, size: level.fontSize, top: level.fontTop, alphabetic: level.fontAlphabetic } },
+    glyphFonts: base.glyphFonts?.map((font, index) => ({ ...font, size: level.glyphFontSizes[index] ?? font.size })),
+    layout: { ...level.layout },
+    globalAdjustMetric: { ...level.globalAdjustMetric },
+    glyphList: level.glyphs.map(({ effects, ...glyph }) => ({
+      ...glyph,
+      effects: baked
+        ? undefined
+        : new Map(effects.map(([effect, layers]) => [effect, layers.map((layer) => new CompositeGlyphLayer(layer))]))
+    })),
+    packCanvases: []
+  }));
   const atlases = packed.pages.map((page) => {
     const canvas = new OffscreenCanvas(page.width, page.height);
     const context = canvas.getContext('2d');
