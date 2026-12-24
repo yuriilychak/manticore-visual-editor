@@ -20,7 +20,7 @@ const level = {
 async function preview(red: number, id = 0) {
   const pixels = new Uint8Array(3 * 3 * 4);
   pixels.set([red, 30, 10, 255], 16);
-  return { binary: await createBasicGlyphBinary(id, packGlyphPixels({ width: 3, height: 3, pixels })), x: -1, y: -1 };
+  return { binary: await createBasicGlyphBinary(id, packGlyphPixels({ width: 3, height: 3, pixels })), x: 1, y: 1 };
 }
 test('crops each size from its own retained source and reuses the unchanged charset page', async () => {
   const inputs = await Promise.all(

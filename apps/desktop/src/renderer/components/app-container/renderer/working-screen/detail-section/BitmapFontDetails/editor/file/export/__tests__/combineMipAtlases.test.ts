@@ -9,7 +9,7 @@ import { combineRetainedAtlases } from '../combineMipAtlases';
 jest.mock('@snowb/export-core/compositor-wasm', () => ({ packBakedGlyphLevels: jest.fn() }));
 Object.defineProperty(globalThis, 'OffscreenCanvas', { value: createCanvas, configurable: true });
 const level = { layout: {}, glyphList: [{ letter: 'A', width: 1, height: 1 }] } as unknown as ExportProjectData;
-const preview = { binary: new Uint8Array([42]), x: 1, y: -2 };
+const preview = { binary: new Uint8Array([42]), x: -1, y: 2 };
 const previews = new Map([['A', preview]]);
 const atlas = packGlyphPixels({ width: 8, height: 8, pixels: new Uint8Array(256) });
 const placement = { xOffset: 0, yOffset: 0, glyphId: 65, level: 0, width: 1, height: 1, x: 2, y: 2 };

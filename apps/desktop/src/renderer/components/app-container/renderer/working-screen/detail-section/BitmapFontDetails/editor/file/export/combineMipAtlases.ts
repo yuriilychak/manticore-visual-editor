@@ -38,6 +38,7 @@ function finishBakedPage(packed: Awaited<ReturnType<typeof bakedPage>>, keyed: M
   return { atlas: canvas, placed, pixels, largest: width };
 }
 
+/** Coordinates address the baked source crop supplied by Rust. */
 export interface RetainedPreview {
   binary: Uint8Array;
   x: number;
@@ -70,7 +71,7 @@ export async function combineRetainedAtlases(
       const key = `${level}:${previewGlyphId}`;
       if (keyed.has(key)) throw new Error('Duplicate retained glyph level');
       keyed.set(key, { level, glyph, page, pixelWidth: width, pixelHeight: height });
-      entries.push({ binary, previewGlyphId, level, crop: { x: -x, y: -y, width, height } });
+      entries.push({ binary, previewGlyphId, level, crop: { x, y, width, height } });
     }
   }
   const packed = await Promise.all(

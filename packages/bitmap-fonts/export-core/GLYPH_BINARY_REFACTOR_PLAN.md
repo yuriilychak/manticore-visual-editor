@@ -179,7 +179,7 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 - [x] Move canvas stroke alignment and seam repair into the Rust text stack. Keep the previous flood fill in tests for comparison.
 - [x] Retain hard gradient edges for image overlays and painted text and image strokes in full-state builds.
 - [x] Calculate image display bounds, effect padding and cropped binary size eligibility in Rust.
-- [ ] Move layer construction, tint data, offsets, and baking from `buildCompositAtlases.ts` and `GlyphComposite.ts` into Rust. Store one ordered layer stack per glyph level and derive both the baked preview and composite export from it. Fresh baked pages use the retained previews and restored pages skip baking. TypeScript still supplies the basic raster origin.
+- [x] Move layer construction, tint data, offsets, and baking from `buildCompositAtlases.ts` and `GlyphComposite.ts` into Rust. Store one ordered layer stack per glyph level and derive both the baked preview and composite export from it. Fresh baked pages use the retained previews and restored pages skip baking. Rust derives the basic raster origin from raw trims and display dimensions.
 - [ ] Define one versioned Rust request for basic text/image rasters, each mip size, UI effect settings, optional pattern source bytes, and output mode. Rust must validate dimensions, colors, offsets, gradient stops, and flags, calculate glyph bounds, and return opaque glyph binaries plus any checked preview draw payload. TypeScript may rasterize basic sources on canvas and forward UI values but must not create effect masks, layer pixels, or derived geometry.
 - [ ] Implement every enabled effect in Rust for text and image glyphs at every size: scale image sources, solid and pattern fill, linear and radial gradients, outline/stroke, outer shadow, and inner shadow. Preserve fractional placement, alpha semantics, padding, and composite layer order. Add explicit binary fields or commands for inner shadow and pattern sources before routing them.
 - [x] Route pattern pixel sampling for image glyph preview and composite fill/stroke layers through Rust from decoded pattern RGBA, scale, repetition, and a basic mask.
@@ -200,6 +200,8 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 - [x] Verify that the baked atlas selects the requested mip level, keeps its origin offsets, and copies its colored pixels.
 
 ### 3. Font and atlas pipeline
+
+- [x] Supply raw trim data and image dimensions once per size. Both desktop page builders now consume Rust origins directly.
 
 - [x] Compute image centering, text trim deltas and signed baked crop origins in one checked Rust batch.
 
@@ -280,7 +282,9 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 
 ## Resume here
 
-The raster origin bridge is available for both output modes. Next switch the desktop page inputs.
+Check base packing and mip metric scaling next. Canvas stroke extraction and full live renderer parity are still open.
+
+The raster origin bridge is available for both output modes.
 
 Rust owns the raster origin calculation.
 
@@ -321,6 +325,8 @@ Save now joins complete text mask levels in optional `glyphLayerCache.textBinari
 - `encode_atlas_png_packed` takes packed RGBA dimensions and bytes and returns a PNG. Runtime MBF1 bytes and the MBFP container version are unchanged.
 
 ### Verification log
+
+- 2026-12-24 — 46 desktop tests across five suites, two unchanged snapshots, desktop TypeScript, scoped ESLint and whitespace passed.
 
 - 2026-12-24 — 86 native tests, release WASM smoke and runtime binary parity passed. The bridge preserved fractional draw positions and rejected fractional source crops. Clippy reported its previous 24 warnings.
 

@@ -1,5 +1,10 @@
 import { CompositeGlyphEffect, CompositeGlyphLayer, type ExportProjectData } from '@snowb/export-core';
-import { encodeTextOutlineAutoRequest, rasterizeTextOutlineAuto } from '@snowb/export-core/compositor-wasm';
+import {
+  calculateRasterOrigins,
+  encodeTextOutlineAutoRequest,
+  rasterizeTextOutlineAuto,
+  type RasterOriginInput
+} from '@snowb/export-core/compositor-wasm';
 import { createCompositeGlyphFromSettings, type GlyphLevelBuildSettings } from '@snowb/export-core/glyph-build-request';
 import { MAX_GRADIENT_STOPS, packGlyphPixels } from '@snowb/export-core/packed-glyph-pixels';
 import { pathDoSharp } from '@snowb/font-core';
@@ -195,14 +200,10 @@ export async function buildCompositAtlases(
     const size = level.outputFont?.size ?? level.style.font.size;
     const scale = size / baseSize;
     const imageStyle = scaleImageEffectStyle(styleStore$.style.get(), scale);
+    const pending: Array<{ glyphIndex: number; binary: Uint8Array; origin: RasterOriginInput }> = [];
     const textRenders = new Map<string, ReturnType<typeof renderTextMasks>>();
     for (const [glyphIndex, glyph] of level.glyphList.entries()) {
       if (!glyph.width || !glyph.height) continue;
-      const storePreview = (preview: RetainedPreview) => {
-        if (baked) retained[levelIndex].set(glyph.letter, preview);
-        else
-          pages[pageByLetter.get(glyph.letter) ?? 0].push({ preview, effects: glyphEffects[levelIndex][glyphIndex] });
-      };
       const group = groups.find((item) => item.text.includes(glyph.letter));
       const config = toGlyphRenderConfig(createStyleConfig(group, scale));
       const image = imageGlyphs.get(glyph.letter);
@@ -211,9 +212,18 @@ export async function buildCompositAtlases(
         const preview = await getImageGlyphPreview(image.rawSource, image.effectFlags, imageStyle, image.scale * scale);
         if (!preview.binary) throw new Error('Missing image glyph binary');
         imagePreviews[levelIndex].set(glyph.letter, preview.binary);
-        const x = preview.padding + Math.round((glyph.width - preview.canvas.width) / 2);
-        const y = preview.padding + Math.round((glyph.height - preview.canvas.height) / 2);
-        storePreview({ binary: preview.binary, x, y });
+        pending.push({
+          glyphIndex,
+          binary: preview.binary,
+          origin: {
+            kind: 'image',
+            width: glyph.width,
+            height: glyph.height,
+            displayWidth: preview.canvas.width,
+            displayHeight: preview.canvas.height,
+            padding: preview.padding
+          }
+        });
         continue;
       }
       const groupKey = group?.name ?? '';
@@ -232,8 +242,6 @@ export async function buildCompositAtlases(
       const fill = extractTextMask(glyph.letter, rendered.fill);
       if (!fill) continue;
 
-      const fillX = glyph.trimOffsetLeft - fill.trimOffsetLeft;
-      const fillY = glyph.trimOffsetTop - fill.trimOffsetTop;
       const vectorMask = await vectorTextOutlineMask(glyph.letter, config);
       const canvasStroke =
         !vectorMask && rendered.stroke && config.stroke?.width ? extractTextMask(glyph.letter, rendered.stroke) : null;
@@ -250,8 +258,28 @@ export async function buildCompositAtlases(
         : undefined;
       const binary = await buildTextStack(glyph.letter, fill.canvas, config, textStroke);
       textPreviews[levelIndex].set(glyph.letter, binary);
-      storePreview({ binary, x: fillX, y: fillY });
+      pending.push({
+        glyphIndex,
+        binary,
+        origin: {
+          kind: 'text',
+          trimLeft: glyph.trimOffsetLeft,
+          trimTop: glyph.trimOffsetTop,
+          fillLeft: fill.trimOffsetLeft,
+          fillTop: fill.trimOffsetTop
+        }
+      });
     }
+    const origins = await calculateRasterOrigins(
+      pending.map((entry) => entry.origin),
+      baked
+    );
+    pending.forEach(({ binary, glyphIndex }, index) => {
+      const { letter } = level.glyphList[glyphIndex];
+      const preview = { binary, ...origins[index] };
+      if (baked) retained[levelIndex].set(letter, preview);
+      else pages[pageByLetter.get(letter) ?? 0].push({ preview, effects: glyphEffects[levelIndex][glyphIndex] });
+    });
   }
   if (baked) {
     const atlas = await combineRetainedAtlases(levels, groups, retained, reuse);
