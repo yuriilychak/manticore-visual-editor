@@ -176,14 +176,19 @@ function mockGeneratedGradients(): void {
   jest.mocked(getCompositeGlyphGradientLayer).mockImplementation(async (binary) => binary);
   jest.mocked(getCompositeGlyphGradientLayers).mockImplementation(async (binary) => {
     const calls = jest.mocked(createCompositeGlyphFromSettings).mock.calls;
-    const count = calls[calls.length - 1][1][0].gradient!.stops.length;
+    const stops = calls[calls.length - 1][1][0].gradient!.stops;
+    const count = stops.length;
     const base = Math.floor((count - 1) / 2);
     const order = [
       base,
       ...Array.from({ length: count - base - 1 }, (_, index) => base + index + 1),
       ...Array.from({ length: base }, (_, index) => base - index - 1)
     ];
-    return order.map((index) => ({ index, pixels: binary }));
+    return order.map((index) => ({
+      index,
+      tint: new DataView(stops[index].color.buffer, stops[index].color.byteOffset, 4).getUint32(0, false),
+      pixels: binary
+    }));
   });
 }
 
@@ -496,8 +501,13 @@ test('each font size receives its own image sprite', async () => {
   );
 });
 
-test('a three-stop text fill packs three tintable sprites', async () => {
+test('a three-stop text fill uses Rust mask order and tint values', async () => {
   mockGeneratedGradients();
+  jest.mocked(getCompositeGlyphGradientLayers).mockImplementation(async (binary) => [
+    { index: 1, tint: 0x12345678, pixels: binary },
+    { index: 2, tint: 0x90abcdef, pixels: binary },
+    { index: 0, tint: 0x11223344, pixels: binary }
+  ]);
   const { buildCompositAtlases } = await import('../BitmapFontDetails/editor/file/export/buildCompositAtlases');
   jest.mocked(getGlyphList).mockReturnValue([]);
   jest.mocked(createStyleConfig).mockReturnValue({} as never);
@@ -537,7 +547,7 @@ test('a three-stop text fill packs three tintable sprites', async () => {
   const layers = glyphLayers(result.levels[0].glyphList[0]);
   expect(layers).toHaveLength(3);
   expect(layers.map((layer) => result.tints.get(layer.effect)?.get(layer.sprite))).toEqual([
-    0x00ff00ff, 0x0000ffff, 0xff0000ff
+    0x12345678, 0x90abcdef, 0x11223344
   ]);
   expect(layers.every((layer) => layer.effect === CompositeGlyphEffect.Fill)).toBe(true);
   expect(new Set(layers.map((layer) => layer.sprite)).size).toBe(3);

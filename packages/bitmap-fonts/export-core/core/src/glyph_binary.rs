@@ -519,7 +519,7 @@ pub fn extract_composite_gradient_layer(
 }
 
 /// Returns all checked composite gradient masks in their preview draw order.
-/// Each record is index:u16, reserved:u16, length:u32, packed mask bytes.
+/// Each record is index:u16, reserved:u16, color:u8[4], length:u32, packed mask bytes.
 pub fn extract_composite_gradient_layers(
     binary: &[u8],
     level: u16,
@@ -550,12 +550,13 @@ pub fn extract_composite_gradient_layers(
         .chain(base + 1..count)
         .chain((0..base).rev());
     let mut output =
-        Vec::with_capacity(4 + count * 8 + masks.iter().map(|mask| mask.len()).sum::<usize>());
+        Vec::with_capacity(4 + count * 12 + masks.iter().map(|mask| mask.len()).sum::<usize>());
     output.extend_from_slice(&(count as u16).to_le_bytes());
     output.extend_from_slice(&0u16.to_le_bytes());
     for index in order {
         output.extend_from_slice(&(index as u16).to_le_bytes());
         output.extend_from_slice(&0u16.to_le_bytes());
+        output.extend_from_slice(&payload[12 + index * 8 + 4..12 + index * 8 + 8]);
         output.extend_from_slice(&(masks[index].len() as u32).to_le_bytes());
         output.extend_from_slice(masks[index]);
     }

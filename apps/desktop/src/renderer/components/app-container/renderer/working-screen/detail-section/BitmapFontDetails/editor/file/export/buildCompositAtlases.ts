@@ -53,18 +53,27 @@ function appendEffectLayers(
   else effects.set(effect, layers);
 }
 
-function setTint(
+function setPackedTint(
   tints: Map<CompositeGlyphEffect, Map<number, number>>,
   effect: CompositeGlyphEffect,
   sprite: number,
-  color: string
+  tint: number
 ): void {
   let colors = tints.get(effect);
   if (!colors) {
     colors = new Map();
     tints.set(effect, colors);
   }
-  if (!colors.has(sprite)) colors.set(sprite, packTint(color));
+  if (!colors.has(sprite)) colors.set(sprite, tint);
+}
+
+function setTint(
+  tints: Map<CompositeGlyphEffect, Map<number, number>>,
+  effect: CompositeGlyphEffect,
+  sprite: number,
+  color: string
+): void {
+  setPackedTint(tints, effect, sprite, packTint(color));
 }
 
 function findSprite(index: SpriteIndex, canvas: CanvasSource, page: number): number {
@@ -377,7 +386,8 @@ async function addFillLayers(
         ]
       : [0];
   indices.forEach((index, position) => {
-    const color = fill.type === 1 ? stops[index].color : fill.type === 2 ? undefined : fill.color;
+    const color =
+      fill.type === 1 ? (ordered ? undefined : stops[index].color) : fill.type === 2 ? undefined : fill.color;
     const canvas =
       fill.type === 1
         ? ordered
@@ -403,7 +413,8 @@ async function addFillLayers(
         })
       });
     }
-    if (color) setTint(tints, effect, sprite, color);
+    if (ordered) setPackedTint(tints, effect, sprite, ordered[position].tint);
+    else if (color) setTint(tints, effect, sprite, color);
     added.push(
       new CompositeGlyphLayer({
         sprite,

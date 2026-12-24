@@ -652,7 +652,7 @@ export async function getCompositeGlyphGradientLayer(
 export async function getCompositeGlyphGradientLayers(
   binary: Uint8Array,
   level: number
-): Promise<Array<{ index: number; pixels: PackedGlyphPixels }>> {
+): Promise<Array<{ index: number; tint: number; pixels: PackedGlyphPixels }>> {
   if (!Number.isInteger(level) || level < 0 || level > 0xffff) throw new RangeError('Invalid glyph level');
   const wasm = await getWasm();
   const inputPointer = wasm.alloc(binary.length);
@@ -672,21 +672,22 @@ export async function getCompositeGlyphGradientLayers(
     const view = new DataView(output.buffer);
     const count = view.getUint16(0, true);
     if (count < 1 || count > 16 || view.getUint16(2, true) !== 0) throw new Error('Invalid gradient draw order');
-    const layers: Array<{ index: number; pixels: PackedGlyphPixels }> = [];
+    const layers: Array<{ index: number; tint: number; pixels: PackedGlyphPixels }> = [];
     const seen = new Set<number>();
     let offset = 4;
     for (let position = 0; position < count; position++) {
-      if (offset + 8 > output.length) throw new Error('Truncated gradient draw order');
+      if (offset + 12 > output.length) throw new Error('Truncated gradient draw order');
       const index = view.getUint16(offset, true);
       const reserved = view.getUint16(offset + 2, true);
-      const length = view.getUint32(offset + 4, true);
-      offset += 8;
+      const tint = view.getUint32(offset + 4, false);
+      const length = view.getUint32(offset + 8, true);
+      offset += 12;
       if (index >= count || seen.has(index) || reserved !== 0 || length < 4 || offset + length > output.length)
         throw new Error('Invalid gradient draw record');
       seen.add(index);
       const pixels = output.subarray(offset, offset + length);
       unpackGlyphPixels(pixels);
-      layers.push({ index, pixels });
+      layers.push({ index, tint, pixels });
       offset += length;
     }
     if (offset !== output.length) throw new Error('Trailing gradient draw bytes');
