@@ -580,6 +580,33 @@ assert.equal(await isValidGlyphBinary(mixedSources, 'A', 2, 'text'), false);
 assert.equal(await isValidGlyphBinary(mixedSources, 'A', 2, 'image'), false);
 assert.equal(await isValidGlyphBinary(imageOutlineMask, 'A', 1, 'image'), true);
 assert.equal(await isValidGlyphBinary(imageOutlineMask, 'A', 1.5, 'image'), false);
+const retainedEntry = {
+  binary: imageOutlineMask,
+  previewGlyphId: 65,
+  level: 3,
+  crop: { x: -1, y: -1, width: 3, height: 3 }
+};
+const retainedAtlas = await packBakedGlyphLevels([retainedEntry]);
+const baseAtlas = await packBakedGlyphLevels([{ ...retainedEntry, previewGlyphId: undefined, level: 0 }]);
+assert.ok(retainedAtlas && baseAtlas);
+assert.deepEqual(retainedAtlas.atlas, baseAtlas.atlas);
+assert.deepEqual(retainedAtlas.placements, [{ ...baseAtlas.placements[0], level: 3 }]);
+await assert.rejects(packBakedGlyphLevels([retainedEntry, retainedEntry]), RangeError);
+await assert.rejects(packBakedGlyphLevels([{ ...retainedEntry, previewGlyphId: 66 }]), RangeError);
+await assert.rejects(packBakedGlyphLevels([{ ...retainedEntry, binary: strokedText }]), RangeError);
+await assert.rejects(packBakedGlyphLevels([{ ...retainedEntry, level: 64 }]), RangeError);
+const sharedImage = await createGlyphFromSettings({ glyphId: 0, basic: raster });
+const sharedAtlas = await packBakedGlyphLevels(
+  [65, 1041].map((previewGlyphId) => ({
+    ...retainedEntry,
+    binary: sharedImage,
+    previewGlyphId
+  }))
+);
+assert.deepEqual(
+  sharedAtlas?.placements.map(({ glyphId }) => glyphId),
+  [65, 1041]
+);
 const rebuiltStroke = (await applyGlyphChanges([strokedText], oneChange(65, 1, raster)))[0].binary!;
 assert.deepEqual(
   await getCompositeGlyphOutlineDescriptor(rebuiltStroke, 0),

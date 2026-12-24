@@ -147,10 +147,16 @@ fn parse_baked_sources(data: &[u8]) -> Result<Vec<BakedSource<'_>>, &'static str
 fn parse_baked_level_sources(data: &[u8]) -> Result<Vec<BakedLevelSource<'_>>, &'static str> {
     let count = read_u16(data, 0)? as usize;
     let flags = read_u16(data, 2)?;
-    if flags > 1 || count > 32768 {
+    if count > 32768 {
         return Err("invalid glyph level atlas request");
     }
-    let entry_size = if flags == 1 { 16 } else { 8 };
+    let entry_size = match flags {
+        0 => 8,
+        1 => 16,
+        3 => 20,
+        _ => return Err("invalid glyph level atlas flags"),
+    };
+    let mut cropped_area = 0usize;
     let directory_end = 4usize
         .checked_add(
             count
@@ -178,20 +184,34 @@ fn parse_baked_level_sources(data: &[u8]) -> Result<Vec<BakedLevelSource<'_>>, &
             data.get(cursor..end)
                 .ok_or("truncated glyph level request")?,
         )?;
-        if !keys.insert((glyph.glyph_id, level)) {
+        // Cached previews carry only level zero. Image sources can be shared across letters.
+        let (glyph_id, source_level) = if flags == 3 {
+            let id = read_u32(data, entry + 16)? as u32;
+            if char::from_u32(id).is_none()
+                || level >= 64
+                || (glyph.glyph_id != 0 && glyph.glyph_id != id)
+                || glyph.sections.iter().any(|section| section.level != 0)
+            {
+                return Err("invalid retained glyph identity");
+            }
+            (id, 0)
+        } else {
+            (glyph.glyph_id, level)
+        };
+        if !keys.insert((glyph_id, level)) {
             return Err("duplicate glyph level in atlas request");
         }
         let baked = glyph
             .sections
             .iter()
-            .find(|section| section.level == level && section.kind == BAKED_RASTER)
+            .find(|section| section.level == source_level && section.kind == BAKED_RASTER)
             .ok_or("glyph has no baked preview at requested level")?
             .payload;
         let preview_x = i16::from_le_bytes(baked[0..2].try_into().unwrap());
         let preview_y = i16::from_le_bytes(baked[2..4].try_into().unwrap());
         let preview_width = u16::from_le_bytes(baked[4..6].try_into().unwrap()) as usize;
         let preview_height = u16::from_le_bytes(baked[6..8].try_into().unwrap()) as usize;
-        let (x_offset, y_offset, width, height, pixels) = if flags == 1 {
+        let (x_offset, y_offset, width, height, pixels) = if flags != 0 {
             let crop_x = i16::from_le_bytes(data[entry + 8..entry + 10].try_into().unwrap()) as i32;
             let crop_y =
                 i16::from_le_bytes(data[entry + 10..entry + 12].try_into().unwrap()) as i32;
@@ -199,6 +219,10 @@ fn parse_baked_level_sources(data: &[u8]) -> Result<Vec<BakedLevelSource<'_>>, &
             let height = read_u16(data, entry + 14)? as usize;
             if width > 4096 || height > 4096 || (width == 0) != (height == 0) {
                 return Err("invalid cropped glyph dimensions");
+            }
+            cropped_area += width * height;
+            if cropped_area > 4096 * 4096 {
+                return Err("cropped glyphs exceed atlas area");
             }
             let mut pixels = vec![0u8; width * height * 4];
             for y in 0..height {
@@ -229,7 +253,7 @@ fn parse_baked_level_sources(data: &[u8]) -> Result<Vec<BakedLevelSource<'_>>, &
         };
         sources.push(BakedLevelSource {
             level,
-            glyph_id: glyph.glyph_id,
+            glyph_id,
             x_offset,
             y_offset,
             width,
@@ -1199,7 +1223,7 @@ pub unsafe extern "C" fn pack_baked_glyphs_packed(
 }
 
 /// Packs baked previews selected by (glyph ID, level) into one atlas.
-/// Input: count/reserved u16, then level/reserved u16 and binary length u32 per entry,
+/// Input: count/flags u16, then level/reserved u16, binary length u32, optional crop and identity,
 /// followed by complete MGLY binaries. Output has 20-byte placements and atlas RGBA.
 /// Result header: output pointer, length, atlas side (u32 LE). Returns 0, 1, or 2.
 /// # Safety

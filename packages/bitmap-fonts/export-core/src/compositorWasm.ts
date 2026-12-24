@@ -2211,7 +2211,13 @@ export async function packBakedGlyphs(glyphs: Uint8Array[], level = 0): Promise<
 
 /** Packs selected size levels from opaque glyph binaries into one atlas. */
 export async function packBakedGlyphLevels(
-  entries: Array<{ binary: Uint8Array; level: number; crop?: { x: number; y: number; width: number; height: number } }>
+  entries: Array<{
+    binary: Uint8Array;
+    level: number;
+    crop?: { x: number; y: number; width: number; height: number };
+    /** Map a single-level preview to this character and the requested atlas level. */
+    previewGlyphId?: number;
+  }>
 ): Promise<BakedGlyphLevelAtlas | null> {
   if (
     entries.length > 32768 ||
@@ -2240,7 +2246,22 @@ export async function packBakedGlyphLevels(
   const cropped = entries.some((entry) => entry.crop !== undefined);
   if (cropped && entries.some((entry) => entry.crop === undefined))
     throw new RangeError('All baked glyph levels need crop bounds');
-  const entrySize = cropped ? 16 : 8;
+  const retained = entries.some((entry) => entry.previewGlyphId !== undefined);
+  if (
+    retained &&
+    entries.some(
+      ({ previewGlyphId: id, crop, level }) =>
+        !crop ||
+        id === undefined ||
+        !Number.isInteger(id) ||
+        id < 0 ||
+        id > 0x10ffff ||
+        (id >= 0xd800 && id <= 0xdfff) ||
+        level >= 64
+    )
+  )
+    throw new RangeError('Invalid retained glyph identity');
+  const entrySize = retained ? 20 : cropped ? 16 : 8;
   const inputLength = 4 + entries.length * entrySize + entries.reduce((size, entry) => size + entry.binary.length, 0);
   if (inputLength > 0xffffffff || entries.some(({ binary }) => binary.length > 0xffffffff))
     throw new RangeError('Bitmap font glyph data is too large');
@@ -2253,9 +2274,9 @@ export async function packBakedGlyphLevels(
     const bytes = new Uint8Array(wasm.memory.buffer);
     const view = new DataView(wasm.memory.buffer);
     view.setUint16(inputPointer, entries.length, true);
-    view.setUint16(inputPointer + 2, Number(cropped), true);
+    view.setUint16(inputPointer + 2, retained ? 3 : Number(cropped), true);
     let cursor = 4 + entries.length * entrySize;
-    entries.forEach(({ binary, level, crop }, index) => {
+    entries.forEach(({ binary, level, crop, previewGlyphId }, index) => {
       const directory = inputPointer + 4 + index * entrySize;
       view.setUint16(directory, level, true);
       view.setUint16(directory + 2, 0, true);
@@ -2266,6 +2287,7 @@ export async function packBakedGlyphLevels(
         view.setUint16(directory + 12, crop.width, true);
         view.setUint16(directory + 14, crop.height, true);
       }
+      if (previewGlyphId !== undefined) view.setUint32(directory + 16, previewGlyphId, true);
       bytes.set(binary, inputPointer + cursor);
       cursor += binary.length;
     });
