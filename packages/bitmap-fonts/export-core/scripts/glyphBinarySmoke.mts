@@ -36,7 +36,12 @@ const {
   getBakedGlyphPreview,
   getCompositeGlyphGradientLayer,
   getCompositeGlyphGradientLayers,
+  getCompositeGlyphImageOverlayDescriptor,
+  getCompositeGlyphInnerShadowDescriptor,
   getCompositeGlyphLayer,
+  getCompositeGlyphOutlineDescriptor,
+  getCompositeGlyphPatternDescriptor,
+  getCompositeGlyphShadowDescriptor,
   getGlyphPreviewDrawList,
   fillPatternGlyphPixels,
   gradientGlyphPixels,
@@ -288,6 +293,9 @@ const orderedNine = await getCompositeGlyphGradientLayers(nineStopGradient, 0);
 assert.deepEqual(orderedNine.map((layer) => layer.index), [4, 5, 6, 7, 8, 3, 2, 1, 0]);
 for (const layer of orderedNine) {
   assert.equal(layer.tint, ((layer.index * 20 * 0x1000000) + 0xffff) >>> 0);
+  assert.equal(layer.xOffset, 0);
+  assert.equal(layer.yOffset, 0);
+  assert.equal(layer.blend, 'source-over');
   assert.deepEqual(layer.pixels, await getCompositeGlyphGradientLayer(nineStopGradient, 0, layer.index));
 }
 const thirdLevelComposite = await createCompositeGlyphFromSettings(
@@ -319,6 +327,13 @@ assert.deepEqual(
   await getCompositeGlyphLayer(compositePattern, 1, 'pattern'),
   await fillPatternGlyphPixels(raster, patternRaster, 1, 'repeat')
 );
+const patternDescriptor = await getCompositeGlyphPatternDescriptor(compositePattern, 1);
+assert.deepEqual(patternDescriptor.pixels, await getCompositeGlyphLayer(compositePattern, 1, 'pattern'));
+assert.equal(patternDescriptor.xOffset, 0);
+assert.equal(patternDescriptor.yOffset, 0);
+assert.equal(patternDescriptor.intrinsicColor, true);
+assert.equal(patternDescriptor.blend, 'source-over');
+await assert.rejects(getCompositeGlyphPatternDescriptor(compositePattern, 0), RangeError);
 assert.deepEqual(
   await getCompositeGlyphLayer(compositePattern, 1, 'innerShadow'),
   await innerShadowGlyphPixels(raster, 0, 1, 0)
@@ -327,14 +342,44 @@ const textInnerMask = await createCompositeGlyphFromSettings(65, [
   { basic: raster, innerShadow: { blur: 0, offsetX: 1, offsetY: 0, color: new Uint8Array([0, 0, 0, 255]) } }
 ], 'text');
 assert.deepEqual(await getCompositeGlyphLayer(textInnerMask, 0, 'innerShadow'), await innerShadowGlyphPixels(raster, 0, 1, 0));
+const innerDescriptor = await getCompositeGlyphInnerShadowDescriptor(textInnerMask, 0);
+assert.deepEqual(innerDescriptor.pixels, await getCompositeGlyphLayer(textInnerMask, 0, 'innerShadow'));
+assert.equal(innerDescriptor.xOffset, 0);
+assert.equal(innerDescriptor.yOffset, 0);
+assert.equal(innerDescriptor.tint, 0x000000ff);
+assert.equal(innerDescriptor.blend, 'source-over');
+await assert.rejects(getCompositeGlyphInnerShadowDescriptor(compositePattern, 0), RangeError);
+const textSolid = await createCompositeGlyphFromSettings(65, [
+  { basic: raster, gradient: { kind: 0, angle: 0, stops: [{ offset: 0, color: new Uint8Array([12, 34, 56, 78]) }] } }
+], 'text');
+const textSolidLayers = await getCompositeGlyphGradientLayers(textSolid, 0);
+assert.equal(textSolidLayers.length, 1);
+assert.equal(textSolidLayers[0].tint, 0x0c22384e);
+assert.deepEqual(textSolidLayers[0].pixels, new Uint8Array([1, 0, 1, 0, 255, 255, 255, 255]));
+assert.equal(textSolidLayers[0].xOffset, 0);
+assert.equal(textSolidLayers[0].yOffset, 0);
+assert.equal(textSolidLayers[0].blend, 'source-over');
 const textShadowMask = await createCompositeGlyphFromSettings(65, [
   { basic: raster, shadow: { blur: 1, offsetX: 0, offsetY: 0, color: new Uint8Array([0, 0, 0, 255]) } }
 ], 'text');
 assert.deepEqual(await getCompositeGlyphLayer(textShadowMask, 0, 'shadow'), await blurCompositeMaskPixels(raster, 1));
+const shadowDescriptor = await getCompositeGlyphShadowDescriptor(textShadowMask, 0);
+assert.deepEqual(shadowDescriptor.pixels, await getCompositeGlyphLayer(textShadowMask, 0, 'shadow'));
+assert.equal(shadowDescriptor.xOffset, -3);
+assert.equal(shadowDescriptor.yOffset, -3);
+assert.equal(shadowDescriptor.tint, 0x000000ff);
+assert.equal(shadowDescriptor.blend, 'source-over');
+await assert.rejects(getCompositeGlyphShadowDescriptor(compositePattern, 0), RangeError);
 const imageOutlineMask = await createCompositeGlyphFromSettings(65, [
   { basic: raster, outline: { width: 1, color: new Uint8Array([0, 0, 0, 255]) } }
 ], 'image');
 const extractedOutline = unpackGlyphPixels(await getCompositeGlyphLayer(imageOutlineMask, 0, 'outline'));
+const outlineDescriptor = await getCompositeGlyphOutlineDescriptor(imageOutlineMask, 0);
+assert.deepEqual(outlineDescriptor.pixels, await getCompositeGlyphLayer(imageOutlineMask, 0, 'outline'));
+assert.equal(outlineDescriptor.xOffset, -1);
+assert.equal(outlineDescriptor.yOffset, -1);
+assert.equal(outlineDescriptor.tint, 0x000000ff);
+assert.equal(outlineDescriptor.blend, 'source-over');
 assert.deepEqual([extractedOutline.width, extractedOutline.height], [3, 3]);
 assert.deepEqual(extractedOutline.pixels.subarray(4 * 4, 4 * 5), new Uint8Array([255, 255, 255, 255]));
 await assert.rejects(getCompositeGlyphLayer(compositePattern, 0, 'pattern'), RangeError);
@@ -892,6 +937,24 @@ assert.deepEqual(await createGlyphFromSettings({
 }), imageOverlayGlyph);
 assert.deepEqual(section(imageOverlayGlyph, 7), new Uint8Array([1, 0, 0, 0]));
 const imageOverlayPreview = unpackGlyphPixels((await getBakedGlyphPreview(imageOverlayGlyph)).pixels);
+const imageOverlayDescriptor = await getCompositeGlyphImageOverlayDescriptor(imageOverlayGlyph, 0);
+assert.equal(imageOverlayDescriptor.intrinsicColor, true);
+assert.equal(imageOverlayDescriptor.xOffset, 0);
+assert.equal(imageOverlayDescriptor.yOffset, 0);
+assert.equal(imageOverlayDescriptor.blend, 'source-over');
+const imageOverlayPixels = unpackGlyphPixels(imageOverlayDescriptor.pixels);
+const compositeOverlayCanvas = createCanvas(2, 2);
+const compositeOverlayContext = compositeOverlayCanvas.getContext('2d');
+compositeOverlayContext.drawImage(imageCanvas, 0, 0);
+const overlayImageData = compositeOverlayContext.createImageData(2, 2);
+overlayImageData.data.set(imageOverlayPixels.pixels);
+const overlayLayerCanvas = createCanvas(2, 2);
+overlayLayerCanvas.getContext('2d').putImageData(overlayImageData, 0, 0);
+compositeOverlayContext.drawImage(overlayLayerCanvas, 0, 0);
+const composedOverlayPixels = compositeOverlayContext.getImageData(0, 0, 2, 2).data;
+for (let index = 0; index < composedOverlayPixels.length; index++)
+  assert.ok(Math.abs(composedOverlayPixels[index] - imageOverlayPreview.pixels[index]) <= 2);
+await assert.rejects(getCompositeGlyphImageOverlayDescriptor(imageGradientGlyph, 0), RangeError);
 for (let index = 0; index < gradientCanvasPixels.length; index += 4) {
   assert.ok(
     Math.abs(gradientCanvasPixels[index + 3] - imageOverlayPreview.pixels[index + 3]) <= 2,

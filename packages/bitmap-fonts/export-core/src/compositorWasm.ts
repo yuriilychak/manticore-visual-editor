@@ -90,6 +90,7 @@ interface CompositorExports extends WebAssembly.Exports {
     resultPointer: number,
     resultLength: number
   ) => number;
+  extract_composite_effect_descriptor_packed: CompositorExports['extract_composite_layer_packed'];
   rasterize_text_outline_packed: CompositorExports['write_runtime_font_packed'];
   rasterize_text_outline_auto_packed: CompositorExports['write_runtime_font_packed'];
   extract_composite_gradient_layer_packed: (
@@ -553,6 +554,89 @@ export async function getCompositeGlyphLayer(
   }
 }
 
+async function getCompositeGlyphEffectDescriptor(
+  binary: Uint8Array,
+  level: number,
+  kind: 'outline' | 'shadow' | 'imageOverlay' | 'pattern' | 'innerShadow'
+): Promise<{
+  xOffset: number;
+  yOffset: number;
+  tint: number;
+  blend: 'source-over';
+  intrinsicColor?: boolean;
+  pixels: PackedGlyphPixels;
+}> {
+  if (!Number.isInteger(level) || level < 0 || level > 0xffff) throw new RangeError('Invalid glyph level');
+  const wasm = await getWasm();
+  const inputPointer = wasm.alloc(binary.length);
+  const resultPointer = wasm.alloc(8);
+  let outputPointer = 0;
+  let outputLength = 0;
+  try {
+    new Uint8Array(wasm.memory.buffer).set(binary, inputPointer);
+    if (
+      wasm.extract_composite_effect_descriptor_packed(
+        inputPointer,
+        binary.length,
+        level,
+        kind === 'outline' ? 2 : kind === 'shadow' ? 4 : kind === 'imageOverlay' ? 7 : kind === 'pattern' ? 12 : 13,
+        resultPointer,
+        8
+      ) !== 0
+    )
+      throw new RangeError('Glyph has no requested composite effect');
+    const result = new DataView(wasm.memory.buffer);
+    outputPointer = result.getUint32(resultPointer, true);
+    outputLength = result.getUint32(resultPointer + 4, true);
+    if (outputLength < 20 || outputPointer + outputLength > wasm.memory.buffer.byteLength)
+      throw new Error('Invalid composite effect descriptor');
+    const output = new Uint8Array(wasm.memory.buffer, outputPointer, outputLength).slice();
+    const view = new DataView(output.buffer);
+    const xOffset = view.getFloat32(0, true);
+    const yOffset = view.getFloat32(4, true);
+    const tint = view.getUint32(8, false);
+    const mode = view.getUint32(12, true);
+    if (
+      !Number.isFinite(xOffset) ||
+      !Number.isFinite(yOffset) ||
+      mode !== (kind === 'pattern' || kind === 'imageOverlay' ? 1 : 0)
+    )
+      throw new Error('Invalid composite effect draw metadata');
+    const pixels = output.subarray(16);
+    unpackGlyphPixels(pixels);
+    return { xOffset, yOffset, tint, blend: 'source-over', intrinsicColor: mode === 1, pixels };
+  } finally {
+    if (outputPointer) wasm.dealloc(outputPointer, outputLength);
+    wasm.dealloc(resultPointer, 8);
+    wasm.dealloc(inputPointer, binary.length);
+  }
+}
+
+/** Reads an outline mask and its Rust-owned relative placement, tint, and blend mode. */
+export function getCompositeGlyphOutlineDescriptor(binary: Uint8Array, level: number) {
+  return getCompositeGlyphEffectDescriptor(binary, level, 'outline');
+}
+
+/** Reads intrinsically colored pattern pixels and placement from an opaque MGLY. */
+export function getCompositeGlyphPatternDescriptor(binary: Uint8Array, level: number) {
+  return getCompositeGlyphEffectDescriptor(binary, level, 'pattern');
+}
+
+/** Reads the colored image gradient overlay reconstructed from retained MGLY masks. */
+export function getCompositeGlyphImageOverlayDescriptor(binary: Uint8Array, level: number) {
+  return getCompositeGlyphEffectDescriptor(binary, level, 'imageOverlay');
+}
+
+/** Reads a shadow mask and its Rust-owned relative placement, tint, and blend mode. */
+export function getCompositeGlyphShadowDescriptor(binary: Uint8Array, level: number) {
+  return getCompositeGlyphEffectDescriptor(binary, level, 'shadow');
+}
+
+/** Reads a generated inner-shadow mask, tint, and placement from an opaque MGLY. */
+export function getCompositeGlyphInnerShadowDescriptor(binary: Uint8Array, level: number) {
+  return getCompositeGlyphEffectDescriptor(binary, level, 'innerShadow');
+}
+
 /** Rasterizes an encoded GPTH path into a packed white fill and outline mask. */
 export async function rasterizeTextOutline(request: Uint8Array): Promise<PackedGlyphPixels> {
   const wasm = await getWasm();
@@ -648,11 +732,20 @@ export async function getCompositeGlyphGradientLayer(
   }
 }
 
-/** Reads all checked composite gradient masks in Rust draw order. */
+/** Reads ordered tinted source-over layers from a retained MGLY gradient. */
 export async function getCompositeGlyphGradientLayers(
   binary: Uint8Array,
   level: number
-): Promise<Array<{ index: number; tint: number; pixels: PackedGlyphPixels }>> {
+): Promise<
+  Array<{
+    index: number;
+    tint: number;
+    xOffset: number;
+    yOffset: number;
+    blend: 'source-over';
+    pixels: PackedGlyphPixels;
+  }>
+> {
   if (!Number.isInteger(level) || level < 0 || level > 0xffff) throw new RangeError('Invalid glyph level');
   const wasm = await getWasm();
   const inputPointer = wasm.alloc(binary.length);
@@ -672,22 +765,41 @@ export async function getCompositeGlyphGradientLayers(
     const view = new DataView(output.buffer);
     const count = view.getUint16(0, true);
     if (count < 1 || count > 16 || view.getUint16(2, true) !== 0) throw new Error('Invalid gradient draw order');
-    const layers: Array<{ index: number; tint: number; pixels: PackedGlyphPixels }> = [];
+    const layers: Array<{
+      index: number;
+      tint: number;
+      xOffset: number;
+      yOffset: number;
+      blend: 'source-over';
+      pixels: PackedGlyphPixels;
+    }> = [];
     const seen = new Set<number>();
     let offset = 4;
     for (let position = 0; position < count; position++) {
-      if (offset + 12 > output.length) throw new Error('Truncated gradient draw order');
+      if (offset + 24 > output.length) throw new Error('Truncated gradient draw order');
       const index = view.getUint16(offset, true);
       const reserved = view.getUint16(offset + 2, true);
       const tint = view.getUint32(offset + 4, false);
-      const length = view.getUint32(offset + 8, true);
-      offset += 12;
-      if (index >= count || seen.has(index) || reserved !== 0 || length < 4 || offset + length > output.length)
+      const xOffset = view.getFloat32(offset + 8, true);
+      const yOffset = view.getFloat32(offset + 12, true);
+      const mode = view.getUint32(offset + 16, true);
+      const length = view.getUint32(offset + 20, true);
+      offset += 24;
+      if (
+        index >= count ||
+        seen.has(index) ||
+        reserved !== 0 ||
+        !Number.isFinite(xOffset) ||
+        !Number.isFinite(yOffset) ||
+        mode !== 0 ||
+        length < 4 ||
+        offset + length > output.length
+      )
         throw new Error('Invalid gradient draw record');
       seen.add(index);
       const pixels = output.subarray(offset, offset + length);
       unpackGlyphPixels(pixels);
-      layers.push({ index, tint, pixels });
+      layers.push({ index, tint, xOffset, yOffset, blend: 'source-over', pixels });
       offset += length;
     }
     if (offset !== output.length) throw new Error('Trailing gradient draw bytes');

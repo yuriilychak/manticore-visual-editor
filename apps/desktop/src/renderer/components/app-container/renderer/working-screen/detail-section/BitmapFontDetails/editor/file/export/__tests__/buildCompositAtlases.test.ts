@@ -1,11 +1,17 @@
 import { afterEach, expect, jest, test } from '@jest/globals';
 import { CompositeGlyphEffect, type ExportProjectData } from '@snowb/export-core';
-import { getCompositeGlyphLayer } from '@snowb/export-core/compositor-wasm';
+import {
+  getCompositeGlyphInnerShadowDescriptor,
+  getCompositeGlyphLayer,
+  getCompositeGlyphOutlineDescriptor,
+  getCompositeGlyphShadowDescriptor
+} from '@snowb/export-core/compositor-wasm';
 import { createCompositeGlyphFromSettings } from '@snowb/export-core/glyph-build-request';
 import { packGlyphPixels } from '@snowb/export-core/packed-glyph-pixels';
 
 import { getGlyphList } from '../../../store/legend/glyphStore';
 import { scaleImageEffectStyle } from '../../../store/legend/imageGlyphEffects';
+import { renderImageGlyphEffectsAsync } from '../../../store/legend/imageGlyphWorker';
 
 import { blurMask, buildCompositAtlases, innerShadowMask } from '../buildCompositAtlases';
 import { packGlyphRectangles } from '../packGlyphRectangles';
@@ -14,7 +20,12 @@ jest.mock('src/store/legend/actions/packingActions', () => ({
   createStyleConfig: jest.fn(),
   toGlyphRenderConfig: jest.fn(() => ({}))
 }));
-jest.mock('@snowb/export-core/compositor-wasm', () => ({ getCompositeGlyphLayer: jest.fn() }));
+jest.mock('@snowb/export-core/compositor-wasm', () => ({
+  getCompositeGlyphLayer: jest.fn(),
+  getCompositeGlyphInnerShadowDescriptor: jest.fn(),
+  getCompositeGlyphOutlineDescriptor: jest.fn(),
+  getCompositeGlyphShadowDescriptor: jest.fn()
+}));
 jest.mock('@snowb/export-core/glyph-build-request', () => ({ createCompositeGlyphFromSettings: jest.fn() }));
 jest.mock('src/store/legend/glyphStore', () => ({
   getGlyphList: jest.fn(() => [{ letter: 'A', type: 'image', rawSource: {}, scale: 1, effectFlags: 4 }])
@@ -78,19 +89,25 @@ afterEach(() => {
   if (originalOffscreenCanvas) Object.defineProperty(globalThis, 'OffscreenCanvas', originalOffscreenCanvas);
   else Reflect.deleteProperty(globalThis, 'OffscreenCanvas');
   jest.clearAllMocks();
+  jest.mocked(renderImageGlyphEffectsAsync).mockReset();
 });
 
 test.each([0, 1])('image shadow atlas stores a white tint mask with blur %i', async (blur) => {
   Object.defineProperty(globalThis, 'OffscreenCanvas', { configurable: true, value: FakeCanvas });
-  if (blur) {
-    jest.mocked(createCompositeGlyphFromSettings).mockResolvedValue(new Uint8Array([43]));
-    const pixels = new Uint8Array(7 * 7 * 4);
-    pixels.set([255, 255, 255, 255], (3 * 7 + 3) * 4);
-    jest.mocked(getCompositeGlyphLayer).mockResolvedValue(packGlyphPixels({ width: 7, height: 7, pixels }));
-  }
+  jest.mocked(createCompositeGlyphFromSettings).mockResolvedValue(new Uint8Array([43]));
+  const width = blur ? 7 : 1;
+  const pixels = new Uint8Array(width * width * 4);
+  pixels.set([255, 255, 255, 255], blur ? (3 * 7 + 3) * 4 : 0);
+  jest.mocked(getCompositeGlyphShadowDescriptor).mockResolvedValue({
+    xOffset: 0.25 - 3 * blur,
+    yOffset: -0.5 - 3 * blur,
+    tint: 0xff0000ff,
+    blend: 'source-over',
+    pixels: packGlyphPixels({ width, height: width, pixels })
+  });
   jest
     .mocked(scaleImageEffectStyle)
-    .mockReturnValue({ shadow: { blur, offsetX: 0, offsetY: 0, color: '#ff0000' } } as never);
+    .mockReturnValue({ shadow: { blur, offsetX: 0.25, offsetY: -0.5, color: '#ff0000' } } as never);
   jest.mocked(packGlyphRectangles).mockImplementation(async (rectangles) => ({
     atlases: [new FakeCanvas(1, 1) as unknown as OffscreenCanvas],
     placed: rectangles.map((rectangle) => ({ ...rectangle, x: 0, y: 0 })),
@@ -108,11 +125,13 @@ test.each([0, 1])('image shadow atlas stores a white tint mask with blur %i', as
     new Uint8Array([255, 255, 255, 255])
   );
   expect(result.tints.get(CompositeGlyphEffect.Shadow)?.get(shadow.sprite)).toBe(0xff0000ff);
-  expect(createCompositeGlyphFromSettings).toHaveBeenCalledTimes(blur ? 1 : 0);
-  if (blur) expect(getCompositeGlyphLayer).toHaveBeenCalledWith(new Uint8Array([43]), 0, 'shadow');
+  expect(createCompositeGlyphFromSettings).toHaveBeenCalledTimes(1);
+  expect(getCompositeGlyphShadowDescriptor).toHaveBeenCalledWith(new Uint8Array([43]), 0);
+  expect(shadow.xOffset).toBe(0.25 - 3 * blur);
+  expect(shadow.yOffset).toBe(-0.5 - 3 * blur);
 });
 
-test('image stroke atlas uses the filled outline from the glyph binary', async () => {
+test.each([false, true])('image stroke atlas uses the outline descriptor (preview reuse %s)', async (reuse) => {
   Object.defineProperty(globalThis, 'OffscreenCanvas', { configurable: true, value: FakeCanvas });
   jest
     .mocked(getGlyphList)
@@ -121,14 +140,15 @@ test('image stroke atlas uses the filled outline from the glyph binary', async (
     stroke: { type: 0, width: 1, color: '#00ff00' }
   } as never);
   jest.mocked(createCompositeGlyphFromSettings).mockResolvedValue(new Uint8Array([44]));
+  if (reuse) jest.mocked(renderImageGlyphEffectsAsync).mockResolvedValue({ binary: new Uint8Array([46]) } as never);
   const outlinePixels = new Uint8Array(3 * 3 * 4).fill(255);
-  jest.mocked(getCompositeGlyphLayer).mockResolvedValue(
-    packGlyphPixels({
-      width: 3,
-      height: 3,
-      pixels: outlinePixels
-    })
-  );
+  jest.mocked(getCompositeGlyphOutlineDescriptor).mockResolvedValue({
+    xOffset: -1,
+    yOffset: -1,
+    tint: 0x12345678,
+    blend: 'source-over',
+    pixels: packGlyphPixels({ width: 3, height: 3, pixels: outlinePixels })
+  });
   jest.mocked(packGlyphRectangles).mockImplementation(async (rectangles) => ({
     atlases: [new FakeCanvas(3, 3) as unknown as OffscreenCanvas],
     placed: rectangles.map((rectangle) => ({ ...rectangle, x: 0, y: 0 })),
@@ -142,21 +162,28 @@ test('image stroke atlas uses the filled outline from the glyph binary', async (
 
   const result = await buildCompositAtlases([level], [{ name: 'main', text: 'A' }] as never, 1);
 
-  expect(createCompositeGlyphFromSettings).toHaveBeenCalledWith(
-    0,
-    [
-      {
-        basic: packGlyphPixels({ width: 1, height: 1, pixels: new Uint8Array([80, 90, 100, 255]) }),
-        outline: { width: 1, color: new Uint8Array([0, 0, 0, 255]) }
-      }
-    ],
-    'image'
-  );
-  expect(getCompositeGlyphLayer).toHaveBeenCalledWith(new Uint8Array([44]), 0, 'outline');
+  if (reuse) {
+    expect(createCompositeGlyphFromSettings).not.toHaveBeenCalled();
+    expect(getCompositeGlyphOutlineDescriptor).toHaveBeenCalledWith(new Uint8Array([46]), 0);
+  } else {
+    expect(createCompositeGlyphFromSettings).toHaveBeenCalledWith(
+      0,
+      [
+        {
+          basic: packGlyphPixels({ width: 1, height: 1, pixels: new Uint8Array([80, 90, 100, 255]) }),
+          outline: { width: 1, color: new Uint8Array([0, 255, 0, 255]) }
+        }
+      ],
+      'image'
+    );
+    expect(getCompositeGlyphOutlineDescriptor).toHaveBeenCalledWith(new Uint8Array([44]), 0);
+  }
   const stroke = result.composites[0][0].effects.get(CompositeGlyphEffect.Stroke)![0].layer;
   const source = jest.mocked(packGlyphRectangles).mock.calls[0][0][stroke.sprite].source as { pixels: Uint8Array };
   expect(source.pixels).toEqual(outlinePixels);
-  expect(result.tints.get(CompositeGlyphEffect.Stroke)?.get(stroke.sprite)).toBe(0x00ff00ff);
+  expect(result.tints.get(CompositeGlyphEffect.Stroke)?.get(stroke.sprite)).toBe(0x12345678);
+  expect(stroke.xOffset).toBe(0);
+  expect(stroke.yOffset).toBe(0);
 });
 
 test('inner shadow uses the generated composite glyph mask', async () => {
@@ -181,6 +208,59 @@ test('inner shadow uses the generated composite glyph mask', async () => {
   );
   expect(getCompositeGlyphLayer).toHaveBeenCalledWith(new Uint8Array([42]), 0, 'innerShadow');
   expect(result.getContext('2d')?.getImageData(0, 0, 1, 1).data).toEqual(new Uint8ClampedArray([255, 255, 255, 64]));
+});
+
+test.each([false, true])('image inner shadow atlas uses the binary descriptor (preview reuse %s)', async (reuse) => {
+  Object.defineProperty(globalThis, 'OffscreenCanvas', { configurable: true, value: FakeCanvas });
+  jest
+    .mocked(getGlyphList)
+    .mockReturnValueOnce([{ letter: 'A', type: 'image', rawSource: {}, scale: 1, effectFlags: 8 }] as never);
+  jest.mocked(scaleImageEffectStyle).mockReturnValueOnce({
+    innerShadow: { blur: 2, offsetX: 1, offsetY: -1, color: '#ff0000' }
+  } as never);
+  jest.mocked(createCompositeGlyphFromSettings).mockResolvedValue(new Uint8Array([45]));
+  if (reuse) jest.mocked(renderImageGlyphEffectsAsync).mockResolvedValue({ binary: new Uint8Array([46]) } as never);
+  const pixels = packGlyphPixels({ width: 1, height: 1, pixels: new Uint8Array([255, 255, 255, 64]) });
+  jest.mocked(getCompositeGlyphInnerShadowDescriptor).mockResolvedValue({
+    xOffset: 0,
+    yOffset: 0,
+    tint: 0x12345678,
+    blend: 'source-over',
+    pixels
+  });
+  jest.mocked(packGlyphRectangles).mockImplementation(async (rectangles) => ({
+    atlases: [new FakeCanvas(1, 1) as unknown as OffscreenCanvas],
+    placed: rectangles.map((rectangle) => ({ ...rectangle, x: 0, y: 0 })),
+    largest: 1
+  }));
+  const level = {
+    glyphList: [{ letter: 'A', width: 1, height: 1 }],
+    style: { font: { size: 1 } },
+    layout: {}
+  } as unknown as ExportProjectData;
+
+  const result = await buildCompositAtlases([level], [{ name: 'main', text: 'A' }] as never, 1);
+
+  if (reuse) {
+    expect(createCompositeGlyphFromSettings).not.toHaveBeenCalled();
+    expect(getCompositeGlyphInnerShadowDescriptor).toHaveBeenCalledWith(new Uint8Array([46]), 0);
+  } else {
+    expect(createCompositeGlyphFromSettings).toHaveBeenCalledWith(
+      0,
+      [
+        {
+          basic: packGlyphPixels({ width: 1, height: 1, pixels: new Uint8Array([255, 255, 255, 255]) }),
+          innerShadow: { blur: 2, offsetX: 1, offsetY: -1, color: new Uint8Array([255, 0, 0, 255]) }
+        }
+      ],
+      'text'
+    );
+    expect(getCompositeGlyphInnerShadowDescriptor).toHaveBeenCalledWith(new Uint8Array([45]), 0);
+  }
+  const layer = result.composites[0][0].effects.get(CompositeGlyphEffect.InnerShadow)![0].layer;
+  const source = jest.mocked(packGlyphRectangles).mock.calls[0][0][layer.sprite].source as { pixels: Uint8Array };
+  expect(source.pixels).toEqual(new Uint8Array([255, 255, 255, 64]));
+  expect(result.tints.get(CompositeGlyphEffect.InnerShadow)?.get(layer.sprite)).toBe(0x12345678);
 });
 
 test('blurred shadow uses the generated untinted composite mask', async () => {

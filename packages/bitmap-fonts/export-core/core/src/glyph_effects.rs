@@ -672,6 +672,69 @@ fn draw_image_gradient_from_masks(
     }
 }
 
+/// Returns the colored overlay derived from the same retained masks used by the baked preview.
+pub(crate) fn image_gradient_overlay_from_glyph(
+    glyph: &GlyphBinary<'_>,
+    level: u16,
+) -> Result<Vec<u8>, &'static str> {
+    if !glyph
+        .sections
+        .iter()
+        .any(|section| section.level == level && section.kind == IMAGE_GRADIENT_OVERLAY)
+    {
+        return Err("glyph has no image gradient overlay");
+    }
+    let source = glyph
+        .sections
+        .iter()
+        .find(|section| section.level == level && section.kind == BASIC_RASTER)
+        .ok_or("image gradient overlay has no basic raster")?;
+    let gradient = glyph
+        .sections
+        .iter()
+        .find(|section| section.level == level && section.kind == GRADIENT_FILL)
+        .ok_or("image gradient overlay has no masks")?;
+    let width = read_u16(source.payload, 0);
+    let height = read_u16(source.payload, 2);
+    let count = read_u16(gradient.payload, 8);
+    let mut cursor = 12 + count * 8;
+    let mut layers = Vec::with_capacity(count);
+    for index in 0..count {
+        let mask_width = read_u16(gradient.payload, cursor);
+        let mask_height = read_u16(gradient.payload, cursor + 2);
+        let pixel_length = mask_width
+            .checked_mul(mask_height)
+            .and_then(|size| size.checked_mul(4))
+            .ok_or("image gradient mask is too large")?;
+        let end = cursor
+            .checked_add(4 + pixel_length)
+            .ok_or("image gradient mask is too large")?;
+        let pixels = gradient
+            .payload
+            .get(cursor + 4..end)
+            .ok_or("truncated image gradient mask")?
+            .to_vec();
+        layers.push(MaskLayer {
+            x: 0,
+            y: 0,
+            width: mask_width,
+            height: mask_height,
+            pixels,
+            color: gradient.payload[12 + index * 8 + 4..12 + index * 8 + 8]
+                .try_into()
+                .unwrap(),
+        });
+        cursor = end;
+    }
+    let mut pixels = vec![0u8; width * height * 4];
+    if count == 1 {
+        draw_mask(&mut pixels, width, 0, 0, &layers[0]);
+    } else {
+        draw_image_gradient_from_masks(&mut pixels, width, 0, 0, &layers);
+    }
+    Ok(packed(width, height, &pixels))
+}
+
 fn layer_payload(settings: OutlineSettings, layer: &MaskLayer) -> Vec<u8> {
     let mut bytes = Vec::new();
     bytes.extend_from_slice(&settings.width.to_le_bytes());

@@ -484,6 +484,80 @@ pub fn extract_composite_layer(
     }
 }
 
+/// Returns relative float placement, RGBA tint, composition mode, and packed pixels.
+/// Mode 0 tints a white mask; mode 1 preserves intrinsically colored pixels.
+pub fn extract_composite_effect_descriptor(
+    binary: &[u8],
+    level: u16,
+    kind: u16,
+) -> Result<Vec<u8>, &'static str> {
+    if kind != OUTLINE_LAYER
+        && kind != SHADOW_LAYER
+        && kind != IMAGE_GRADIENT_OVERLAY
+        && kind != PATTERN_LAYER
+        && kind != INNER_SHADOW_LAYER
+    {
+        return Err("unsupported composite effect descriptor kind");
+    }
+    let glyph = GlyphBinary::decode(binary)?;
+    let section = glyph
+        .sections
+        .iter()
+        .find(|section| section.level == level && section.kind == kind)
+        .map(|section| section.payload)
+        .ok_or("glyph has no requested composite effect")?;
+    let (x, y, color, mut mask) = if kind == OUTLINE_LAYER {
+        let x = i16::from_le_bytes(section[8..10].try_into().unwrap()) as f32;
+        let y = i16::from_le_bytes(section[10..12].try_into().unwrap()) as f32;
+        let mut mask = section[12..].to_vec();
+        for pixel in mask[4..].chunks_exact_mut(4) {
+            if pixel[3] > 0 {
+                pixel[..3].fill(255);
+            }
+        }
+        (x, y, &section[4..8], mask)
+    } else if kind == SHADOW_LAYER {
+        let offset_x = f32::from_le_bytes(section[4..8].try_into().unwrap());
+        let offset_y = f32::from_le_bytes(section[8..12].try_into().unwrap());
+        let mask_x = i16::from_le_bytes(section[16..18].try_into().unwrap()) as f32;
+        let mask_y = i16::from_le_bytes(section[18..20].try_into().unwrap()) as f32;
+        let x = mask_x + offset_x - (offset_x + 0.5).floor();
+        let y = mask_y + offset_y - (offset_y + 0.5).floor();
+        let mut mask = section[20..].to_vec();
+        for pixel in mask[4..].chunks_exact_mut(4) {
+            if pixel[3] > 0 {
+                pixel[..3].fill(255);
+            }
+        }
+        (x, y, &section[12..16], mask)
+    } else if kind == IMAGE_GRADIENT_OVERLAY {
+        (
+            0.0,
+            0.0,
+            &[0u8; 4][..],
+            crate::glyph_effects::image_gradient_overlay_from_glyph(&glyph, level)?,
+        )
+    } else if kind == PATTERN_LAYER {
+        (0.0, 0.0, &[0u8; 4][..], section.to_vec())
+    } else {
+        let settings = glyph
+            .sections
+            .iter()
+            .find(|section| section.level == level && section.kind == INNER_SHADOW)
+            .ok_or("inner shadow layer has no settings")?;
+        (0.0, 0.0, &settings.payload[12..16], section.to_vec())
+    };
+    let mut output = Vec::with_capacity(16 + mask.len());
+    output.extend_from_slice(&x.to_le_bytes());
+    output.extend_from_slice(&y.to_le_bytes());
+    output.extend_from_slice(color);
+    output.extend_from_slice(
+        &u32::from(kind == PATTERN_LAYER || kind == IMAGE_GRADIENT_OVERLAY).to_le_bytes(),
+    );
+    output.append(&mut mask);
+    Ok(output)
+}
+
 /// Returns one packed mask from a checked composite gradient section.
 pub fn extract_composite_gradient_layer(
     binary: &[u8],
@@ -519,7 +593,8 @@ pub fn extract_composite_gradient_layer(
 }
 
 /// Returns all checked composite gradient masks in their preview draw order.
-/// Each record is index:u16, reserved:u16, color:u8[4], length:u32, packed mask bytes.
+/// Each record is index:u16, reserved:u16, color:u8[4], x:f32, y:f32,
+/// mode:u32 (zero for tinted source-over), length:u32, packed mask bytes.
 pub fn extract_composite_gradient_layers(
     binary: &[u8],
     level: u16,
@@ -550,13 +625,16 @@ pub fn extract_composite_gradient_layers(
         .chain(base + 1..count)
         .chain((0..base).rev());
     let mut output =
-        Vec::with_capacity(4 + count * 12 + masks.iter().map(|mask| mask.len()).sum::<usize>());
+        Vec::with_capacity(4 + count * 24 + masks.iter().map(|mask| mask.len()).sum::<usize>());
     output.extend_from_slice(&(count as u16).to_le_bytes());
     output.extend_from_slice(&0u16.to_le_bytes());
     for index in order {
         output.extend_from_slice(&(index as u16).to_le_bytes());
         output.extend_from_slice(&0u16.to_le_bytes());
         output.extend_from_slice(&payload[12 + index * 8 + 4..12 + index * 8 + 8]);
+        output.extend_from_slice(&0f32.to_le_bytes());
+        output.extend_from_slice(&0f32.to_le_bytes());
+        output.extend_from_slice(&0u32.to_le_bytes());
         output.extend_from_slice(&(masks[index].len() as u32).to_le_bytes());
         output.extend_from_slice(masks[index]);
     }
@@ -575,6 +653,157 @@ pub fn set_outline_glyph(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::glyph_effects::{
+        set_gradient_glyph, set_image_gradient_glyph, set_inner_shadow_glyph,
+        set_pattern_fill_glyph, set_shadow_glyph, GradientSettings, GradientStop, ShadowSettings,
+    };
+
+    #[test]
+    fn image_gradient_overlay_descriptor_is_colored_and_untinted() {
+        let basic = create_basic_glyph('A' as u32, &[1, 0, 1, 0, 40, 80, 120, 128]).unwrap();
+        let filled = set_image_gradient_glyph(
+            &basic,
+            GradientSettings {
+                kind: 0,
+                angle: 0.0,
+                stops: vec![GradientStop {
+                    offset: 0.0,
+                    color: [20, 40, 60, 128],
+                }],
+                image_overlay: true,
+            },
+        )
+        .unwrap();
+        let descriptor =
+            extract_composite_effect_descriptor(&filled, 0, IMAGE_GRADIENT_OVERLAY).unwrap();
+        assert_eq!(&descriptor[..12], &[0; 12]);
+        assert_eq!(&descriptor[12..16], &1u32.to_le_bytes());
+        assert_eq!(&descriptor[16..20], &[1, 0, 1, 0]);
+        assert_eq!(&descriptor[20..24], &[20, 40, 60, 64]);
+        assert!(extract_composite_effect_descriptor(&basic, 0, IMAGE_GRADIENT_OVERLAY).is_err());
+    }
+
+    #[test]
+    fn gradient_descriptor_has_tint_position_and_mode() {
+        let basic = create_basic_glyph('A' as u32, &[1, 0, 1, 0, 255, 255, 255, 128]).unwrap();
+        let filled = set_gradient_glyph(
+            &basic,
+            Some(GradientSettings {
+                kind: 0,
+                angle: 0.0,
+                stops: vec![GradientStop {
+                    offset: 0.0,
+                    color: [12, 34, 56, 78],
+                }],
+                image_overlay: false,
+            }),
+        )
+        .unwrap();
+        let layers = extract_composite_gradient_layers(&filled, 0).unwrap();
+        assert_eq!(&layers[..4], &[1, 0, 0, 0]);
+        assert_eq!(
+            &layers[4..24],
+            &[0, 0, 0, 0, 12, 34, 56, 78, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+        );
+        assert_eq!(
+            u32::from_le_bytes(layers[24..28].try_into().unwrap()) as usize,
+            layers.len() - 28
+        );
+        assert_eq!(
+            &layers[28..],
+            extract_composite_gradient_layer(&filled, 0, 0).unwrap()
+        );
+    }
+
+    #[test]
+    fn shadow_descriptor_retains_fractional_position_and_tint() {
+        let source = [1, 0, 1, 0, 70, 80, 90, 128];
+        let basic = create_basic_glyph('A' as u32, &source).unwrap();
+        let shadowed = set_shadow_glyph(
+            &basic,
+            Some(ShadowSettings {
+                blur: 0.0,
+                offset_x: 1.25,
+                offset_y: -0.5,
+                color: [12, 34, 56, 78],
+                base_only: false,
+            }),
+        )
+        .unwrap();
+        let descriptor = extract_composite_effect_descriptor(&shadowed, 0, SHADOW_LAYER).unwrap();
+        assert_eq!(
+            f32::from_le_bytes(descriptor[..4].try_into().unwrap()),
+            1.25
+        );
+        assert_eq!(
+            f32::from_le_bytes(descriptor[4..8].try_into().unwrap()),
+            -0.5
+        );
+        assert_eq!(&descriptor[8..16], &[12, 34, 56, 78, 0, 0, 0, 0]);
+        assert_eq!(&descriptor[16..20], &[1, 0, 1, 0]);
+        assert_eq!(&descriptor[20..24], &[255, 255, 255, 128]);
+        assert!(extract_composite_effect_descriptor(&basic, 0, SHADOW_LAYER).is_err());
+        assert!(extract_composite_effect_descriptor(&shadowed, 0, OUTLINE_LAYER).is_err());
+    }
+
+    #[test]
+    fn inner_shadow_descriptor_reads_generated_mask_and_retained_tint() {
+        let source = [1, 0, 1, 0, 255, 255, 255, 128];
+        let basic = create_basic_glyph('A' as u32, &source).unwrap();
+        let shadowed =
+            set_inner_shadow_glyph(&basic, Some((0.0, 0.0, 0.0, [12, 34, 56, 78]))).unwrap();
+        let descriptor =
+            extract_composite_effect_descriptor(&shadowed, 0, INNER_SHADOW_LAYER).unwrap();
+        assert_eq!(
+            &descriptor[..16],
+            &[0, 0, 0, 0, 0, 0, 0, 0, 12, 34, 56, 78, 0, 0, 0, 0]
+        );
+        assert_eq!(
+            &descriptor[16..],
+            extract_composite_layer(&shadowed, 0, INNER_SHADOW_LAYER).unwrap()
+        );
+        assert!(extract_composite_effect_descriptor(&basic, 0, INNER_SHADOW_LAYER).is_err());
+    }
+
+    #[test]
+    fn outline_descriptor_reads_generated_mask_position_and_tint() {
+        let source = [1, 0, 1, 0, 70, 80, 90, 128];
+        let basic = create_basic_glyph('A' as u32, &source).unwrap();
+        let outlined = set_outline_glyph(&basic, 1.0, [12, 34, 56, 78]).unwrap();
+        let descriptor = extract_composite_effect_descriptor(&outlined, 0, OUTLINE_LAYER).unwrap();
+        assert_eq!(
+            f32::from_le_bytes(descriptor[..4].try_into().unwrap()),
+            -1.0
+        );
+        assert_eq!(
+            f32::from_le_bytes(descriptor[4..8].try_into().unwrap()),
+            -1.0
+        );
+        assert_eq!(&descriptor[8..16], &[12, 34, 56, 78, 0, 0, 0, 0]);
+        assert_eq!(
+            &descriptor[16..],
+            extract_composite_layer(&outlined, 0, OUTLINE_LAYER).unwrap()
+        );
+        assert!(extract_composite_effect_descriptor(&basic, 0, OUTLINE_LAYER).is_err());
+    }
+
+    #[test]
+    fn pattern_descriptor_preserves_colored_pixels_without_tint() {
+        let source = [1, 0, 1, 0, 255, 255, 255, 128];
+        let basic = create_basic_glyph('A' as u32, &source).unwrap();
+        let mut pattern = Vec::from(1.0f32.to_le_bytes());
+        pattern.extend_from_slice(&0u32.to_le_bytes());
+        pattern.extend_from_slice(&[1, 0, 1, 0, 20, 40, 60, 128]);
+        let filled = set_pattern_fill_glyph(&basic, Some(&pattern)).unwrap();
+        let descriptor = extract_composite_effect_descriptor(&filled, 0, PATTERN_LAYER).unwrap();
+        assert_eq!(&descriptor[..12], &[0; 12]);
+        assert_eq!(&descriptor[12..16], &1u32.to_le_bytes());
+        assert_eq!(
+            &descriptor[16..],
+            extract_composite_layer(&filled, 0, PATTERN_LAYER).unwrap()
+        );
+        assert!(extract_composite_effect_descriptor(&basic, 0, PATTERN_LAYER).is_err());
+    }
 
     #[test]
     fn creates_and_reads_a_basic_glyph() {

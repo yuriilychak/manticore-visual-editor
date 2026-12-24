@@ -1,11 +1,11 @@
 import { afterEach, expect, jest, test } from '@jest/globals';
-import { getCompositeGlyphLayer } from '@snowb/export-core/compositor-wasm';
+import { getCompositeGlyphPatternDescriptor } from '@snowb/export-core/compositor-wasm';
 import { createCompositeGlyphFromSettings } from '@snowb/export-core/glyph-build-request';
 import { packGlyphPixels } from '@snowb/export-core/packed-glyph-pixels';
 
 import { renderPatternMask } from '../patternRaster';
 
-jest.mock('@snowb/export-core/compositor-wasm', () => ({ getCompositeGlyphLayer: jest.fn() }));
+jest.mock('@snowb/export-core/compositor-wasm', () => ({ getCompositeGlyphPatternDescriptor: jest.fn() }));
 jest.mock('@snowb/export-core/glyph-build-request', () => ({ createCompositeGlyphFromSettings: jest.fn() }));
 
 class FakeCanvas {
@@ -52,9 +52,14 @@ test('pattern mask uses the generated composite glyph layer', async () => {
   const patternPixels = new Uint8Array([20, 40, 60, 255]);
   const pattern = { width: 1, height: 1, pixels: patternPixels } as unknown as ImageBitmap;
   jest.mocked(createCompositeGlyphFromSettings).mockResolvedValue(new Uint8Array([42]));
-  jest
-    .mocked(getCompositeGlyphLayer)
-    .mockResolvedValue(packGlyphPixels({ width: 1, height: 1, pixels: new Uint8Array([20, 40, 60, 128]) }));
+  jest.mocked(getCompositeGlyphPatternDescriptor).mockResolvedValue({
+    xOffset: 0,
+    yOffset: 0,
+    tint: 0,
+    blend: 'source-over',
+    intrinsicColor: true,
+    pixels: packGlyphPixels({ width: 1, height: 1, pixels: new Uint8Array([20, 40, 60, 128]) })
+  });
 
   const result = await renderPatternMask(mask as unknown as OffscreenCanvas, pattern, 1.5, 'repeat-x');
 
@@ -72,6 +77,6 @@ test('pattern mask uses the generated composite glyph layer', async () => {
     ],
     'text'
   );
-  expect(getCompositeGlyphLayer).toHaveBeenCalledWith(new Uint8Array([42]), 0, 'pattern');
+  expect(getCompositeGlyphPatternDescriptor).toHaveBeenCalledWith(new Uint8Array([42]), 0);
   expect(result.getContext('2d')?.getImageData(0, 0, 1, 1).data).toEqual(new Uint8ClampedArray([20, 40, 60, 128]));
 });

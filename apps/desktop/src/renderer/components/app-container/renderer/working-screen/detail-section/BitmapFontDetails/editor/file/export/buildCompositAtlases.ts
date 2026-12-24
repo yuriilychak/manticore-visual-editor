@@ -3,7 +3,11 @@ import {
   encodeTextOutlineAutoRequest,
   getCompositeGlyphGradientLayer,
   getCompositeGlyphGradientLayers,
+  getCompositeGlyphImageOverlayDescriptor,
+  getCompositeGlyphInnerShadowDescriptor,
   getCompositeGlyphLayer,
+  getCompositeGlyphOutlineDescriptor,
+  getCompositeGlyphShadowDescriptor,
   gradientGlyphPixels,
   rasterizeTextOutlineAuto
 } from '@snowb/export-core/compositor-wasm';
@@ -29,7 +33,7 @@ import { getPatternImage } from 'src/store/legend/stores/styleSetterFactory';
 import { styleStore$ } from 'src/store/legend/stores/styleStore';
 import type { CanvasSource, ImageGlyphData } from 'src/store/legend/types';
 
-import { renderPatternMask } from '../../utils/patternRaster';
+import { buildPatternLayerDescriptor } from '../../utils/patternRaster';
 
 import { bakeGlyphComposites } from './bakeGlyphComposites';
 import { type BakedImageMip, bakeImageMipWithRust } from './bakeImageMipWithRust';
@@ -112,10 +116,19 @@ function crop(source: CanvasSource, x: number, y: number, width: number, height:
   return canvas;
 }
 
-async function imageOutlineMask(source: CanvasSource, width: number): Promise<OffscreenCanvas> {
+async function imageOutlineMask(source: CanvasSource, width: number, color: string, retainedBinary?: Uint8Array) {
+  if (retainedBinary) {
+    try {
+      const descriptor = await getCompositeGlyphOutlineDescriptor(retainedBinary, 0);
+      return { ...descriptor, canvas: canvasFromPackedMask(descriptor.pixels) };
+    } catch (error) {
+      if (!(error instanceof RangeError)) throw error;
+    }
+  }
   const context = source.getContext('2d', { willReadFrequently: true }) as
     CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
   if (!context) throw new Error('Could not read image outline source');
+  const tint = packTint(color);
   const binary = await createCompositeGlyphFromSettings(
     0,
     [
@@ -125,19 +138,13 @@ async function imageOutlineMask(source: CanvasSource, width: number): Promise<Of
           height: source.height,
           pixels: new Uint8Array(context.getImageData(0, 0, source.width, source.height).data)
         }),
-        outline: { width, color: new Uint8Array([0, 0, 0, 255]) }
+        outline: { width, color: new Uint8Array([tint >>> 24, (tint >>> 16) & 255, (tint >>> 8) & 255, tint & 255]) }
       }
     ],
     'image'
   );
-  const result = unpackGlyphPixels(await getCompositeGlyphLayer(binary, 0, 'outline'));
-  const canvas = new OffscreenCanvas(result.width, result.height);
-  const output = canvas.getContext('2d');
-  if (!output) throw new Error('Could not draw image outline mask');
-  const image = output.createImageData(result.width, result.height);
-  image.data.set(result.pixels);
-  output.putImageData(image, 0, 0);
-  return canvas;
+  const descriptor = await getCompositeGlyphOutlineDescriptor(binary, 0);
+  return { ...descriptor, canvas: canvasFromPackedMask(descriptor.pixels) };
 }
 
 async function createGradientBinary(
@@ -248,34 +255,6 @@ function canvasFromPackedMask(packed: Uint8Array): OffscreenCanvas {
   return canvas;
 }
 
-async function imageLayer(
-  mask: CanvasSource,
-  fill: FillRenderConfig,
-  effect: 'fill' | 'stroke'
-): Promise<OffscreenCanvas> {
-  return renderPatternMask(
-    mask,
-    fill.patternImage ?? getPatternImage(effect),
-    fill.patternTexture.scale,
-    fill.patternTexture.repetition
-  );
-}
-
-function queuePatternLayer(
-  mask: CanvasSource,
-  fill: FillRenderConfig,
-  effect: 'fill' | 'stroke',
-  pending: Promise<void>[]
-): OffscreenCanvas {
-  const canvas = new OffscreenCanvas(mask.width, mask.height);
-  pending.push(
-    imageLayer(mask, fill, effect).then((rendered) => {
-      canvas.getContext('2d')!.drawImage(rendered, 0, 0);
-    })
-  );
-  return canvas;
-}
-
 export async function blurMask(mask: CanvasSource, blur: number): Promise<OffscreenCanvas> {
   const source = mask.getContext('2d', { willReadFrequently: true }) as
     CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
@@ -303,15 +282,34 @@ export async function blurMask(mask: CanvasSource, blur: number): Promise<Offscr
   return canvas;
 }
 
-function queueBlurMask(mask: CanvasSource, blur: number, pending: Promise<void>[]): OffscreenCanvas {
-  const radius = Math.ceil(Math.fround(Math.fround(blur) * 3));
-  const canvas = new OffscreenCanvas(mask.width + radius * 2, mask.height + radius * 2);
-  pending.push(
-    blurMask(mask, blur).then((rendered) => {
-      canvas.getContext('2d')!.drawImage(rendered, 0, 0);
-    })
+async function compositeShadowLayer(
+  mask: CanvasSource,
+  shadow: { blur: number; offsetX: number; offsetY: number; color: string }
+) {
+  const context = mask.getContext('2d', { willReadFrequently: true }) as
+    CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
+  if (!context) throw new Error('Could not read composite shadow source');
+  const tint = packTint(shadow.color);
+  const binary = await createCompositeGlyphFromSettings(
+    0,
+    [
+      {
+        basic: packGlyphPixels({
+          width: mask.width,
+          height: mask.height,
+          pixels: new Uint8Array(context.getImageData(0, 0, mask.width, mask.height).data)
+        }),
+        shadow: {
+          blur: shadow.blur,
+          offsetX: shadow.offsetX,
+          offsetY: shadow.offsetY,
+          color: new Uint8Array([tint >>> 24, (tint >>> 16) & 255, (tint >>> 8) & 255, tint & 255])
+        }
+      }
+    ],
+    'text'
   );
-  return canvas;
+  return getCompositeGlyphShadowDescriptor(binary, 0);
 }
 
 export async function innerShadowMask(
@@ -346,20 +344,42 @@ export async function innerShadowMask(
   return canvas;
 }
 
-function queueInnerShadowMask(
+async function compositeInnerShadowLayer(
   mask: CanvasSource,
-  blur: number,
-  offsetX: number,
-  offsetY: number,
-  pending: Promise<void>[]
-): OffscreenCanvas {
-  const canvas = new OffscreenCanvas(mask.width, mask.height);
-  pending.push(
-    innerShadowMask(mask, blur, offsetX, offsetY).then((rendered) => {
-      canvas.getContext('2d')!.drawImage(rendered, 0, 0);
-    })
+  inner: { blur: number; offsetX: number; offsetY: number; color: string },
+  retainedBinary?: Uint8Array
+) {
+  if (retainedBinary) {
+    try {
+      return await getCompositeGlyphInnerShadowDescriptor(retainedBinary, 0);
+    } catch (error) {
+      if (!(error instanceof RangeError)) throw error;
+    }
+  }
+  const context = mask.getContext('2d', { willReadFrequently: true }) as
+    CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
+  if (!context) throw new Error('Could not read composite inner-shadow source');
+  const tint = packTint(inner.color);
+  const binary = await createCompositeGlyphFromSettings(
+    0,
+    [
+      {
+        basic: packGlyphPixels({
+          width: mask.width,
+          height: mask.height,
+          pixels: new Uint8Array(context.getImageData(0, 0, mask.width, mask.height).data)
+        }),
+        innerShadow: {
+          blur: inner.blur,
+          offsetX: inner.offsetX,
+          offsetY: inner.offsetY,
+          color: new Uint8Array([tint >>> 24, (tint >>> 16) & 255, (tint >>> 8) & 255, tint & 255])
+        }
+      }
+    ],
+    'text'
   );
-  return canvas;
+  return getCompositeGlyphInnerShadowDescriptor(binary, 0);
 }
 
 async function addFillLayers(
@@ -373,37 +393,69 @@ async function addFillLayers(
   xOffset: number,
   yOffset: number,
   pending: Promise<void>[],
-  retainedSolid = false,
-  retainedBinary?: Uint8Array
+  retainedBinary?: Uint8Array,
+  solidTint?: number,
+  imageOverlay = false
 ): Promise<CompositeGlyphLayer[]> {
   const added: CompositeGlyphLayer[] = [];
-  const stops = fill.type === 1 ? fill.gradient.palette : retainedSolid ? [{ offset: 0, color: fill.color }] : [];
+  const solidFromBinary = fill.type === 0 && solidTint === undefined;
+  let overlayDescriptor: Awaited<ReturnType<typeof getCompositeGlyphImageOverlayDescriptor>> | null = null;
+  if (imageOverlay && retainedBinary) {
+    try {
+      overlayDescriptor = await getCompositeGlyphImageOverlayDescriptor(retainedBinary, 0);
+    } catch (error) {
+      if (!(error instanceof RangeError)) throw error;
+    }
+  }
+  if (overlayDescriptor && !overlayDescriptor.intrinsicColor) throw new Error('Invalid image gradient overlay');
+  const stops = fill.type === 1 ? fill.gradient.palette : solidFromBinary ? [{ offset: 0, color: fill.color }] : [];
   const gradientBinary =
-    retainedBinary ?? (fill.type === 1 || retainedSolid ? await createGradientBinary(mask, fill, retainedSolid) : null);
+    !overlayDescriptor && (fill.type === 1 || solidFromBinary)
+      ? (retainedBinary ?? (await createGradientBinary(mask, fill, solidFromBinary)))
+      : null;
   const ordered = gradientBinary ? await getCompositeGlyphGradientLayers(gradientBinary, 0) : null;
+  const patternDescriptor =
+    fill.type === 2
+      ? await buildPatternLayerDescriptor(
+          mask,
+          fill.patternImage ?? getPatternImage(effect === CompositeGlyphEffect.Fill ? 'fill' : 'stroke'),
+          fill.patternTexture.scale,
+          fill.patternTexture.repetition
+        )
+      : null;
+  if (patternDescriptor && !patternDescriptor.intrinsicColor) throw new Error('Invalid colored pattern layer');
   if (ordered && ordered.length !== stops.length) throw new Error('Incomplete composite gradient masks');
   const base = Math.floor((stops.length - 1) / 2);
-  const indices = ordered
-    ? ordered.map((layer) => layer.index)
-    : fill.type === 1
-      ? [
-          base,
-          ...stops.map((_, index) => index).filter((index) => index > base),
-          ...stops
-            .map((_, index) => index)
-            .filter((index) => index < base)
-            .reverse()
-        ]
-      : [0];
-  indices.forEach((index, position) => {
-    const color = ordered || fill.type === 2 ? undefined : fill.type === 1 ? stops[index].color : fill.color;
-    const canvas = ordered
-      ? canvasFromPackedMask(ordered[position].pixels)
+  const indices = overlayDescriptor
+    ? [0]
+    : ordered
+      ? ordered.map((layer) => layer.index)
       : fill.type === 1
-        ? queueGradientLayer(mask, fill, index, pending, Promise.resolve(null))
-        : fill.type === 2
-          ? queuePatternLayer(mask, fill, effect === CompositeGlyphEffect.Fill ? 'fill' : 'stroke', pending)
-          : mask;
+        ? [
+            base,
+            ...stops.map((_, index) => index).filter((index) => index > base),
+            ...stops
+              .map((_, index) => index)
+              .filter((index) => index < base)
+              .reverse()
+          ]
+        : [0];
+  indices.forEach((index, position) => {
+    const color =
+      overlayDescriptor || ordered || fill.type === 2 ? undefined : fill.type === 1 ? stops[index].color : fill.color;
+    const canvas = overlayDescriptor
+      ? canvasFromPackedMask(overlayDescriptor.pixels)
+      : patternDescriptor
+        ? canvasFromPackedMask(patternDescriptor.pixels)
+        : ordered
+          ? canvasFromPackedMask(ordered[position].pixels)
+          : fill.type === 1
+            ? queueGradientLayer(mask, fill, index, pending, Promise.resolve(null))
+            : mask;
+    const layerX =
+      xOffset + (overlayDescriptor?.xOffset ?? patternDescriptor?.xOffset ?? ordered?.[position].xOffset ?? 0);
+    const layerY =
+      yOffset + (overlayDescriptor?.yOffset ?? patternDescriptor?.yOffset ?? ordered?.[position].yOffset ?? 0);
     let sprite = findSprite(spriteIndex, canvas, page);
     if (sprite < 0) {
       sprite = sprites.length;
@@ -416,12 +468,13 @@ async function addFillLayers(
           y: 0,
           width: canvas.width,
           height: canvas.height,
-          xOffset,
-          yOffset
+          xOffset: layerX,
+          yOffset: layerY
         })
       });
     }
     if (ordered) setPackedTint(tints, effect, sprite, ordered[position].tint);
+    else if (fill.type === 0 && solidTint !== undefined) setPackedTint(tints, effect, sprite, solidTint);
     else if (color) setTint(tints, effect, sprite, color);
     added.push(
       new CompositeGlyphLayer({
@@ -430,8 +483,8 @@ async function addFillLayers(
         y: 0,
         width: canvas.width,
         height: canvas.height,
-        xOffset,
-        yOffset
+        xOffset: layerX,
+        yOffset: layerY
       })
     );
   });
@@ -545,10 +598,25 @@ export async function buildCompositAtlases(
       let fillY = 0;
       let strokeX = 0;
       let strokeY = 0;
+      let strokeTint: number | undefined;
       let vectorOutline = false;
       let imageLayer: CompositeGlyphLayer | null = null;
+      let retainedImageBinary: Uint8Array | undefined;
       if (image?.rawSource) {
         const source = await scaleImageBicubic(image.rawSource, image.scale * scale);
+        if (
+          (image.effectFlags & IMAGE_STROKE) !== 0 ||
+          (image.effectFlags & IMAGE_INNER_SHADOW) !== 0 ||
+          ((image.effectFlags & IMAGE_FILL) !== 0 && (imageStyle.fill.type === 0 || imageStyle.fill.type === 1))
+        ) {
+          try {
+            retainedImageBinary = (
+              await renderImageGlyphEffectsAsync(image.rawSource, image.effectFlags, imageStyle, image.scale * scale)
+            ).binary;
+          } catch {
+            /* Build the effect from its mask when the preview worker is unavailable. */
+          }
+        }
         fillMask = maskFrom(source);
         fillX = Math.round((glyph.width - source.width) / 2);
         fillY = Math.round((glyph.height - source.height) / 2);
@@ -583,10 +651,16 @@ export async function buildCompositAtlases(
             style: imageStyle
           });
         if (image.effectFlags & IMAGE_STROKE && imageStyle.stroke.width > 0) {
-          const radius = Math.ceil(imageStyle.stroke.width);
-          strokeMask = await imageOutlineMask(source, imageStyle.stroke.width);
-          strokeX = fillX - radius;
-          strokeY = fillY - radius;
+          const outline = await imageOutlineMask(
+            source,
+            imageStyle.stroke.width,
+            imageStyle.stroke.type === 0 ? imageStyle.stroke.color : '#000',
+            retainedImageBinary
+          );
+          strokeMask = outline.canvas;
+          strokeX = fillX + outline.xOffset;
+          strokeY = fillY + outline.yOffset;
+          strokeTint = outline.tint;
         }
       } else {
         const groupKey = group?.name ?? '';
@@ -633,38 +707,33 @@ export async function buildCompositAtlases(
           [shadowFill, fillX, fillY],
           ...(strokeMask ? [[strokeMask, strokeX, strokeY]] : [])
         ] as Array<[CanvasSource, number, number]>) {
-          const canvas = shadow.blur > 0 ? queueBlurMask(mask, shadow.blur, pendingMaskRenders) : mask;
-          const radius = shadow.blur > 0 ? Math.ceil(Math.fround(Math.fround(shadow.blur) * 3)) : 0;
-          let sprite = shadow.blur > 0 ? -1 : findSprite(spriteIndex, mask, page);
-          if (sprite < 0) {
-            sprite = sprites.length;
-            pushSprite(sprites, spriteIndex, {
-              canvas,
-              page,
-              layer: new CompositeGlyphLayer({
-                sprite,
-                x: 0,
-                y: 0,
-                width: canvas.width,
-                height: canvas.height,
-                xOffset: x + shadow.offsetX - radius,
-                yOffset: y + shadow.offsetY - radius
-              })
-            });
-          }
-          const sourceLayer = sprites[sprite].layer;
+          const descriptor = await compositeShadowLayer(mask, shadow);
+          const canvas = canvasFromPackedMask(descriptor.pixels);
+          const sprite = sprites.length;
+          pushSprite(sprites, spriteIndex, {
+            canvas,
+            page,
+            layer: new CompositeGlyphLayer({
+              sprite,
+              x: 0,
+              y: 0,
+              width: canvas.width,
+              height: canvas.height,
+              xOffset: x + descriptor.xOffset,
+              yOffset: y + descriptor.yOffset
+            })
+          });
           appendEffectLayers(effects, CompositeGlyphEffect.Shadow, [
             new CompositeGlyphLayer({
-              ...sourceLayer.toObject(),
-              xOffset: x + shadow.offsetX - radius,
-              yOffset: y + shadow.offsetY - radius
+              ...sprites[sprite].layer.toObject()
             })
           ]);
-          setTint(tints, CompositeGlyphEffect.Shadow, sprite, shadow.color);
+          setPackedTint(tints, CompositeGlyphEffect.Shadow, sprite, descriptor.tint);
         }
       }
       const fill = image ? imageStyle.fill : config.fill;
       const strokeStyle = image ? imageStyle.stroke : config.stroke;
+      const inner = image ? imageStyle.innerShadow : config.innerShadow;
       const strokeLayers =
         strokeMask && strokeStyle && (!image || image.effectFlags & IMAGE_STROKE)
           ? await addFillLayers(
@@ -677,22 +746,14 @@ export async function buildCompositAtlases(
               page,
               strokeX,
               strokeY,
-              pendingMaskRenders
+              pendingMaskRenders,
+              undefined,
+              strokeTint
             )
           : [];
       appendEffectLayers(effects, CompositeGlyphEffect.Stroke, strokeLayers);
       if (imageLayer) appendEffectLayers(effects, CompositeGlyphEffect.Image, [imageLayer]);
       if (!image || image.effectFlags & IMAGE_FILL) {
-        let retainedFillBinary: Uint8Array | undefined;
-        if (image?.rawSource && (fill.type === 0 || fill.type === 1)) {
-          try {
-            retainedFillBinary = (
-              await renderImageGlyphEffectsAsync(image.rawSource, image.effectFlags, imageStyle, image.scale * scale)
-            ).binary;
-          } catch {
-            /* Build this fill from its mask when the preview worker is unavailable. */
-          }
-        }
         const fillLayers = await addFillLayers(
           sprites,
           spriteIndex,
@@ -704,14 +765,15 @@ export async function buildCompositAtlases(
           fillX,
           fillY,
           pendingMaskRenders,
-          Boolean(image && fill.type === 0),
-          retainedFillBinary
+          retainedImageBinary,
+          undefined,
+          Boolean(image && fill.type === 1)
         );
         appendEffectLayers(effects, CompositeGlyphEffect.Fill, fillLayers);
       }
-      const inner = image ? imageStyle.innerShadow : config.innerShadow;
       if (inner && (!image || image.effectFlags & IMAGE_INNER_SHADOW)) {
-        const canvas = queueInnerShadowMask(fillMask, inner.blur, inner.offsetX, inner.offsetY, pendingMaskRenders);
+        const descriptor = await compositeInnerShadowLayer(fillMask, inner, retainedImageBinary);
+        const canvas = canvasFromPackedMask(descriptor.pixels);
         const sprite = sprites.length;
         pushSprite(sprites, spriteIndex, {
           canvas,
@@ -722,11 +784,11 @@ export async function buildCompositAtlases(
             y: 0,
             width: canvas.width,
             height: canvas.height,
-            xOffset: fillX,
-            yOffset: fillY
+            xOffset: fillX + descriptor.xOffset,
+            yOffset: fillY + descriptor.yOffset
           })
         });
-        setTint(tints, CompositeGlyphEffect.InnerShadow, sprite, inner.color);
+        setPackedTint(tints, CompositeGlyphEffect.InnerShadow, sprite, descriptor.tint);
         appendEffectLayers(effects, CompositeGlyphEffect.InnerShadow, [sprites[sprite].layer]);
       }
     }

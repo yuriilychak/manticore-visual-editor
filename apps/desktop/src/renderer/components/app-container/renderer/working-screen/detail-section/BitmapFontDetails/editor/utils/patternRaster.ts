@@ -1,4 +1,4 @@
-import { getCompositeGlyphLayer } from '@snowb/export-core/compositor-wasm';
+import { getCompositeGlyphPatternDescriptor } from '@snowb/export-core/compositor-wasm';
 import { createCompositeGlyphFromSettings } from '@snowb/export-core/glyph-build-request';
 import { type PackedGlyphPixels, packGlyphPixels, unpackGlyphPixels } from '@snowb/export-core/packed-glyph-pixels';
 
@@ -28,13 +28,13 @@ export function rasterizePatternImage(source: HTMLImageElement | ImageBitmap | n
   return raster;
 }
 
-/** Hand an untinted basic mask to Rust and draw its returned pattern pixels. */
-export async function renderPatternMask(
+/** Build intrinsically colored pattern pixels and draw metadata from a basic mask. */
+export async function buildPatternLayerDescriptor(
   mask: CanvasSource,
   pattern: HTMLImageElement | ImageBitmap | null,
   scale: number,
   repetition: string
-): Promise<OffscreenCanvas> {
+) {
   const source = mask.getContext('2d', { willReadFrequently: true }) as
     CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
   if (!source) throw new Error('Could not read pattern mask');
@@ -54,7 +54,17 @@ export async function renderPatternMask(
     ],
     'text'
   );
-  const result = unpackGlyphPixels(await getCompositeGlyphLayer(binary, 0, 'pattern'));
+  return getCompositeGlyphPatternDescriptor(binary, 0);
+}
+
+/** Hand an untinted basic mask to Rust and draw its returned pattern pixels. */
+export async function renderPatternMask(
+  mask: CanvasSource,
+  pattern: HTMLImageElement | ImageBitmap | null,
+  scale: number,
+  repetition: string
+): Promise<OffscreenCanvas> {
+  const result = unpackGlyphPixels((await buildPatternLayerDescriptor(mask, pattern, scale, repetition)).pixels);
   const canvas = new OffscreenCanvas(result.width, result.height);
   const context = canvas.getContext('2d');
   if (!context) throw new Error('Could not draw pattern mask');
