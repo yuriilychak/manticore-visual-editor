@@ -502,11 +502,11 @@ Audit app and module-worker entry points, barrel exports, tests and smoke script
 - [x] Prune unused types, imports and barrel exports.
 - [x] Review test-only helpers, mocks and dependencies.
 - [x] Sort imports and exports in the edited store modules.
-- [ ] Verify desktop regressions, workers and real font exports.
+- [x] Verify desktop regressions, workers and real font exports.
 
 ## Resume here
 
-Next, record verification of the completed cleanup.
+Step 16 is complete. The remaining desktop test and React lint failures are recorded below.
 
 `9f633b8` implements preview rasterization. `428b93d` retains immutable MATL and straight RGBA pages in WASM and reuses request/output storage. PRV1 has a 48-byte header with magic, level, width and height (u32), scale, left, top and vertical shift (f64). Each ordered item contains a Unicode scalar (u32) and x and y (f64). Numbers are little endian. The renderer clips quads, applies ordered tints and source-over blending, and filters premultiplied colors before returning straight RGBA. Limits include 512 MiB of retained source bytes, 16,777,216 frame pixels and 32,767 pixels per axis. Check memory when several workers retain large assets.
 
@@ -531,6 +531,8 @@ Test Project 4 uses MBFP and glyph cache v3. The external project revisions are 
 - `encode_atlas_png_packed` takes packed RGBA dimensions and bytes and returns a PNG. Runtime MBF1 bytes and the MBFP container version are unchanged.
 
 ### Verification log
+
+- 2026-12-24 — 16.6 — Four-worker Electron smoke passed with Ubuntu Sans in baked and composite modes. Main and side MBF parity and live runtime export smoke passed. Rebuilding Test Project 4 fonts 00267 and 00270 in memory matched their v3 snapshot exports byte for byte across MBF, PNG, DXT5 and ETC2. The full desktop Jest run passed 204 tests, up from 191 before cleanup. The same 27 tests failed in ProjectSection, AppContainer, RightBarSection and ConfigSection. The ImageDetails suite still fails to compile because its fixtures lack metadata fields. After sorting imports, desktop type checking, all 138 focused tests and both installed font comparisons passed again.
 
 - 2026-12-24 — 16.5 — Sorted imports and exports in the changed store files. Desktop type checking and all 138 focused tests passed. ESLint on the changed files reports four existing react-hooks/refs errors in useSelectorShallow. Four active hooks still use that selector.
 
