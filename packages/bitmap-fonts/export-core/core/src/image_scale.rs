@@ -15,6 +15,55 @@ fn byte(value: f64) -> u8 {
     value.round().clamp(0.0, 255.0) as u8
 }
 
+// Accumulate premultiplied color in pairs without changing f64 tap order.
+#[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+mod pairs {
+    use core::arch::wasm32::*;
+    pub struct Channels(v128, v128);
+
+    impl Channels {
+        pub fn zero() -> Self {
+            Self(f64x2_splat(0.), f64x2_splat(0.))
+        }
+        pub fn add(&mut self, p: &[u8], weight: f64) {
+            let alpha = f64x2_splat(p[3] as f64 * weight);
+            self.0 = f64x2_add(self.0, f64x2_mul(f64x2(p[0] as f64, p[1] as f64), alpha));
+            self.1 = f64x2_add(self.1, f64x2_mul(f64x2(p[2] as f64, 1.), alpha));
+        }
+        pub fn finish(self) -> [f64; 4] {
+            [
+                f64x2_extract_lane::<0>(self.0),
+                f64x2_extract_lane::<1>(self.0),
+                f64x2_extract_lane::<0>(self.1),
+                f64x2_extract_lane::<1>(self.1),
+            ]
+        }
+    }
+}
+
+#[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+use pairs::Channels;
+
+#[cfg(not(all(target_arch = "wasm32", target_feature = "simd128")))]
+struct Channels([f64; 4]);
+
+#[cfg(not(all(target_arch = "wasm32", target_feature = "simd128")))]
+impl Channels {
+    fn zero() -> Self {
+        Self([0.; 4])
+    }
+    fn add(&mut self, p: &[u8], weight: f64) {
+        let alpha = p[3] as f64 * weight;
+        for c in 0..3 {
+            self.0[c] += p[c] as f64 * alpha;
+        }
+        self.0[3] += alpha;
+    }
+    fn finish(self) -> [f64; 4] {
+        self.0
+    }
+}
+
 pub fn scale(input: &[u8], output: &mut [u8]) -> Result<(), &'static str> {
     if input.len() < 4 || output.len() < 4 {
         return Err("truncated image raster");
@@ -42,32 +91,39 @@ pub fn scale(input: &[u8], output: &mut [u8]) -> Result<(), &'static str> {
     let kernel_y = (source_height as f64 / height as f64).max(1.0);
     let radius_x = (2.0 * kernel_x).ceil() as isize;
     let radius_y = (2.0 * kernel_y).ceil() as isize;
+    // Cache only the cubic term. Dividing before multiplying by weight_y
+    // would change the rounding of the combined weight.
+    let taps = 2 * radius_x as usize;
+    let mut columns = Vec::with_capacity(width * taps);
+    for x in 0..width {
+        let source_x = (x as f64 + 0.5) * source_width as f64 / width as f64 - 0.5;
+        let base_x = source_x.floor() as isize;
+        for dx in (1 - radius_x)..=radius_x {
+            let sample_x = (base_x + dx).clamp(0, source_width as isize - 1) as usize;
+            columns.push((
+                sample_x * 4,
+                cubic_weight((source_x - (base_x + dx) as f64) / kernel_x),
+            ));
+        }
+    }
     for y in 0..height {
         let source_y = (y as f64 + 0.5) * source_height as f64 / height as f64 - 0.5;
         let base_y = source_y.floor() as isize;
-        for x in 0..width {
-            let source_x = (x as f64 + 0.5) * source_width as f64 / width as f64 - 0.5;
-            let base_x = source_x.floor() as isize;
-            let (mut alpha, mut red, mut green, mut blue, mut weight_total) =
-                (0.0, 0.0, 0.0, 0.0, 0.0);
+        for (x, column) in columns.chunks_exact(taps).enumerate() {
+            let mut weight_total = 0.;
+            let mut sum = Channels::zero();
             for dy in (1 - radius_y)..=radius_y {
                 let sample_y = (base_y + dy).clamp(0, source_height as isize - 1) as usize;
                 let weight_y =
                     cubic_weight((source_y - (base_y + dy) as f64) / kernel_y) / kernel_y;
-                for dx in (1 - radius_x)..=radius_x {
-                    let sample_x = (base_x + dx).clamp(0, source_width as isize - 1) as usize;
-                    let weight = weight_y
-                        * cubic_weight((source_x - (base_x + dx) as f64) / kernel_x)
-                        / kernel_x;
+                let row = &source[sample_y * source_width * 4..];
+                for &(offset, term) in column {
+                    let weight = weight_y * term / kernel_x;
                     weight_total += weight;
-                    let offset = (sample_y * source_width + sample_x) * 4;
-                    let sample_alpha = source[offset + 3] as f64 * weight;
-                    alpha += sample_alpha;
-                    red += source[offset] as f64 * sample_alpha;
-                    green += source[offset + 1] as f64 * sample_alpha;
-                    blue += source[offset + 2] as f64 * sample_alpha;
+                    sum.add(&row[offset..offset + 4], weight);
                 }
             }
+            let [red, green, blue, alpha] = sum.finish();
             let offset = (y * width + x) * 4;
             target[offset + 3] = byte(alpha / weight_total);
             if alpha > 0.0 {

@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { performance } from 'node:perf_hooks';
 
-import { blurCompositeMaskPixels, initializeCompositor } from '../src/compositorWasm.ts';
+import { blurCompositeMaskPixels, initializeCompositor, scaleImageRaster } from '../src/compositorWasm.ts';
 import { packGlyphPixels } from '../src/packedGlyphPixels.ts';
 
 // Use a fresh process per build. Reference digests come from release 75b67c2.
@@ -35,4 +35,14 @@ await measure(
   'shadow',
   () => blurCompositeMaskPixels(source, 4.5),
   '28edda87c085ccdc9ef8874326aae2162df79514c4f48873090379e4e029552c'
+);
+await measure(
+  'up',
+  () => scaleImageRaster(source, 1.25),
+  '79c82f167abdfa131d5708e504530a93eb245c4d077664a0074b64bb73cc23eb'
+);
+await measure(
+  'down',
+  () => scaleImageRaster(source, 0.43),
+  '8a6e3010fe75710824430453990c4d167e0a00e247d0a89d07b9013ea059f6be'
 );

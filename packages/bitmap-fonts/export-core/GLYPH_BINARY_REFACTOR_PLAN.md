@@ -437,13 +437,13 @@ Compare release builds against 75b67c2 with automatic vectorization enabled. Kee
 - [x] Vectorize fractional preview sampling.
 - [x] Vectorize preview blending and tinting.
 - [x] Vectorize shadow convolution.
-- [ ] Vectorize bicubic image scaling.
+- [x] Vectorize bicubic image scaling.
 - [ ] Vectorize gradient and mask generation.
 - [ ] Optimize atlas composition and copying.
 
 ## Resume here
 
-Next, vectorize bicubic image scaling.
+Next, vectorize gradient and mask generation.
 
 `9f633b8` implements preview rasterization. `428b93d` retains immutable MATL and straight RGBA pages in WASM and reuses request/output storage. PRV1 has a 48-byte header with magic, level, width and height (u32), scale, left, top and vertical shift (f64). Each ordered item contains a Unicode scalar (u32) and x and y (f64). Numbers are little endian. The renderer clips quads, applies ordered tints and source-over blending, and filters premultiplied colors before returning straight RGBA. Limits include 512 MiB of retained source bytes, 16,777,216 frame pixels and 32,767 pixels per axis. Check memory when several workers retain large assets.
 
@@ -468,6 +468,8 @@ Test Project 4 uses MBFP and glyph cache v3. The external project revisions are 
 - `encode_atlas_png_packed` takes packed RGBA dimensions and bytes and returns a PNG. Runtime MBF1 bytes and the MBFP container version are unchanged.
 
 ### Verification log
+
+- 2026-12-24 — 12.4 — Reuse horizontal cubic terms and accumulate RG and BA in f64 pairs. Paired medians on the same 257 × 191 image were 19.05 → 13.72 ms at 1.25× and 9.15 → 5.72 ms at 0.43×. Both reference hashes matched. These measurements include the cache improvement.
 
 - 2026-12-24 — 12.3 — Accumulate contiguous spans in both Gaussian passes while retaining input order. profilePixels.mts on a 257 × 191 mask with blur 4.5 measured 5.30 → 2.65 ms with identical packed bytes.
 
