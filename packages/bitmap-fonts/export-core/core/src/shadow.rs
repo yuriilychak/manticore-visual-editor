@@ -28,6 +28,18 @@ fn add_scaled(dst: &mut [f32], src: &[f32], scale: f32) {
 /// Blur the source alpha with a separable Gaussian kernel. The output has
 /// ceil(3 * blur) transparent pixels of padding on each side.
 pub fn blur_rgba(pixels: &[u8], width: usize, height: usize, blur: f32) -> Option<Vec<u8>> {
+    let (w, h) = blur_dimensions(pixels, width, height, blur)?;
+    let mut output = vec![0; w * h * 4];
+    blur_into(pixels, width, height, blur, &mut output)?;
+    Some(output)
+}
+
+fn blur_dimensions(
+    pixels: &[u8],
+    width: usize,
+    height: usize,
+    blur: f32,
+) -> Option<(usize, usize)> {
     if width == 0
         || height == 0
         || width > 4096
@@ -44,55 +56,75 @@ pub fn blur_rgba(pixels: &[u8], width: usize, height: usize, blur: f32) -> Optio
     if output_width > 4096 || output_height > 4096 {
         return None;
     }
-    let mut output = vec![0u8; output_width.checked_mul(output_height)?.checked_mul(4)?];
-    if blur == 0.0 {
-        for y in 0..height {
-            for x in 0..width {
-                output[((y + padding) * output_width + x + padding) * 4 + 3] =
-                    pixels[(y * width + x) * 4 + 3];
-            }
-        }
-        return Some(output);
-    }
+    Some((output_width, output_height))
+}
 
+pub fn blur_into(
+    pixels: &[u8],
+    width: usize,
+    height: usize,
+    blur: f32,
+    output: &mut [u8],
+) -> Option<()> {
+    let (output_width, output_height) = blur_dimensions(pixels, width, height, blur)?;
+    if output.len() != output_width * output_height * 4 {
+        return None;
+    }
+    if blur == 0. {
+        for (dst, src) in output.chunks_exact_mut(4).zip(pixels.chunks_exact(4)) {
+            dst.copy_from_slice(&[0, 0, 0, src[3]]);
+        }
+        return Some(());
+    }
+    let padding = (output_width - width) / 2;
     let weights: Vec<f32> = (0..=padding)
         .map(|distance| (-(distance as f32).powi(2) / (2.0 * blur * blur)).exp())
         .collect();
     let total = weights[0] + 2.0 * weights[1..].iter().sum::<f32>();
     let weights: Vec<f32> = weights.into_iter().map(|weight| weight / total).collect();
     let kernel: Vec<_> = weights[1..].iter().rev().chain(&weights).copied().collect();
-    let mut horizontal = vec![0.0f32; output_width * height];
-    for (row, source) in horizontal
-        .chunks_exact_mut(output_width)
-        .zip(pixels.chunks_exact(width * 4))
-    {
-        for (x, pixel) in source.chunks_exact(4).enumerate() {
-            if pixel[3] != 0 {
-                add_scaled(&mut row[x..x + kernel.len()], &kernel, pixel[3] as f32);
+    // A source row contributes only to [y, y + kernel.len()). Once y
+    // has been added, output row y is complete and its slot can be reused.
+    let mut horizontal = vec![0f32; output_width];
+    let mut pending = vec![0f32; output_width * kernel.len()];
+    let mut sources = pixels.chunks_exact(width * 4);
+    for (y, dest) in output.chunks_exact_mut(output_width * 4).enumerate() {
+        let first = (y % kernel.len()) * output_width;
+        if let Some(source) = sources.next() {
+            horizontal.fill(0.);
+            let mut visible = false;
+            for (x, pixel) in source.chunks_exact(4).enumerate() {
+                if pixel[3] != 0 {
+                    visible = true;
+                    add_scaled(
+                        &mut horizontal[x..x + kernel.len()],
+                        &kernel,
+                        pixel[3] as f32,
+                    );
+                }
+            }
+            if visible {
+                let (before, after) = pending.split_at_mut(first);
+                for (target, &weight) in after
+                    .chunks_exact_mut(output_width)
+                    .chain(before.chunks_exact_mut(output_width))
+                    .zip(&kernel)
+                {
+                    add_scaled(target, &horizontal, weight);
+                }
             }
         }
-    }
-    let mut blurred = vec![0.0f32; output_width * output_height];
-    for (y, row) in horizontal.chunks_exact(output_width).enumerate() {
-        if row.iter().all(|&alpha| alpha == 0.) {
-            continue;
+        let row = &mut pending[first..first + output_width];
+        for (pixel, &alpha) in dest.chunks_exact_mut(4).zip(row.iter()) {
+            pixel.copy_from_slice(&[0, 0, 0, alpha.round() as u8]);
         }
-        for (target, &weight) in blurred[y * output_width..]
-            .chunks_exact_mut(output_width)
-            .zip(&kernel)
-        {
-            add_scaled(target, row, weight);
-        }
+        row.fill(0.);
     }
-    for (index, alpha) in blurred.into_iter().enumerate() {
-        output[index * 4 + 3] = alpha.round().min(255.0) as u8;
-    }
-    Some(output)
+    Some(())
 }
 
 /// Composite atlases store untinted white masks for runtime tinting.
-pub fn blur_white_rgba(pixels: &[u8], width: usize, height: usize, blur: f32) -> Option<Vec<u8>> {
-    let mut output = blur_rgba(pixels, width, height, blur)?;
+pub fn whiten(output: &mut [u8]) {
     #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
     let tail = {
         use crate::simd::{load, store, white_mask};
@@ -107,13 +139,12 @@ pub fn blur_white_rgba(pixels: &[u8], width: usize, height: usize, blur: f32) ->
         tail
     };
     #[cfg(not(all(target_arch = "wasm32", target_feature = "simd128")))]
-    let tail = &mut output;
+    let tail = output;
     for pixel in tail.chunks_exact_mut(4) {
         if pixel[3] > 0 {
             pixel[..3].fill(255);
         }
     }
-    Some(output)
 }
 
 /// Blurs the inverse alpha outside a glyph, offsets it, then clips it to the glyph.
@@ -257,7 +288,7 @@ pub(crate) fn blend_inner_shadow(output: &mut [u8], mask: &[u8], color: [u8; 4])
 
 #[cfg(test)]
 mod tests {
-    use super::{apply_inner_shadow_rgba, blur_rgba, blur_white_rgba, inner_shadow_rgba};
+    use super::{apply_inner_shadow_rgba, blur_rgba, inner_shadow_rgba};
 
     #[test]
     fn fractional_mask_sampling_clamps_at_edges() {
@@ -274,6 +305,20 @@ mod tests {
             blur_rgba(&[50, 60, 70, 128], 1, 1, 0.0),
             Some(vec![0, 0, 0, 128])
         );
+    }
+
+    #[test]
+    fn rolling_rows_clear_before_reuse_and_flush_last_pixel() {
+        let mut input = vec![0; 16 * 4];
+        input[3] = 255;
+        input[63] = 255;
+        let spot = blur_rgba(&input[..4], 1, 1, 1.).unwrap();
+        let mut output = vec![77; 22 * 7 * 4];
+        super::blur_into(&input, 1, 16, 1., &mut output).unwrap();
+        assert_eq!(&output[..spot.len()], spot);
+        assert!(output[spot.len()..15 * 7 * 4].iter().all(|&v| v == 0));
+        assert_eq!(&output[15 * 7 * 4..], spot);
+        assert!(super::blur_into(&input, 1, 16, 1., &mut output[1..]).is_none());
     }
 
     #[test]
@@ -303,7 +348,8 @@ mod tests {
 
     #[test]
     fn composite_blur_is_white_and_preserves_alpha() {
-        let output = blur_white_rgba(&[10, 20, 30, 128], 1, 1, 0.0).unwrap();
+        let mut output = blur_rgba(&[10, 20, 30, 128], 1, 1, 0.0).unwrap();
+        super::whiten(&mut output);
         assert_eq!(output, [255, 255, 255, 128]);
     }
 

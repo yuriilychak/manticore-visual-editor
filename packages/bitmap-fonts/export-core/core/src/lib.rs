@@ -16,9 +16,9 @@ mod runtime_binary;
 mod runtime_kerning;
 mod runtime_metrics;
 mod shadow;
-mod source_kerning;
 #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
 mod simd;
+mod source_kerning;
 mod vector_outline;
 
 use glyph_binary::{
@@ -29,7 +29,6 @@ use glyph_binary::{
 };
 use gradient::gradient_rgba;
 use outline::outline_rgba;
-use shadow::blur_rgba;
 
 struct Source<'a> {
     pixels: &'a [u8],
@@ -1576,7 +1575,7 @@ pub unsafe extern "C" fn outline_rgba_packed(
 
 /// Blurs source alpha into a caller-owned, padded RGBA buffer.
 /// # Safety
-/// `input_pointer` addresses `input_length` bytes and `output_pointer` addresses `output_length` bytes.
+/// Input and output pointers address their declared lengths and do not overlap.
 #[no_mangle]
 pub unsafe extern "C" fn blur_rgba_packed(
     input_pointer: *const u8,
@@ -1591,13 +1590,10 @@ pub unsafe extern "C" fn blur_rgba_packed(
         return 2;
     }
     let input = std::slice::from_raw_parts(input_pointer, input_length);
-    let Some(shadow) = blur_rgba(input, width, height, blur) else {
-        return 2;
-    };
-    if shadow.len() != output_length {
+    let output = std::slice::from_raw_parts_mut(output_pointer, output_length);
+    if shadow::blur_into(input, width, height, blur, output).is_none() {
         return 2;
     }
-    std::slice::from_raw_parts_mut(output_pointer, output_length).copy_from_slice(&shadow);
     0
 }
 
@@ -1618,13 +1614,11 @@ pub unsafe extern "C" fn blur_composite_mask_packed(
         return 2;
     }
     let input = std::slice::from_raw_parts(input_pointer, input_length);
-    let Some(mask) = shadow::blur_white_rgba(input, width, height, blur) else {
-        return 2;
-    };
-    if mask.len() != output_length {
+    let output = std::slice::from_raw_parts_mut(output_pointer, output_length);
+    if shadow::blur_into(input, width, height, blur, output).is_none() {
         return 2;
     }
-    std::slice::from_raw_parts_mut(output_pointer, output_length).copy_from_slice(&mask);
+    shadow::whiten(output);
     0
 }
 

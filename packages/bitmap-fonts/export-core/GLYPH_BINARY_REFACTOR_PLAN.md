@@ -458,9 +458,17 @@ Each modal worker keeps the registered source bytes alongside its parsed font. E
 
 A successful empty scan is cached. Unsupported input returns null and runs the serial fontkit extractor for those rows in the same worker. Examples include mixed legacy and OpenType positioning, multiple legacy subtables, Apple layout tables, interpolated variation coordinates, spacing soft hyphens and some contextual scripts. This protects known differences between shapers. Test new font families with the parity script before broadening coverage. The release module grew from about 683 KiB to 1.38 MiB. Workers still share one compiled module.
 
+## 14. WASM memory
+
+Keep the worker pool, scheduling and SIMD paths. Compare fresh release instances against 98e0665 and check complete output hashes. Linear memory is the allocated WASM address space, including reusable heap space. It excludes JavaScript buffers and browser resources.
+
+- [x] Stream shadow convolution and write directly into caller buffers.
+- [ ] Compose baked crops directly from borrowed glyph pixels.
+- [ ] Write composite pages into the final output allocation.
+
 ## Resume here
 
-Steps 7–13 are complete. Source kerning now uses Rust in the editor with a compatibility fallback. The saved formats are unchanged.
+Next, remove temporary baked atlas crops.
 
 `9f633b8` implements preview rasterization. `428b93d` retains immutable MATL and straight RGBA pages in WASM and reuses request/output storage. PRV1 has a 48-byte header with magic, level, width and height (u32), scale, left, top and vertical shift (f64). Each ordered item contains a Unicode scalar (u32) and x and y (f64). Numbers are little endian. The renderer clips quads, applies ordered tints and source-over blending, and filters premultiplied colors before returning straight RGBA. Limits include 512 MiB of retained source bytes, 16,777,216 frame pixels and 32,767 pixels per axis. Check memory when several workers retain large assets.
 
@@ -485,6 +493,8 @@ Test Project 4 uses MBFP and glyph cache v3. The external project revisions are 
 - `encode_atlas_png_packed` takes packed RGBA dimensions and bytes and returns a PNG. Runtime MBF1 bytes and the MBFP container version are unchanged.
 
 ### Verification log
+
+- 2026-12-24 — 14.1 — Stream Gaussian convolution through one horizontal row and a ring of pending vertical rows, then write RGBA directly to the caller. On the 1024-square blur fixture, WASM linear memory fell from 22.19 to 9.69 MiB and warm median time from 43.34 to 31.55 ms. Existing pixel hashes and the large reference matched. Eight focused shadow tests passed, including row reuse and the final flush. Run node --import tsx packages/bitmap-fonts/export-core/scripts/profileMemory.mts with an optional release WASM path.
 
 - 2026-12-24 — 13.2 — The four-worker Electron profile matched 1,608 Ubuntu Sans pairs, with 270.5 ms cold and 0.10 ms cached versus a previous 678 ms cold run. Local timings include scheduling and vary with load. All three distinct Test Project 4 sources matched fontkit for 95 ASCII characters in Rust, including 3,329 Saltblackcombat pairs, 35 SchwarzWald pairs and zero ArcadeClassic pairs. Rebuilt and restored exports for 00267 and 00270 matched across all eight files. Desktop typecheck, 10 focused Jest tests, targeted desktop lint, formatting, Electron smoke, runtime parity and live export passed.
 
