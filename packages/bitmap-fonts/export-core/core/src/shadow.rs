@@ -176,6 +176,11 @@ pub fn apply_inner_shadow_rgba(
 ) -> Option<Vec<u8>> {
     let mask = inner_shadow_rgba(pixels, width, height, blur, offset_x, offset_y)?;
     let mut output = pixels.to_vec();
+    blend_inner_shadow(&mut output, &mask, color);
+    Some(output)
+}
+
+pub(crate) fn blend_inner_shadow(output: &mut [u8], mask: &[u8], color: [u8; 4]) {
     for (back, front) in output.chunks_exact_mut(4).zip(mask.chunks_exact(4)) {
         let front_alpha = front[3] as f64 * color[3] as f64 / (255.0 * 255.0);
         if front_alpha == 0.0 {
@@ -193,7 +198,6 @@ pub fn apply_inner_shadow_rgba(
         }
         back[3] = (alpha * 255.0).round().clamp(0.0, 255.0) as u8;
     }
-    Some(output)
 }
 
 #[cfg(test)]

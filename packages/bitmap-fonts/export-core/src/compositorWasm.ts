@@ -1272,7 +1272,7 @@ export async function setGlyphShadow(
 export async function setGlyphInnerShadow(
   binary: Uint8Array,
   glyphId: number,
-  shadow: { blur: number; offsetX: number; offsetY: number; color: Uint8Array } | null
+  shadow: { blur: number; offsetX: number; offsetY: number; color: Uint8Array; composed?: boolean } | null
 ): Promise<Uint8Array> {
   if (
     !Number.isInteger(glyphId) ||
@@ -1304,7 +1304,7 @@ export async function setGlyphInnerShadow(
     view.setFloat32(32, shadow.offsetX, true);
     view.setFloat32(36, shadow.offsetY, true);
     batch.set(shadow.color, 40);
-    view.setUint32(44, 1, true);
+    view.setUint32(44, shadow.composed ? 2 : 1, true);
   }
   const changed = await applyGlyphChanges([binary], batch);
   if (changed.length !== 1 || changed[0].glyphId !== glyphId || !changed[0].binary)

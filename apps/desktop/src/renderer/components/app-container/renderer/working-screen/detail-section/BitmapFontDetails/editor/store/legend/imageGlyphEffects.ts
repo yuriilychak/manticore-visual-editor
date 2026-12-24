@@ -121,32 +121,6 @@ function imageFillSettings(fill: StyleData['fill'], pattern?: ImageBitmap | null
 export async function renderImageGlyphEffects(raw: CanvasSource, flags: number, style: StyleData, scale = 1, patterns?: { fill: ImageBitmap | null; stroke: ImageBitmap | null }): Promise<{ canvas: CanvasSource; padding: number; binary?: Uint8Array }> {
   const image = await scaleImageBicubic(raw, scale)
   if (flags === 0) return { canvas: image, padding: 0 }
-  if (flags === IMAGE_INNER_SHADOW && image.width > 0 && image.height > 0 &&
-      image.width <= 4096 && image.height <= 4096) {
-    const source = image.getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null
-    if (source) {
-      const pixels = new Uint8Array(source.getImageData(0, 0, image.width, image.height).data)
-      const color = packTint(style.innerShadow.color)
-      const effected = await createGlyphFromSettings({
-        glyphId: 0,
-        basic: packGlyphPixels({ pixels, width: image.width, height: image.height }),
-        innerShadow: {
-          blur: style.innerShadow.blur,
-          offsetX: style.innerShadow.offsetX,
-          offsetY: style.innerShadow.offsetY,
-          color: new Uint8Array([color >>> 24, (color >>> 16) & 255, (color >>> 8) & 255, color & 255]),
-        }
-      })
-      const baked = unpackGlyphPixels((await getBakedGlyphPreview(effected)).pixels)
-      const result = createImageCanvas(baked.width, baked.height)
-      const context = result.getContext('2d')
-      if (!context) throw new Error('Could not create an inner shadow preview canvas')
-      const data = context.createImageData(baked.width, baked.height)
-      data.data.set(baked.pixels)
-      context.putImageData(data, 0, 0)
-      return { canvas: result, padding: 0, binary: effected }
-    }
-  }
   const strokeWidth = flags & IMAGE_STROKE ? Math.max(0, style.stroke.width) : 0
   const shadow = flags & IMAGE_SHADOW ? style.shadow : null
   const padding = Math.ceil(Math.max(strokeWidth, shadow ? Math.fround(Math.fround(Math.max(0, shadow.blur)) * 3) + Math.max(Math.abs(shadow.offsetX), Math.abs(shadow.offsetY)) : 0))
@@ -155,7 +129,10 @@ export async function renderImageGlyphEffects(raw: CanvasSource, flags: number, 
     Number.isFinite(shadow.offsetY) && Math.abs(shadow.offsetY) <= 2048
   const binaryOutline = flags & IMAGE_STROKE && style.stroke.type === 0 &&
     Number.isFinite(strokeWidth) && strokeWidth > 0 && strokeWidth <= 1024
-  const binaryEffects = flags === (flags & (IMAGE_FILL | IMAGE_SHADOW | IMAGE_STROKE)) &&
+  const inner = flags & IMAGE_INNER_SHADOW ? style.innerShadow : null
+  const fractionalShadow = shadow && (!Number.isInteger(shadow.offsetX) || !Number.isInteger(shadow.offsetY))
+  const binaryEffects = flags === (flags & (IMAGE_FILL | IMAGE_SHADOW | IMAGE_STROKE | IMAGE_INNER_SHADOW)) &&
+    !(inner && fractionalShadow) &&
     (!(flags & IMAGE_SHADOW) || binaryShadow) && (!(flags & IMAGE_STROKE) || binaryOutline)
   const effectPadding = Math.max(binaryShadow ? Math.ceil(Math.fround(Math.fround(shadow.blur) * 3)) : 0,
     binaryOutline ? Math.ceil(strokeWidth) : 0)
@@ -163,32 +140,31 @@ export async function renderImageGlyphEffects(raw: CanvasSource, flags: number, 
       image.width > 0 && image.height > 0 &&
       image.width + effectPadding * 2 <= 4096 && image.height + effectPadding * 2 <= 4096 &&
       image.width + padding * 2 <= 4096 && image.height + padding * 2 <= 4096) {
-    let fill: ReturnType<typeof imageFillSettings> = null
-    let shadowColor: number | null = null
-    let outlineColor: number | null = null
+    let settings: Partial<GlyphBuildSettings> | null = null
     try {
-      fill = flags & IMAGE_FILL ? imageFillSettings(style.fill, patterns?.fill) : {}
-      if (binaryShadow) shadowColor = packTint(shadow.color)
-      if (binaryOutline) outlineColor = packTint(style.stroke.color)
+      const fill = flags & IMAGE_FILL ? imageFillSettings(style.fill, patterns?.fill) : {}
+      if (fill) settings = {
+        ...fill,
+        outline: binaryOutline ? { width: strokeWidth, color: tintBytes(style.stroke.color) } : undefined,
+        shadow: shadow ? {
+          blur: shadow.blur, offsetX: shadow.offsetX, offsetY: shadow.offsetY, color: tintBytes(shadow.color),
+          baseOnly: Boolean(binaryOutline || flags & IMAGE_FILL)
+        } : undefined,
+        innerShadow: inner ? {
+          blur: inner.blur, offsetX: inner.offsetX, offsetY: inner.offsetY, color: tintBytes(inner.color),
+          ...(flags !== IMAGE_INNER_SHADOW ? { composed: true } : {})
+        } : undefined
+      }
     } catch { /* Keep the canvas path for unsupported CSS colors. */ }
     const source = image.getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null
-    if (fill && source && (!(flags & IMAGE_SHADOW) || shadowColor !== null) && (!(flags & IMAGE_STROKE) || outlineColor !== null)) {
+    if (settings && source) {
       const pixels = new Uint8Array(source.getImageData(0, 0, image.width, image.height).data)
-      const colorBytes = (color: number): Uint8Array => new Uint8Array([color >>> 24, (color >>> 16) & 255, (color >>> 8) & 255, color & 255])
-      const shadowEffect = binaryShadow && shadowColor !== null
-        ? { blur: shadow.blur, offsetX: shadow.offsetX, offsetY: shadow.offsetY, color: colorBytes(shadowColor) }
-        : null
-      const outlineEffect = binaryOutline && outlineColor !== null
-        ? { width: strokeWidth, color: colorBytes(outlineColor) }
-        : null
       const effected = await createGlyphFromSettings({
         glyphId: 0,
         basic: packGlyphPixels({ pixels, width: image.width, height: image.height }),
-        ...fill,
-        outline: outlineEffect ?? undefined,
-        shadow: shadowEffect ? { ...shadowEffect, baseOnly: Boolean(outlineEffect || flags & IMAGE_FILL) } : undefined
+        ...settings
       })
-      if (shadowEffect && (!Number.isInteger(shadowEffect.offsetX) || !Number.isInteger(shadowEffect.offsetY))) {
+      if (fractionalShadow) {
         const canvas = await drawGlyphPreviewLayers(effected, image.width + padding * 2, image.height + padding * 2, padding)
         return { canvas, padding, binary: effected }
       }

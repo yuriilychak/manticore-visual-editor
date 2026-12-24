@@ -4,7 +4,7 @@ use crate::glyph_binary::set_outline_glyph;
 use crate::glyph_binary::{create_basic_glyph, validate_pattern, validate_raster};
 use crate::glyph_effects::{
     build_glyph_level, parse_gradient_command, set_gradient_glyph, set_image_gradient_glyph,
-    set_inner_shadow_glyph, set_pattern_fill_glyph, set_shadow_glyph, GradientSettings,
+    set_inner_shadow_payload, set_pattern_fill_glyph, set_shadow_glyph, GradientSettings,
     ShadowSettings,
 };
 
@@ -126,20 +126,7 @@ pub fn build_glyph(request: &[u8]) -> Result<Vec<u8>, &'static str> {
                     set_gradient_glyph(&binary, Some(gradient))?
                 }
             }
-            INNER_SHADOW => {
-                if payload.len() != 16 {
-                    return Err("invalid glyph build inner shadow length");
-                }
-                set_inner_shadow_glyph(
-                    &binary,
-                    Some((
-                        f32::from_le_bytes(payload[..4].try_into().unwrap()),
-                        f32::from_le_bytes(payload[4..8].try_into().unwrap()),
-                        f32::from_le_bytes(payload[8..12].try_into().unwrap()),
-                        payload[12..16].try_into().unwrap(),
-                    )),
-                )?
-            }
+            INNER_SHADOW => set_inner_shadow_payload(&binary, Some(payload))?,
             PATTERN => {
                 validate_pattern(payload)?;
                 set_pattern_fill_glyph(&binary, Some(payload))?

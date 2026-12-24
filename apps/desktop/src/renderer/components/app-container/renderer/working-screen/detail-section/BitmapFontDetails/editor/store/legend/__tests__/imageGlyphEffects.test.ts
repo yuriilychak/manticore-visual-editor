@@ -23,54 +23,60 @@ jest.mock('@snowb/export-core/compositor-wasm', () => ({
 jest.mock('@snowb/export-core/glyph-build-request', () => ({ createGlyphFromSettings: jest.fn() }));
 jest.mock('../../../utils/patternRaster', () => ({ patternSettings: jest.fn(), renderPatternMask: jest.fn() }));
 
-test.each([IMAGE_FILL, IMAGE_FILL | IMAGE_STROKE | IMAGE_SHADOW])(
-  'image pattern overlay retains the colored basic raster and pattern source for flags %i',
-  async (flags) => {
-    const putImageData = jest.fn();
-    const basic = new Uint8ClampedArray([0, 0, 255, 128]);
-    class FakeCanvas {
-      readonly width = 1;
-      readonly height = 1;
-      getContext() {
-        return {
-          getImageData: () => ({ data: basic }),
-          createImageData: () => ({ data: new Uint8ClampedArray(4) }),
-          putImageData
-        };
-      }
+test.each([
+  IMAGE_FILL,
+  IMAGE_FILL | IMAGE_STROKE | IMAGE_SHADOW,
+  IMAGE_FILL | IMAGE_STROKE | IMAGE_SHADOW | IMAGE_INNER_SHADOW
+])('image pattern overlay retains the colored basic raster and pattern source for flags %i', async (flags) => {
+  const putImageData = jest.fn();
+  const basic = new Uint8ClampedArray([0, 0, 255, 128]);
+  class FakeCanvas {
+    readonly width = 1;
+    readonly height = 1;
+    getContext() {
+      return {
+        getImageData: () => ({ data: basic }),
+        createImageData: () => ({ data: new Uint8ClampedArray(4) }),
+        putImageData
+      };
     }
-    Object.defineProperty(globalThis, 'OffscreenCanvas', { configurable: true, value: FakeCanvas });
-    const pattern = {} as ImageBitmap;
-    const tile = packGlyphPixels({ width: 1, height: 1, pixels: new Uint8Array([255, 0, 0, 128]) });
-    const binary = new Uint8Array([2]);
-    jest.mocked(patternSettings).mockReturnValue({ scale: 1.5, repetition: 1, raster: tile });
-    jest.mocked(createGlyphFromSettings).mockResolvedValue(binary);
-    jest.mocked(getBakedGlyphPreview).mockResolvedValue({ xOffset: 0, yOffset: 0, pixels: tile });
-    const style = {
-      fill: { type: 2, patternTexture: { scale: 1.5, repetition: 'repeat-x' } },
-      stroke: { type: 0, width: 1, color: '#ff0000' },
-      shadow: { blur: 0, offsetX: 1, offsetY: 0, color: '#000' }
-    } as StyleData;
-    const result = await renderImageGlyphEffects(new FakeCanvas() as unknown as OffscreenCanvas, flags, style, 1, {
-      fill: pattern,
-      stroke: null
-    });
-    expect(patternSettings).toHaveBeenCalledWith(pattern, 1.5, 'repeat-x');
-    expect(createGlyphFromSettings).toHaveBeenCalledWith({
-      glyphId: 0,
-      basic: packGlyphPixels({ width: 1, height: 1, pixels: new Uint8Array(basic) }),
-      pattern: { scale: 1.5, repetition: 1, raster: tile, imageOverlay: true },
-      outline: flags & IMAGE_STROKE ? { width: 1, color: new Uint8Array([255, 0, 0, 255]) } : undefined,
-      shadow:
-        flags & IMAGE_SHADOW
-          ? { blur: 0, offsetX: 1, offsetY: 0, baseOnly: true, color: new Uint8Array([0, 0, 0, 255]) }
-          : undefined
-    });
-    expect(result.binary).toBe(binary);
-    expect(renderPatternMask).not.toHaveBeenCalled();
-    expect(putImageData).toHaveBeenCalledTimes(1);
   }
-);
+  Object.defineProperty(globalThis, 'OffscreenCanvas', { configurable: true, value: FakeCanvas });
+  const pattern = {} as ImageBitmap;
+  const tile = packGlyphPixels({ width: 1, height: 1, pixels: new Uint8Array([255, 0, 0, 128]) });
+  const binary = new Uint8Array([2]);
+  jest.mocked(patternSettings).mockReturnValue({ scale: 1.5, repetition: 1, raster: tile });
+  jest.mocked(createGlyphFromSettings).mockResolvedValue(binary);
+  jest.mocked(getBakedGlyphPreview).mockResolvedValue({ xOffset: 0, yOffset: 0, pixels: tile });
+  const style = {
+    innerShadow: { blur: 1, offsetX: 0.5, offsetY: 0, color: '#000' },
+    fill: { type: 2, patternTexture: { scale: 1.5, repetition: 'repeat-x' } },
+    stroke: { type: 0, width: 1, color: '#ff0000' },
+    shadow: { blur: 0, offsetX: 1, offsetY: 0, color: '#000' }
+  } as StyleData;
+  const result = await renderImageGlyphEffects(new FakeCanvas() as unknown as OffscreenCanvas, flags, style, 1, {
+    fill: pattern,
+    stroke: null
+  });
+  expect(patternSettings).toHaveBeenCalledWith(pattern, 1.5, 'repeat-x');
+  expect(createGlyphFromSettings).toHaveBeenCalledWith({
+    glyphId: 0,
+    basic: packGlyphPixels({ width: 1, height: 1, pixels: new Uint8Array(basic) }),
+    innerShadow:
+      flags & IMAGE_INNER_SHADOW
+        ? { blur: 1, offsetX: 0.5, offsetY: 0, color: new Uint8Array([0, 0, 0, 255]), composed: true }
+        : undefined,
+    pattern: { scale: 1.5, repetition: 1, raster: tile, imageOverlay: true },
+    outline: flags & IMAGE_STROKE ? { width: 1, color: new Uint8Array([255, 0, 0, 255]) } : undefined,
+    shadow:
+      flags & IMAGE_SHADOW
+        ? { blur: 0, offsetX: 1, offsetY: 0, baseOnly: true, color: new Uint8Array([0, 0, 0, 255]) }
+        : undefined
+  });
+  expect(result.binary).toBe(binary);
+  expect(renderPatternMask).not.toHaveBeenCalled();
+  expect(putImageData).toHaveBeenCalledTimes(1);
+});
 
 test('image inner shadow stores settings in a binary and displays its baked preview', async () => {
   const putImageData = jest.fn();
@@ -384,25 +390,23 @@ test.each([false, true])('fractional shadow retains float positions with fill %s
   Object.defineProperty(globalThis, 'OffscreenCanvas', { configurable: true, value: FakeCanvas });
   jest.mocked(createGlyphFromSettings).mockResolvedValue(new Uint8Array([2]));
   const packed = packGlyphPixels({ width: 1, height: 1, pixels: new Uint8Array(pixels) });
-  jest
-    .mocked(getCompositeGlyphDrawLayers)
-    .mockResolvedValue([
-      { kind: 'shadow', xOffset: 0.5, yOffset: 0, tint: 0x091e50c8, intrinsicColor: false, index: 0, pixels: packed },
-      { kind: 'basic', xOffset: 0, yOffset: 0, tint: 0, intrinsicColor: true, index: 0, pixels: packed },
-      ...(withFill
-        ? [
-            {
-              kind: 'pattern' as const,
-              xOffset: 0,
-              yOffset: 0,
-              tint: 0,
-              intrinsicColor: true,
-              index: 0,
-              pixels: packed
-            }
-          ]
-        : [])
-    ]);
+  jest.mocked(getCompositeGlyphDrawLayers).mockResolvedValue([
+    { kind: 'shadow', xOffset: 0.5, yOffset: 0, tint: 0x091e50c8, intrinsicColor: false, index: 0, pixels: packed },
+    { kind: 'basic', xOffset: 0, yOffset: 0, tint: 0, intrinsicColor: true, index: 0, pixels: packed },
+    ...(withFill
+      ? [
+          {
+            kind: 'pattern' as const,
+            xOffset: 0,
+            yOffset: 0,
+            tint: 0,
+            intrinsicColor: true,
+            index: 0,
+            pixels: packed
+          }
+        ]
+      : [])
+  ]);
   const pattern = { scale: 1, repetition: 0 as const, raster: packed };
   jest.mocked(patternSettings).mockReturnValue(pattern);
   const style = {

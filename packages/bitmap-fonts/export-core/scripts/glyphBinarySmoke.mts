@@ -1454,6 +1454,26 @@ for (let i = 0; i < expectedPattern.length; i += 4) {
   for (let c = i; c < i + 3; c++)
     assert.ok(Math.abs(expectedPattern[c] * expectedPattern[i + 3] - actual[c] * actual[i + 3]) <= 2 * 255);
 }
+const composedInnerSettings = {
+  blur: 1, offsetX: -0.5, offsetY: 1, color: new Uint8Array([10, 20, 30, 180]), composed: true
+};
+const composedInner = await setGlyphInnerShadow(patternedCombined, 73, composedInnerSettings);
+assert.deepEqual(composedInner, await createGlyphFromSettings({
+  glyphId: 73,
+  basic: imageRaster,
+  outline: { width: 1, color: new Uint8Array([200, 10, 20, 255]) },
+  shadow: { blur: 1, offsetX: 1, offsetY: 1, color: new Uint8Array([9, 30, 80, 200]), baseOnly: true },
+  pattern: { scale: 1, repetition: 0, raster: patternRaster, imageOverlay: true },
+  innerShadow: composedInnerSettings
+}));
+const composedMask = await getCompositeGlyphInnerShadowDescriptor(composedInner, 0);
+assert.equal(composedMask.xOffset, combinedPatternPreview.xOffset);
+assert.equal(composedMask.yOffset, combinedPatternPreview.yOffset);
+assert.deepEqual(composedMask.pixels, await innerShadowGlyphPixels(combinedPatternPreview.pixels, 1, -0.5, 1));
+assert.deepEqual((await getBakedGlyphPreview(composedInner)).pixels,
+  await applyInnerShadowGlyphPixels(combinedPatternPreview.pixels, 1, -0.5, 1, 0x0a141eb4));
+assert.deepEqual(await setGlyphInnerShadow(composedInner, 73, null), patternedCombined);
+assert.equal((await getCompositeGlyphDrawLayers(composedInner, 0)).at(-1)?.kind, 'innerShadow');
 const fractionalPattern = await createGlyphFromSettings({
   glyphId: 73,
   basic: imageRaster,

@@ -6,7 +6,7 @@ use crate::glyph_binary::{
 use crate::glyph_effects::{
     parse_gradient_command, replace_basic_raster, set_gradient_glyph,
     set_image_gradient_effects_glyph, set_image_gradient_glyph, set_image_outline_shadow_glyph,
-    set_image_outline_shadow_gradient_glyph, set_inner_shadow_glyph, set_mip_image_effects_glyph,
+    set_image_outline_shadow_gradient_glyph, set_inner_shadow_payload, set_mip_image_effects_glyph,
     set_pattern_fill_glyph, set_shadow_glyph, GradientSettings, ShadowSettings,
 };
 use std::collections::BTreeMap;
@@ -276,21 +276,11 @@ fn validate(changes: &[GlyphChange<'_>]) -> Result<(), &'static str> {
                 if change.payload.len() != 20 {
                     return Err("invalid inner shadow command length");
                 }
-                let enabled = u32::from_le_bytes(change.payload[16..20].try_into().unwrap());
-                let blur = f32::from_le_bytes(change.payload[..4].try_into().unwrap());
-                let offset_x = f32::from_le_bytes(change.payload[4..8].try_into().unwrap());
-                let offset_y = f32::from_le_bytes(change.payload[8..12].try_into().unwrap());
-                if enabled > 1
-                    || !blur.is_finite()
-                    || !(0.0..=1024.0).contains(&blur)
-                    || !offset_x.is_finite()
-                    || !(-2048.0..=2048.0).contains(&offset_x)
-                    || !offset_y.is_finite()
-                    || !(-2048.0..=2048.0).contains(&offset_y)
-                    || (enabled == 0 && change.payload[..16] != [0; 16])
-                {
+                let mode = u32::from_le_bytes(change.payload[16..20].try_into().unwrap());
+                if mode > 2 || (mode == 0 && change.payload[..16] != [0; 16]) {
                     return Err("invalid inner shadow command settings");
                 }
+                crate::glyph_binary::validate_inner_shadow(&change.payload[..16])?;
             }
             SET_PATTERN_FILL => {
                 if change.payload.len() < 4 {
@@ -558,16 +548,15 @@ pub fn apply_change_request(request: &[u8]) -> Result<Vec<u8>, &'static str> {
                 let existing = existing
                     .get(&change.glyph_id)
                     .ok_or("cannot effect absent glyph")?;
-                let enabled = u32::from_le_bytes(change.payload[16..20].try_into().unwrap()) != 0;
-                let settings = enabled.then(|| {
-                    (
-                        f32::from_le_bytes(change.payload[..4].try_into().unwrap()),
-                        f32::from_le_bytes(change.payload[4..8].try_into().unwrap()),
-                        f32::from_le_bytes(change.payload[8..12].try_into().unwrap()),
-                        change.payload[12..16].try_into().unwrap(),
-                    )
-                });
-                Some(set_inner_shadow_glyph(existing, settings)?)
+                let mode = u32::from_le_bytes(change.payload[16..20].try_into().unwrap());
+                let mut payload = change.payload[..16].to_vec();
+                if mode == 2 {
+                    payload.extend_from_slice(&1u32.to_le_bytes());
+                }
+                Some(set_inner_shadow_payload(
+                    existing,
+                    (mode != 0).then_some(&payload),
+                )?)
             }
             SET_PATTERN_FILL => {
                 let existing = existing

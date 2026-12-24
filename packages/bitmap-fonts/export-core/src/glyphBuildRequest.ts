@@ -16,7 +16,7 @@ export interface GlyphBuildSettings {
   outline?: { width: number; color: Color };
   shadow?: Shadow & { baseOnly?: boolean };
   gradient?: Gradient;
-  innerShadow?: Shadow;
+  innerShadow?: Shadow & { composed?: boolean };
   pattern?: { scale: number; repetition: 0 | 1 | 2 | 3; raster: PackedGlyphPixels; imageOverlay?: boolean };
 }
 
@@ -24,7 +24,7 @@ function validColor(color: Color): boolean {
   return color.length === 4;
 }
 
-function shadowPayload(shadow: Shadow, baseOnly: boolean): Uint8Array {
+function shadowPayload(shadow: Shadow, withScope: boolean): Uint8Array {
   if (
     !Number.isFinite(shadow.blur) ||
     shadow.blur < 0 ||
@@ -36,13 +36,13 @@ function shadowPayload(shadow: Shadow, baseOnly: boolean): Uint8Array {
     !validColor(shadow.color)
   )
     throw new RangeError('Invalid glyph build shadow');
-  const bytes = new Uint8Array(baseOnly ? 20 : 16);
+  const bytes = new Uint8Array(withScope ? 20 : 16);
   const view = new DataView(bytes.buffer);
   view.setFloat32(0, shadow.blur, true);
   view.setFloat32(4, shadow.offsetX, true);
   view.setFloat32(8, shadow.offsetY, true);
   bytes.set(shadow.color, 12);
-  if (baseOnly) view.setUint32(16, 1, true);
+  if (withScope) view.setUint32(16, 1, true);
   return bytes;
 }
 
@@ -95,7 +95,7 @@ export function encodeGlyphBuildRequest(settings: GlyphBuildSettings): Uint8Arra
     });
     records.push({ kind: gradient.imageOverlay ? 7 : 4, payload });
   }
-  if (innerShadow) records.push({ kind: 5, payload: shadowPayload(innerShadow, false) });
+  if (innerShadow) records.push({ kind: 5, payload: shadowPayload(innerShadow, Boolean(innerShadow.composed)) });
   if (pattern) {
     unpackGlyphPixels(pattern.raster);
     if (

@@ -9,7 +9,7 @@ use crate::glyph_binary::{
 use crate::gradient::gradient_rgba;
 use crate::outline::outline_rgba;
 use crate::pattern;
-use crate::shadow::{apply_inner_shadow_rgba, blur_rgba, inner_shadow_rgba};
+use crate::shadow::{blend_inner_shadow, blur_rgba, inner_shadow_rgba};
 
 const BASE_ONLY_SCOPE: [u8; 4] = 1u32.to_le_bytes();
 const IMAGE_GRADIENT_SCOPE: [u8; 4] = 1u32.to_le_bytes();
@@ -841,27 +841,6 @@ fn rebuild_level(
     } else {
         source
     };
-    let inner_shadow_layer = glyph
-        .sections
-        .iter()
-        .find(|section| section.level == level && section.kind == INNER_SHADOW)
-        .map(|settings| {
-            let pixels = if width == 0 {
-                Vec::new()
-            } else {
-                inner_shadow_rgba(
-                    &source[4..],
-                    width,
-                    height,
-                    read_f32(settings.payload, 0),
-                    read_f32(settings.payload, 4),
-                    read_f32(settings.payload, 8),
-                )
-                .ok_or("could not build inner shadow layer")?
-            };
-            Ok::<_, &'static str>(packed(width, height, &pixels))
-        })
-        .transpose()?;
     let outline_layer = outline
         .map(|settings| outline_layer(source, width, height, settings, filled_outline))
         .transpose()?;
@@ -982,22 +961,39 @@ fn rebuild_level(
             height,
         );
     }
-    if let Some(settings) = glyph
+    let inner_shadow_layer = if let Some(settings) = glyph
         .sections
         .iter()
         .find(|s| s.level == level && s.kind == INNER_SHADOW)
     {
-        baked_pixels = apply_inner_shadow_rgba(
-            &baked_pixels,
-            baked_width,
-            baked_height,
-            read_f32(settings.payload, 0),
-            read_f32(settings.payload, 4),
-            read_f32(settings.payload, 8),
+        let mask = |pixels: &[u8], w, h| {
+            inner_shadow_rgba(
+                pixels,
+                w,
+                h,
+                read_f32(settings.payload, 0),
+                read_f32(settings.payload, 4),
+                read_f32(settings.payload, 8),
+            )
+            .ok_or("could not build inner shadow layer")
+        };
+        let composed = mask(&baked_pixels, baked_width, baked_height)?;
+        let layer = if settings.payload.len() == 20
+            || baked_pixels == source[4..] && width == baked_width && height == baked_height
+        {
+            packed(baked_width, baked_height, &composed)
+        } else {
+            packed(width, height, &mask(&source[4..], width, height)?)
+        };
+        blend_inner_shadow(
+            &mut baked_pixels,
+            &composed,
             settings.payload[12..16].try_into().unwrap(),
-        )
-        .ok_or("could not apply inner shadow")?;
-    }
+        );
+        Some(layer)
+    } else {
+        None
+    };
     let mut baked = Vec::new();
     baked.extend_from_slice(&(min_x as i16).to_le_bytes());
     baked.extend_from_slice(&(min_y as i16).to_le_bytes());
@@ -1299,40 +1295,40 @@ pub fn replace_basic_raster(binary: &[u8], raster: &[u8]) -> Result<Vec<u8>, &'s
 }
 
 /// Stores inner-shadow settings and rebuilds the baked preview from the basic raster.
+#[cfg(test)]
 pub fn set_inner_shadow_glyph(
     binary: &[u8],
     settings: Option<(f32, f32, f32, [u8; 4])>,
 ) -> Result<Vec<u8>, &'static str> {
-    let glyph = GlyphBinary::decode(binary)?;
-    let outline = outline_from(&glyph);
-    let shadow = shadow_from(&glyph);
-    let gradient = gradient_from(&glyph);
     let mut payload = Vec::with_capacity(16);
     if let Some((blur, offset_x, offset_y, color)) = settings {
-        if !blur.is_finite()
-            || !(0.0..=1024.0).contains(&blur)
-            || !offset_x.is_finite()
-            || !(-2048.0..=2048.0).contains(&offset_x)
-            || !offset_y.is_finite()
-            || !(-2048.0..=2048.0).contains(&offset_y)
-        {
-            return Err("invalid inner shadow settings");
-        }
         payload.extend_from_slice(&blur.to_le_bytes());
         payload.extend_from_slice(&offset_x.to_le_bytes());
         payload.extend_from_slice(&offset_y.to_le_bytes());
         payload.extend_from_slice(&color);
     }
+    set_inner_shadow_payload(binary, settings.map(|_| payload.as_slice()))
+}
+
+pub fn set_inner_shadow_payload(
+    binary: &[u8],
+    payload: Option<&[u8]>,
+) -> Result<Vec<u8>, &'static str> {
+    let glyph = GlyphBinary::decode(binary)?;
+    let outline = outline_from(&glyph);
+    let shadow = shadow_from(&glyph);
+    let gradient = gradient_from(&glyph);
     let mut sections: Vec<_> = glyph
         .sections
         .into_iter()
         .filter(|section| section.level != 0 || section.kind != INNER_SHADOW)
         .collect();
-    if settings.is_some() {
+    if let Some(payload) = payload {
+        crate::glyph_binary::validate_inner_shadow(payload)?;
         sections.push(Section {
             kind: INNER_SHADOW,
             level: 0,
-            payload: &payload,
+            payload,
         });
     }
     sections.sort_by_key(|section| (section.level, section.kind));
@@ -1406,9 +1402,7 @@ pub fn build_glyph_level(
         return Err("pattern fill cannot be combined with gradient fill");
     }
     if let Some(payload) = inner_shadow {
-        if payload.len() != 16 {
-            return Err("invalid inner shadow settings length");
-        }
+        crate::glyph_binary::validate_inner_shadow(payload)?;
     }
     let mut glyph = GlyphBinary::decode(binary)?;
     glyph.sections.retain(|section| section.level != level);
@@ -1445,6 +1439,7 @@ pub fn build_glyph_level(
 mod tests {
     use super::*;
     use crate::glyph_binary::{create_basic_glyph, extract_composite_layer};
+    use crate::shadow::apply_inner_shadow_rgba;
 
     #[test]
     fn pattern_overlay_preserves_image_and_rebuilds_after_replacement() {

@@ -186,21 +186,7 @@ fn validate_sections(sections: &[Section<'_>]) -> Result<(), &'static str> {
         } else if section.kind == FILLED_OUTLINE && section.payload != 1u32.to_le_bytes() {
             return Err("invalid filled outline marker");
         } else if section.kind == INNER_SHADOW {
-            if section.payload.len() != 16 {
-                return Err("invalid inner shadow settings length");
-            }
-            let blur = f32::from_le_bytes(section.payload[..4].try_into().unwrap());
-            let offset_x = f32::from_le_bytes(section.payload[4..8].try_into().unwrap());
-            let offset_y = f32::from_le_bytes(section.payload[8..12].try_into().unwrap());
-            if !blur.is_finite()
-                || !(0.0..=1024.0).contains(&blur)
-                || !offset_x.is_finite()
-                || !(-2048.0..=2048.0).contains(&offset_x)
-                || !offset_y.is_finite()
-                || !(-2048.0..=2048.0).contains(&offset_y)
-            {
-                return Err("invalid inner shadow settings");
-            }
+            validate_inner_shadow(section.payload)?;
         } else if section.kind == PATTERN_FILL {
             validate_pattern(section.payload)?;
         } else if section.kind == PATTERN_LAYER || section.kind == INNER_SHADOW_LAYER {
@@ -263,21 +249,32 @@ fn validate_sections(sections: &[Section<'_>]) -> Result<(), &'static str> {
         .iter()
         .filter(|section| section.kind == PATTERN_LAYER || section.kind == INNER_SHADOW_LAYER)
     {
-        let source = sections
-            .iter()
-            .find(|other| other.level == section.level && other.kind == BASIC_RASTER)
-            .ok_or("composite effect layer has no basic raster")?;
-        let settings_kind = if section.kind == PATTERN_LAYER {
-            PATTERN_FILL
-        } else {
-            INNER_SHADOW
+        let section_at_level = |kind| {
+            sections
+                .iter()
+                .find(|other| other.level == section.level && other.kind == kind)
         };
-        if !sections
-            .iter()
-            .any(|other| other.level == section.level && other.kind == settings_kind)
-            || section.payload[..4] != source.payload[..4]
-        {
-            return Err("composite effect layer has no matching settings or dimensions");
+        let composed = if section.kind == INNER_SHADOW_LAYER {
+            section_at_level(INNER_SHADOW)
+                .ok_or("missing inner shadow settings")?
+                .payload
+                .len()
+                == 20
+        } else {
+            section_at_level(PATTERN_FILL).ok_or("missing pattern settings")?;
+            false
+        };
+        let dimensions = if composed {
+            &section_at_level(BAKED_RASTER)
+                .ok_or("missing composed raster")?
+                .payload[4..8]
+        } else {
+            &section_at_level(BASIC_RASTER)
+                .ok_or("missing basic raster")?
+                .payload[..4]
+        };
+        if &section.payload[..4] != dimensions {
+            return Err("composite effect layer dimensions differ");
         }
     }
     for section in sections
@@ -295,6 +292,25 @@ fn validate_sections(sections: &[Section<'_>]) -> Result<(), &'static str> {
         {
             return Err("invalid outline shadow layer");
         }
+    }
+    Ok(())
+}
+
+pub(crate) fn validate_inner_shadow(payload: &[u8]) -> Result<(), &'static str> {
+    if payload.len() != 16 && !(payload.len() == 20 && payload[16..] == 1u32.to_le_bytes()) {
+        return Err("invalid inner shadow settings length");
+    }
+    let blur = f32::from_le_bytes(payload[..4].try_into().unwrap());
+    let offset_x = f32::from_le_bytes(payload[4..8].try_into().unwrap());
+    let offset_y = f32::from_le_bytes(payload[8..12].try_into().unwrap());
+    if !blur.is_finite()
+        || !(0.0..=1024.0).contains(&blur)
+        || !offset_x.is_finite()
+        || !(-2048.0..=2048.0).contains(&offset_x)
+        || !offset_y.is_finite()
+        || !(-2048.0..=2048.0).contains(&offset_y)
+    {
+        return Err("invalid inner shadow settings");
     }
     Ok(())
 }
@@ -585,7 +601,21 @@ pub fn extract_composite_effect_descriptor(
             .iter()
             .find(|section| section.level == level && section.kind == INNER_SHADOW)
             .ok_or("inner shadow layer has no settings")?;
-        (0.0, 0.0, &settings.payload[12..16], section.to_vec())
+        let (x, y) = if settings.payload.len() == 20 {
+            let baked = glyph
+                .sections
+                .iter()
+                .find(|s| s.level == level && s.kind == BAKED_RASTER)
+                .ok_or("missing composed raster")?
+                .payload;
+            (
+                i16::from_le_bytes(baked[..2].try_into().unwrap()) as f32,
+                i16::from_le_bytes(baked[2..4].try_into().unwrap()) as f32,
+            )
+        } else {
+            (0.0, 0.0)
+        };
+        (x, y, &settings.payload[12..16], section.to_vec())
     };
     let mut output = Vec::with_capacity(16 + mask.len());
     output.extend_from_slice(&x.to_le_bytes());
@@ -1002,6 +1032,18 @@ mod tests {
         assert_eq!(&descriptor[20..24], &[255, 255, 255, 128]);
         assert!(extract_composite_effect_descriptor(&basic, 0, SHADOW_LAYER).is_err());
         assert!(extract_composite_effect_descriptor(&shadowed, 0, OUTLINE_LAYER).is_err());
+    }
+
+    #[test]
+    fn inner_shadow_scope_must_be_absent_or_composed() {
+        let mut payload = [0u8; 20];
+        assert!(validate_inner_shadow(&payload[..16]).is_ok());
+        assert!(validate_inner_shadow(&payload[..19]).is_err());
+        assert!(validate_inner_shadow(&payload).is_err());
+        payload[16] = 1;
+        assert!(validate_inner_shadow(&payload).is_ok());
+        payload[19] = 1;
+        assert!(validate_inner_shadow(&payload).is_err());
     }
 
     #[test]
