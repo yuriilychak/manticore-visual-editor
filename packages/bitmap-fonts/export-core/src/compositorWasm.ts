@@ -49,6 +49,7 @@ interface CompositorExports extends WebAssembly.Exports {
     outputLength: number
   ) => number;
   combine_runtime_kerning_packed: CompositorExports['calculate_runtime_metrics_packed'];
+  source_kerning_packed: CompositorExports['calculate_runtime_metrics_packed'];
   write_runtime_font_packed: (
     inputPointer: number,
     inputLength: number,
@@ -765,6 +766,71 @@ export async function decodeKerningDirectory(bytes: Uint8Array, base: number): P
     pairs.set(first, outgoing);
   }
   return pairs;
+}
+
+/** Shape complete right-hand columns for the requested left rows. Unsupported sources return null. */
+export async function extractSourceKerning(
+  font: ArrayBuffer,
+  text: string,
+  start: number,
+  end: number,
+  axes: Record<string, number> = {}
+) {
+  const letters = Array.from(text);
+  const settings = Object.entries(axes);
+  const count = letters.length;
+  const capacity = (end - start) * count;
+  if (
+    !Number.isInteger(start) ||
+    !Number.isInteger(end) ||
+    start < 0 ||
+    end < start ||
+    end > count ||
+    count > 65536 ||
+    capacity > 65536 ||
+    settings.length > 256 ||
+    font.byteLength > 128 * 1024 * 1024 ||
+    settings.some(([tag, value]) => !/^[ -~]{4}$/.test(tag) || !Number.isFinite(value))
+  )
+    return null;
+  const length = 20 + settings.length * 8 + count * 4 + font.byteLength;
+  const outputLength = 8 + capacity * 12;
+  const wasm = await getWasm();
+  const input = wasm.alloc(length);
+  const output = wasm.alloc(outputLength);
+  try {
+    const view = new DataView(wasm.memory.buffer);
+    view.setUint32(input, 0x534b5231);
+    [start, end, count, settings.length].forEach((n, i) => view.setUint32(input + 4 + i * 4, n, true));
+    let cursor = input + 20;
+    for (const [tag, value] of settings) {
+      for (let i = 0; i < 4; i++) view.setUint8(cursor + i, tag.charCodeAt(i));
+      view.setFloat32(cursor + 4, value, true);
+      cursor += 8;
+    }
+    for (const letter of letters) {
+      view.setUint32(cursor, letter.codePointAt(0)!, true);
+      cursor += 4;
+    }
+    new Uint8Array(wasm.memory.buffer, cursor, font.byteLength).set(new Uint8Array(font));
+    if (wasm.source_kerning_packed(input, length, output, outputLength)) return null;
+    const result = new DataView(wasm.memory.buffer);
+    const rows = result.getUint32(output, true);
+    const unitsPerEm = result.getUint32(output + 4, true);
+    if (rows > capacity || !unitsPerEm) throw new Error('Invalid source kerning result');
+    return Array.from({ length: rows }, (_, i) => {
+      const offset = output + 8 + i * 12;
+      return {
+        first: result.getUint32(offset, true),
+        target: result.getUint32(offset + 4, true),
+        amount: result.getInt32(offset + 8, true),
+        unitsPerEm
+      };
+    });
+  } finally {
+    wasm.dealloc(output, outputLength);
+    wasm.dealloc(input, length);
+  }
 }
 
 /** Combines ordered manual overrides and source-font pair values in Rust. */

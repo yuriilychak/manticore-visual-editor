@@ -37,6 +37,7 @@ const {
   encodeMetricDirectory,
   decodeMetricDirectory,
   encodeKerningDirectory,
+  extractSourceKerning,
   decodeKerningDirectory,
   packCompositePage,
   isValidAtlasDirectory,
@@ -76,6 +77,26 @@ const {
   setImageGlyphOutlineShadowGradient,
   setMipImageGlyphEffects
 } = await import('../src/compositorWasm.ts');
+// Add one format-0 legacy pair to the small repository font in memory.
+// Its first two Lycian letters have glyph IDs 4 and 5.
+const lycian = await readFile(new URL('../../../project/src/import-asset-file-pool/__tests__/fixtures/NotoSansLycian-Regular.ttf', import.meta.url));
+const kernTable = Buffer.from('00000001000000140001000100060000000000040005ffe2', 'hex');
+const fixture = Buffer.concat([lycian, kernTable]);
+const record = fixture.indexOf('DSIG');
+assert.ok(record >= 12);
+fixture.write('kern', record);
+fixture.writeUInt32BE(lycian.length, record + 8);
+fixture.writeUInt32BE(kernTable.length, record + 12);
+const fontBytes = Uint8Array.from(fixture).buffer;
+const sample = '𐊀?𐊁';
+assert.deepEqual(await extractSourceKerning(fontBytes, sample, 0, 1), [
+  { first: 0x10280, target: 0x10281, amount: -30, unitsPerEm: 1000 }
+]);
+assert.deepEqual(await extractSourceKerning(fontBytes, sample, 1, 3), []);
+assert.equal(await extractSourceKerning(fontBytes, sample, 0, 4), null);
+assert.equal(await extractSourceKerning(fontBytes.slice(0, 9), sample, 0, 3), null);
+assert.equal(await extractSourceKerning(fontBytes, sample, 0, 3, { wght: 640 }), null);
+
 const metricLevel = { globalAdjustMetric: { xAdvance: 0.111, xOffset: 0.111, yOffset: -0.111 } } as ExportProjectData;
 const metricGlyph = {
   type: 'text',

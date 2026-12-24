@@ -16,6 +16,7 @@ mod runtime_binary;
 mod runtime_kerning;
 mod runtime_metrics;
 mod shadow;
+mod source_kerning;
 #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
 mod simd;
 mod vector_outline;
