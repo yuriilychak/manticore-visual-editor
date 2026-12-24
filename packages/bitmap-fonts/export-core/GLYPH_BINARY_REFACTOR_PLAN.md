@@ -234,6 +234,8 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 
 ### 4. Export and persistence
 
+- [x] MBWR v2 accepts raw atlas placements, level padding and separate glyph and layer offsets. Rust includes the transparent edge and combines fractional offsets without changing MBF1.
+
 - [x] Store the Rust advance and offset batch as MMET and reuse it across restored preview and generation.
 
 - [x] Save and validate the combined kerning table as MKRN. Older projects can still derive pairs from their fonts.
@@ -266,7 +268,9 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 
 ## Resume here
 
-Dirty page reuse is active for both modes. Next move runtime quad expansion and offset composition into Rust.
+MBWR v1 remains available for precomputed records. Next share the Rust mip sequence across editor consumers.
+
+Dirty page reuse is active for both modes.
 
 Only the base editor packer uses CanvasComposition.worker.
 
@@ -307,6 +311,8 @@ Save now joins complete text mask levels in optional `glyphLayerCache.textBinari
 - `encode_atlas_png_packed` takes packed RGBA dimensions and bytes and returns a PNG. Runtime MBF1 bytes and the MBFP container version are unchanged.
 
 ### Verification log
+
+- 2026-12-24 — 83 Rust tests, release WASM smoke, MBWR v1 and v2 parity against main and side files, three desktop generation tests and two frozen snapshots passed. Desktop TypeScript and scoped ESLint passed. Clippy retained 24 warnings.
 
 - 2026-12-24 — Dirty-page checks passed in both modes, including changed bytes under a stale reuse hint. Desktop TypeScript, scoped ESLint and 91 tests across 18 suites passed with two unchanged snapshots.
 

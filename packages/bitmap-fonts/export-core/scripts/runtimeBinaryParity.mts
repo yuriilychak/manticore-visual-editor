@@ -185,6 +185,24 @@ for (const composit of [false, true]) {
   const previous = writeRuntimeFont({ ...font, glyphs: runtimeGlyphs(previousMetrics, previousKerning) });
   const migrated = writeRuntimeFont({ ...font, glyphs: runtimeGlyphs(rustMetrics, rustKerning) });
   const rustWritten = await writeRuntimeFontWithRust({ ...font, glyphs: runtimeGlyphs(rustMetrics, rustKerning) });
+  const atlasGlyphs = runtimeGlyphs(rustMetrics, rustKerning);
+  for (const glyph of atlasGlyphs) {
+    for (const level of glyph.levels) {
+      level.xOffset = 0.25;
+      level.yOffset = -0.5;
+      for (const layer of level.layers) {
+        layer.x += composit ? 1 : -1;
+        layer.y += composit ? 1 : -1;
+        layer.width -= 2;
+        layer.height -= 2;
+        layer.xOffset -= level.xOffset;
+        layer.yOffset -= level.yOffset;
+      }
+    }
+  }
+  const fromAtlas = await writeRuntimeFontWithRust({ ...font, glyphs: atlasGlyphs }, [2, 2]);
+  assert.deepEqual(fromAtlas.main, previous.main, 'Atlas main .mbf differs');
+  assert.deepEqual(fromAtlas.sides, previous.sides, 'Atlas side .mbf differs');
   assert.deepEqual(migrated.main, previous.main, `Main .mbf differs (composit=${composit})`);
   assert.deepEqual(migrated.sides, previous.sides, `Side .mbf differs (composit=${composit})`);
   assert.deepEqual(rustWritten.main, previous.main, `Rust main .mbf differs (composit=${composit})`);

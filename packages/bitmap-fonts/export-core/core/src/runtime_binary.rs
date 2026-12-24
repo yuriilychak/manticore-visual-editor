@@ -98,6 +98,30 @@ struct Layer {
     x_offset: f64,
     y_offset: f64,
 }
+impl Layer {
+    // Include one transparent edge pixel without moving the render origin.
+    fn include_margin(&mut self, inset: u16, x_offset: f64, y_offset: f64) -> Result<(), ()> {
+        if self.width == 0 || self.height == 0 {
+            return Err(());
+        }
+        self.x = self
+            .x
+            .checked_add(inset)
+            .and_then(|x| x.checked_sub(1))
+            .ok_or(())?;
+        self.y = self
+            .y
+            .checked_add(inset)
+            .and_then(|y| y.checked_sub(1))
+            .ok_or(())?;
+        self.width = self.width.checked_add(2).ok_or(())?;
+        self.height = self.height.checked_add(2).ok_or(())?;
+        self.x_offset += x_offset;
+        self.y_offset += y_offset;
+        Ok(())
+    }
+}
+
 struct Level {
     advance: f64,
     x_offset: f64,
@@ -195,9 +219,14 @@ pub fn write(input: &[u8]) -> Result<Vec<u8>, ()> {
         bytes: input,
         pos: 0,
     };
-    if reader.take(4)? != b"MBWR" || reader.u8()? != 1 {
+    if reader.take(4)? != b"MBWR" {
         return Err(());
     }
+    let atlas_input = match reader.u8()? {
+        1 => false,
+        2 => true,
+        _ => return Err(()),
+    };
     let name_len = reader.u8()? as usize;
     let name = reader.take(name_len)?;
     let name_str = std::str::from_utf8(name).map_err(|_| ())?;
@@ -223,6 +252,11 @@ pub fn write(input: &[u8]) -> Result<Vec<u8>, ()> {
     if lines.contains(&0) {
         return Err(());
     }
+    let padding = if atlas_input {
+        Some(reader.take(line_count)?)
+    } else {
+        None
+    };
     let side_count = reader.u8()? as usize;
     if side_count > 64 {
         return Err(());
@@ -244,7 +278,7 @@ pub fn write(input: &[u8]) -> Result<Vec<u8>, ()> {
             return Err(());
         }
         let mut glyph_levels = Vec::with_capacity(line_count);
-        for _ in 0..line_count {
+        for index in 0..line_count {
             let advance = reader.f64()?;
             let x_offset = reader.f64()?;
             let y_offset = reader.f64()?;
@@ -261,6 +295,23 @@ pub fn write(input: &[u8]) -> Result<Vec<u8>, ()> {
                     y_offset: reader.f64()?,
                 });
             }
+            let (x_offset, y_offset) = if let Some(padding) = padding {
+                if !x_offset.is_finite() || !y_offset.is_finite() {
+                    return Err(());
+                }
+                // Baked placements start at the gap. Composite quads already start at the interior.
+                let inset = if composit == 0 {
+                    u16::from(padding[index])
+                } else {
+                    0
+                };
+                for layer in &mut layers {
+                    layer.include_margin(inset, x_offset, y_offset)?;
+                }
+                (0.0, 0.0)
+            } else {
+                (x_offset, y_offset)
+            };
             glyph_levels.push(Level {
                 advance,
                 x_offset,
@@ -354,4 +405,32 @@ pub fn write(input: &[u8]) -> Result<Vec<u8>, ()> {
         output.extend(side);
     }
     Ok(output)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn atlas_edges_and_fractional_offsets() {
+        let mut layer = Layer {
+            kind: 0,
+            x: 10,
+            y: 18,
+            width: 5,
+            height: 7,
+            x_offset: 2.75,
+            y_offset: -1.5,
+        };
+        layer.include_margin(2, 0.25, -0.5).unwrap();
+        assert_eq!(
+            (layer.x, layer.y, layer.width, layer.height),
+            (11, 19, 7, 9)
+        );
+        assert_eq!((layer.x_offset, layer.y_offset), (3.0, -2.0));
+        layer.x = 0;
+        assert!(layer.include_margin(0, 0.0, 0.0).is_err());
+        layer.width = u16::MAX;
+        assert!(layer.include_margin(2, 0.0, 0.0).is_err());
+    }
 }

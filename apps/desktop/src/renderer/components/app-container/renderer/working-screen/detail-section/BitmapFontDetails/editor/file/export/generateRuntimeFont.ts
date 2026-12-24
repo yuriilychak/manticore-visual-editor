@@ -7,7 +7,6 @@ import { projectStore$ } from 'src/store/legend/projectStore';
 import { styleStore$ } from 'src/store/legend/stores/styleStore';
 import { createTextureCompressor } from 'texture-compressor';
 
-import { extendRuntimeLayer } from './extendRuntimeLayer';
 import { getFontSnapshot } from './sharedFontFamily';
 
 const RUNTIME_EFFECTS = {
@@ -62,8 +61,8 @@ export async function generateRuntimeFont(
                   y: layer.y,
                   width: layer.width,
                   height: layer.height,
-                  xOffset: xOffset + layer.xOffset,
-                  yOffset: yOffset + layer.yOffset
+                  xOffset: layer.xOffset,
+                  yOffset: layer.yOffset
                 }))
               ).flat()
             : undefined) ??
@@ -71,30 +70,33 @@ export async function generateRuntimeFont(
             ? [
                 {
                   kind: 'fill' as const,
-                  x: glyph.x + level.layout.padding,
-                  y: glyph.y + level.layout.padding,
+                  x: glyph.x,
+                  y: glyph.y,
                   width: glyph.width,
                   height: glyph.height,
-                  xOffset,
-                  yOffset
+                  xOffset: 0,
+                  yOffset: 0
                 }
               ]
             : []);
-        return { advance, xOffset: 0, yOffset: 0, layers: layers.map(extendRuntimeLayer) };
+        return { advance, xOffset, yOffset, layers };
       }),
       kerning: kerningByFirst.get(first.letter.codePointAt(0)!) ?? []
     };
   });
-  const font = await writeRuntimeFontWithRust({
-    name: project.name,
-    composit,
-    baseSize: size,
-    minSize: sizeRange[0],
-    maxSize: sizeRange[1],
-    lineHeights: levels.map((level) => Math.round(level.outputFont?.lineHeight ?? 0)),
-    sideBinaryIds: Array.from({ length: sideCount }, (_, index) => index + 1),
-    glyphs
-  });
+  const font = await writeRuntimeFontWithRust(
+    {
+      name: project.name,
+      composit,
+      baseSize: size,
+      minSize: sizeRange[0],
+      maxSize: sizeRange[1],
+      lineHeights: levels.map((level) => Math.round(level.outputFont?.lineHeight ?? 0)),
+      sideBinaryIds: Array.from({ length: sideCount }, (_, index) => index + 1),
+      glyphs
+    },
+    levels.map((level) => level.layout.padding)
+  );
   onProgress(`Preparing texture encoders for ${atlases.length} atlas pages`, 1, 4);
   const compressor = await createTextureCompressor();
   const files: GeneratedRuntimeFile[] = [

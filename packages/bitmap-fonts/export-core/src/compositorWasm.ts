@@ -2659,7 +2659,13 @@ export async function packAndComposePixels(sources: PackedGlyphPixels[], padding
 }
 
 /** Writes complete MBF1 files in Rust from transient runtime glyph records. */
-export async function writeRuntimeFontWithRust(font: RuntimeFont): Promise<RuntimeFontBinaries> {
+export async function writeRuntimeFontWithRust(
+  font: RuntimeFont,
+  // MBWR v2 accepts atlas placements and separate glyph and layer offsets.
+  atlasPadding?: readonly number[]
+): Promise<RuntimeFontBinaries> {
+  if (atlasPadding && atlasPadding.length !== font.lineHeights.length)
+    throw new Error('Expected atlas padding for every size');
   const bytes: number[] = [];
   const u8 = (value: number): void => {
     if (!Number.isInteger(value) || value < 0 || value > 255)
@@ -2684,7 +2690,7 @@ export async function writeRuntimeFontWithRust(font: RuntimeFont): Promise<Runti
     for (let index = 0; index < 8; index++) u8(data.getUint8(index));
   };
   const name = new TextEncoder().encode(font.name);
-  bytes.push(77, 66, 87, 82, 1);
+  bytes.push(77, 66, 87, 82, atlasPadding ? 2 : 1);
   u8(name.length);
   bytes.push(...name);
   u8(font.composit ? 1 : 0);
@@ -2694,6 +2700,7 @@ export async function writeRuntimeFontWithRust(font: RuntimeFont): Promise<Runti
   f64(font.letterSpacing ?? 0);
   u8(font.lineHeights.length);
   font.lineHeights.forEach(u8);
+  atlasPadding?.forEach(u8);
   u8(font.sideBinaryIds.length);
   font.sideBinaryIds.forEach(u32);
   u16(font.glyphs.length, 'glyph count');
