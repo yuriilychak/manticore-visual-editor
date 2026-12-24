@@ -11,6 +11,7 @@ mod image_scale;
 mod outline;
 mod pattern;
 mod preview_layout;
+mod preview_render;
 mod runtime_binary;
 mod runtime_kerning;
 mod runtime_metrics;

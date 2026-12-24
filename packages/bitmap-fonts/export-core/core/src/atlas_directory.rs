@@ -2,10 +2,10 @@
 use crate::{read_u16, read_u32};
 use std::collections::BTreeMap;
 
-const HEADER: usize = 20;
-const PAGE: usize = 8;
-const GLYPH: usize = 20;
-const QUAD: usize = 28;
+pub(crate) const HEADER: usize = 20;
+pub(crate) const PAGE: usize = 8;
+pub(crate) const GLYPH: usize = 20;
+pub(crate) const QUAD: usize = 28;
 
 fn finite(data: &[u8], at: usize) -> Result<(), &'static str> {
     if !f32::from_bits(read_u32(data, at)? as u32).is_finite() {

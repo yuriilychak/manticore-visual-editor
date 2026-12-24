@@ -316,12 +316,14 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 
 ### 5. Rust preview rendering
 
-- [ ] Build a checked Rust CPU renderer for baked and composite MATL quads with fractional placement, scale, tint, clipping and premultiplied bilinear sampling.
+- [x] Build a checked Rust CPU renderer for baked and composite MATL quads with fractional placement, scale, tint, clipping and premultiplied bilinear sampling.
 - [ ] Retain atlas bytes in WASM across frames and reuse output storage. Check the binary boundary and compare render fixtures at multiple scales and page counts.
 - [ ] Run preview rendering in a dedicated worker. Replace per-layer Canvas drawing with a single RGBA upload. Preserve selection, zoom, guides and cancellation.
 - [ ] Verify live baked and composite previews and measure repeated renders. Record remaining main-thread work and SIMD or GPU opportunities based on measurements.
 
 ## Resume here
+
+PRV1 renders validated MATL glyphs from straight RGBA pages in text order. The 48-byte header contains magic, level, width and height (u32), scale, left, top and vertical shift (f64). Each following record is a Unicode scalar (u32) and two f64 positions. All numbers use little endian.
 
 Basic character rasterization, glyph effects and atlas packing currently run on the renderer thread. The old image and base packing workers were removed. Texture margins and compression still have worker pools. Section 5 covers preview composition. Moving source rasterization and atlas construction off the UI thread is separate work.
 
@@ -354,6 +356,8 @@ Run `npm run test:bitmap-font-editor -w @manticore/desktop` with desktop and tex
 - `encode_atlas_png_packed` takes packed RGBA dimensions and bytes and returns a PNG. Runtime MBF1 bytes and the MBFP container version are unchanged.
 
 ### Verification log
+
+- 2026-12-24 — Rust renderer passed 91 native tests, including fractional coverage, hidden colors, negative clipping, ordered tints and invalid input. Release WASM smoke passed and Clippy retained 24 existing warnings.
 
 - 2026-12-24 — The v3-only build passed 88 Rust tests, release WASM smoke, MBF1 parity and live export. Electron reopened both installed assets and matched all four generated files per asset between edit and strict generation modes. Desktop Jest passed 179 tests and 2 snapshots. The 27 failures across seven UI suites match the prior run by name. Clippy retained 24 existing warnings.
 
