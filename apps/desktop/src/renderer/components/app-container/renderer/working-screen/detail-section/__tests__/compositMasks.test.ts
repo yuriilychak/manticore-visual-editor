@@ -23,6 +23,7 @@ import {
 import { createGlyphGroup } from '../BitmapFontDetails/editor/store/legend/glyphGroups';
 import { getGlyphList } from '../BitmapFontDetails/editor/store/legend/glyphStore';
 import { scaleImageBicubic, scaleImageEffectStyle } from '../BitmapFontDetails/editor/store/legend/imageGlyphEffects';
+import { renderImageGlyphEffectsAsync } from '../BitmapFontDetails/editor/store/legend/imageGlyphWorker';
 
 Object.defineProperty(globalThis, 'OffscreenCanvas', { value: createCanvas, configurable: true });
 Object.defineProperty(globalThis, 'TextEncoder', { value: TextEncoder, configurable: true });
@@ -92,6 +93,7 @@ jest.mock('src/store/legend/imageGlyphEffects', () => ({
   scaleImageBicubic: jest.fn(),
   scaleImageEffectStyle: jest.fn()
 }));
+jest.mock('src/store/legend/imageGlyphWorker', () => ({ renderImageGlyphEffectsAsync: jest.fn() }));
 jest.mock('src/store/legend/projectStore', () => ({ projectStore$: { current: { text: { get: () => '' } } } }));
 jest.mock('src/store/legend/stores/styleStore', () => ({ styleStore$: { style: { get: () => ({}) } } }));
 jest.mock('src/store/legend/stores/styleSetterFactory', () => ({ getPatternImage: jest.fn() }));
@@ -447,7 +449,6 @@ test('baked atlas uses the same image glyph layers', async () => {
 });
 
 test('a transparent image tint uses normal layer composition', async () => {
-  mockGeneratedGradients();
   const { buildCompositAtlases } = await import('../BitmapFontDetails/editor/file/export/buildCompositAtlases');
   const source = createCanvas(1, 1);
   source.getContext('2d').fillStyle = '#0000ff';
@@ -459,6 +460,17 @@ test('a transparent image tint uses normal layer composition', async () => {
     ] as never);
   jest.mocked(scaleImageBicubic).mockImplementation(async (canvas) => canvas);
   jest.mocked(scaleImageEffectStyle).mockReturnValue({ fill: { type: 0, color: 'rgba(255,0,0,0.5)' } } as never);
+  const previewBinary = new Uint8Array([77]);
+  jest
+    .mocked(renderImageGlyphEffectsAsync)
+    .mockResolvedValue({ canvas: source as never, padding: 0, binary: previewBinary });
+  jest.mocked(getCompositeGlyphGradientLayers).mockResolvedValue([
+    {
+      index: 0,
+      tint: 0xff000080,
+      pixels: packGlyphPixels({ width: 1, height: 1, pixels: new Uint8Array([255, 255, 255, 255]) })
+    }
+  ]);
   const level = {
     outputFont: { size: 72, lineHeight: 90 },
     style: { font: { size: 72 } },
@@ -470,25 +482,27 @@ test('a transparent image tint uses normal layer composition', async () => {
   const layers = glyphLayers(result.levels[0].glyphList[0]);
   expect(layers.map((layer) => layer.effect)).toEqual([CompositeGlyphEffect.Image, CompositeGlyphEffect.Fill]);
   expect(layers.every((layer) => !('blend' in layer))).toBe(true);
-  expect(createCompositeGlyphFromSettings).toHaveBeenCalledWith(
-    0,
-    [
-      expect.objectContaining({
-        gradient: {
-          kind: 0,
-          angle: 0,
-          stops: [{ offset: 0, color: new Uint8Array([255, 0, 0, 128]) }]
-        }
-      })
-    ],
-    'text'
-  );
-  expect(getCompositeGlyphGradientLayers).toHaveBeenCalledTimes(1);
+  expect(renderImageGlyphEffectsAsync).toHaveBeenCalledWith(source as never, 1, expect.anything(), 1);
+  expect(createCompositeGlyphFromSettings).not.toHaveBeenCalled();
+  expect(getCompositeGlyphGradientLayers).toHaveBeenCalledWith(previewBinary, 0);
   expect(result.tints.get(CompositeGlyphEffect.Fill)?.get(layers[1].sprite)).toBe(0xff000080);
   const [red, , blue, alpha] = legacyGlyphBake(result.composites[0][0]);
   expect(red).toBeGreaterThan(120);
   expect(blue).toBeGreaterThan(120);
   expect(alpha).toBe(255);
+
+  jest.mocked(renderImageGlyphEffectsAsync).mockResolvedValueOnce({ canvas: source as never, padding: 0 });
+  jest.mocked(createCompositeGlyphFromSettings).mockResolvedValueOnce(new Uint8Array([78]));
+  await buildCompositAtlases([level], [createGlyphGroup('Latin', '★')], 72);
+  expect(createCompositeGlyphFromSettings).toHaveBeenCalledWith(
+    0,
+    [
+      expect.objectContaining({
+        gradient: { kind: 0, angle: 0, stops: [{ offset: 0, color: new Uint8Array([255, 0, 0, 128]) }] }
+      })
+    ],
+    'text'
+  );
 });
 
 test('each font size receives its own image sprite', async () => {

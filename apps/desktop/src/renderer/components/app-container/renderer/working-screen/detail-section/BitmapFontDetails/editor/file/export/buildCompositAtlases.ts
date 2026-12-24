@@ -23,6 +23,7 @@ import {
   scaleImageBicubic,
   scaleImageEffectStyle
 } from 'src/store/legend/imageGlyphEffects';
+import { renderImageGlyphEffectsAsync } from 'src/store/legend/imageGlyphWorker';
 import { projectStore$ } from 'src/store/legend/projectStore';
 import { getPatternImage } from 'src/store/legend/stores/styleSetterFactory';
 import { styleStore$ } from 'src/store/legend/stores/styleStore';
@@ -372,12 +373,13 @@ async function addFillLayers(
   xOffset: number,
   yOffset: number,
   pending: Promise<void>[],
-  retainedSolid = false
+  retainedSolid = false,
+  retainedBinary?: Uint8Array
 ): Promise<CompositeGlyphLayer[]> {
   const added: CompositeGlyphLayer[] = [];
   const stops = fill.type === 1 ? fill.gradient.palette : retainedSolid ? [{ offset: 0, color: fill.color }] : [];
   const gradientBinary =
-    fill.type === 1 || retainedSolid ? await createGradientBinary(mask, fill, retainedSolid) : null;
+    retainedBinary ?? (fill.type === 1 || retainedSolid ? await createGradientBinary(mask, fill, retainedSolid) : null);
   const ordered = gradientBinary ? await getCompositeGlyphGradientLayers(gradientBinary, 0) : null;
   if (ordered && ordered.length !== stops.length) throw new Error('Incomplete composite gradient masks');
   const base = Math.floor((stops.length - 1) / 2);
@@ -681,6 +683,16 @@ export async function buildCompositAtlases(
       appendEffectLayers(effects, CompositeGlyphEffect.Stroke, strokeLayers);
       if (imageLayer) appendEffectLayers(effects, CompositeGlyphEffect.Image, [imageLayer]);
       if (!image || image.effectFlags & IMAGE_FILL) {
+        let retainedFillBinary: Uint8Array | undefined;
+        if (image?.rawSource && fill.type === 0) {
+          try {
+            retainedFillBinary = (
+              await renderImageGlyphEffectsAsync(image.rawSource, image.effectFlags, imageStyle, image.scale * scale)
+            ).binary;
+          } catch {
+            /* Build this fill from its mask when the preview worker is unavailable. */
+          }
+        }
         const fillLayers = await addFillLayers(
           sprites,
           spriteIndex,
@@ -692,7 +704,8 @@ export async function buildCompositAtlases(
           fillX,
           fillY,
           pendingMaskRenders,
-          Boolean(image && fill.type === 0)
+          Boolean(image && fill.type === 0),
+          retainedFillBinary
         );
         appendEffectLayers(effects, CompositeGlyphEffect.Fill, fillLayers);
       }

@@ -8,6 +8,7 @@ import type { CanvasSource } from './types'
 interface RenderedImage {
   canvas: OffscreenCanvas
   padding: number
+  binary?: Uint8Array
 }
 
 const sourceIds = new WeakMap<CanvasSource, number>()
@@ -23,7 +24,7 @@ let cachedPixels = 0
 function getWorker(): Worker {
   if (worker) return worker
   worker = new ImageGlyphWorker()
-  worker.onmessage = ({ data }: MessageEvent<{ id: number; bitmap?: ImageBitmap; padding?: number; error?: string }>) => {
+  worker.onmessage = ({ data }: MessageEvent<{ id: number; bitmap?: ImageBitmap; padding?: number; binary?: Uint8Array; error?: string }>) => {
     const request = pending.get(data.id)
     if (!request) {
       data.bitmap?.close()
@@ -37,7 +38,7 @@ function getWorker(): Worker {
     const canvas = new OffscreenCanvas(data.bitmap.width, data.bitmap.height)
     canvas.getContext('2d')?.drawImage(data.bitmap, 0, 0)
     data.bitmap.close()
-    request.resolve({ canvas, padding: data.padding ?? 0 })
+    request.resolve({ canvas, padding: data.padding ?? 0, binary: data.binary })
   }
   worker.onerror = (event) => {
     for (const request of pending.values()) request.reject(new Error(event.message))
@@ -97,7 +98,21 @@ export function renderImageGlyphEffectsAsync(raw: CanvasSource, flags: number, s
     cache.set(key, hit)
     return hit
   }
-  const task = render(raw, flags, style, scale).catch((error: unknown) => {
+  const task = render(raw, flags, style, scale).then((result) => {
+    if (cache.get(key) === task && result.binary) {
+      const weight = cacheWeights.get(key) ?? 0
+      const binaryPixels = Math.ceil(result.binary.byteLength / 4)
+      cacheWeights.set(key, weight + binaryPixels)
+      cachedPixels += binaryPixels
+      while (cachedPixels > MAX_CACHE_PIXELS) {
+        const oldest = cache.keys().next().value!
+        cache.delete(oldest)
+        cachedPixels -= cacheWeights.get(oldest) ?? 0
+        cacheWeights.delete(oldest)
+      }
+    }
+    return result
+  }).catch((error: unknown) => {
     if (cache.get(key) === task) {
       cache.delete(key)
       cachedPixels -= cacheWeights.get(key) ?? 0

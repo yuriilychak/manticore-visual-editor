@@ -29,6 +29,7 @@ jest.mock('src/store/legend/imageGlyphEffects', () => ({
   scaleImageBicubic: jest.fn(async () => new FakeCanvas(1, 1, [80, 90, 100, 255])),
   scaleImageEffectStyle: jest.fn(() => ({ shadow: { blur: 1, offsetX: 0, offsetY: 0, color: '#ff0000' } }))
 }));
+jest.mock('src/store/legend/imageGlyphWorker', () => ({ renderImageGlyphEffectsAsync: jest.fn() }));
 jest.mock('../packGlyphRectangles', () => ({ packGlyphRectangles: jest.fn() }));
 
 class FakeCanvas {

@@ -98,7 +98,7 @@ export function createShadowMask(raw: CanvasSource, blur: number): Promise<Offsc
   return createEffectMask(raw, blur, 'shadow')
 }
 
-export async function renderImageGlyphEffects(raw: CanvasSource, flags: number, style: StyleData, scale = 1, patterns?: { fill: ImageBitmap | null; stroke: ImageBitmap | null }): Promise<{ canvas: CanvasSource; padding: number }> {
+export async function renderImageGlyphEffects(raw: CanvasSource, flags: number, style: StyleData, scale = 1, patterns?: { fill: ImageBitmap | null; stroke: ImageBitmap | null }): Promise<{ canvas: CanvasSource; padding: number; binary?: Uint8Array }> {
   const image = await scaleImageBicubic(raw, scale)
   if (flags === 0) return { canvas: image, padding: 0 }
   if (flags === IMAGE_INNER_SHADOW && image.width > 0 && image.height > 0 &&
@@ -186,7 +186,7 @@ export async function renderImageGlyphEffects(raw: CanvasSource, flags: number, 
       const data = context.createImageData(baked.width, baked.height)
       data.data.set(baked.pixels)
       context.putImageData(data, padding + preview.xOffset, padding + preview.yOffset)
-      return { canvas: result, padding }
+      return { canvas: result, padding, binary: effected }
     }
   }
   const binaryShadow = shadow && Number.isFinite(shadow.blur) && shadow.blur >= 0 && shadow.blur <= 1024 &&

@@ -128,6 +128,7 @@ test('solid image fill uses a one-stop Rust overlay', async () => {
   });
   expect(putImageData).toHaveBeenCalled();
   expect(result).toMatchObject({ padding: 0, canvas: { width: 1, height: 1 } });
+  expect(result.binary).toEqual(new Uint8Array([2]));
 });
 
 test.each([
