@@ -224,7 +224,7 @@ export async function renderGlyphGroups(scale = 1, signal?: AbortSignal, changed
     if (!result) {
       const font = await prepareFont(createStyleConfig(group, scale).font)
       const chunks = await Promise.all(characterChunks(letters, font.size).map((chunk) =>
-        runFontJob('measure', { letters: chunk, font }, signal)
+        runFontJob('measure', { ...chunk, font }, signal)
       ))
       result = new Map(chunks.flatMap((chunk) => [...chunk]))
     }

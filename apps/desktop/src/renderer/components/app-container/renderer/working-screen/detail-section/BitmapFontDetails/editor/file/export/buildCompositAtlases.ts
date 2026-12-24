@@ -1,17 +1,9 @@
 import { CompositeGlyphEffect, CompositeGlyphLayer, type ExportProjectData } from '@snowb/export-core';
-import {
-  calculateRasterOrigins,
-  encodeTextOutlineAutoRequest,
-  getTextGlyphBounds,
-  rasterizeTextOutlineAuto,
-  type RasterOriginInput
-} from '@snowb/export-core/compositor-wasm';
-import { createCompositeGlyphFromSettings, type GlyphLevelBuildSettings } from '@snowb/export-core/glyph-build-request';
-import { MAX_GRADIENT_STOPS, packGlyphPixels } from '@snowb/export-core/packed-glyph-pixels';
-import { pathDoSharp } from '@snowb/font-core';
-import { type FillRenderConfig, getFontGlyphs, resolveGlyphFont } from '@snowb/font-renderer';
+import { calculateRasterOrigins, type RasterOriginInput } from '@snowb/export-core/compositor-wasm';
+import { type GlyphLevelBuildSettings } from '@snowb/export-core/glyph-build-request';
+import { MAX_GRADIENT_STOPS } from '@snowb/export-core/packed-glyph-pixels';
+import { type FillRenderConfig } from '@snowb/font-renderer';
 import { createStyleConfig, toGlyphRenderConfig } from 'src/store/legend/actions/packingActions';
-import { basicGlyphConfig } from 'src/store/legend/basicGlyphConfig';
 import { getAtlasNames, getAtlasPageByLetter, type GlyphGroup } from 'src/store/legend/glyphGroups';
 import { getGlyphList } from 'src/store/legend/glyphStore';
 import { getImageGlyphPreview } from 'src/store/legend/imageGlyphCache';
@@ -20,18 +12,14 @@ import { projectStore$ } from 'src/store/legend/projectStore';
 import { getPatternImage } from 'src/store/legend/stores/styleSetterFactory';
 import { styleStore$ } from 'src/store/legend/stores/styleStore';
 import type { CanvasSource, ImageGlyphData } from 'src/store/legend/types';
+import { characterChunks, prepareFont } from 'src/workers/fontChunks';
+import { runFontJob } from 'src/workers/fontPool';
 
 import { patternSettings } from '../../utils/patternRaster';
 
 import { compositePage } from './atlasPageCache';
 import { combineRetainedAtlases, type RetainedPreview } from './combineMipAtlases';
 import { packTint } from './packedTint';
-
-function crop(source: CanvasSource, x: number, y: number, width: number, height: number): OffscreenCanvas {
-  const canvas = new OffscreenCanvas(width, height);
-  canvas.getContext('2d')!.drawImage(source, x, y, width, height, 0, 0, width, height);
-  return canvas;
-}
 
 function tintBytes(value: string) {
   const color = packTint(value);
@@ -60,23 +48,7 @@ function gradientSettings(fill: FillRenderConfig, solid: boolean): NonNullable<G
   return { kind: type, angle, stops };
 }
 
-function readMask(mask: CanvasSource) {
-  const source = mask.getContext('2d', { willReadFrequently: true }) as
-    CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
-  if (!source) throw new Error('Could not read composite gradient mask');
-  return packGlyphPixels({
-    width: mask.width,
-    height: mask.height,
-    pixels: new Uint8Array(source.getImageData(0, 0, mask.width, mask.height).data)
-  });
-}
-
-async function buildTextStack(
-  letter: string,
-  mask: CanvasSource,
-  config: ReturnType<typeof toGlyphRenderConfig>,
-  textStroke?: GlyphLevelBuildSettings['textStroke']
-) {
+async function renderText(letters: string[], config: ReturnType<typeof toGlyphRenderConfig>) {
   let outline: GlyphLevelBuildSettings['outline'];
   if (config.stroke && config.stroke.width > 0) {
     const stroke = config.stroke;
@@ -107,45 +79,25 @@ async function buildTextStack(
           fill.patternTexture.repetition
         )
       : undefined;
-  const binary = await createCompositeGlyphFromSettings(
-    letter.codePointAt(0)!,
-    [
-      {
-        basic: readMask(mask),
-        outline,
-        textStroke,
-        gradient,
-        pattern,
-        shadow: shadow && { ...shadow, color: tintBytes(shadow.color) },
-        innerShadow: innerShadow && { ...innerShadow, color: tintBytes(innerShadow.color) }
-      }
-    ],
-    'textMask'
-  );
-  return binary;
-}
 
-function extractTextMask(letter: string, rendered: ReturnType<typeof getFontGlyphs>) {
-  const glyph = rendered.glyphs.get(letter);
-  if (!glyph || glyph.width <= 0 || glyph.height <= 0) return null;
-  const canvas = crop(rendered.canvas, glyph.canvasX, glyph.canvasY, glyph.width, glyph.height);
-  return { canvas, trimOffsetLeft: glyph.trimOffsetLeft, trimOffsetTop: glyph.trimOffsetTop };
-}
-
-async function vectorTextOutlineMask(letter: string, config: ReturnType<typeof toGlyphRenderConfig>) {
-  if (!config.stroke || config.stroke.strokeType !== 0 || config.stroke.width <= 0) return null;
-  const font = resolveGlyphFont(letter, config.font);
-  if (!font) return null;
-  const baseline = Math.ceil((font.ascender * config.font.size) / font.unitsPerEm);
-  const path = font.charToGlyph(letter).getPath(0, baseline, config.font.size);
-  pathDoSharp(path, config.font.sharp);
-  const request = encodeTextOutlineAutoRequest({
-    strokeWidth: config.stroke.width,
+  const settings = {
+    outline,
+    gradient,
+    pattern,
+    shadow: shadow && { ...shadow, color: tintBytes(shadow.color) },
+    innerShadow: innerShadow && { ...innerShadow, color: tintBytes(innerShadow.color) }
+  };
+  const stroke = config.stroke && {
+    width: config.stroke.width,
+    strokeType: config.stroke.strokeType,
     lineCap: config.stroke.lineCap,
-    lineJoin: config.stroke.lineJoin,
-    commands: path.commands
-  });
-  return rasterizeTextOutlineAuto(request);
+    lineJoin: config.stroke.lineJoin
+  };
+  const font = await prepareFont(config.font);
+  const results = await Promise.all(
+    characterChunks(letters, font.size).map((chunk) => runFontJob('text', { ...chunk, font, stroke, settings }))
+  );
+  return new Map(results.flat().map((record) => [record.letter, record]));
 }
 
 export async function buildCompositAtlases(
@@ -178,11 +130,26 @@ export async function buildCompositAtlases(
     const scale = size / baseSize;
     const levelStyle = await scaleGlyphEffectStyle(styleStore$.style.get(), scale);
     const pending: Array<{ glyphIndex: number; binary: Uint8Array; origin: RasterOriginInput }> = [];
-    const textRenders = new Map<string, ReturnType<typeof getFontGlyphs>>();
+    const byGroup = new Map<GlyphGroup | undefined, string[]>();
+    for (const glyph of level.glyphList) {
+      if (imageGlyphs.has(glyph.letter)) continue;
+      const group = groups.find((item) => item.text.includes(glyph.letter));
+      const letters = byGroup.get(group) ?? [];
+      letters.push(glyph.letter);
+      byGroup.set(group, letters);
+    }
+    const textRenders = new Map(
+      await Promise.all(
+        [...byGroup].map(async ([group, letters]) => {
+          const config = toGlyphRenderConfig(createStyleConfig(group, scale, levelStyle));
+          return [group, await renderText(letters, config)] as const;
+        })
+      )
+    );
     for (const [glyphIndex, glyph] of level.glyphList.entries()) {
       if (!glyph.width || !glyph.height) continue;
       const group = groups.find((item) => item.text.includes(glyph.letter));
-      const config = toGlyphRenderConfig(createStyleConfig(group, scale, levelStyle));
+
       const image = imageGlyphs.get(glyph.letter);
       if (image) {
         if (!image.rawSource) throw new Error('Missing image glyph source');
@@ -203,38 +170,11 @@ export async function buildCompositAtlases(
         });
         continue;
       }
-      const groupKey = group?.name ?? '';
-      let rendered = textRenders.get(groupKey);
-      if (!rendered) {
-        const letters = level.glyphList
-          .filter(
-            (candidate) =>
-              !imageGlyphs.has(candidate.letter) &&
-              (groups.find((item) => item.text.includes(candidate.letter))?.name ?? '') === groupKey
-          )
-          .map((candidate) => candidate.letter);
-        rendered = getFontGlyphs(letters, basicGlyphConfig(config));
-        textRenders.set(groupKey, rendered);
-      }
-      const fill = extractTextMask(glyph.letter, rendered);
-      if (!fill) continue;
-
-      const stroke = await vectorTextOutlineMask(glyph.letter, config);
-      const textStroke = stroke
-        ? {
-            fillTrimLeft: fill.trimOffsetLeft,
-            fillTrimTop: fill.trimOffsetTop,
-            trimOffsetLeft: stroke.trimOffsetLeft,
-            trimOffsetTop: stroke.trimOffsetTop,
-            pixels: stroke.pixels
-          }
-        : undefined;
-      const binary = await buildTextStack(glyph.letter, fill.canvas, config, textStroke);
-      const bounds =
-        config.stroke || config.shadow
-          ? await getTextGlyphBounds(binary, fill.trimOffsetLeft, fill.trimOffsetTop)
-          : glyph;
-      if (bounds !== glyph) level.glyphList[glyphIndex] = { ...glyph, ...bounds };
+      const record = textRenders.get(group)?.get(glyph.letter);
+      if (!record) continue;
+      const { binary, fillLeft, fillTop } = record;
+      const bounds = record.bounds ?? glyph;
+      if (record.bounds) level.glyphList[glyphIndex] = { ...glyph, ...record.bounds };
       textPreviews[levelIndex].set(glyph.letter, binary);
       pending.push({
         glyphIndex,
@@ -243,8 +183,8 @@ export async function buildCompositAtlases(
           kind: 'text',
           trimLeft: bounds.trimOffsetLeft,
           trimTop: bounds.trimOffsetTop,
-          fillLeft: fill.trimOffsetLeft,
-          fillTop: fill.trimOffsetTop
+          fillLeft,
+          fillTop
         }
       });
     }

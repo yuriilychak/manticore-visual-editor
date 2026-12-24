@@ -17,7 +17,11 @@ import {
 export type { GlyphItem, GlyphInfo }
 export type Config = GlyphRenderConfig
 
-export default function getFontGlyphs(text: string[], config: Config) {
+export default function getFontGlyphs(
+  text: string[],
+  config: Config,
+  { start, end } = { start: 0, end: text.length },
+) {
   const { stroke, shadow, innerShadow } = config
   const layout = computeLayout(text.length, config)
   const { lineWidth, itemWidth, itemHeight, padding, columnNum, lineNum } =
@@ -42,7 +46,7 @@ export default function getFontGlyphs(text: string[], config: Config) {
     // 1. Render fill-only → apply inner shadow
     // 2. Render fill+stroke → extract stroke-only → draw on top
     const fillOnlyConfig: Config = { ...config, stroke: undefined }
-    for (let i = 0; i < text.length; i++) {
+    for (let i = start; i < end; i++) {
       renderSingleGlyph(i, text[i], ctx, strokeCtx, map, fillOnlyConfig, layout)
     }
 
@@ -52,7 +56,7 @@ export default function getFontGlyphs(text: string[], config: Config) {
       stroke!,
       lineWidth,
     )
-    for (let i = 0; i < text.length; i++) {
+    for (let i = start; i < end; i++) {
       renderSingleGlyph(
         i,
         text[i],
@@ -65,7 +69,7 @@ export default function getFontGlyphs(text: string[], config: Config) {
     }
     finalizeTwoPassRender(ctx, twoPass, stroke!, lineWidth)
   } else {
-    for (let i = 0; i < text.length; i++) {
+    for (let i = start; i < end; i++) {
       renderSingleGlyph(i, text[i], ctx, strokeCtx, map, config, layout)
     }
     applyStrokeType2(ctx, strokeCanvas, stroke, lineWidth)
@@ -80,7 +84,7 @@ export default function getFontGlyphs(text: string[], config: Config) {
     ctx = result.ctx
   }
 
-  trimGlyphs(text, map, ctx, layout, 0, undefined, !config.noTrim)
+  trimGlyphs(text, map, ctx, layout, start, end, !config.noTrim)
 
   // Copy to a clean canvas without willReadFrequently
   // to ensure Safari compatibility when used as drawImage source

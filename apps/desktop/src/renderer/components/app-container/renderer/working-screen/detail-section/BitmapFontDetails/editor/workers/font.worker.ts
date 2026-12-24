@@ -7,6 +7,8 @@ self.onmessage = async ({ data }: MessageEvent<FontJob>) => {
     const transfer: Transferable[] = [];
     if (result && 'pixels' in result) transfer.push(result.pixels.buffer as ArrayBuffer);
     if (result && 'atlas' in result) transfer.push(result.atlas.buffer as ArrayBuffer);
+    if (result && 'binary' in result) transfer.push(result.binary.buffer as ArrayBuffer);
+    if (Array.isArray(result)) for (const record of result) transfer.push(record.binary.buffer as ArrayBuffer);
     self.postMessage({ result }, { transfer });
   } catch (error) {
     self.postMessage({ error: error instanceof Error ? error.message : String(error) });

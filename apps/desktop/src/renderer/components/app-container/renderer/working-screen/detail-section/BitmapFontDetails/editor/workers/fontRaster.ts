@@ -21,10 +21,12 @@ export async function register({ id, bytes, family }: { id: number; bytes: Array
 
 export interface CharacterChunk {
   letters: string[];
+  start: number;
+  end: number;
   font: ChunkFont;
 }
 
-export function rasterize({ letters, font }: CharacterChunk) {
+export function rasterize({ letters, font, start, end }: CharacterChunk) {
   const resolved: FontRenderConfig = {
     ...font,
     fonts: font.fonts.map(({ id, variationAxes }) => {
@@ -33,15 +35,19 @@ export function rasterize({ letters, font }: CharacterChunk) {
       return { opentype, variationAxes };
     })
   };
-  const rendered = getFontGlyphs(letters, {
-    font: resolved,
-    fill: {
-      type: 0,
-      color: 'rgba(255,255,255,1)',
-      gradient: { type: 0, angle: 0, palette: [] },
-      patternTexture: { repetition: 'repeat', scale: 1 }
-    }
-  });
+  const rendered = getFontGlyphs(
+    letters,
+    {
+      font: resolved,
+      fill: {
+        type: 0,
+        color: 'rgba(255,255,255,1)',
+        gradient: { type: 0, angle: 0, palette: [] },
+        patternTexture: { repetition: 'repeat', scale: 1 }
+      }
+    },
+    { start, end }
+  );
   return { font: resolved, rendered };
 }
 

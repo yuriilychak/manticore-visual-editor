@@ -1,12 +1,8 @@
-import {
-  getBakedGlyphPreview,
-  getImageGlyphBounds,
-  scaleGlyphEffects,
-  scaleImageRaster
-} from '@snowb/export-core/compositor-wasm';
-import { createGlyphFromSettings, type GlyphBuildSettings } from '@snowb/export-core/glyph-build-request';
+import { scaleGlyphEffects } from '@snowb/export-core/compositor-wasm';
+import type { GlyphBuildSettings } from '@snowb/export-core/glyph-build-request';
 import { packGlyphPixels, unpackGlyphPixels } from '@snowb/export-core/packed-glyph-pixels';
 import { packTint } from 'src/file/export/packedTint';
+import { runFontJob } from 'src/workers/fontPool';
 
 import { patternSettings } from '../../utils/patternRaster';
 
@@ -31,13 +27,12 @@ export async function scaleGlyphEffectStyle(style: StyleData, ratio: number): Pr
   };
 }
 
-async function scaledRaster(raw: CanvasSource, scale: number) {
+function captureRaster(raw: CanvasSource) {
   const context = raw.getContext('2d', { willReadFrequently: true }) as
     CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
   if (!context) throw new Error('Could not read basic image pixels');
   const pixels = new Uint8Array(context.getImageData(0, 0, raw.width, raw.height).data);
-  const basic = packGlyphPixels({ width: raw.width, height: raw.height, pixels });
-  return scale === 1 ? basic : scaleImageRaster(basic, scale);
+  return packGlyphPixels({ width: raw.width, height: raw.height, pixels });
 }
 
 function displayRaster(packed: Uint8Array, width: number, height: number, x: number, y: number) {
@@ -126,15 +121,8 @@ export async function buildImageGlyphPreview(
         }
       : undefined
   };
-  const basic = await scaledRaster(raw, scale);
-  const { width, height, padding, canRetain } = await getImageGlyphBounds(
-    unpackGlyphPixels(basic),
-    strokeWidth,
-    shadow
-  );
-  if (!canRetain) throw new RangeError('Image glyph exceeds the supported effect or 4096 × 4096 raster bounds');
-  const binary = await createGlyphFromSettings({ ...settings, basic });
-  const preview = await getBakedGlyphPreview(binary);
+  const preview = await runFontJob('image', { source: captureRaster(raw), scale, settings });
+  const { width, height, padding, binary } = preview;
   const canvas = displayRaster(preview.pixels, width, height, padding + preview.xOffset, padding + preview.yOffset);
   return { canvas, padding, binary };
 }

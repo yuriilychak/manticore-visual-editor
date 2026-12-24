@@ -89,14 +89,16 @@ export async function buildFontFamily(
     const ratio = size / baseSize;
     const levelStyle = await scaleGlyphEffectStyle(style, ratio);
     const levelImages = new Map<string, ImageMipSource>();
-    for (const glyph of images) {
-      if (!glyph.rawSource) continue;
-      onProgress?.(`Rendering image effects for ${size} px: ${glyph.letter}`, index, sizes.length + 1);
-      levelImages.set(
-        glyph.letter,
-        await getImageGlyphPreview(glyph.rawSource, glyph.effectFlags, levelStyle, glyph.scale * ratio)
-      );
-    }
+    await Promise.all(
+      images.map(async (glyph) => {
+        if (!glyph.rawSource) return;
+        onProgress?.(`Rendering image effects for ${size} px: ${glyph.letter}`, index, sizes.length + 1);
+        levelImages.set(
+          glyph.letter,
+          await getImageGlyphPreview(glyph.rawSource, glyph.effectFlags, levelStyle, glyph.scale * ratio)
+        );
+      })
+    );
     onProgress?.(`Rendering and packing glyphs at ${size} px (${index + 1}/${sizes.length})`, index, sizes.length + 1);
     renderedLevels.push(await renderMipLevel(projectData, size, levelImages));
   }

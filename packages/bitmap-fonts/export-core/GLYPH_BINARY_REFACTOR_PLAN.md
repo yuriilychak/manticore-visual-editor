@@ -18,7 +18,7 @@ The layer migration is complete only when each glyph level has one Rust-owned, o
 
 - Rust builds retained image and text layers, including cropped strokes, seam repair, fills and shadows. The desktop maps ordered commands to sprite objects. Invalid settings propagate to the caller.
 - For baked fonts, `combineRetainedAtlases` sends single-level MGLY previews to the Rust packer once per charset page. It checks placement count, identity, dimensions and padded bounds. Empty glyphs need no rectangle. Empty pages pass through the same packer. Missing visible glyphs fail explicitly. Composite mode sends a page of MGLY records to CPK1 and receives ordered quads and page bytes.
-- `imageGlyphCache.ts` shares the binary and display canvas across refresh, packing and export for a source, scale and enabled settings. The renderer invokes the WASM builder directly. Plain images, solid or gradient fills, patterns, painted outlines and both shadow types use Rust. Image preview builds now reject invalid colors, out-of-range settings and oversize bounds.
+- `imageGlyphCache.ts` shares the binary and display canvas across refresh, packing and export for a source, scale and enabled settings. The image job invokes the WASM builder in the modal pool. Plain images, solid or gradient fills, patterns, painted outlines and both shadow types use Rust. Image preview builds now reject invalid colors, out-of-range settings and oversize bounds.
 - `glyphLayerCache.ts` persists the MFNT directory, complete text and image MGLY levels, atlas pixels and placement records without separate sprite pixel buffers in the optional `project.mbfp` extension.
 - `generateRuntimeFont.ts` uses the Rust game `.mbf` writer and PNG encoder, and sends the stored margin-expanded bytes to the shared texture output pipeline. The TypeScript writer is confined to parity fixtures.
 - PreviewCanvas uses Rust layout and the selected shared atlas for both text and images. Generation restores the saved RGBA pages and level placements. Restore uses the MATL directory for composite placements and tints.
@@ -327,7 +327,7 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 - [x] Dispatch typed jobs through one worker implementation. Test cancellation, failure, out-of-order completion, preview affinity and shutdown.
 - [x] Connect populated baked and composite pages to the pool. Preserve page order, cache identity, and globally unique sprite references.
 - [x] Split basic character measurements and rasterization into independent chunks. Register source fonts and keep parsed fonts in worker memory.
-- [ ] Run Rust effect generation alongside rasterization in each chunk. Route image scaling and effects through the same pool.
+- [x] Run Rust effect generation alongside rasterization in each chunk. Route image scaling and effects through the same pool.
 - [ ] Verify changes with real fonts, variable axes, missing glyphs, multi-page projects, rapid edits and modal close/reopen. Profile UI responsiveness and peak memory.
 
 #### Worker lifetime and ownership
@@ -344,7 +344,7 @@ The editor's `App.tsx` mounts `workers/fontPool.ts` when the edit modal opens. T
 | `baked` | Packs retained glyph levels and crops for one page | Dirty atlas pages |
 | `composite` | Packs one page with local sprite IDs starting at zero | Dirty atlas pages |
 | `register`, `measure` | Parse each source once per worker and measure balanced chunks | Base and mip metrics |
-| Text and image effects | Planned handlers sharing the same WASM instance | Renderer thread today |
+| `text`, `image` | Rasterize text coverage or scale image inputs, then build Rust effects and transfer glyph binaries | Edit and mip rebuilds |
 
 Each slot handles one job at a time. The shortest queue receives independent jobs. Preview source and frame jobs stay on slot zero so repeated frames reuse the same buffers. Input data is cloned today. Transfer newly owned output buffers and keep the editor's shared atlas and glyph bytes attached. An abort removes queued work or rejects the caller while an in-flight result drains. Closing the modal rejects pending work and terminates the pool. A normal job error leaves the worker available. A fatal worker or initialization error closes the pool.
 
@@ -362,7 +362,8 @@ After worker integration, audit source kerning extraction and unit conversion in
 
 ## Resume here
 
-Preview, atlas pages and character measurements use the modal pool. Next, run effect generation beside the masks.
+All planned job types run in the modal pool. Next, profile and verify worker behavior under load.
+
 
 
 
@@ -390,6 +391,8 @@ Test Project 4 uses MBFP and glyph cache v3. The external project revisions are 
 - `encode_atlas_png_packed` takes packed RGBA dimensions and bytes and returns a PNG. Runtime MBF1 bytes and the MBFP container version are unchanged.
 
 ### Verification log
+
+- 2026-12-24 — Fresh in-memory rebuilds of Test and MyFont matched all eight installed MBF1, PNG, DXT5 and ETC2 outputs. The first split changed antialiasing of the MyFont question mark. Assigning ranges within stable bounded grids restored byte parity. Desktop type checking, focused lint and 103 Jest tests with two snapshots passed. The standalone font-renderer typecheck prints compiler help because it has no tsconfig. The desktop config checks its imported sources.
 
 - 2026-12-24 — Source registration and chunk tests passed after routing the test import through the Jest worker adapter. The other 21 focused suites, desktop check and Electron smoke passed. Canvas positions are local to each chunk. Measurements merge in scalar order before layout.
 

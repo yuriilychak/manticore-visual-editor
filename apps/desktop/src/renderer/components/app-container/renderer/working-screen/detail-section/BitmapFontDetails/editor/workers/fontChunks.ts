@@ -34,11 +34,20 @@ export async function prepareFont({
 }
 
 export function characterChunks(letters: string[], size: number) {
-  if (!letters.length) return [];
-  // Basic coverage has a one-em margin on every side. Bound each scratch canvas to about 4M pixels.
+  // Keep each glyph at the same canvas coordinates regardless of worker count.
+  // Moving an outline between cells can change antialiased edge pixels in Chromium.
+  const chunks: { letters: string[]; start: number; end: number }[] = [];
   const limit = Math.max(1, Math.min(128, Math.floor(4194304 / (3 * size) ** 2)));
-  const count = Math.min(letters.length, Math.max(fontWorkerCount, Math.ceil(letters.length / limit)));
-  return Array.from({ length: count }, (_, i) =>
-    letters.slice(Math.floor((i * letters.length) / count), Math.floor(((i + 1) * letters.length) / count))
-  );
+  const grids = Math.ceil(letters.length / limit);
+  for (let i = 0; i < grids; i++) {
+    const grid = letters.slice(i * limit, (i + 1) * limit);
+    const count = Math.min(grid.length, Math.ceil(fontWorkerCount / grids));
+    for (let k = 0; k < count; k++)
+      chunks.push({
+        letters: grid,
+        start: Math.floor((k * grid.length) / count),
+        end: Math.floor(((k + 1) * grid.length) / count)
+      });
+  }
+  return chunks;
 }

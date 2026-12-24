@@ -84,7 +84,10 @@ test.each([3, 9, 17])('retains %i gradient masks in the text atlas', async (coun
   }));
   jest
     .mocked(toGlyphRenderConfig)
-    .mockReturnValue({ fill: { type: 1, gradient: { type: 0, angle: 0, palette } } } as never);
+    .mockReturnValue({
+      font: { size: 72, fonts: [] },
+      fill: { type: 1, gradient: { type: 0, angle: 0, palette } }
+    } as never);
   const glyph = { letter: 'A', width: 4, height: 4, canvasX: 0, canvasY: 0, trimOffsetLeft: 0, trimOffsetTop: 0 };
   jest.mocked(getFontGlyphs).mockReturnValue({ canvas: whiteMask(4), glyphs: new Map([['A', glyph]]) } as never);
   const level = { outputFont: { size: 72 }, layout: {}, glyphList: [glyph] } as unknown as ExportProjectData;
@@ -122,9 +125,12 @@ test('composite pattern fill sends its basic mask to Rust', async () => {
   const tile = createCanvas(1, 1);
   tile.getContext('2d').fillStyle = '#f00';
   tile.getContext('2d').fillRect(0, 0, 1, 1);
-  jest.mocked(toGlyphRenderConfig).mockReturnValue({
-    fill: { type: 2, patternImage: tile, patternTexture: { repetition: 'repeat', scale: 1 } }
-  } as never);
+  jest
+    .mocked(toGlyphRenderConfig)
+    .mockReturnValue({
+      font: { size: 72, fonts: [] },
+      fill: { type: 2, patternImage: tile, patternTexture: { repetition: 'repeat', scale: 1 } }
+    } as never);
   const level = {
     outputFont: { size: 72, lineHeight: 90 },
     style: { font: { size: 72 } },
@@ -414,6 +420,7 @@ test('a three-stop text fill uses Rust mask order and tint values', async () => 
   jest.mocked(getGlyphList).mockReturnValue([]);
   jest.mocked(createStyleConfig).mockReturnValue({} as never);
   jest.mocked(toGlyphRenderConfig).mockReturnValue({
+    font: { size: 72, fonts: [] },
     fill: {
       type: 1,
       color: '#fff',
@@ -462,6 +469,7 @@ test('a larger gradient family waits for mask rendering before packing', async (
   jest.mocked(getGlyphList).mockReturnValue([]);
   jest.mocked(createStyleConfig).mockReturnValue({} as never);
   jest.mocked(toGlyphRenderConfig).mockReturnValue({
+    font: { size: 72, fonts: [] },
     fill: {
       type: 1,
       color: '#fff',
@@ -510,10 +518,13 @@ test('an unblurred shadow uses the retained mask, tint, and offset', async () =>
   const { buildCompositAtlases } = await import('../BitmapFontDetails/editor/file/export/buildCompositAtlases');
   jest.mocked(getGlyphList).mockReturnValue([]);
   jest.mocked(createStyleConfig).mockReturnValue({} as never);
-  jest.mocked(toGlyphRenderConfig).mockReturnValue({
-    fill: { type: 0, color: '#f00' },
-    shadow: { color: 'rgba(0,0,0,0.5)', blur: 0, offsetX: 2, offsetY: 3 }
-  } as never);
+  jest
+    .mocked(toGlyphRenderConfig)
+    .mockReturnValue({
+      font: { size: 72, fonts: [] },
+      fill: { type: 0, color: '#f00' },
+      shadow: { color: 'rgba(0,0,0,0.5)', blur: 0, offsetX: 2, offsetY: 3 }
+    } as never);
   jest.mocked(getFontGlyphs).mockImplementation(
     () =>
       ({
@@ -558,10 +569,13 @@ test('text shadow blur uses a Rust-generated white mask', async () => {
   const { buildCompositAtlases } = await import('../BitmapFontDetails/editor/file/export/buildCompositAtlases');
   jest.mocked(getGlyphList).mockReturnValue([]);
   jest.mocked(createStyleConfig).mockReturnValue({} as never);
-  jest.mocked(toGlyphRenderConfig).mockReturnValue({
-    fill: { type: 0, color: '#fff' },
-    shadow: { color: '#000', blur: 1, offsetX: 0, offsetY: 0 }
-  } as never);
+  jest
+    .mocked(toGlyphRenderConfig)
+    .mockReturnValue({
+      font: { size: 72, fonts: [] },
+      fill: { type: 0, color: '#fff' },
+      shadow: { color: '#000', blur: 1, offsetX: 0, offsetY: 0 }
+    } as never);
   jest.mocked(getFontGlyphs).mockImplementation(
     () =>
       ({
@@ -673,10 +687,13 @@ test('Rust outlines pathless text from one basic raster, keeps a filled interior
   const { buildCompositAtlases } = await import('../BitmapFontDetails/editor/file/export/buildCompositAtlases');
   jest.mocked(getGlyphList).mockReturnValue([]);
   jest.mocked(createStyleConfig).mockReturnValue({} as never);
-  jest.mocked(toGlyphRenderConfig).mockReturnValue({
-    fill: { type: 0, color: '#f00' },
-    stroke: { type: 0, color: '#00f', width: 1, strokeType: 0 }
-  } as never);
+  jest
+    .mocked(toGlyphRenderConfig)
+    .mockReturnValue({
+      font: { size: 72, fonts: [] },
+      fill: { type: 0, color: '#f00' },
+      stroke: { type: 0, color: '#00f', width: 1, strokeType: 0 }
+    } as never);
   jest.mocked(getFontGlyphs).mockImplementation((_, config) => {
     const canvas = createCanvas(6, 6);
     const ctx = canvas.getContext('2d');
@@ -708,7 +725,10 @@ test('Rust outlines pathless text from one basic raster, keeps a filled interior
   expect([outline.width, outline.height]).toEqual([8, 8]);
   const baked = await buildCompositAtlases([level], [createGlyphGroup('Latin', 'A')], 72, true);
   expect(baked.levels[0].glyphList[0]).toMatchObject({
-    width: 8, height: 8, trimOffsetLeft: 1, trimOffsetTop: 1
+    width: 8,
+    height: 8,
+    trimOffsetLeft: 1,
+    trimOffsetTop: 1
   });
   expect(level.glyphList[0].width).toBe(6);
   const pixel = (
@@ -795,7 +815,10 @@ test('adapted text outline uses Rust cropped bounds without a Canvas stroke rend
     (layer) => layer.effect === CompositeGlyphEffect.Stroke
   )!;
   expect(result.levels[0].glyphList[0]).toMatchObject({
-    width: 11, height: 11, trimOffsetLeft: -2, trimOffsetTop: -3
+    width: 11,
+    height: 11,
+    trimOffsetLeft: -2,
+    trimOffsetTop: -3
   });
   expect([stroke.xOffset, stroke.yOffset]).toEqual([0, 0]);
   const pixel = (
@@ -816,7 +839,9 @@ test('baked pages pack retained text and shared image previews at both sizes wit
       { type: 'image', letter: 'Б', selected: true, rawSource: source, scale: 1, effectFlags: 0 }
     ] as never);
   jest.mocked(createStyleConfig).mockReturnValue({} as never);
-  jest.mocked(toGlyphRenderConfig).mockReturnValue({ fill: { type: 0, color: '#ff0000' } } as never);
+  jest
+    .mocked(toGlyphRenderConfig)
+    .mockReturnValue({ font: { size: 72, fonts: [] }, fill: { type: 0, color: '#ff0000' } } as never);
   jest.mocked(getFontGlyphs).mockReturnValue({
     canvas: source,
     glyphs: new Map([['A', { width: 1, height: 1, canvasX: 0, canvasY: 0, trimOffsetLeft: 0, trimOffsetTop: 0 }]])
