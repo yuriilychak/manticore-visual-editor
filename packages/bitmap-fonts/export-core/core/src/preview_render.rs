@@ -91,9 +91,13 @@ impl Frame<'_> {
                 let start = ((sy + (py as f64 - top) as usize) * page.width + source_x) * 4;
                 let output = (py * self.width + first_x) * 4;
                 let dst = &mut self.pixels[output..output + width];
-                for (pixel, target) in page.pixels[start..start + width]
+                #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+                let done = simd::aligned(&page.pixels[start..start + width], dst, tint);
+                #[cfg(not(all(target_arch = "wasm32", target_feature = "simd128")))]
+                let done = 0;
+                for (pixel, target) in page.pixels[start + done..start + width]
                     .chunks_exact(4)
-                    .zip(dst.chunks_exact_mut(4))
+                    .zip(dst[done..].chunks_exact_mut(4))
                 {
                     let alpha = pixel[3];
                     if alpha == 0 {
@@ -123,18 +127,17 @@ impl Frame<'_> {
             .collect();
         for py in first_y..bottom {
             let (y0, y1, fy, cy) = axis(py, top, h, self.scale);
+            #[cfg(not(all(target_arch = "wasm32", target_feature = "simd128")))]
             let done = 0;
             #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
-            let done = done
-                + simd::sample_row(
-                    page,
-                    (sx, sy),
-                    &columns,
-                    (y0, y1, fy, cy),
-                    &mut self.pixels
-                        [(py * self.width + first_x) * 4..(py * self.width + right) * 4],
-                    tint,
-                );
+            let done = simd::sample_row(
+                page,
+                (sx, sy),
+                &columns,
+                (y0, y1, fy, cy),
+                &mut self.pixels[(py * self.width + first_x) * 4..(py * self.width + right) * 4],
+                tint,
+            );
             for (px, &(x0, x1, fx, cx)) in (first_x..right).zip(&columns).skip(done) {
                 let mut src = [0f32; 4];
                 for (row, wy) in [(y0, 1.0 - fy), (y1, fy)] {
