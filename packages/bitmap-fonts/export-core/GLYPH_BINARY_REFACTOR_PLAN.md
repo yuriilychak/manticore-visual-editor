@@ -464,11 +464,12 @@ Keep the worker pool, scheduling and SIMD paths. Compare fresh release instances
 
 - [x] Stream shadow convolution and write directly into caller buffers.
 - [x] Compose baked crops directly from borrowed glyph pixels.
-- [ ] Write composite pages into the final output allocation.
+- [x] Write composite pages into the final output allocation.
+- [ ] Release oversized preview scratch space after zooming out.
 
 ## Resume here
 
-Next, eliminate the second composite atlas allocation.
+Next, return oversized scratch allocations to the WASM heap when previews shrink.
 
 `9f633b8` implements preview rasterization. `428b93d` retains immutable MATL and straight RGBA pages in WASM and reuses request/output storage. PRV1 has a 48-byte header with magic, level, width and height (u32), scale, left, top and vertical shift (f64). Each ordered item contains a Unicode scalar (u32) and x and y (f64). Numbers are little endian. The renderer clips quads, applies ordered tints and source-over blending, and filters premultiplied colors before returning straight RGBA. Limits include 512 MiB of retained source bytes, 16,777,216 frame pixels and 32,767 pixels per axis. Check memory when several workers retain large assets.
 
@@ -493,6 +494,8 @@ Test Project 4 uses MBFP and glyph cache v3. The external project revisions are 
 - `encode_atlas_png_packed` takes packed RGBA dimensions and bytes and returns a PNG. Runtime MBF1 bytes and the MBFP container version are unchanged.
 
 ### Verification log
+
+- 2026-12-24 — 14.3 — Reserve CPA1 metadata and page dimensions ahead of final RGBA storage. The 49-glyph composite fixture fell from 67.63 to 51.56 MiB and from 9.85 to 6.90 ms. Full output hashes, all 98 native tests, bridge smoke, runtime parity and live export passed.
 
 - 2026-12-24 — 14.2 — Baked level crops borrow MGLY payloads and clip directly into zeroed atlas rows. The 49-glyph fixture fell from 51.06 to 39.81 MiB with placement and pixel bytes unchanged. Warm median went from 7.83 to 4.88 ms. All 98 native tests passed, including borrowed storage and fully clipped output.
 

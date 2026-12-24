@@ -333,6 +333,7 @@ struct Atlas {
     pixels: Vec<u8>,
 }
 
+#[cfg(test)]
 fn pack_and_compose(sources: &[Source<'_>]) -> Result<Option<Atlas>, &'static str> {
     pack_and_compose_with_padding(sources, ATLAS_INSET, 0)
 }
@@ -340,7 +341,7 @@ fn pack_and_compose(sources: &[Source<'_>]) -> Result<Option<Atlas>, &'static st
 fn pack_and_compose_with_padding(
     sources: &[Source<'_>],
     padding: usize,
-    placement_stride: usize,
+    prefix: usize,
 ) -> Result<Option<Atlas>, &'static str> {
     if sources.len() > 32768 {
         return Err("too many sources");
@@ -376,8 +377,7 @@ fn pack_and_compose_with_padding(
         return Ok(None);
     }
     // Reserve the placement directory in the same allocation as the RGBA
-    // page. Raw composite pages use a zero stride.
-    let prefix = placement_stride * positions.len();
+    // page. The composite directory also includes per-glyph layer counts.
     let mut pixels = vec![0u8; prefix + size * size * 4];
     for &(index, x, y) in &positions {
         sources[index].copy_into(
@@ -1436,7 +1436,8 @@ pub unsafe extern "C" fn pack_compose_with_padding_packed(
     let Ok(sources) = parse_sources(input) else {
         return 2;
     };
-    let Ok(result) = pack_and_compose_with_padding(&sources, padding as usize, 6) else {
+    let Ok(result) = pack_and_compose_with_padding(&sources, padding as usize, sources.len() * 6)
+    else {
         return 2;
     };
     let Some(atlas) = result else { return 1 };
@@ -1480,7 +1481,7 @@ pub unsafe extern "C" fn pack_baked_glyphs_packed(
         return 2;
     };
     let sources: Vec<Source<'_>> = glyphs.iter().map(|glyph| glyph.source).collect();
-    let Ok(atlas) = pack_and_compose_with_padding(&sources, ATLAS_INSET, 16) else {
+    let Ok(atlas) = pack_and_compose_with_padding(&sources, ATLAS_INSET, sources.len() * 16) else {
         return 2;
     };
     let Some(atlas) = atlas else { return 1 };
@@ -1529,7 +1530,7 @@ pub unsafe extern "C" fn pack_baked_glyph_levels_packed(
         return 2;
     };
     let sources: Vec<Source<'_>> = glyphs.iter().map(|glyph| glyph.source).collect();
-    let Ok(atlas) = pack_and_compose_with_padding(&sources, ATLAS_INSET, 20) else {
+    let Ok(atlas) = pack_and_compose_with_padding(&sources, ATLAS_INSET, sources.len() * 20) else {
         return 2;
     };
     let Some(atlas) = atlas else { return 1 };

@@ -1,5 +1,7 @@
 //! Pack one page of retained, single-level glyphs in input order.
-use crate::{glyph_binary::*, pack_and_compose, read_u16, read_u32, Source, ATLAS_INSET};
+use crate::{
+    glyph_binary::*, pack_and_compose_with_padding, read_u16, read_u32, Source, ATLAS_INSET,
+};
 
 fn number(data: &[u8], pos: usize) -> Result<f32, &'static str> {
     let value = f32::from_bits(read_u32(data, pos)? as u32);
@@ -110,15 +112,20 @@ pub fn pack(input: &[u8]) -> Result<Vec<u8>, &'static str> {
             return Err("trailing composite layers");
         }
     }
-    let atlas = pack_and_compose(&sources)?.ok_or("composite page cannot fit")?;
+    // Reserve both the variable-length quad directory and the two u16
+    // page dimensions ahead of the pixels. Only metadata needs copying.
+    let mut atlas = pack_and_compose_with_padding(&sources, ATLAS_INSET, out.len() + 4)?
+        .ok_or("composite page cannot fit")?;
+    let side = (atlas.size as u16).to_le_bytes();
+    atlas.pixels[..out.len()].copy_from_slice(&out);
+    atlas.pixels[out.len()..out.len() + 2].copy_from_slice(&side);
+    atlas.pixels[out.len() + 2..out.len() + 4].copy_from_slice(&side);
     for (index, x, y) in atlas.positions {
         let pos = records[index];
-        out[pos..pos + 2].copy_from_slice(&(x + ATLAS_INSET as u16).to_le_bytes());
-        out[pos + 2..pos + 4].copy_from_slice(&(y + ATLAS_INSET as u16).to_le_bytes());
+        atlas.pixels[pos..pos + 2].copy_from_slice(&(x + ATLAS_INSET as u16).to_le_bytes());
+        atlas.pixels[pos + 2..pos + 4].copy_from_slice(&(y + ATLAS_INSET as u16).to_le_bytes());
     }
-    out.extend((atlas.size as u16).to_le_bytes().repeat(2));
-    out.extend(atlas.pixels);
-    Ok(out)
+    Ok(atlas.pixels)
 }
 
 #[test]
