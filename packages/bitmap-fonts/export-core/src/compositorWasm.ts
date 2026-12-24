@@ -88,6 +88,14 @@ interface CompositorExports extends WebAssembly.Exports {
     resultPointer: number,
     resultLength: number
   ) => number;
+  extract_composite_gradient_layer_packed: (
+    inputPointer: number,
+    inputLength: number,
+    level: number,
+    index: number,
+    resultPointer: number,
+    resultLength: number
+  ) => number;
   extract_preview_draw_list_packed: (
     inputPointer: number,
     inputLength: number,
@@ -530,6 +538,45 @@ export async function getCompositeGlyphLayer(
     outputLength = result.getUint32(resultPointer + 4, true);
     if (outputLength < 4 || outputPointer + outputLength > wasm.memory.buffer.byteLength)
       throw new Error('Invalid composite effect layer result');
+    const output = new Uint8Array(wasm.memory.buffer, outputPointer, outputLength).slice();
+    unpackGlyphPixels(output);
+    return output;
+  } finally {
+    if (outputPointer) wasm.dealloc(outputPointer, outputLength);
+    wasm.dealloc(resultPointer, 8);
+    wasm.dealloc(inputPointer, binary.length);
+  }
+}
+
+/** Reads one generated composite gradient stop mask from an opaque MGLY. */
+export async function getCompositeGlyphGradientLayer(
+  binary: Uint8Array,
+  level: number,
+  index: number
+): Promise<PackedGlyphPixels> {
+  if (
+    !Number.isInteger(level) ||
+    level < 0 ||
+    level > 0xffff ||
+    !Number.isInteger(index) ||
+    index < 0 ||
+    index > 0xffff
+  )
+    throw new RangeError('Invalid composite gradient layer index');
+  const wasm = await getWasm();
+  const inputPointer = wasm.alloc(binary.length);
+  const resultPointer = wasm.alloc(8);
+  let outputPointer = 0;
+  let outputLength = 0;
+  try {
+    new Uint8Array(wasm.memory.buffer).set(binary, inputPointer);
+    if (wasm.extract_composite_gradient_layer_packed(inputPointer, binary.length, level, index, resultPointer, 8) !== 0)
+      throw new RangeError('Glyph has no requested composite gradient layer');
+    const result = new DataView(wasm.memory.buffer);
+    outputPointer = result.getUint32(resultPointer, true);
+    outputLength = result.getUint32(resultPointer + 4, true);
+    if (outputLength < 4 || outputPointer + outputLength > wasm.memory.buffer.byteLength)
+      throw new Error('Invalid composite gradient layer result');
     const output = new Uint8Array(wasm.memory.buffer, outputPointer, outputLength).slice();
     unpackGlyphPixels(output);
     return output;

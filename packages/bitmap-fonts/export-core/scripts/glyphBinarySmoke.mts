@@ -34,6 +34,7 @@ const {
   createBasicGlyphBinaries,
   createBasicGlyphBinary,
   getBakedGlyphPreview,
+  getCompositeGlyphGradientLayer,
   getCompositeGlyphLayer,
   getGlyphPreviewDrawList,
   fillPatternGlyphPixels,
@@ -259,6 +260,13 @@ const previousGradientMip = await setMipImageGlyphEffects(glyph, 65, 1, raster, 
   gradient: compositeGradient
 });
 assert.deepEqual(await getBakedGlyphPreview(gradientComposite, 1), await getBakedGlyphPreview(previousGradientMip, 1));
+for (const index of [0, 1]) {
+  assert.deepEqual(
+    await getCompositeGlyphGradientLayer(gradientComposite, 1, index),
+    await gradientGlyphPixels(raster, 0, 0, [0, 1], index)
+  );
+}
+await assert.rejects(getCompositeGlyphGradientLayer(gradientComposite, 1, 2), RangeError);
 const thirdLevelComposite = await createCompositeGlyphFromSettings(
   65,
   [{ basic: raster }, { basic: raster }, { basic: raster, outline: compositeSettings.outline,

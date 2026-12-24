@@ -484,6 +484,40 @@ pub fn extract_composite_layer(
     }
 }
 
+/// Returns one packed mask from a checked composite gradient section.
+pub fn extract_composite_gradient_layer(
+    binary: &[u8],
+    level: u16,
+    index: u16,
+) -> Result<Vec<u8>, &'static str> {
+    let glyph = GlyphBinary::decode(binary)?;
+    let payload = glyph
+        .sections
+        .iter()
+        .find(|section| section.level == level && section.kind == GRADIENT_FILL)
+        .map(|section| section.payload)
+        .ok_or("glyph has no requested composite gradient")?;
+    let count = read_u16(payload, 8)?;
+    if index >= count {
+        return Err("composite gradient index is out of range");
+    }
+    let mut cursor = 12 + count as usize * 8;
+    for current in 0..=index {
+        let width = read_u16(payload, cursor)? as usize;
+        let height = read_u16(payload, cursor + 2)? as usize;
+        let length = width
+            .checked_mul(height)
+            .and_then(|size| size.checked_mul(4))
+            .and_then(|size| size.checked_add(4))
+            .ok_or("composite gradient mask is too large")?;
+        if current == index {
+            return Ok(payload[cursor..cursor + length].to_vec());
+        }
+        cursor += length;
+    }
+    Err("glyph has no requested composite gradient layer")
+}
+
 /// Rebuilds the base-level outline and baked preview from the stored basic raster.
 pub fn set_outline_glyph(
     binary: &[u8],

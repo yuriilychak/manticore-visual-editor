@@ -1,7 +1,11 @@
 import { expect, jest, test } from '@jest/globals';
 import { createCanvas } from '@napi-rs/canvas';
 import { CompositeGlyphEffect, type ExportGlyphData, type ExportProjectData } from '@snowb/export-core';
-import { getCompositeGlyphLayer, gradientGlyphPixels } from '@snowb/export-core/compositor-wasm';
+import {
+  getCompositeGlyphGradientLayer,
+  getCompositeGlyphLayer,
+  gradientGlyphPixels
+} from '@snowb/export-core/compositor-wasm';
 import { createCompositeGlyphFromSettings } from '@snowb/export-core/glyph-build-request';
 import { packGlyphPixels } from '@snowb/export-core/packed-glyph-pixels';
 import { getFontGlyphs } from '@snowb/font-renderer';
@@ -45,6 +49,7 @@ jest.mock('@snowb/export-core/compositor-wasm', () => {
   };
   return {
     getCompositeGlyphLayer: jest.fn(),
+    getCompositeGlyphGradientLayer: jest.fn(),
     createBasicGlyphBinaries: jest.fn(async (items: Array<{ glyphId: number; raster: Uint8Array }>) => items),
     packBakedGlyphs: jest.fn(async (items: Array<{ glyphId: number; raster: Uint8Array }>) => {
       const source = unpackGlyphPixels(items[0].raster);
@@ -160,7 +165,13 @@ function whiteMask(size: number) {
   return canvas;
 }
 
+function mockGeneratedGradients(): void {
+  jest.mocked(createCompositeGlyphFromSettings).mockImplementation(async (_glyphId, levels) => levels[0].basic);
+  jest.mocked(getCompositeGlyphGradientLayer).mockImplementation(async (binary) => binary);
+}
+
 test('three gradient levels send geometry and stop indices to Rust', async () => {
+  mockGeneratedGradients();
   const { gradientLayer } = await import('../BitmapFontDetails/editor/file/export/buildCompositAtlases');
   const fill = {
     type: 1,
@@ -180,12 +191,11 @@ test('three gradient levels send geometry and stop indices to Rust', async () =>
     [0, 1, 2].map((index) => gradientLayer(whiteMask(16) as unknown as HTMLCanvasElement, fill, index))
   );
   const alpha = (layer: number, x: number) => layers[layer].getContext('2d')!.getImageData(x, 8, 1, 1).data[3];
-  expect(
-    jest.mocked(gradientGlyphPixels).mock.calls.map(([, kind, angle, offsets, index]) => [kind, angle, offsets, index])
-  ).toEqual([
-    [0, 0, [0, 0.5, 1], 0],
-    [0, 0, [0, 0.5, 1], 1],
-    [0, 0, [0, 0.5, 1], 2]
+  expect(createCompositeGlyphFromSettings).toHaveBeenCalledTimes(3);
+  expect(jest.mocked(getCompositeGlyphGradientLayer).mock.calls.map(([, level, index]) => [level, index])).toEqual([
+    [0, 0],
+    [0, 1],
+    [0, 2]
   ]);
   expect(alpha(1, 1)).toBe(255);
   expect(alpha(0, 8)).toBe(255);
@@ -198,6 +208,29 @@ test('three gradient levels send geometry and stop indices to Rust', async () =>
     expect(pixel[1]).toBe(255);
     expect(pixel[2]).toBe(255);
   }
+});
+
+test('gradients beyond the full-state stop limit keep the transient mask path', async () => {
+  const { gradientLayer } = await import('../BitmapFontDetails/editor/file/export/buildCompositAtlases');
+  const fill = {
+    type: 1,
+    gradient: {
+      type: 0,
+      angle: 0,
+      palette: Array.from({ length: 8 }, (_, index) => ({ offset: index / 7, color: '#fff' }))
+    }
+  } as never;
+
+  await gradientLayer(whiteMask(4) as unknown as HTMLCanvasElement, fill, 0);
+
+  expect(createCompositeGlyphFromSettings).not.toHaveBeenCalled();
+  expect(gradientGlyphPixels).toHaveBeenCalledWith(
+    expect.any(Uint8Array),
+    0,
+    0,
+    Array.from({ length: 8 }, (_, index) => index / 7),
+    0
+  );
 });
 
 test('composite pattern fill sends its basic mask to Rust', async () => {
@@ -420,6 +453,7 @@ test('each font size receives its own image sprite', async () => {
 });
 
 test('a three-stop text fill packs three tintable sprites', async () => {
+  mockGeneratedGradients();
   const { buildCompositAtlases } = await import('../BitmapFontDetails/editor/file/export/buildCompositAtlases');
   jest.mocked(getGlyphList).mockReturnValue([]);
   jest.mocked(createStyleConfig).mockReturnValue({} as never);
@@ -466,6 +500,7 @@ test('a three-stop text fill packs three tintable sprites', async () => {
 });
 
 test('a larger gradient family waits for mask rendering before packing', async () => {
+  mockGeneratedGradients();
   const { buildCompositAtlases } = await import('../BitmapFontDetails/editor/file/export/buildCompositAtlases');
   const letters = Array.from('ABCDEFGHIJKLMNOP');
   jest.mocked(getGlyphList).mockReturnValue([]);

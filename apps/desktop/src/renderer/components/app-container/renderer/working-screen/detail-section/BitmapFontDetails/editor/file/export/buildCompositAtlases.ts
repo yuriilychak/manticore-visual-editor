@@ -1,5 +1,9 @@
 import { CompositeGlyphEffect, CompositeGlyphLayer, type ExportProjectData } from '@snowb/export-core';
-import { getCompositeGlyphLayer, gradientGlyphPixels } from '@snowb/export-core/compositor-wasm';
+import {
+  getCompositeGlyphGradientLayer,
+  getCompositeGlyphLayer,
+  gradientGlyphPixels
+} from '@snowb/export-core/compositor-wasm';
 import { createCompositeGlyphFromSettings } from '@snowb/export-core/glyph-build-request';
 import { packGlyphPixels, unpackGlyphPixels } from '@snowb/export-core/packed-glyph-pixels';
 import { type FillRenderConfig, getFontGlyphs } from '@snowb/font-renderer';
@@ -122,24 +126,74 @@ async function imageOutlineMask(source: CanvasSource, width: number): Promise<Of
   return canvas;
 }
 
+async function createGradientBinary(mask: CanvasSource, fill: FillRenderConfig): Promise<Uint8Array | null> {
+  const { type, angle, palette } = fill.gradient;
+  if (
+    (type !== 0 && type !== 1) ||
+    !Number.isFinite(angle) ||
+    palette.length < 1 ||
+    palette.length > 7 ||
+    palette.some(
+      (stop, index) =>
+        !Number.isFinite(stop.offset) ||
+        stop.offset < 0 ||
+        stop.offset > 1 ||
+        (index > 0 && stop.offset < palette[index - 1].offset)
+    )
+  )
+    return null;
+  const source = mask.getContext('2d', { willReadFrequently: true }) as
+    CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
+  if (!source) throw new Error('Could not read composite gradient mask');
+  const stops = palette.map((stop) => {
+    const color = packTint(stop.color);
+    return {
+      offset: stop.offset,
+      color: new Uint8Array([color >>> 24, (color >>> 16) & 255, (color >>> 8) & 255, color & 255])
+    };
+  });
+  return createCompositeGlyphFromSettings(
+    0,
+    [
+      {
+        basic: packGlyphPixels({
+          width: mask.width,
+          height: mask.height,
+          pixels: new Uint8Array(source.getImageData(0, 0, mask.width, mask.height).data)
+        }),
+        gradient: { kind: type, angle, stops }
+      }
+    ],
+    'text'
+  );
+}
+
 export async function gradientLayer(
   mask: CanvasSource,
   fill: FillRenderConfig,
-  index: number
+  index: number,
+  binary?: Promise<Uint8Array | null>
 ): Promise<OffscreenCanvas> {
   const canvas = new OffscreenCanvas(mask.width, mask.height);
-  const source = mask.getContext('2d', { willReadFrequently: true }) as
-    CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
   const context = canvas.getContext('2d');
-  if (!source || !context) throw new Error('Could not read composite gradient mask');
-  const pixels = new Uint8Array(source.getImageData(0, 0, mask.width, mask.height).data);
-  const packed = await gradientGlyphPixels(
-    packGlyphPixels({ pixels, width: mask.width, height: mask.height }),
-    fill.gradient.type,
-    fill.gradient.angle,
-    fill.gradient.palette.map((stop) => stop.offset),
-    index
-  );
+  if (!context) throw new Error('Could not draw composite gradient mask');
+  const built = await (binary ?? createGradientBinary(mask, fill));
+  let packed;
+  if (built) {
+    packed = await getCompositeGlyphGradientLayer(built, 0, index);
+  } else {
+    const source = mask.getContext('2d', { willReadFrequently: true }) as
+      CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
+    if (!source) throw new Error('Could not read composite gradient mask');
+    const pixels = new Uint8Array(source.getImageData(0, 0, mask.width, mask.height).data);
+    packed = await gradientGlyphPixels(
+      packGlyphPixels({ pixels, width: mask.width, height: mask.height }),
+      fill.gradient.type,
+      fill.gradient.angle,
+      fill.gradient.palette.map((stop) => stop.offset),
+      index
+    );
+  }
   const result = unpackGlyphPixels(packed);
   const image = context.createImageData(mask.width, mask.height);
   image.data.set(result.pixels);
@@ -151,11 +205,12 @@ function queueGradientLayer(
   mask: CanvasSource,
   fill: FillRenderConfig,
   index: number,
-  pending: Promise<void>[]
+  pending: Promise<void>[],
+  binary: Promise<Uint8Array | null>
 ): OffscreenCanvas {
   const canvas = new OffscreenCanvas(mask.width, mask.height);
   pending.push(
-    gradientLayer(mask, fill, index).then((layer) => {
+    gradientLayer(mask, fill, index, binary).then((layer) => {
       canvas.getContext('2d')!.drawImage(layer, 0, 0);
     })
   );
@@ -302,11 +357,12 @@ function addFillLayers(
             .reverse()
         ]
       : [0];
+  const gradientBinary = fill.type === 1 ? createGradientBinary(mask, fill) : undefined;
   indices.forEach((index) => {
     const color = fill.type === 1 ? stops[index].color : fill.type === 2 ? undefined : fill.color;
     const canvas =
       fill.type === 1
-        ? queueGradientLayer(mask, fill, index, pending)
+        ? queueGradientLayer(mask, fill, index, pending, gradientBinary!)
         : fill.type === 2
           ? queuePatternLayer(mask, fill, effect === CompositeGlyphEffect.Fill ? 'fill' : 'stroke', pending)
           : mask;
