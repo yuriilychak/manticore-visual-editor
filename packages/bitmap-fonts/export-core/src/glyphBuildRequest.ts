@@ -101,7 +101,7 @@ function patternPayload(pattern: Pattern): Uint8Array {
 }
 
 /** Serializes UI settings without deriving masks, bounds, or pixels. */
-export function encodeGlyphBuildRequest(settings: GlyphBuildSettings): Uint8Array {
+function levelRecords(settings: GlyphBuildSettings) {
   const { glyphId, basic, outline, shadow, gradient, innerShadow, pattern } = settings;
   if (!Number.isInteger(glyphId) || glyphId < 0 || glyphId > 0x10ffff || (glyphId >= 0xd800 && glyphId <= 0xdfff))
     throw new RangeError('Glyph ID must be a Unicode scalar');
@@ -135,24 +135,11 @@ export function encodeGlyphBuildRequest(settings: GlyphBuildSettings): Uint8Arra
   if (innerShadow) records.push({ kind: 5, payload: shadowPayload(innerShadow, Boolean(innerShadow.composed)) });
   if (pattern) records.push({ kind: 6, payload: patternPayload(pattern) });
   records.sort((a, b) => a.kind - b.kind);
-  const length = 20 + records.length * 8 + records.reduce((sum, record) => sum + record.payload.length, 0);
-  if (length > 0xffffffff) throw new RangeError('Glyph build request is too large');
-  const bytes = new Uint8Array(length);
-  const view = new DataView(bytes.buffer);
-  bytes.set([71, 66, 82, 81]); // GBRQ
-  view.setUint16(4, 1, true);
-  view.setUint32(8, glyphId, true);
-  view.setUint32(12, length, true);
-  view.setUint16(16, records.length, true);
-  let offset = 20 + records.length * 8;
-  records.forEach((record, index) => {
-    const entry = 20 + index * 8;
-    view.setUint16(entry, record.kind, true);
-    view.setUint32(entry + 4, record.payload.length, true);
-    bytes.set(record.payload, offset);
-    offset += record.payload.length;
-  });
-  return bytes;
+  return records;
+}
+
+export function encodeGlyphBuildRequest({ glyphId, ...level }: GlyphBuildSettings): Uint8Array {
+  return encodeMultiLevelGlyphBuildRequest(glyphId, [level]);
 }
 
 export function createGlyphFromSettings(settings: GlyphBuildSettings): Promise<Uint8Array> {
@@ -170,26 +157,22 @@ export type GlyphLevelBuildSettings = Omit<GlyphBuildSettings, 'glyphId'> & {
   };
 };
 
-/** Combines full-state level requests into one version 2 glyph build request. */
+/** Builds the retained RGBA stack, including optional image overlays. */
 export function encodeMultiLevelGlyphBuildRequest(glyphId: number, levels: GlyphLevelBuildSettings[]): Uint8Array {
   if (levels.some((level) => level.textStroke)) throw new RangeError('Cropped strokes require text mask mode');
-  return encodeLevels(glyphId, levels);
+  return encodeLevels(glyphId, levels, 'image', 0);
 }
 
-function encodeLevels(glyphId: number, levels: GlyphLevelBuildSettings[]): Uint8Array {
+function encodeLevels(
+  glyphId: number,
+  levels: GlyphLevelBuildSettings[],
+  source: CompositeSourceKind,
+  mode: 0 | 1
+): Uint8Array {
   if (levels.length < 1 || levels.length > 64) throw new RangeError('Invalid glyph build level count');
-  const encodedLevels = levels.map((level) => encodeGlyphBuildRequest({ ...level, glyphId }));
   const records: Array<{ level: number; kind: number; payload: Uint8Array }> = [];
-  encodedLevels.forEach((encoded, level) => {
-    const view = new DataView(encoded.buffer, encoded.byteOffset, encoded.byteLength);
-    const count = view.getUint16(16, true);
-    let offset = 20 + count * 8;
-    for (let index = 0; index < count; index++) {
-      const entry = 20 + index * 8;
-      const length = view.getUint32(entry + 4, true);
-      records.push({ level, kind: view.getUint16(entry, true), payload: encoded.subarray(offset, offset + length) });
-      offset += length;
-    }
+  levels.forEach((settings, level) => {
+    for (const record of levelRecords({ ...settings, glyphId })) records.push({ level, ...record });
     const stroke = levels[level].textStroke;
     if (stroke) {
       if (!levels[level].outline) throw new RangeError('Cropped stroke needs outline settings');
@@ -211,7 +194,9 @@ function encodeLevels(glyphId: number, levels: GlyphLevelBuildSettings[]): Uint8
   const bytes = new Uint8Array(length);
   const view = new DataView(bytes.buffer);
   bytes.set([71, 66, 82, 81]); // GBRQ
-  view.setUint16(4, 2, true);
+  view.setUint16(4, 3, true);
+  view.setUint16(6, mode, true);
+  view.setUint16(18, source === 'textMask' ? 2 : source === 'image' ? 1 : 0, true);
   view.setUint32(8, glyphId, true);
   view.setUint32(12, length, true);
   view.setUint16(16, records.length, true);
@@ -248,12 +233,7 @@ export function encodeCompositeGlyphBuildRequest(
     throw new RangeError('Image gradient overlay is not supported in composite requests');
   if (sourceKind !== 'textMask' && levels.some((level) => level.textStroke))
     throw new RangeError('Cropped strokes require text mask mode');
-  const bytes = encodeLevels(glyphId, levels);
-  const view = new DataView(bytes.buffer);
-  view.setUint16(4, 3, true);
-  view.setUint16(6, 1, true);
-  view.setUint16(18, sourceKind === 'textMask' ? 2 : sourceKind === 'image' ? 1 : 0, true);
-  return bytes;
+  return encodeLevels(glyphId, levels, sourceKind, 1);
 }
 
 export function createCompositeGlyphFromSettings(

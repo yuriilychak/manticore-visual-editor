@@ -1,4 +1,4 @@
-//! Versioned full-state request for one level-zero editor glyph.
+//! Versioned full-state request for an editor glyph and its size levels.
 
 use crate::glyph_binary::{create_basic_glyph, validate_pattern, validate_raster};
 use crate::glyph_effects::set_painted_outline;
@@ -223,10 +223,11 @@ fn build_multi_level_glyph(request: &[u8]) -> Result<Vec<u8>, &'static str> {
                         return Err("invalid multi-level outline length");
                     }
                     outline_paint = (payload.len() > 8).then_some(&payload[8..]);
-                    outline = Some((
-                        f32::from_le_bytes(payload[..4].try_into().unwrap()),
-                        payload[4..8].try_into().unwrap(),
-                    ));
+                    let width = f32::from_le_bytes(payload[..4].try_into().unwrap());
+                    if !width.is_finite() || width <= 0.0 || width > 1024.0 {
+                        return Err("invalid multi-level outline width");
+                    }
+                    outline = Some((width, payload[4..8].try_into().unwrap()));
                 }
                 SHADOW => {
                     if payload.len() != 20 {

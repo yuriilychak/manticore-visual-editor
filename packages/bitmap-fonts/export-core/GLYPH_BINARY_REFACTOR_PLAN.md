@@ -94,7 +94,7 @@ Flags 3 uses 20-byte entries, appending a Unicode scalar ID to the flags 1 recor
 
 `GBRQ` version 2 keeps the same header, record kinds, and payloads, but orders entries by `(level, kind)` and permits consecutive levels starting at zero, up to 64 levels and 448 records. Every level starts with kind 1. Each level has independent basic pixels, settings, masks, and baked preview sections in one `MGLY`. Pattern and gradient remain mutually exclusive within a level; different levels may use different effects. Version 2 still accepts only output mode 0 (baked). The TypeScript encoder takes one full-state settings object per level, serializes the same values as version 1, and combines them without calculating effect pixels or bounds.
 
-`GBRQ` version 3 keeps the version 2 record layout and uses `outputMode=1` for composite effect-mask semantics. The former reserved header field at offset 18 becomes `sourceKind:u16`: 0 legacy text, 1 image, or 2 text coverage mask. Mode 2 requires composite output and one gradient or pattern fill. MGLY kind 15 contains a little-endian u32 of 1 for this level. The ordered draw result sets the second header word to 1 and omits the visible basic raster. Rust bakes that same command stream into kind 3, with inner shadows clipped to source coverage. Legacy commands keep header word 0 and one visible basic raster. For image sources, Rust builds a filled outline mask (MGLY kind 8) and, when the shadow includes that outline, stores the base and outline shadow masks separately (kinds 4 and 9) at every level, including level zero. Text sources without a cropped stroke keep the ring outline. Version 3 also accepts mode 0. Composite mode supports kind 5 inner shadow and kind 6 pattern through generated MGLY kinds 13 and 12. It rejects kind 7 image-gradient overlay; a regular kind 4 gradient is supported. The request returns a baked preview alongside its effect-mask sections; atlas placement and runtime layer selection remain separate work.
+`GBRQ` version 3 keeps the version 2 record layout and uses `outputMode=1` for composite effect-mask semantics. The former reserved header field at offset 18 becomes `sourceKind:u16`: 0 legacy text, 1 image, or 2 text coverage mask. Source kind 2 requires composite output and one gradient or pattern fill. MGLY kind 15 contains a little-endian u32 of 1 for this level. The ordered draw result sets the second header word to 1 and omits the visible basic raster. Rust bakes that same command stream into kind 3, with inner shadows clipped to source coverage. Legacy commands keep header word 0 and one visible basic raster. For image sources, Rust builds a filled outline mask (MGLY kind 8) and, when the shadow includes that outline, stores the base and outline shadow masks separately (kinds 4 and 9) at every level, including level zero. Text sources without a cropped stroke keep the ring outline. Version 3 also accepts mode 0. Composite mode supports kind 5 inner shadow and kind 6 pattern through generated MGLY kinds 13 and 12. It rejects kind 7 image-gradient overlay; a regular kind 4 gradient is supported. The request returns a baked preview alongside its effect-mask sections; atlas placement and runtime layer selection remain separate work.
 
 For source kind 2 only, optional GBRQ record 8 supplies four signed little-endian i16 trims (fill left and top, stroke left and top) followed by a nonempty packed stroke raster. It requires record 2. Rust subtracts stroke trims from fill trims and stores the independent mask and origin in MGLY kind 2. Kinds 15 and 8 together mark a cropped text stroke. Fill and stroke shadows remain separate. Replacing the basic raster keeps the stroke, while replacing the outline drops the crop.
 
@@ -150,6 +150,8 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 - [x] Define the font binary and versioned change batch schema (`core/src/font_binary.rs`, `core/src/change_batch.rs`).
 
 ### 2. Glyph updates and baking
+
+- [x] Use one GBRQ v3 encoder for single and multi-level image and text requests. Retain version 1 and 2 decoders.
 
 - [x] Scale enabled stroke widths and outer and inner shadow distances in Rust once per level for text and image builds.
 
@@ -306,9 +308,11 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 
 ## Resume here
 
+Mode 0 with image source kind 1 retains RGBA and overlay paints. Mode 1 with source kind 2 builds text from coverage. Both produce preview and layer data for either atlas mode. Base image refresh still needs the Rust trim calculation.
+
 scale_effects_packed accepts seven f64 values and three independent scale flags. Fixed-size effects keep their original values.
 
-text_glyph_bounds returns four little-endian i32 values for left trim, top trim, width and height. Next consolidate the image and text build request version.
+text_glyph_bounds returns four little-endian i32 values for left trim, top trim, width and height. GBRQ v3 is the only emitted request version.
 
 Both stroke paths use Rust. The measurement pass now draws only coverage.
 
@@ -374,6 +378,8 @@ The shared build joins complete text mask levels in optional `glyphLayerCache.te
 - `encode_atlas_png_packed` takes packed RGBA dimensions and bytes and returns a PNG. Runtime MBF1 bytes and the MBFP container version are unchanged.
 
 ### Verification log
+
+- 2026-12-24 — GBRQ v3 passed 88 native tests, release smoke with old requests and invalid stroke widths, runtime MBF1 parity, live PNG/DXT5/ETC2 export, scoped ESLint, desktop typecheck and both Electron save/reopen modes.
 
 - 2026-12-24 — Effect scaling passed 88 native tests, the release WASM smoke, desktop typecheck, scoped ESLint and 98 desktop tests with both snapshots. WASM Clippy reports the same 24 existing warnings.
 

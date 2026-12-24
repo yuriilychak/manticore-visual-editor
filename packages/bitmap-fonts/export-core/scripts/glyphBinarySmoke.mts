@@ -328,6 +328,21 @@ const builtGradient = await createGlyphFromSettings({
 assert.equal(await isValidGlyphBinary(builtGradient), true);
 assert.ok(section(builtGradient, 2) && section(builtGradient, 4) && section(builtGradient, 5));
 const malformedBuild = encodeGlyphBuildRequest({ glyphId: 65, basic: raster });
+assert.deepEqual([...malformedBuild.slice(4, 8)], [3, 0, 0, 0]);
+assert.deepEqual([...malformedBuild.slice(18, 20)], [1, 0]);
+for (const version of [1, 2]) {
+  const old = malformedBuild.slice();
+  old[4] = version;
+  old[18] = 0;
+  assert.deepEqual(await buildGlyphBinary(old), glyph);
+}
+const invalidWidth = encodeGlyphBuildRequest({
+  glyphId: 65, basic: raster, outline: { width: 1, color: new Uint8Array(4) }
+});
+for (const width of [0, -1, 1025, NaN, Infinity]) {
+  new DataView(invalidWidth.buffer).setFloat32(36 + raster.length, width, true);
+  await assert.rejects(buildGlyphBinary(invalidWidth), RangeError);
+}
 malformedBuild[4] = 4;
 await assert.rejects(buildGlyphBinary(malformedBuild), RangeError);
 const multiLevelGlyph = await createMultiLevelGlyphFromSettings(65, [
