@@ -1,4 +1,4 @@
-import { expect, jest, test } from '@jest/globals';
+import { expect, test } from '@jest/globals';
 import { CompositeGlyphEffect, CompositeGlyphLayer, type ExportProjectData } from '@snowb/export-core';
 import { createCompositeGlyphFromSettings } from '@snowb/export-core/glyph-build-request';
 import { packGlyphPixels } from '@snowb/export-core/packed-glyph-pixels';
@@ -15,15 +15,6 @@ import {
   isUsableGlyphLayerCache,
   restoreGenerationFamily
 } from '../glyphLayerCache';
-import { packGlyphRectangles } from '../packGlyphRectangles';
-
-jest.mock('../packGlyphRectangles', () => ({
-  packGlyphRectangles: jest.fn(async (rectangles: Array<{ x: number; y: number }>) => ({
-    atlases: [{ width: 8, height: 8 }],
-    placed: rectangles.map((rectangle) => ({ ...rectangle, x: 1, y: 2 })),
-    largest: 8
-  }))
-}));
 
 test('saved layer bytes and effect order survive a project file round trip', async () => {
   const glyph = {
@@ -122,7 +113,6 @@ test('saved layer bytes and effect order survive a project file round trip', asy
     const saved = decodeProject(encodeProject({ extensions: { glyphLayerCache: cache } }).buffer as ArrayBuffer)
       .extensions?.glyphLayerCache;
     if (!saved) throw new Error('Saved atlas is missing');
-    jest.mocked(packGlyphRectangles).mockClear();
     expect(saved.packed?.directory?.slice(0, 4)).toEqual(new Uint8Array([77, 65, 84, 76]));
     expect(saved.tints).toEqual([]);
     expect(saved.levels[0].glyphs[0].effects).toEqual([]);
@@ -192,7 +182,6 @@ test('saved layer bytes and effect order survive a project file round trip', asy
     expect(recaptured.packed!.directory).toEqual(originalDirectory);
     expect(restoredFamily.textBinaries).toEqual(saved.textBinaries);
     expect(restoredFamily.atlasPixels[0].slice(4, 8)).toEqual(new Uint8Array([99, 77, 22, 0]));
-    expect(packGlyphRectangles).not.toHaveBeenCalled();
     expect((restoredFamily.atlases[0] as unknown as Canvas).pixels.slice(0, 4)).toEqual(
       new Uint8ClampedArray([5, 10, 20, 255])
     );

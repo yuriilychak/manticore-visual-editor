@@ -410,8 +410,7 @@ export class PackingEngine {
         const request = {
           id: pageIndex,
           sources: glyphs,
-          padding: preview?.padding ?? 0,
-          preview: true
+          padding: preview?.padding ?? 0
         };
         worker!.postMessage(request, glyphs.map((glyph) => glyph.buffer as ArrayBuffer));
       });

@@ -201,6 +201,8 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 
 ### 3. Font and atlas pipeline
 
+- [x] Remove unused rectangle and canvas packing adapters. Keep one binary response format for the remaining base preview worker.
+
 - [x] Route composite editor pages through CPK1 and display returned RGBA. Remove JS layer unpacking and sprite placement from the builder.
 
 - [x] Add the Rust retained composite page operation, returning an RGBA page and ordered MATL-compatible quads.
@@ -262,7 +264,9 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 
 ## Resume here
 
-The editor now uses Rust packing for both modes. Retire unused rectangle adapters. Keep the base editor worker until its remaining caller migrates.
+Only the base editor packer uses CanvasComposition.worker. Next reuse unchanged pages with their placements.
+
+The editor now uses Rust packing for both modes.
 
 CPK1 and CPA1 now cross the WASM bridge.
 
@@ -299,6 +303,8 @@ Save now joins complete text mask levels in optional `glyphLayerCache.textBinari
 - `encode_atlas_png_packed` takes packed RGBA dimensions and bytes and returns a PNG. Runtime MBF1 bytes and the MBFP container version are unchanged.
 
 ### Verification log
+
+- 2026-12-24 — Worker and snapshot tests passed (four tests, two frozen snapshots), desktop TypeScript, targeted ESLint and whitespace passed.
 
 - 2026-12-24 — 93 desktop tests across 19 suites and both frozen snapshots passed. The integration test now uses the real composite and baked WASM packers, counts calls and verifies that generation and reopen skip packing. All 16 image flag combinations compare atlas rows directly with the draw descriptors. Desktop TypeScript and scoped ESLint passed.
 
