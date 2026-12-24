@@ -6,11 +6,12 @@ import { addImages, applyImageGlyphConfig } from '../BitmapFontDetails/editor/st
 import { addGlyphGroup, applyGlyphGroup } from '../BitmapFontDetails/editor/store/legend/actions/glyphGroupActions'
 import { packStyle, throttlePack } from '../BitmapFontDetails/editor/store/legend/actions/packingActions'
 import { createGlyphGroup } from '../BitmapFontDetails/editor/store/legend/glyphGroups'
-import { createImageGlyph, glyphStore$ } from '../BitmapFontDetails/editor/store/legend/glyphStore'
+import { glyphStore$ } from '../BitmapFontDetails/editor/store/legend/glyphStore'
 import { projectStore$ } from '../BitmapFontDetails/editor/store/legend/projectStore'
 
+import { createImageGlyph } from './imageGlyphFixture'
+
 jest.mock('@snowb/browser-core', () => ({ TrimInfo: jest.fn() }))
-jest.mock('../BitmapFontDetails/editor/store/legend/config', () => ({ DEBUG_CONFIG: { logBatchUpdates: false }, PERFORMANCE_THRESHOLDS: {} }))
 jest.mock('../BitmapFontDetails/editor/store/legend/actions/packingActions', () => ({ packStyle: jest.fn(), throttlePack: jest.fn() }))
 jest.mock('../BitmapFontDetails/editor/store/legend/stores/styleStore', () => ({ setFontSizeRange: jest.fn() }))
 

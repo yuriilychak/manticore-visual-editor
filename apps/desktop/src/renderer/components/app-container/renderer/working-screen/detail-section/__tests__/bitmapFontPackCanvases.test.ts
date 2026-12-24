@@ -5,11 +5,6 @@ import {
   setPackCanvases
 } from '../BitmapFontDetails/editor/store/legend/glyphStore';
 
-jest.mock('../BitmapFontDetails/editor/store/legend/config', () => ({
-  DEBUG_CONFIG: { logBatchUpdates: false },
-  PERFORMANCE_THRESHOLDS: {}
-}));
-
 afterEach(() => {
   resetGlyphStore();
   jest.restoreAllMocks();

@@ -9,6 +9,7 @@ import DetailSection from '../DetailSection';
 import { getSelectedImageIds } from '../helpers';
 
 jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
+jest.mock('../BitmapFontDetails/editor/app/App', () => ({ __esModule: true, default: () => null }));
 jest.mock('../ImageDetails', () => ({ ImageDetails: ({ item }: { item: ProjectContent }) => <canvas aria-label="details.imagePreview" data-image-id={item.id} /> }));
 jest.mock('../ImageDetails/MultipleImageDetails', () => ({ __esModule: true, default: ({ imageIds }: { imageIds: readonly number[] }) => <output aria-label="multiple-image-details">{imageIds.join(',')}</output> }));
 jest.mock('../AtlasPreview', () => ({ AtlasPreview: ({ atlasIds }: { atlasIds: readonly number[] }) => <output aria-label="details.atlasPreview">{atlasIds.join(',')}</output> }));

@@ -1,4 +1,4 @@
-import { afterEach, expect, jest, test } from '@jest/globals';
+import { afterEach, expect, test } from '@jest/globals';
 import { createCanvas } from '@napi-rs/canvas';
 import type { ExportProjectData } from '@snowb/export-core';
 import { createBasicGlyphBinary } from '@snowb/export-core/compositor-wasm';
@@ -6,19 +6,14 @@ import { packGlyphPixels } from '@snowb/export-core/packed-glyph-pixels';
 
 import { combineRetainedAtlases } from '../BitmapFontDetails/editor/file/export/combineMipAtlases';
 import { ATLAS_PADDING } from '../BitmapFontDetails/editor/store/legend/atlasLimits';
-
 import {
   createFontGlyph,
-  createImageGlyph,
   getGlyphList,
   glyphStore$
 } from '../BitmapFontDetails/editor/store/legend/glyphStore';
 import { layoutStore$ } from '../BitmapFontDetails/editor/store/legend/stores/layoutStore';
 
-jest.mock('../BitmapFontDetails/editor/store/legend/config', () => ({
-  DEBUG_CONFIG: { logBatchUpdates: false },
-  PERFORMANCE_THRESHOLDS: {}
-}));
+import { createImageGlyph } from './imageGlyphFixture';
 
 Object.defineProperty(globalThis, 'OffscreenCanvas', { value: createCanvas, configurable: true });
 
