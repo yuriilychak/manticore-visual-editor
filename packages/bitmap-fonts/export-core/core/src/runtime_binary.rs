@@ -173,6 +173,21 @@ pub extern "C" fn font_mip_sizes(base: f64, min: f64, max: f64) -> u64 {
     u64::from_le_bytes(bytes)
 }
 
+/// Adjacent levels have equal logarithmic distance at their geometric mean.
+#[no_mangle]
+pub extern "C" fn select_font_mip(packed: u64, requested: f64) -> u32 {
+    let squared = requested.max(1.0).powi(2);
+    let sizes = packed.to_le_bytes();
+    let mut index = 0;
+    for pair in sizes.windows(2) {
+        if pair[1] == 0 || squared <= f64::from(pair[0]) * f64::from(pair[1]) {
+            break;
+        }
+        index += 1;
+    }
+    index
+}
+
 fn record(glyph: &Glyph, indices: &HashMap<u32, usize>) -> Result<Vec<u8>, ()> {
     let mut out = Vec::new();
     for level in &glyph.levels {
@@ -442,6 +457,18 @@ mod tests {
         );
         assert_eq!(font_mip_sizes(f64::NAN, 1.0, 128.0), 0);
         assert_eq!(font_mip_sizes(24.0, 1.0, 256.0), 0);
+    }
+
+    #[test]
+    fn preview_selects_nearest_mip_and_breaks_ties_downward() {
+        let sizes = font_mip_sizes(64.0, 16.0, 64.0);
+        assert_eq!(select_font_mip(sizes, 35.0), 1);
+        assert_eq!(select_font_mip(sizes, 55.0), 2);
+        assert_eq!(select_font_mip(sizes, 0.0), 0);
+        assert_eq!(
+            select_font_mip(u64::from_le_bytes([4, 9, 0, 0, 0, 0, 0, 0]), 6.0),
+            0
+        );
     }
 
     #[test]

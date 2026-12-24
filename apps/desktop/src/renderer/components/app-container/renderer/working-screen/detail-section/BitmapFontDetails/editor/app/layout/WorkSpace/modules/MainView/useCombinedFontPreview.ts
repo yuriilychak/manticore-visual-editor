@@ -1,5 +1,5 @@
 import type { CompositeGlyphEffect, ExportProjectData } from '@snowb/export-core';
-import { getFontMipSizes } from '@snowb/export-core/compositor-wasm';
+import { getFontMipPlan } from '@snowb/export-core/compositor-wasm';
 import { useEffect, useRef, useState } from 'react';
 import { getSharedFontFamily } from 'src/file/export/sharedFontFamily';
 import {
@@ -23,6 +23,7 @@ export interface CombinedFontPreview {
   tints: ReadonlyMap<CompositeGlyphEffect, ReadonlyMap<number, number>>;
   levels: ExportProjectData[];
   sizes: number[];
+  selectIndex: (requested: number) => number;
 }
 
 export function useCombinedFontPreview(): { font: CombinedFontPreview | null; error: string | null } {
@@ -69,7 +70,7 @@ export function useCombinedFontPreview(): { font: CombinedFontPreview | null; er
     }
     update(() => setError(null));
     const build = async () => {
-      const sizes = await getFontMipSizes(size, minSize, maxSize);
+      const { sizes, selectIndex } = await getFontMipPlan(size, minSize, maxSize);
       if (cancelled) return;
       const names = getAtlasNames(groups);
       const previous = previousBuild.current;
@@ -98,7 +99,7 @@ export function useCombinedFontPreview(): { font: CombinedFontPreview | null; er
         canReuse ? { atlases: previous.font.atlases, pages: unchangedPages } : undefined
       );
       if (cancelled) return;
-      const nextFont = { ...result, sizes };
+      const nextFont = { ...result, sizes, selectIndex };
       previousBuild.current = { projectId, composit, font: nextFont, baseCanvases: packCanvases, sizes };
       setFont(nextFont);
     };

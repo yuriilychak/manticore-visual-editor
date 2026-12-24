@@ -41,6 +41,7 @@ interface CompositorExports extends WebAssembly.Exports {
   memory: WebAssembly.Memory;
   alloc: (length: number) => number;
   dealloc: (pointer: number, length: number) => void;
+  select_font_mip: (packed: bigint, requested: number) => number;
   font_mip_sizes: (base: number, min: number, max: number) => bigint;
   calculate_runtime_metrics_packed: (
     inputPointer: number,
@@ -2660,16 +2661,17 @@ export async function packAndComposePixels(sources: PackedGlyphPixels[], padding
 }
 
 /** The same size sequence the MBF1 writer expects, including rounding of odd bases. */
-export async function getFontMipSizes(base: number, min: number, max: number): Promise<number[]> {
+export async function getFontMipPlan(base: number, min: number, max: number) {
   const wasm = await getWasm();
-  let packed = wasm.font_mip_sizes(base, min, max);
+  const packed = wasm.font_mip_sizes(base, min, max);
   if (!packed) throw new Error('Invalid bitmap font size range');
   const sizes: number[] = [];
-  while (packed > 0n) {
-    sizes.push(Number(packed & 255n));
-    packed >>= 8n;
-  }
-  return sizes;
+  for (let bytes = packed; bytes > 0n; bytes >>= 8n) sizes.push(Number(bytes & 255n));
+  return { sizes, selectIndex: (requested: number) => wasm.select_font_mip(packed, requested) };
+}
+
+export async function getFontMipSizes(base: number, min: number, max: number): Promise<number[]> {
+  return (await getFontMipPlan(base, min, max)).sizes;
 }
 
 /** Writes complete MBF1 files in Rust from transient runtime glyph records. */

@@ -1,4 +1,3 @@
-import { selectBitmapFontLevel } from '@snowb/export-core'
 import { layoutGlyphPreview } from '@snowb/export-core/compositor-wasm'
 import {
   FunctionComponent,
@@ -57,18 +56,9 @@ const PreviewCanvas: FunctionComponent<{ font: CombinedFontPreview | null; error
   const displayText = imagePreviewLetters.length
     ? `${previewText}${previewText ? '\n' : ''}${imagePreviewLetters.join('')}`
     : previewText
-  const selectedMipSize = useMemo(() => {
-    if (!font) return null
-    const level = selectBitmapFontLevel({
-      version: 1,
-      baseSize: outputFont.size,
-      selection: 'nearest-logarithmic',
-      atlas: '',
-      levels: font.sizes.map((size) => ({ size, lineHeight: 0, file: '' })),
-    }, fontSize * previewScale)
-    return level.size
-  }, [font, outputFont.size, fontSize, previewScale])
-  const level = font && selectedMipSize !== null ? font.levels[font.sizes.indexOf(selectedMipSize)] : null
+  const levelIndex = font?.selectIndex(fontSize * previewScale) ?? 0
+  const selectedMipSize = font?.sizes[levelIndex]
+  const level = font?.levels[levelIndex] ?? null
   const mipGlyphs = useMemo(() => new Map(level?.glyphList.map(glyph => [glyph.letter, glyph])), [level])
   const layerScale = fontSize / (selectedMipSize ?? outputFont.size)
   const [layout, setLayout] = useState<{

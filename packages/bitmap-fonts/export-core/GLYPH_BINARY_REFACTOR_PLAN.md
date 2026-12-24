@@ -201,6 +201,8 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 
 ### 3. Font and atlas pipeline
 
+- [x] Select the nearest mip with the Rust geometric midpoint rule using the packed level sequence. PreviewCanvas uses the returned level index directly.
+
 - [x] Use runtime_binary::levels for preview, save, restore and generation. Discard cancelled preview requests after loading WASM.
 
 - [x] Reuse exact page inputs and finalized pixels, including placements and composite sprite numbering. Publish the same page canvases on every level after build and restore.
@@ -230,7 +232,7 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 - [x] Pack complete retained text and image previews directly in baked mode across sizes and charset pages.
 - [x] Build composite and baked atlas pages from glyph binaries in Rust when preview data changes, including multi-level placements and dirty-page updates. Publish one immutable result for both preview and generation.
 - [x] Define and validate versioned MATL for atlas page IDs, dimensions, RGBA lengths, padding, interior coordinates, origins and composite layer quads. The editor base packer still uses separate transient geometry.
-- [ ] Render the editor preview from the shared atlas pages and placements. Cover each output size, charset page, and baked or composite mode so the visible atlas pixels and exported atlas pixels agree.
+- [x] Render the editor preview from the shared atlas pages and placements. Cover each output size, charset page, and baked or composite mode so the visible atlas pixels and exported atlas pixels agree.
 - [x] Return draw commands for canvas text layout with float scale and spacing, referring to the stored atlas placements rather than packing glyphs again.
 - [ ] Move preview layout and metrics into Rust; runtime export glyph metrics and kerning aggregation now use Rust. Remove TypeScript packing bounds, crop, offset, size-level, and placement calculations once their Rust results drive the UI.
 
@@ -270,7 +272,9 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 
 ## Resume here
 
-Rust returns the sorted mip sizes as packed bytes. Next select the preview level in Rust.
+Zoom selection now shares the same WASM instance as the mip sequence. Live editor profiling remains unverified.
+
+Rust returns the sorted mip sizes as packed bytes.
 
 MBWR v1 remains available for precomputed records.
 
@@ -294,7 +298,7 @@ GBRQ and MGLY accept 1–256 sorted stops. Earlier readers reject extended count
 
 The desktop now resolves standalone CSS colors through the existing locked CSS parser. Context-dependent references such as unresolved variables still require a concrete color.
 
-The preview now uses the selected shared atlas for images and text. Rust calculates glyph positions from the selected level’s runtime metrics and combined source and manual pair spacing. The editor still selects the mip, maps letters to records and draws tinted sprites. Compare a real kerned font in the running editor before claiming full preview parity.
+The preview now uses the selected shared atlas for images and text. Rust calculates glyph positions from the selected level’s runtime metrics and combined source and manual pair spacing. The editor maps letters to records and draws tinted sprites. Compare a real kerned font in the running editor before claiming full preview parity.
 
 Supported image glyphs supply one ordered Rust draw result per size, including fractional shadow positions. Baked and composite atlas paths consume the same retained binary. Save joins all retained sizes of each supported image into a single MGLY with its character ID. The optional `glyphLayerCache.imageBinaries` entries are pairs of letter and bytes. Restore checks the scalar ID and level count, requires basic and baked sections at each level, and requires kind 15 on all text levels and no image levels. The optional `glyphLayerCache.fontBinary` holds the Rust MFNT directory of sizes, line heights, groups and sorted character references. Restore compares this directory to the project. Existing caches with no directory remain readable.
 
@@ -315,6 +319,8 @@ Save now joins complete text mask levels in optional `glyphLayerCache.textBinari
 - `encode_atlas_png_packed` takes packed RGBA dimensions and bytes and returns a PNG. Runtime MBF1 bytes and the MBFP container version are unchanged.
 
 ### Verification log
+
+- 2026-12-24 — 3,846 zoom comparisons passed across six base sizes. 85 Rust tests, release smoke, runtime parity, desktop TypeScript, targeted lint and five focused tests with two snapshots passed.
 
 - 2026-12-24 — 756 WASM size sequences matched the prior implementation. 84 Rust tests, glyph smoke and runtime parity passed. Desktop TypeScript, scoped lint and 91 tests with two snapshots passed.
 

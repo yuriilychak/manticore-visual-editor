@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
-import { getMipSizes } from '../src/mipLevels.ts';
-import { calculateRuntimeGlyphMetrics, getFontMipSizes, writeRuntimeFontWithRust } from '../src/compositorWasm.ts';
+import { getMipSizes, selectBitmapFontLevel } from '../src/mipLevels.ts';
+import { calculateRuntimeGlyphMetrics, getFontMipPlan, getFontMipSizes, writeRuntimeFontWithRust } from '../src/compositorWasm.ts';
 import { getRuntimeGlyphMetrics, getRuntimeKerning, getRuntimeKerningWithRust } from '../src/runtimeMetrics.ts';
 import { writeRuntimeFont, type RuntimeFont, type RuntimeGlyph, type RuntimeLayer } from '../src/runtimeBinary.ts';
 import {
@@ -24,6 +24,16 @@ globalThis.fetch = (async (input: RequestInfo | URL) => {
 for (let base = 4; base <= 255; base++) {
   for (const [min, max] of [[1, 255], [base, base], [9, 100]]) {
     assert.deepEqual(await getFontMipSizes(base, min, max), getMipSizes(base, min, max));
+  }
+}
+for (const baseSize of [4, 7, 24, 64, 73, 128]) {
+  const { sizes, selectIndex } = await getFontMipPlan(baseSize, 4, 128);
+  const family = {
+    version: 1 as const, baseSize, selection: 'nearest-logarithmic' as const, atlas: '',
+    levels: sizes.map((size) => ({ size, lineHeight: 0, file: '' }))
+  };
+  for (let requested = 0; requested <= 160; requested += 0.25) {
+    assert.equal(sizes[selectIndex(requested)], selectBitmapFontLevel(family, requested).size);
   }
 }
 await assert.rejects(getFontMipSizes(24, 1, Infinity), /size range/);
