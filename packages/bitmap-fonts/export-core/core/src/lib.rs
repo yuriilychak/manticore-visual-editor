@@ -892,6 +892,50 @@ pub unsafe extern "C" fn validate_glyph_binary_packed(
     0
 }
 
+/// Computes text trims and dimensions from the retained level-zero preview.
+/// # Safety
+/// Input and output must address disjoint buffers of the declared lengths.
+#[no_mangle]
+pub unsafe extern "C" fn text_glyph_bounds(
+    input: *const u8,
+    length: usize,
+    left: i32,
+    top: i32,
+    output: *mut u8,
+    capacity: usize,
+) -> i32 {
+    if input.is_null() || output.is_null() || capacity < 16 {
+        return 2;
+    }
+    let Ok(glyph) = glyph_binary::GlyphBinary::decode(std::slice::from_raw_parts(input, length))
+    else {
+        return 2;
+    };
+    let Some(preview) = glyph
+        .sections
+        .iter()
+        .find(|s| s.level == 0 && s.kind == glyph_binary::BAKED_RASTER)
+    else {
+        return 2;
+    };
+    let bytes = preview.payload;
+    let x = i16::from_le_bytes([bytes[0], bytes[1]]);
+    let y = i16::from_le_bytes([bytes[2], bytes[3]]);
+    let (Some(left), Some(top)) = (left.checked_sub(x.into()), top.checked_sub(y.into())) else {
+        return 2;
+    };
+    let width = u16::from_le_bytes([bytes[4], bytes[5]]);
+    let height = u16::from_le_bytes([bytes[6], bytes[7]]);
+    let out = std::slice::from_raw_parts_mut(output, 16);
+    for (slot, value) in out
+        .chunks_exact_mut(4)
+        .zip([left, top, width.into(), height.into()])
+    {
+        slot.copy_from_slice(&value.to_le_bytes());
+    }
+    0
+}
+
 /// Extracts a baked preview payload: signed x/y offsets (i16 LE), then packed RGBA pixels.
 /// Result header: output pointer and output length (u32 LE). Returns 0 or 2.
 /// # Safety

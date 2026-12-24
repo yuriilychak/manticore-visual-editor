@@ -147,6 +147,10 @@ test.each([true, false])(
       glyphs: new Map([['A', { width: 4, height: 4, canvasX: 0, canvasY: 0, trimOffsetLeft: 0, trimOffsetTop: 0 }]])
     } as never);
     const family = await getSharedFontFamily(project, sizes, groups);
+    // A 4×4 mask with blur 1 adds three pixels per edge, translated by (2, 0).
+    for (const level of family.levels) {
+      expect(level.glyphList[1]).toMatchObject({ width: 10, height: 10, trimOffsetLeft: 1, trimOffsetTop: 3 });
+    }
     const display = async (data: typeof family) =>
       Promise.all(data.levels.map((level) => layoutGlyphPreview(level, 'A★ A', 1.25, 20, 10)));
     const positions = await display(family);

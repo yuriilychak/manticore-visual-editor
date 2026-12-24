@@ -706,6 +706,11 @@ test('Rust outlines pathless text from one basic raster, keeps a filled interior
   expect(layers.map((layer) => layer.effect)).toEqual([CompositeGlyphEffect.Stroke, CompositeGlyphEffect.Fill]);
   const outline = layers[0];
   expect([outline.width, outline.height]).toEqual([8, 8]);
+  const baked = await buildCompositAtlases([level], [createGlyphGroup('Latin', 'A')], 72, true);
+  expect(baked.levels[0].glyphList[0]).toMatchObject({
+    width: 8, height: 8, trimOffsetLeft: 1, trimOffsetTop: 1
+  });
+  expect(level.glyphList[0].width).toBe(6);
   const pixel = (
     result.atlas.getContext('2d') as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D
   ).getImageData(outline.x + 3, outline.y + 3, 1, 1).data;
@@ -789,7 +794,10 @@ test('adapted text outline uses Rust cropped bounds without a Canvas stroke rend
   const stroke = glyphLayers(result.levels[0].glyphList[0]).find(
     (layer) => layer.effect === CompositeGlyphEffect.Stroke
   )!;
-  expect([stroke.xOffset, stroke.yOffset]).toEqual([2, 3]);
+  expect(result.levels[0].glyphList[0]).toMatchObject({
+    width: 11, height: 11, trimOffsetLeft: -2, trimOffsetTop: -3
+  });
+  expect([stroke.xOffset, stroke.yOffset]).toEqual([0, 0]);
   const pixel = (
     result.atlas.getContext('2d') as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D
   ).getImageData(stroke.x, stroke.y, 1, 1).data;

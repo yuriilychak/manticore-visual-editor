@@ -25,9 +25,9 @@ exports[`save and reopen preserve runtime files across two levels and two pages 
 {
   "pages": [
     [
-      64,
-      64,
-      "cd7e723886f2ece36f452e6c51166c2151fbb9722a5f50ff0ce510c9ebf140c0",
+      32,
+      32,
+      "f8187d33d8c2a604ec20ec25d43b813d3a2d29cb829f616016608fd229ab145e",
     ],
     [
       64,
@@ -36,7 +36,7 @@ exports[`save and reopen preserve runtime files across two levels and two pages 
     ],
   ],
   "runtime": [
-    "b0e37ea4e878234f1efe9d5730af12d19b80a19a9f14a2b783dd58be109f861f",
+    "fc9b4f5d3c69dec8c0535bfed3d5de22fbb600f3af9675332cf24da216d2db95",
     "6b9e75ef4ad0149468a4fe0bf3536434b2b65f7a572ec964dcfc2a75efe2ea31",
   ],
 }

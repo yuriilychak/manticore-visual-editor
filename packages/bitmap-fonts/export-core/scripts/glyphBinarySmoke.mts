@@ -45,6 +45,7 @@ const {
   createBasicGlyphBinaries,
   createBasicGlyphBinary,
   getBakedGlyphPreview,
+  getTextGlyphBounds,
   getCompositeGlyphFillLayers,
   getCompositeGlyphDrawLayers,
   getCompositeGlyphGradientLayer,
@@ -201,6 +202,11 @@ assert.deepEqual(section(glyph, 1), raster);
 assert.deepEqual(section(glyph, 3)?.subarray(4), raster);
 assert.equal(await isValidGlyphBinary(glyph), true);
 assert.deepEqual(await getBakedGlyphPreview(glyph), { xOffset: 0, yOffset: 0, pixels: raster });
+assert.deepEqual(await getTextGlyphBounds(glyph, -2, 1), {
+  width: 1, height: 1, trimOffsetLeft: -2, trimOffsetTop: 1
+});
+await assert.rejects(getTextGlyphBounds(glyph.subarray(1), 0, 0), RangeError);
+await assert.rejects(getTextGlyphBounds(glyph, 0.5, 0), RangeError);
 const innerBinary = await setGlyphInnerShadow(glyph, 65, {
   blur: 0,
   offsetX: 1,

@@ -59,6 +59,7 @@ interface CompositorExports extends WebAssembly.Exports {
   encode_atlas_png_packed: CompositorExports['write_runtime_font_packed'];
   layout_preview_packed: CompositorExports['write_runtime_font_packed'];
   bake_composite_glyphs_packed: CompositorExports['write_runtime_font_packed'];
+  text_glyph_bounds: (input: number, length: number, left: number, top: number, output: number, capacity: number) => number;
   image_glyph_bounds: (
     width: number,
     height: number,
@@ -1066,6 +1067,30 @@ export async function isValidGlyphBinary(
     );
   } finally {
     wasm.dealloc(pointer, binary.length);
+  }
+}
+
+/** Read the full retained rectangle without copying its pixels back to JS. */
+export async function getTextGlyphBounds(binary: Uint8Array, left: number, top: number) {
+  if (![left, top].every((v) => Number.isInteger(v) && v >= -2147483648 && v <= 2147483647))
+    throw new RangeError('Invalid basic glyph trim');
+  const wasm = await getWasm();
+  const input = wasm.alloc(binary.length);
+  const output = wasm.alloc(16);
+  try {
+    new Uint8Array(wasm.memory.buffer, input, binary.length).set(binary);
+    if (wasm.text_glyph_bounds(input, binary.length, left, top, output, 16) !== 0)
+      throw new RangeError('Invalid retained glyph bounds');
+    const data = new DataView(wasm.memory.buffer, output, 16);
+    return {
+      trimOffsetLeft: data.getInt32(0, true),
+      trimOffsetTop: data.getInt32(4, true),
+      width: data.getUint32(8, true),
+      height: data.getUint32(12, true)
+    };
+  } finally {
+    wasm.dealloc(output, 16);
+    wasm.dealloc(input, binary.length);
   }
 }
 

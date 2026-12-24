@@ -2,6 +2,7 @@ import { CompositeGlyphEffect, CompositeGlyphLayer, type ExportProjectData } fro
 import {
   calculateRasterOrigins,
   encodeTextOutlineAutoRequest,
+  getTextGlyphBounds,
   rasterizeTextOutlineAuto,
   type RasterOriginInput
 } from '@snowb/export-core/compositor-wasm';
@@ -10,6 +11,7 @@ import { MAX_GRADIENT_STOPS, packGlyphPixels } from '@snowb/export-core/packed-g
 import { pathDoSharp } from '@snowb/font-core';
 import { type FillRenderConfig, getFontGlyphs, resolveGlyphFont } from '@snowb/font-renderer';
 import { createStyleConfig, toGlyphRenderConfig } from 'src/store/legend/actions/packingActions';
+import { basicGlyphConfig } from 'src/store/legend/basicGlyphConfig';
 import { getAtlasNames, getAtlasPageByLetter, type GlyphGroup } from 'src/store/legend/glyphGroups';
 import { getGlyphList } from 'src/store/legend/glyphStore';
 import { getImageGlyphPreview } from 'src/store/legend/imageGlyphCache';
@@ -24,7 +26,6 @@ import { patternSettings } from '../../utils/patternRaster';
 import { compositePage } from './atlasPageCache';
 import { combineRetainedAtlases, type RetainedPreview } from './combineMipAtlases';
 import { packTint } from './packedTint';
-const WHITE = 'rgba(255,255,255,1)';
 
 function crop(source: CanvasSource, x: number, y: number, width: number, height: number): OffscreenCanvas {
   const canvas = new OffscreenCanvas(width, height);
@@ -124,17 +125,6 @@ async function buildTextStack(
   return binary;
 }
 
-function renderTextMasks(letters: string[], config: ReturnType<typeof toGlyphRenderConfig>) {
-  const fill = getFontGlyphs(letters, {
-    ...config,
-    fill: { ...config.fill, type: 0, color: WHITE },
-    stroke: undefined,
-    shadow: undefined,
-    innerShadow: undefined
-  });
-  return fill;
-}
-
 function extractTextMask(letter: string, rendered: ReturnType<typeof getFontGlyphs>) {
   const glyph = rendered.glyphs.get(letter);
   if (!glyph || glyph.width <= 0 || glyph.height <= 0) return null;
@@ -159,12 +149,13 @@ async function vectorTextOutlineMask(letter: string, config: ReturnType<typeof t
 }
 
 export async function buildCompositAtlases(
-  levels: ExportProjectData[],
+  inputs: ExportProjectData[],
   groups: GlyphGroup[],
   baseSize: number,
   baked = false,
   reuse?: { atlases: CanvasSource[]; pages: ReadonlySet<number> }
 ) {
+  const levels = inputs.map((level) => ({ ...level, glyphList: [...level.glyphList] }));
   const atlasNames = getAtlasNames(groups);
   const pageByLetter = getAtlasPageByLetter(groups);
   const pages = atlasNames.map(
@@ -187,7 +178,7 @@ export async function buildCompositAtlases(
     const scale = size / baseSize;
     const imageStyle = scaleImageEffectStyle(styleStore$.style.get(), scale);
     const pending: Array<{ glyphIndex: number; binary: Uint8Array; origin: RasterOriginInput }> = [];
-    const textRenders = new Map<string, ReturnType<typeof renderTextMasks>>();
+    const textRenders = new Map<string, ReturnType<typeof getFontGlyphs>>();
     for (const [glyphIndex, glyph] of level.glyphList.entries()) {
       if (!glyph.width || !glyph.height) continue;
       const group = groups.find((item) => item.text.includes(glyph.letter));
@@ -222,7 +213,7 @@ export async function buildCompositAtlases(
               (groups.find((item) => item.text.includes(candidate.letter))?.name ?? '') === groupKey
           )
           .map((candidate) => candidate.letter);
-        rendered = renderTextMasks(letters, config);
+        rendered = getFontGlyphs(letters, basicGlyphConfig(config));
         textRenders.set(groupKey, rendered);
       }
       const fill = extractTextMask(glyph.letter, rendered);
@@ -239,14 +230,18 @@ export async function buildCompositAtlases(
           }
         : undefined;
       const binary = await buildTextStack(glyph.letter, fill.canvas, config, textStroke);
+      const bounds = config.stroke || config.shadow
+        ? await getTextGlyphBounds(binary, fill.trimOffsetLeft, fill.trimOffsetTop)
+        : glyph;
+      if (bounds !== glyph) level.glyphList[glyphIndex] = { ...glyph, ...bounds };
       textPreviews[levelIndex].set(glyph.letter, binary);
       pending.push({
         glyphIndex,
         binary,
         origin: {
           kind: 'text',
-          trimLeft: glyph.trimOffsetLeft,
-          trimTop: glyph.trimOffsetTop,
+          trimLeft: bounds.trimOffsetLeft,
+          trimTop: bounds.trimOffsetTop,
           fillLeft: fill.trimOffsetLeft,
           fillTop: fill.trimOffsetTop
         }

@@ -151,6 +151,8 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 
 ### 2. Glyph updates and baking
 
+- [x] Measure and render only basic text coverage on Canvas. Read full stroke and shadow dimensions and corrected trims from the retained Rust preview.
+
 - [x] Build outside strokes from basic coverage in Rust when no adapted font path exists. Keep vector strokes for adapted fonts.
 
 - [x] Retired the raw mip adapter, canvas source maps and rebake fallback. Pack empty and populated charset pages from the retained request.
@@ -183,7 +185,7 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 - [x] Calculate image display bounds, effect padding and cropped binary size eligibility in Rust.
 - [x] Move layer construction, tint data, offsets, and baking from `buildCompositAtlases.ts` and `GlyphComposite.ts` into Rust. Store one ordered layer stack per glyph level and derive both the baked preview and composite export from it. Fresh baked pages use the retained previews and restored pages skip baking. Rust derives the basic raster origin from raw trims and display dimensions.
 - [ ] Define one versioned Rust request for basic text/image rasters, each mip size, UI effect settings, optional pattern source bytes, and output mode. Rust must validate dimensions, colors, offsets, gradient stops, and flags, calculate glyph bounds, and return opaque glyph binaries plus any checked preview draw payload. TypeScript may rasterize basic sources on canvas and forward UI values but must not create effect masks, layer pixels, or derived geometry.
-- [ ] Implement every enabled effect in Rust for text and image glyphs at every size: scale image sources, solid and pattern fill, linear and radial gradients, outline/stroke, outer shadow, and inner shadow. Preserve fractional placement, alpha semantics, padding, and composite layer order. Add explicit binary fields or commands for inner shadow and pattern sources before routing them.
+- [x] Implement every enabled effect in Rust for text and image glyphs at every size: scale image sources, solid and pattern fill, linear and radial gradients, outline/stroke, outer shadow, and inner shadow. Preserve fractional placement, alpha semantics, padding, and composite layer order. Add explicit binary fields or commands for inner shadow and pattern sources before routing them.
 - [x] Route pattern pixel sampling for image glyph preview and composite fill/stroke layers through Rust from decoded pattern RGBA, scale, repetition, and a basic mask.
 - [x] Retain image pattern fills in MGLY and use the Rust overlay for preview and both atlas modes, including optional solid outlines and integer-offset shadows.
 - [x] Route `refreshImageGlyphEffects`, `PreviewCanvas`, and `buildFontFamily` through the same Rust glyph-binary builder. Return preview pixels or draw commands from the binary for canvas display; do not run `renderImageGlyphEffects` or use a pre-effected image as a packing source. Build nonzero mip effects directly from raw scaled inputs in Rust, without the existing composite-pixel parity gate or fallback.
@@ -302,12 +304,14 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 
 ## Resume here
 
-Both stroke paths use Rust. Next derive the measured text rectangle from retained preview bounds to avoid the second Canvas effects pass.
+text_glyph_bounds returns four little-endian i32 values for left trim, top trim, width and height. Next consolidate the image and text build request version.
+
+Both stroke paths use Rust. The measurement pass now draws only coverage.
 
 The Rust writer is the sole production serializer. Pathless text now uses a Rust raster outline.
 
 
-The desktop round trip passes with effects. The game renderer and large-set profiling are still unverified. The group measurement pass still enables Canvas effects.
+The desktop round trip passes with effects. The game renderer and large-set profiling are still unverified. Rust reports effect bounds from MGLY.
 
 The editor drops its old canvas references on publication. Check memory behavior with large font projects.
 
@@ -366,6 +370,8 @@ The shared build joins complete text mask levels in optional `glyphLayerCache.te
 - `encode_atlas_png_packed` takes packed RGBA dimensions and bytes and returns a PNG. Runtime MBF1 bytes and the MBFP container version are unchanged.
 
 ### Verification log
+
+- 2026-12-24 — Retained bounds passed 87 native tests, release WASM smoke, desktop check and both Electron modes. Of 98 focused tests only the baked snapshot changed. Verified 10×10 shadow bounds with trims (1,3) instead of mocked 14×14, updated the 64→32 atlas snapshot and reran both round trips successfully.
 
 - 2026-12-24 — Pathless stroke passed 87 native tests, the release WASM smoke and 21 desktop tests including 2 snapshots. A 6×6 fill produces an 8×8 filled outline with no Canvas stroke call. Raster outlines can differ from platform path joins.
 

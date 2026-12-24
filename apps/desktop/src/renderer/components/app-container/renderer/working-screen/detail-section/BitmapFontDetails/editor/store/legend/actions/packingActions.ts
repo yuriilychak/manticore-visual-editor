@@ -6,6 +6,7 @@ import {
   type GlyphRenderConfig,
 } from '@snowb/font-renderer'
 
+import { basicGlyphConfig } from '../basicGlyphConfig'
 import { PERFORMANCE_THRESHOLDS } from '../config'
 import type { GlyphGroup } from '../glyphGroups'
 import {
@@ -235,7 +236,7 @@ export async function renderGlyphGroups(scale = 1, signal?: AbortSignal, changed
       : undefined
     let result = cached?.letters === letterKey ? cached.render : undefined
     if (!result) {
-      const styleOptions = toGlyphRenderConfig(createStyleConfig(group, scale))
+      const styleOptions = basicGlyphConfig(toGlyphRenderConfig(createStyleConfig(group, scale)))
       const rendered = letters.length > PERFORMANCE_THRESHOLDS.PROGRESSIVE_THRESHOLD
         ? await getFontGlyphsProgressive(letters, styleOptions, {
             batchSize: PERFORMANCE_THRESHOLDS.BATCH_SIZE,
