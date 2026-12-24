@@ -1,6 +1,6 @@
 import type { BitmapFontImageAsset } from '@manticore/project';
 import { FontCache } from '@snowb/browser-core';
-import { getMipSizes } from '@snowb/export-core';
+import { getFontMipSizes } from '@snowb/export-core/compositor-wasm';
 import { extractTtfFromTtc, isTtcFile } from '@snowb/font-core/ttc';
 import { SnackbarProvider } from 'notistack';
 import { forwardRef, useCallback, useEffect, useImperativeHandle } from 'react';
@@ -97,7 +97,7 @@ const App = forwardRef<BitmapFontAppHandle, AppProps>(function App(
     const project = serializeProject();
     const exported = getExportProjectData();
     const { size, sizeRange } = exported.outputFont!;
-    const sizes = getMipSizes(size, sizeRange![0], sizeRange![1]);
+    const sizes = await getFontMipSizes(size, sizeRange![0], sizeRange![1]);
     const groups = projectStore$.glyphGroups.get();
     const family = await getSharedFontFamily(exported, sizes, groups);
     project.extensions.glyphLayerCache = captureGlyphLayerCache(family, sizes);
@@ -168,13 +168,9 @@ const App = forwardRef<BitmapFontAppHandle, AppProps>(function App(
           onLoadingStage?.('Restoring saved bitmap font atlas pages');
           const exported = getExportProjectData();
           const { size, sizeRange, composit } = styleStore$.outputFont.get();
-          await restoreFontSnapshot(
-            savedLayerCache,
-            exported,
-            getMipSizes(size, sizeRange[0], sizeRange[1]),
-            projectStore$.glyphGroups.get(),
-            !composit
-          );
+          const sizes = await getFontMipSizes(size, sizeRange[0], sizeRange[1]);
+          if (cancelled) return;
+          await restoreFontSnapshot(savedLayerCache, exported, sizes, projectStore$.glyphGroups.get(), !composit);
         } else {
           setRestoredGlyphLayerCache(savedLayerCache);
           await packStyle();

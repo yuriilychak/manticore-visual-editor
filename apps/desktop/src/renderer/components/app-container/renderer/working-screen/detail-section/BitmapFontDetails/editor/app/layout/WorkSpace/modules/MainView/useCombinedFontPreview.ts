@@ -1,4 +1,5 @@
-import { type CompositeGlyphEffect, type ExportProjectData, getMipSizes } from '@snowb/export-core';
+import type { CompositeGlyphEffect, ExportProjectData } from '@snowb/export-core';
+import { getFontMipSizes } from '@snowb/export-core/compositor-wasm';
 import { useEffect, useRef, useState } from 'react';
 import { getSharedFontFamily } from 'src/file/export/sharedFontFamily';
 import {
@@ -67,47 +68,43 @@ export function useCombinedFontPreview(): { font: CombinedFontPreview | null; er
       };
     }
     update(() => setError(null));
-    const sizes = getMipSizes(size, minSize, maxSize);
-    const names = getAtlasNames(groups);
-    const previous = previousBuild.current;
-    const canReuse =
-      previous?.projectId === projectId &&
-      previous.composit === composit &&
-      previous.baseCanvases.length === names.length &&
-      packCanvases.length === names.length &&
-      previous.font.atlasNames.length === names.length &&
-      names.every((name, index) => name === previous.font.atlasNames[index]) &&
-      sizes.length === previous.sizes.length &&
-      sizes.every((value, index) => value === previous.sizes[index]);
-    const unchangedPages = new Set<number>();
-    if (canReuse) {
-      packCanvases.forEach((canvas, index) => {
-        if (canvas === previous.baseCanvases[index]) unchangedPages.add(index);
-      });
-    } else {
-      update(() => setFont(null));
-    }
-    try {
+    const build = async () => {
+      const sizes = await getFontMipSizes(size, minSize, maxSize);
+      if (cancelled) return;
+      const names = getAtlasNames(groups);
+      const previous = previousBuild.current;
+      const canReuse =
+        previous?.projectId === projectId &&
+        previous.composit === composit &&
+        previous.baseCanvases.length === names.length &&
+        packCanvases.length === names.length &&
+        previous.font.atlasNames.length === names.length &&
+        names.every((name, index) => name === previous.font.atlasNames[index]) &&
+        sizes.length === previous.sizes.length &&
+        sizes.every((value, index) => value === previous.sizes[index]);
+      const unchangedPages = new Set<number>();
+      if (canReuse) {
+        packCanvases.forEach((canvas, index) => {
+          if (canvas === previous.baseCanvases[index]) unchangedPages.add(index);
+        });
+      } else {
+        update(() => setFont(null));
+      }
       const project = getExportProjectData();
-      void getSharedFontFamily(
+      const result = await getSharedFontFamily(
         project,
         sizes,
         groups,
         canReuse ? { atlases: previous.font.atlases, pages: unchangedPages } : undefined
-      )
-        .then((result) => {
-          if (!cancelled) {
-            const nextFont = { ...result, sizes };
-            previousBuild.current = { projectId, composit, font: nextFont, baseCanvases: packCanvases, sizes };
-            setFont(nextFont);
-          }
-        })
-        .catch((reason: unknown) => {
-          if (!cancelled) setError(reason instanceof Error ? reason.message : String(reason));
-        });
-    } catch (reason) {
-      update(() => setError(reason instanceof Error ? reason.message : String(reason)));
-    }
+      );
+      if (cancelled) return;
+      const nextFont = { ...result, sizes };
+      previousBuild.current = { projectId, composit, font: nextFont, baseCanvases: packCanvases, sizes };
+      setFont(nextFont);
+    };
+    void build().catch((reason: unknown) => {
+      if (!cancelled) setError(reason instanceof Error ? reason.message : String(reason));
+    });
     return () => {
       cancelled = true;
     };

@@ -1,5 +1,5 @@
-import { CompositeGlyphEffect, getMipSizes, type RuntimeGlyph, type RuntimeLayer } from '@snowb/export-core';
-import { encodeAtlasPng, writeRuntimeFontWithRust } from '@snowb/export-core/compositor-wasm';
+import { CompositeGlyphEffect, type RuntimeGlyph, type RuntimeLayer } from '@snowb/export-core';
+import { encodeAtlasPng, getFontMipSizes, writeRuntimeFontWithRust } from '@snowb/export-core/compositor-wasm';
 import { packGlyphPixels } from '@snowb/export-core/packed-glyph-pixels';
 import { getExportProjectData } from 'src/store/legend';
 import { getAtlasPageByLetter } from 'src/store/legend/glyphGroups';
@@ -29,7 +29,7 @@ export async function generateRuntimeFont(
   const project = getExportProjectData();
   const { size, sizeRange, composit } = styleStore$.outputFont.get();
   const groups = projectStore$.glyphGroups.get();
-  const sizes = getMipSizes(size, sizeRange[0], sizeRange[1]);
+  const sizes = await getFontMipSizes(size, sizeRange[0], sizeRange[1]);
   onProgress(`Reading preview atlases for ${sizes.length} font sizes`, 0, 4);
   const { levels, atlases, atlasPixels, kerningByFirst } = await getFontSnapshot(project, sizes, groups);
   const sideCount = atlases.length - 1;

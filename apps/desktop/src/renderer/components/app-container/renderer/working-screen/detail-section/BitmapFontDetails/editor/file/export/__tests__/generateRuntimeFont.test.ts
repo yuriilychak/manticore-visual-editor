@@ -18,6 +18,7 @@ import { clearSharedFontFamily, getSharedFontFamily } from '../sharedFontFamily'
 
 jest.mock('src/store/legend', () => ({ getExportProjectData: jest.fn() }));
 jest.mock('@snowb/export-core/compositor-wasm', () => ({
+  getFontMipSizes: async () => [4, 8],
   calculateRuntimeGlyphMetrics: jest.fn(),
   encodeAtlasPng: jest.fn(),
   combineRuntimeKerning: jest.fn(),

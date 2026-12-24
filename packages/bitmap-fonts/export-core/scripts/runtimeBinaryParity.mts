@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
-import { calculateRuntimeGlyphMetrics, writeRuntimeFontWithRust } from '../src/compositorWasm.ts';
+import { getMipSizes } from '../src/mipLevels.ts';
+import { calculateRuntimeGlyphMetrics, getFontMipSizes, writeRuntimeFontWithRust } from '../src/compositorWasm.ts';
 import { getRuntimeGlyphMetrics, getRuntimeKerning, getRuntimeKerningWithRust } from '../src/runtimeMetrics.ts';
 import { writeRuntimeFont, type RuntimeFont, type RuntimeGlyph, type RuntimeLayer } from '../src/runtimeBinary.ts';
 import {
@@ -19,6 +20,13 @@ globalThis.fetch = (async (input: RequestInfo | URL) => {
     arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)
   } as Response;
 }) as typeof fetch;
+
+for (let base = 4; base <= 255; base++) {
+  for (const [min, max] of [[1, 255], [base, base], [9, 100]]) {
+    assert.deepEqual(await getFontMipSizes(base, min, max), getMipSizes(base, min, max));
+  }
+}
+await assert.rejects(getFontMipSizes(24, 1, Infinity), /size range/);
 
 const sourceFont = {
   unitsPerEm: 1000,

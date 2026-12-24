@@ -154,6 +154,25 @@ fn levels(base: u8, min: u8, max: u8) -> Vec<u8> {
     sizes.dedup();
     sizes
 }
+/// Ascending mip sizes in low-to-high bytes, with zero for invalid input or unused bytes.
+/// A byte-sized base and minimum 4 allow at most seven powers of two.
+#[no_mangle]
+pub extern "C" fn font_mip_sizes(base: f64, min: f64, max: f64) -> u64 {
+    if [base, min, max]
+        .iter()
+        .any(|value| !value.is_finite() || value.round() > 255.0)
+    {
+        return 0;
+    }
+    let base = base.round().max(4.0) as u8;
+    let min = min.round().max(4.0) as u8;
+    let max = (max.round() as u8).max(min);
+    let mut bytes = [0; 8];
+    let sizes = levels(base, min, max);
+    bytes[..sizes.len()].copy_from_slice(&sizes);
+    u64::from_le_bytes(bytes)
+}
+
 fn record(glyph: &Glyph, indices: &HashMap<u32, usize>) -> Result<Vec<u8>, ()> {
     let mut out = Vec::new();
     for level in &glyph.levels {
@@ -410,6 +429,20 @@ pub fn write(input: &[u8]) -> Result<Vec<u8>, ()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rounded_mip_sizes_use_the_runtime_sequence() {
+        assert_eq!(
+            font_mip_sizes(72.5, 9.0, 255.0).to_le_bytes(),
+            [9, 18, 37, 73, 146, 0, 0, 0]
+        );
+        assert_eq!(
+            font_mip_sizes(24.0, 1.0, 128.0).to_le_bytes(),
+            [6, 12, 24, 48, 96, 0, 0, 0]
+        );
+        assert_eq!(font_mip_sizes(f64::NAN, 1.0, 128.0), 0);
+        assert_eq!(font_mip_sizes(24.0, 1.0, 256.0), 0);
+    }
 
     #[test]
     fn atlas_edges_and_fractional_offsets() {
