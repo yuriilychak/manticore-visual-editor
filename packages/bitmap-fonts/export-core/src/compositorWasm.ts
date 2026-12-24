@@ -230,16 +230,28 @@ const RUNTIME_METRIC_FIELDS = [
   'global x adjustment',
   'global y adjustment'
 ] as const;
-let wasmPromise: Promise<CompositorExports> | null = null;
+let modulePromise: Promise<WebAssembly.Module> | undefined;
+let wasmPromise: Promise<CompositorExports> | undefined;
+
+/** Compile once in the renderer. Each modal worker instantiates its own memory. */
+export function getCompositorModule(): Promise<WebAssembly.Module> {
+  modulePromise ??= loadCompositorBytes().then((bytes) => WebAssembly.compile(bytes)).catch((error: unknown) => {
+    modulePromise = undefined;
+    throw error;
+  });
+  return modulePromise;
+}
+
+export async function initializeCompositor(module: WebAssembly.Module) {
+  modulePromise = Promise.resolve(module);
+  await getWasm();
+}
 
 async function getWasm(): Promise<CompositorExports> {
-  wasmPromise ??= loadCompositorBytes()
-    .then(async (bytes) => {
-      const module = await WebAssembly.instantiate(bytes, {});
-      return module.instance.exports as CompositorExports;
-    })
+  wasmPromise ??= getCompositorModule()
+    .then(async (module) => (await WebAssembly.instantiate(module, {})).exports as CompositorExports)
     .catch((error: unknown) => {
-      wasmPromise = null;
+      wasmPromise = undefined;
       throw error;
     });
   return wasmPromise;

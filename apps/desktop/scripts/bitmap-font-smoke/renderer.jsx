@@ -1,5 +1,7 @@
 import { getFontSnapshot } from 'src/file/export/sharedFontFamily';
-import { getFontMipSizes } from '@snowb/export-core/compositor-wasm';
+import { decodeProject } from 'src/file/conversion/fileTypes/mbfp/codec';
+import { runFontJob } from 'src/workers/fontPool';
+import { getFontMipSizes, layoutGlyphPreview } from '@snowb/export-core/compositor-wasm';
 import React, { createRef } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from 'src/app/App';
@@ -137,6 +139,25 @@ async function run() {
         throw new Error('Invalid empty glyph measurements');
     }
     await ref.current.save();
+    // Exercise the module worker path independently of the interactive canvas.
+    const directory = decodeProject(saved).extensions.glyphLayerCache.packed.directory;
+    await runFontJob('previewSource', { directory, pages: family.atlasPixels });
+    const layout = await layoutGlyphPreview(family.levels[0], '𐊀★', 1.25, size, size);
+    const request = { layout, level: 0, scale: 1.25, drawYOffset: 0.5 };
+    const [first, bakedPage, compositePage, second] = await Promise.all([
+      runFontJob('preview', request),
+      runFontJob('baked', []),
+      runFontJob('composite', []),
+      runFontJob('preview', request)
+    ]);
+    if (
+      !bakedPage?.atlas.length ||
+      !compositePage.pixels.length ||
+      !first.pixels.some((value, index) => index % 4 === 3 && value) ||
+      (await digest(first.pixels)) !== (await digest(second.pixels))
+    )
+      throw new Error('Unexpected font worker output');
+    console.log('Worker preview and atlas jobs passed');
     const before = await ref.current.generate(() => {});
     if (before.length !== 8) throw new Error('Incomplete export');
     for (const [index, page] of pages.entries()) {

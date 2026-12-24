@@ -37,6 +37,7 @@ import { applyAllDrafts } from 'src/store/legend/pendingDrafts';
 import type { DecodedProject } from 'src/store/legend/persistence';
 import { deserializeProject, initializeImageGlyphSources } from 'src/store/legend/persistence';
 import { loadGradientPresets } from 'src/store/legend/stores/gradientPresetStore';
+import { mountFontPool } from 'src/workers/fontPool';
 
 import CssBaseline from '@mui/material/CssBaseline';
 import { StyledEngineProvider, ThemeProvider } from '@mui/material/styles';
@@ -83,6 +84,8 @@ const App = forwardRef<BitmapFontAppHandle, AppProps>(function App(
   },
   ref
 ): React.JSX.Element {
+  useEffect(() => (strictFonts ? undefined : mountFontPool()), [strictFonts]);
+
   const save = useCallback(async () => {
     if (!onSave) throw new Error('Bitmap font saving is unavailable.');
     if (

@@ -323,30 +323,51 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 
 ### 6. Shared bitmap font workers
 
-- [ ] Dispatch typed jobs through a bounded pool with one worker implementation. Keep one WASM instance per worker. Test failure, cancellation and deterministic results.
-- [ ] Process independent baked and composite atlas pages concurrently. Preserve page order and stable sprite references when tasks finish out of order.
-- [ ] Split character measurements, rasterization and text effects across the pool using worker-local fonts and OffscreenCanvas.
-- [ ] Run image scaling and effect generation in the same pool. Verify real fonts and multi-page generation.
+- [x] Mount a bounded pool for the lifetime of the editor modal. Compile the compositor once in the renderer and initialize each worker with the same compiled module.
+- [x] Dispatch typed jobs through one worker implementation. Test cancellation, failure, out-of-order completion, preview affinity and shutdown.
+- [ ] Connect populated baked and composite pages to the pool. Preserve page order, cache identity, and globally unique sprite references.
+- [ ] Split basic character measurements and rasterization into independent chunks. Register source fonts and keep parsed fonts in worker memory.
+- [ ] Run Rust effect generation alongside rasterization in each chunk. Route image scaling and effects through the same pool.
+- [ ] Verify changes with real fonts, variable axes, missing glyphs, multi-page projects, rapid edits and modal close/reopen. Profile UI responsiveness and peak memory.
+
+#### Worker lifetime and ownership
+
+The editor's `App.tsx` mounts `workers/fontPool.ts` when the edit modal opens. The generation-only view restores the saved snapshot and skips this pool. The initial limit is one to four workers, using hardware concurrency minus one when available. This is a conservative starting point pending measurement. No per-character, per-page or per-edit worker startup is needed.
+
+`getCompositorModule()` in `src/compositorWasm.ts` caches a promise for a compiled `WebAssembly.Module`. The main thread and each worker instantiate it independently. The init job uses structured cloning of the compiled module. No worker fetches the binary. Each instance has its own heap, pointers and allocations. Never send a WASM pointer to another worker. All jobs use `workers/font.worker.ts` and the typed handlers in `workers/fontJobs.ts`.
+
+| Job | Current behavior | Production routing |
+| --- | --- | --- |
+| `init` | Instantiates the compiled module before queued work starts | Editor mount |
+| `previewSource` | Replaces the worker's retained MATL and straight RGBA pages | Smoke test only |
+| `preview` | Reads the retained snapshot and returns a transferable RGBA frame | Smoke test only |
+| `baked` | Packs retained glyph levels and crops for one page | Smoke test with empty entries |
+| `composite` | Packs one page with local sprite IDs starting at zero | Smoke test with empty entries |
+| Character measurements, rasterization, text and image effects | Planned handlers sharing the same WASM instance | Renderer thread today |
+
+Each slot handles one job at a time. The shortest queue receives independent jobs. Preview source and frame jobs stay on slot zero so repeated frames reuse the same buffers. Input data is cloned today. Transfer newly owned output buffers and keep the editor's shared atlas and glyph bytes attached. An abort removes queued work or rejects the caller while an in-flight result drains. Closing the modal rejects pending work and terminates the pool. A normal job error leaves the worker available. A fatal worker or initialization error closes the pool.
+
+#### Integration sequence
+
+1. **Live preview.** Publish one MATL directory alongside `atlasPixels` in the shared snapshot. Reuse it on Save. Send `previewSource` once per snapshot, then `preview` for text, font size or mip changes. Bind frames to the snapshot revision and discard obsolete replies. Replace glyph-by-glyph `drawImage` and tint canvases in `PreviewCanvas.tsx` with one `putImageData`. Keep the layout hit rectangles used by `LetterList`, baseline guides, CSS pan and zoom. Compare the actual displayed frame to the worker result. Confirm dragging and toggling guides do not upload atlas pages again.
+2. **Independent atlas pages.** Group retained text and image glyphs by charset page across sizes. Send only dirty pages through `atlasPageCache.ts`. Baked pages already use Promise.all. Replace the sequential composite loop in `buildCompositAtlases.ts` with independent jobs. Reconcile local sprite IDs in stable page order using prefix sums of returned counts, preferably in Rust. Remap tint references with the same IDs, check the 16-bit limit, and account for changed preceding counts when reusing pages. Compare reversed completion order with serial MATL, MBF1 and pixel fingerprints. Publish only a complete current revision. Color margins and texture compression retain their existing texture workers.
+3. **Character chunks.** Split each group's ordered Unicode scalar list into up to the worker count of balanced chunks. Subdivide further for canvas dimension and memory limits. Send font bytes and variation settings under stable source IDs. Construct worker-local adapted fonts and register browser fallback faces where needed. Avoid sending functions, DOM nodes and Legend state. Use OffscreenCanvas for basic coverage. Treat chunk canvas coordinates as local. Merge results by original glyph index and size, retaining advances for spaces and applying kerning across chunk boundaries. Validate against the serial paths in `packingActions.ts` and `buildCompositAtlases.ts`.
+4. **Effects.** Keep basic pixels in the worker that rasterized each chunk. Send decoded pattern pixels, paints, scales and shadow settings as data. Use the existing Rust path, GBRQ v3 and MGLY builders and return checked bounds and binaries. Schedule image jobs through the same pool, retaining the shared promise cache and stale-result checks. Avoid one message per layer. Do not rebuild glyphs or repack pages during generation.
+5. **Measure.** Record cold modal startup, warm typing, zoom, dirty-group updates, whole-font rebuild, UI long tasks, transferred bytes and peak per-worker memory at one and several workers. Use representative large alphabets and several pages. Check visual differences at fractional scales before deciding on SIMD or GPU work.
+
+#### Remaining Rust boundary
+
+After worker integration, audit source kerning extraction and unit conversion in `runtimeMetrics.ts`, runtime layer assembly in `generateRuntimeFont.ts`, MATL construction, cache invalidation and snapshot assembly. Moving TypeScript to a worker changes scheduling only. The intended boundary keeps UI, browser source rasterization, transport, display and file I/O in TypeScript. Rust owns derived font geometry, layer operations, layout, rendering and binary transformations.
 
 ## Resume here
 
-The preview bridge retains immutable MATL and page bytes per renderer, reuses request and output space, and returns independent transferable frames.
+**Next commit — connect live preview to the pool (section 5, integration step 1).** The modal starts the pool and the Electron harness exercises it. Production `PreviewCanvas.tsx` still composites with Canvas. Basic character rasterization, glyph effects and atlas packing currently run on the renderer thread. The former image and base packing workers were removed in `37d7a86` and `a15957c`.
 
-PRV1 renders validated MATL glyphs from straight RGBA pages in text order. The 48-byte header contains magic, level, width and height (u32), scale, left, top and vertical shift (f64). Each following record is a Unicode scalar (u32) and two f64 positions. All numbers use little endian.
+`9f633b8` implements preview rasterization. `428b93d` retains immutable MATL and straight RGBA pages in WASM and reuses request/output storage. PRV1 has a 48-byte header with magic, level, width and height (u32), scale, left, top and vertical shift (f64). Each ordered item contains a Unicode scalar (u32) and x and y (f64). Numbers are little endian. The renderer clips quads, applies ordered tints and source-over blending, and filters premultiplied colors before returning straight RGBA. Limits include 512 MiB of retained source bytes, 16,777,216 frame pixels and 32,767 pixels per axis. Check memory when several workers retain large assets.
 
-Basic character rasterization, glyph effects and atlas packing currently run on the renderer thread. The old image and base packing workers were removed. Texture margins and compression still have worker pools. Section 5 covers preview composition. Section 6 tracks their replacement.
+Run `npm run test:glyph-binary -w @snowb/export-core` before desktop tests so the release WASM is current. Run `npm run test:bitmap-font-editor -w @manticore/desktop` for actual module workers and isolated edit/save/reopen tests. Jest uses simulated workers or in-process handlers. Game-side rendering, large-font memory and browser fallback stroke parity remain unverified.
 
-The v3 migration is complete. Section 5 tracks interactive preview rendering. Test Project 4 was reopened from disk with the v3-only build. Project files and backups live outside this Git repository.
-
-Project revisions are 6 for Test (00267) and 3 for MyFont (00270). The archive .mbfp-v1-backup-20261224 in Test Project 4 preserves both former projects and their version files. Existing generated assets were left untouched.
-
-The base and mip measurements share the same scale and padding rules.
-
-The editor emits GBRQ v3. Rust builds the layers and previews, scales effects, calculates image trims and text bounds, packs the pages and writes runtime fonts. Save reuses the shared snapshot. Generation restores validated straight RGBA pages from the saved project.
-
-The two external Test Project 4 assets now use MBFP and glyph cache v3. The editor and Rust builder now require GBRQ v3. The game renderer and large font memory usage remain unverified. Raster and vector strokes can differ from platform Canvas joins.
-
-Run `npm run test:bitmap-font-editor -w @manticore/desktop` with desktop and texture WASM artifacts available for the isolated save, reopen and generation test.
+Test Project 4 uses MBFP and glyph cache v3. The external project revisions are 6 for Test (00267) and 3 for MyFont (00270). The original files are in `.mbfp-v1-backup-20261224` at the project root. Existing generated assets were preserved.
 
 ### Additional transient contracts
 
@@ -365,6 +386,8 @@ Run `npm run test:bitmap-font-editor -w @manticore/desktop` with desktop and tex
 - `encode_atlas_png_packed` takes packed RGBA dimensions and bytes and returns a PNG. Runtime MBF1 bytes and the MBFP container version are unchanged.
 
 ### Verification log
+
+- 2026-12-24 — Worker pool checkpoint. Desktop TypeScript, targeted ESLint, 11 Jest tests in four suites, both snapshots and release WASM smoke passed. The Electron editor created real workers in baked and composite modes, rendered two matching frames per retained two-page snapshot, dispatched empty atlas jobs, saved and reopened projects and rejected legacy versions. Live Canvas replacement, populated atlas jobs, character and effect jobs and performance measurement are pending.
 
 - 2026-12-24 — Release WASM smoke passed two-page fractional placement, enlargement, frame reuse, invalid inputs and disposal. Baked and composite snapshot tests matched frame hashes across save and reopen at both mip levels. Desktop TypeScript and scoped lint passed.
 
