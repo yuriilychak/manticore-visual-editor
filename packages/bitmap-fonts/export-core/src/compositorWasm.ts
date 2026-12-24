@@ -1,3 +1,4 @@
+import { loadCompositorBytes } from './compositorAsset';
 import { packGlyphPixels, unpackGlyphPixels, type PackedGlyphPixels } from './packedGlyphPixels';
 import { writeRuntimeFont, type RuntimeFont, type RuntimeFontBinaries } from './runtimeBinary';
 import type { ExportGlyphData, ExportProjectData } from './type';
@@ -203,7 +204,6 @@ interface CompositorExports extends WebAssembly.Exports {
   ) => number;
 }
 
-const WASM_URL = new URL('../core/target/wasm32-unknown-unknown/release/bitmap_font_compositor.wasm', import.meta.url);
 const RUNTIME_METRIC_FIELDS = [
   'width',
   'height',
@@ -221,10 +221,9 @@ const RUNTIME_METRIC_FIELDS = [
 let wasmPromise: Promise<CompositorExports> | null = null;
 
 async function getWasm(): Promise<CompositorExports> {
-  wasmPromise ??= fetch(WASM_URL)
-    .then(async (response) => {
-      if (!response.ok) throw new Error(`Could not load bitmap font compositor: ${response.status}`);
-      const module = await WebAssembly.instantiate(await response.arrayBuffer(), {});
+  wasmPromise ??= loadCompositorBytes()
+    .then(async (bytes) => {
+      const module = await WebAssembly.instantiate(bytes, {});
       return module.instance.exports as CompositorExports;
     })
     .catch((error: unknown) => {

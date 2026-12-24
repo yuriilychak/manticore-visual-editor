@@ -16,7 +16,7 @@ The layer migration is complete only when each glyph level has one Rust-owned, o
 
 - `core/src/outline.rs`, `shadow.rs`, and `gradient.rs` generate some effect pixels in Rust.
 - `core/src/lib.rs` packs export atlas pixels, while `buildCompositAtlases.ts` still assembles layer objects in TypeScript. Rust bakes the assembled layers and now generates composite blur and inner-shadow masks; TypeScript still chooses effect sprites, tint, and offsets. `CompositMask.worker.ts` and its pool have been removed. `AutoPacker.worker.ts` has been removed from the working tree; `CanvasComposition.worker.ts` now serves both preview and export packing, but the preview and export atlas results are not yet interchangeable.
-- `ImageGlyph.worker.ts` still renders the image-glyph preview, packing source, and nonzero mip input through `renderImageGlyphEffects`. That function uses Rust for scaling, supported solid and gradient fills, outline and shadow combinations, inner shadows, and pattern sampling, but still uses canvas for unsupported combinations and layer blending. Basic image raster scaling runs in Rust; supported nonzero image mips now use the Rust baked preview directly within the existing glyph bounds; unsupported settings still use the TypeScript composite. The editor now requests retained pattern and generated composite pattern layers through the full-state builder.
+- `imageGlyphCache.ts` shares the binary and display canvas across refresh, packing and export for a source, scale and enabled settings. `ImageGlyph.worker.ts` transfers the resulting bitmap and binary. Plain images, solid or gradient fills, patterns, painted outlines and both shadow types use Rust. Unrepresentable colors, out-of-range settings and oversize bounds can still take the legacy path. Keep the worker until that path and the separate TypeScript layer construction are retired.
 - `glyphLayerCache.ts` persists layer objects and separate sprite pixel buffers in the optional `project.mbfp` extension.
 - `generateRuntimeFont.ts` uses the Rust game `.mbf` writer and PNG encoder, and coordinates DXT5 and ETC2 from the stored margin-expanded bytes. `runtimeBinary.ts` remains for parity and validation fallback.
 - PreviewCanvas uses Rust layout and the selected shared atlas for both text and images. Generation restores the saved RGBA pages and level placements. The placement table still uses project records.
@@ -82,7 +82,7 @@ The initial baked atlas WASM request contains `glyphCount:u16, level:u16`, then 
 
 The multi-level baked atlas request contains `entryCount:u16, flags:u16`, then `entryCount` records and complete `MGLY` binaries in record order. Flags 0 uses 8-byte records (`level:u16, reserved:u16, binaryLength:u32`) and packs each full baked preview. Flags 1 uses 16-byte records with the same first eight bytes followed by `cropX:i16, cropY:i16, width:u16, height:u16`. The crop origin is relative to the basic glyph origin. Rust clips the selected baked preview to that rectangle, filling pixels outside it with transparent black. Cropped placements have zero origin offsets. `(glyphId, level)` pairs must be unique and each binary must contain that level's baked preview. Its output uses 20-byte placement records (`level:u16, reserved:u16, glyphId:u32, x:u16, y:u16, xOffset:i16, yOffset:i16, width:u16, height:u16`), then straight-alpha atlas pixels. It has the same result header and status codes as the initial packer.
 
-`GLDR` version 1 is an ordered level-zero canvas preview draw list extracted from one opaque `MGLY`. Its 12-byte header is `magic:u8[4], version:u16, commandCount:u16, totalLength:u32`. Each command is `kind:u16, reserved:u16, x:f32, y:f32, color:u8[4] RGBA, payloadLength:u32`, followed immediately by one packed RGBA raster (`width:u16, height:u16, pixels:u8[]`). Commands draw in order: kind 3 shadow mask, kind 2 outline mask when present, then kind 1 basic raster. Positions are float pixels relative to the basic glyph origin. Canvas applies mask color using `source-in`, then draws the layer at that float position; the basic raster ignores `color`. The shadow position retains its fractional setting even though the baked preview uses integer origins. Version 1 rejects glyphs with gradient fill because this draw list does not represent their overlay. The adapter validates the header, command lengths, and packed raster sizes before drawing.
+`GLDR` version 1 is an ordered level-zero canvas preview draw list extracted from one opaque `MGLY`. Its 12-byte header is `magic:u8[4], version:u16, commandCount:u16, totalLength:u32`. Each command is `kind:u16, reserved:u16, x:f32, y:f32, color:u8[4] RGBA, payloadLength:u32`, followed immediately by one packed RGBA raster (`width:u16, height:u16, pixels:u8[]`). Commands draw in order: kind 3 shadow mask, kind 2 outline mask when present, then kind 1 basic raster. Positions are float pixels relative to the basic glyph origin. Canvas applies mask color using `source-in`, then draws the layer at that float position; the basic raster ignores `color`. The shadow position retains its fractional setting even though the baked preview uses integer origins. Version 1 rejects gradient and pattern fills, painted outlines, inner shadows and separate outline shadows. The editor uses kind 3 for the image preview and the full composite layer commands for atlas construction. The adapter validates the header, command lengths, and packed raster sizes before drawing.
 
 ## Command and result contracts to define next
 
@@ -128,16 +128,11 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 ### 2. Glyph updates and baking
 
 - [x] Share cached image renders for plain and effected glyphs across refresh, mip generation and both output modes.
-
 - [x] Bake fractional outer shadows in both retained previews and the batched atlas baker. Combine them with composed inner shadows.
-
 - [x] Retain pattern and linear or radial gradient image strokes and expose intrinsic outline colors in Rust draw commands.
-
 - [x] Retain image inner shadows over combined fills, solid outlines and integer-position outer shadows.
-
-- [x] Use the ordered composite draw commands for fractional image shadows with and without fills.
-
-- [x] Consume the Rust draw list directly for retained image previews, including nonzero sizes.
+- [x] Preserve fractional image shadow offsets in ordered composite commands with and without fills.
+- [x] Consume Rust baked pixels for retained image previews, including nonzero sizes.
 
 - [ ] Move layer construction, tint data, offsets, and baking from `buildCompositAtlases.ts` and `GlyphComposite.ts` into Rust. Store one ordered layer stack per glyph level and derive both the baked preview and composite export from it. Production baked pixels now use a checked, batched Rust layer baker for both fresh and cached atlases; effect-specific layer construction and sprite selection still live in TypeScript.
 - [ ] Define one versioned Rust request for basic text/image rasters, each mip size, UI effect settings, optional pattern source bytes, and output mode. Rust must validate dimensions, colors, offsets, gradient stops, and flags, calculate glyph bounds, and return opaque glyph binaries plus any checked preview draw payload. TypeScript may rasterize basic sources on canvas and forward UI values but must not create effect masks, layer pixels, or derived geometry.
@@ -210,6 +205,8 @@ Next complete the shared layer stack for text and remove the remaining fallback 
 - `encode_atlas_png_packed` takes packed RGBA dimensions and bytes and returns a PNG. Runtime MBF1 bytes and the MBFP container version are unchanged.
 
 ### Verification log
+
+- 2026-12-24 — Desktop pretest builds the release compositor. Jest loads those bytes from disk while the application fetches the Vite asset. Removed the image test’s mock effect algorithms. Tests now exercise real scaling, fill, outline, fractional shadows, combined layers and display alpha. Rust tests, WASM bridge smoke, runtime parity, live export, desktop type checking and targeted ESLint passed. The full desktop run passed 52 suites and failed seven. DetailSection and glyphsCustomCharset hit other Vite import.meta expressions under CommonJS Jest. ImageDetails had an incomplete test fixture. AppContainer, ProjectSection, ConfigSection and RightBarSection failed UI assertions.
 
 - 2026-12-24 — Plain images now return MGLY too. The shared promise cache accounts for actual canvas and binary bytes, retries failed builds and retains the worker transport until fallback removal. Passed 51 focused Jest tests. Full desktop testing exposed older image test mocks and CommonJS handling of the compositor WASM URL.
 
