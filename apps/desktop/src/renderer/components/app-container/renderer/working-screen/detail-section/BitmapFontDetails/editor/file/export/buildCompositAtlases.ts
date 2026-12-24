@@ -11,7 +11,7 @@ import {
   gradientGlyphPixels,
   rasterizeTextOutlineAuto
 } from '@snowb/export-core/compositor-wasm';
-import { createCompositeGlyphFromSettings } from '@snowb/export-core/glyph-build-request';
+import { createCompositeGlyphFromSettings, type GlyphLevelBuildSettings } from '@snowb/export-core/glyph-build-request';
 import { packGlyphPixels, unpackGlyphPixels } from '@snowb/export-core/packed-glyph-pixels';
 import { pathDoSharp } from '@snowb/font-core';
 import { type FillRenderConfig, getFontGlyphs, resolveGlyphFont } from '@snowb/font-renderer';
@@ -33,7 +33,7 @@ import { getPatternImage } from 'src/store/legend/stores/styleSetterFactory';
 import { styleStore$ } from 'src/store/legend/stores/styleStore';
 import type { CanvasSource, ImageGlyphData } from 'src/store/legend/types';
 
-import { buildPatternLayerBinary } from '../../utils/patternRaster';
+import { buildPatternLayerBinary, patternSettings } from '../../utils/patternRaster';
 
 import { bakeGlyphComposites } from './bakeGlyphComposites';
 import { type BakedImageMip, bakeImageMipWithRust } from './bakeImageMipWithRust';
@@ -150,11 +150,12 @@ async function imageOutlineMask(source: CanvasSource, width: number, color: stri
   return { ...descriptor, canvas: canvasFromPackedMask(descriptor.pixels) };
 }
 
-async function createGradientBinary(
-  mask: CanvasSource,
-  fill: FillRenderConfig,
-  solid = false
-): Promise<Uint8Array | null> {
+function tintBytes(value: string) {
+  const color = packTint(value);
+  return new Uint8Array([color >>> 24, (color >>> 16) & 255, (color >>> 8) & 255, color & 255]);
+}
+
+function gradientSettings(fill: FillRenderConfig, solid: boolean): GlyphLevelBuildSettings['gradient'] | null {
   const { type, angle, palette } = solid
     ? { type: 0 as const, angle: 0, palette: [{ offset: 0, color: fill.color }] }
     : fill.gradient;
@@ -172,30 +173,56 @@ async function createGradientBinary(
     )
   )
     return null;
+  const stops = palette.map((stop) => ({ offset: stop.offset, color: tintBytes(stop.color) }));
+  return { kind: type, angle, stops };
+}
+
+function readMask(mask: CanvasSource) {
   const source = mask.getContext('2d', { willReadFrequently: true }) as
     CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
   if (!source) throw new Error('Could not read composite gradient mask');
-  const stops = palette.map((stop) => {
-    const color = packTint(stop.color);
-    return {
-      offset: stop.offset,
-      color: new Uint8Array([color >>> 24, (color >>> 16) & 255, (color >>> 8) & 255, color & 255])
-    };
+  return packGlyphPixels({
+    width: mask.width,
+    height: mask.height,
+    pixels: new Uint8Array(source.getImageData(0, 0, mask.width, mask.height).data)
   });
-  return createCompositeGlyphFromSettings(
-    0,
+}
+
+async function createGradientBinary(
+  mask: CanvasSource,
+  fill: FillRenderConfig,
+  solid = false
+): Promise<Uint8Array | null> {
+  const gradient = gradientSettings(fill, solid);
+  return gradient ? createCompositeGlyphFromSettings(0, [{ basic: readMask(mask), gradient }], 'text') : null;
+}
+
+async function buildTextStack(letter: string, mask: CanvasSource, config: ReturnType<typeof toGlyphRenderConfig>) {
+  const { fill, shadow, innerShadow } = config;
+  const gradient = fill.type === 2 ? undefined : gradientSettings(fill, fill.type === 0);
+  if (gradient === null) return null;
+  const pattern =
+    fill.type === 2
+      ? patternSettings(
+          fill.patternImage ?? getPatternImage('fill'),
+          fill.patternTexture.scale,
+          fill.patternTexture.repetition
+        )
+      : undefined;
+  const binary = await createCompositeGlyphFromSettings(
+    letter.codePointAt(0)!,
     [
       {
-        basic: packGlyphPixels({
-          width: mask.width,
-          height: mask.height,
-          pixels: new Uint8Array(source.getImageData(0, 0, mask.width, mask.height).data)
-        }),
-        gradient: { kind: type, angle, stops }
+        basic: readMask(mask),
+        gradient,
+        pattern,
+        shadow: shadow && { ...shadow, color: tintBytes(shadow.color) },
+        innerShadow: innerShadow && { ...innerShadow, color: tintBytes(innerShadow.color) }
       }
     ],
-    'text'
+    'textMask'
   );
+  return binary;
 }
 
 export async function gradientLayer(
@@ -547,6 +574,33 @@ export async function buildCompositAtlases(
     level.glyphList.map(() => new Map<CompositeGlyphEffect, CompositeGlyphLayer[]>())
   );
   const imagePreviews = levels.map(() => new Map<string, Uint8Array>());
+  const textPreviews = levels.map(() => new Map<string, Uint8Array>());
+  function appendCommands(
+    commands: Awaited<ReturnType<typeof getCompositeGlyphDrawLayers>>,
+    effects: Map<CompositeGlyphEffect, CompositeGlyphLayer[]>,
+    page: number,
+    x: number,
+    y: number
+  ) {
+    for (const command of commands) {
+      const { width, height, pixels } = unpackGlyphPixels(command.pixels);
+      const effect = DRAW_EFFECT[command.kind];
+      const sprite = sprites.length;
+      const layer = new CompositeGlyphLayer({
+        sprite,
+        x: 0,
+        y: 0,
+        width,
+        height,
+        xOffset: x + command.xOffset,
+        yOffset: y + command.yOffset
+      });
+      sprites.push({ layer, page, pixels });
+      appendEffectLayers(effects, effect, [layer]);
+      if (!command.intrinsicColor) setPackedTint(tints, effect, sprite, command.tint);
+    }
+  }
+
   const imageMipCandidates: Array<{
     levelIndex: number;
     glyphIndex: number;
@@ -591,23 +645,7 @@ export async function buildCompositAtlases(
           const origin = unpackGlyphPixels(basic.pixels);
           const x = Math.round((glyph.width - origin.width) / 2);
           const y = Math.round((glyph.height - origin.height) / 2);
-          for (const command of commands) {
-            const { width, height, pixels } = unpackGlyphPixels(command.pixels);
-            const effect = DRAW_EFFECT[command.kind];
-            const sprite = sprites.length;
-            const layer = new CompositeGlyphLayer({
-              sprite,
-              x: 0,
-              y: 0,
-              width,
-              height,
-              xOffset: x + command.xOffset,
-              yOffset: y + command.yOffset
-            });
-            sprites.push({ layer, page, pixels });
-            appendEffectLayers(glyphEffects[levelIndex][glyphIndex], effect, [layer]);
-            if (!command.intrinsicColor) setPackedTint(tints, effect, sprite, command.tint);
-          }
+          appendCommands(commands, glyphEffects[levelIndex][glyphIndex], page, x, y);
           continue;
         }
         const source = await scaleImageBicubic(image.rawSource, image.scale * scale);
@@ -690,6 +728,20 @@ export async function buildCompositAtlases(
         }
       }
       if (!fillMask) continue;
+      if (!image && !strokeMask) {
+        const binary = await buildTextStack(glyph.letter, fillMask, config);
+        if (binary) {
+          textPreviews[levelIndex].set(glyph.letter, binary);
+          appendCommands(
+            await getCompositeGlyphDrawLayers(binary, 0),
+            glyphEffects[levelIndex][glyphIndex],
+            page,
+            fillX,
+            fillY
+          );
+          continue;
+        }
+      }
       if (strokeMask && !image && !vectorOutline)
         fillOutlineInterior(strokeMask, fillMask, fillX - strokeX, fillY - strokeY);
       const effects = glyphEffects[levelIndex][glyphIndex];
@@ -852,7 +904,8 @@ export async function buildCompositAtlases(
       ...(await combineMipAtlases(levels, groups, reuse, bakedPixels, rawImageMips)),
       composites,
       tints,
-      imagePreviews
+      imagePreviews,
+      textPreviews
     };
   }
 
@@ -890,6 +943,7 @@ export async function buildCompositAtlases(
     atlasNames,
     composites,
     imagePreviews,
+    textPreviews,
     tints,
     levels: levels.map((level, index) => ({
       ...level,
