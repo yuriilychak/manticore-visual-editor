@@ -105,6 +105,12 @@ GBRQ record 9 accepts the same trims and pixels as record 8 for a canvas stroke 
 - `build_atlases(font_binary, glyph_binaries, mode) -> atlas pages + placement table`, where `mode` selects composite or baked runtime output. This result is saved with the project and drives both the preview and generation; generation does not invoke the packer.
 - `layout_preview(font_binary, text, size, spacing) -> draw commands` with floating point positions. Canvas remains the drawing backend.
 
+### MATL version 1
+
+The placement directory refers to the straight RGBA pages by zero-based index. All fields are little endian. The 20-byte header contains `MATL`, six u16 values (version 1, composite flag, padding, page count, level count, reserved zero) and the u32 glyph count per level. Page records contain width and height as u16 and byte length as u32. Pixel buffers stay separate so saving a placement table does not duplicate the atlas.
+
+For each level in MFNT order, each glyph record contains a u32 Unicode scalar, four u16 values (page, quad count, width, height) and two f32 trim offsets. Glyph order and page assignment must agree across levels. Empty glyphs have zero dimensions and no quads. Each ordered 28-byte quad contains sprite u32, effect u16 (0–4 per CompositeGlyphEffect, 5 baked), tint-present u16, RGBA tint u32, interior x/y/width/height u16 and x/y offsets f32. Baked glyphs use a single untinted quad with zero sprite and offsets. The padding belongs outside the quad on all sides. Rust validates each directory in one call.
+
 The atlas result needs one versioned binary contract shared by the preview worker, project persistence, and export. Each page records its stable page ID, dimensions, and straight-alpha RGBA pixels (or a lossless persisted encoding that decodes to the same pixels). Each placement records glyph ID, size level, page ID, interior `x/y`, `width/height`, origin offsets, and, for composite output, the ordered layer kind and quad. Specify padding once and distinguish padded packing rectangles from interior pixel bounds. Empty glyphs have zero bounds and no sampled quad. Apply color margins before storing the completed page so preview and PNG encoding read the same pixels. Use the same placements for canvas preview, runtime `.mbf` records, margins, and texture encoding. Preview may scale or position the page for display, but must not repack or recompose it.
 
 `AutoPacker.worker.ts` and `previewAtlas.ts` currently exchange JavaScript rectangles, draw descriptors, and `ImageBitmap` sources. Replace that message path with versioned binary requests and results, using transferable buffers and checked decoding at the worker boundary. Convert UI glyph sources to binary once at the input edge; keep JavaScript view models only for drawing controls. The worker should return the same atlas page and placement format as the Rust packer, including multi-level and composite pages. Do not persist `ImageBitmap`, `OffscreenCanvas`, or object graphs as the authoritative result.
@@ -183,6 +189,8 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 
 ### 3. Font and atlas pipeline
 
+- [x] Define MATL v1 and validate the page directory, ordered quads, padded bounds and level identities in Rust/WASM.
+
 - [x] Store font configuration and glyph references in a versioned font binary.
 - [x] Extract a baked glyph preview by level through Rust/WASM as signed origin offsets plus packed RGBA pixels; TypeScript reads only this draw payload.
 - [x] Extract level-zero preview draw commands with floating-point layer positions for image glyph shadows and outlines.
@@ -220,7 +228,9 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 
 ## Resume here
 
-Both atlas packers return straight RGBA bytes for the shared snapshot. Margins are applied to a copy. Add the versioned placement table next.
+MATL v1 validation is available. Wire it into capture and restore alongside existing packed RGBA pages.
+
+Both atlas packers return straight RGBA bytes for the shared snapshot. Margins are applied to a copy.
 
 Baked packing requires one scalar and one retained preview per visible glyph and size. Empty glyphs keep their metrics.
 
@@ -254,6 +264,8 @@ Save now joins complete text mask levels in optional `glyphLayerCache.textBinari
 - `encode_atlas_png_packed` takes packed RGBA dimensions and bytes and returns a PNG. Runtime MBF1 bytes and the MBFP container version are unchanged.
 
 ### Verification log
+
+- 2026-12-24 — 79 native tests and the release WASM glyph smoke passed. WASM grew from 651659 to 656665 bytes (gzip 229589 to 231318). Clippy reported 24 warnings outside the new module. The full desktop run passed 51 of 58 suites (181 passing tests, 27 failures). ProjectSection, AppContainer, RightBarSection and ConfigSection had UI assertion failures, ImageDetails lacked polygon settings, and DetailSection and glyphsCustomCharset failed on import.meta in Jest.
 
 - 2026-12-24 — 49 tests passed across eight atlas, snapshot, and generation suites. A pixel with alpha 1 survives to the PNG input, and the margin pass leaves the raw page unchanged. Desktop TypeScript and scoped ESLint passed. The full desktop run also reports UI and Jest module failures outside these suites.
 

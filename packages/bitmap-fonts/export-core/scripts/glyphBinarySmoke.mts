@@ -32,6 +32,7 @@ const {
   applyInnerShadowGlyphPixels,
   applyGlyphChanges,
   buildEditorFontBinary,
+  isValidAtlasDirectory,
   buildGlyphBinary,
   blurGlyphPixels,
   blurCompositeMaskPixels,
@@ -103,6 +104,11 @@ const directorySettings = {
   groups: [{ name: 'Latin', text: 'A', useOwnAtlas: false }, { name: 'Б', text: 'Б', useOwnAtlas: true }],
   letters: ['Б', 'A']
 };
+// One empty glyph on a transparent 1x1 baked page.
+const emptyAtlas = new Uint8Array(48);
+emptyAtlas.set([77, 65, 84, 76, 1, 0, 0, 0, 2, 0, 1, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0, 4, 0, 0, 0, 32]);
+assert.equal(await isValidAtlasDirectory(emptyAtlas), true);
+assert.equal(await isValidAtlasDirectory(emptyAtlas.subarray(0, 47)), false);
 const directory = await buildEditorFontBinary(directorySettings);
 assert.equal(String.fromCharCode(...directory.subarray(0, 4)), 'MFNT');
 assert.deepEqual(directory.slice(-16), new Uint8Array([65, 0, 0, 0, 0, 0, 0, 0, 17, 4, 0, 0, 1, 0, 0, 0]));

@@ -1,3 +1,4 @@
+mod atlas_directory;
 pub mod change_batch;
 mod composite_bake;
 pub mod font_binary;
@@ -706,6 +707,24 @@ pub unsafe extern "C" fn build_glyph_binary_packed(
     result[4..8].copy_from_slice(&(output.len() as u32).to_le_bytes());
     std::mem::forget(output);
     0
+}
+
+/// Checks the complete MATL placement directory in one call.
+/// # Safety
+/// `input_pointer` addresses `input_length` bytes.
+#[no_mangle]
+pub unsafe extern "C" fn validate_atlas_directory_packed(
+    input_pointer: *const u8,
+    input_length: usize,
+) -> i32 {
+    if input_pointer.is_null() {
+        return 2;
+    }
+    let input = std::slice::from_raw_parts(input_pointer, input_length);
+    match atlas_directory::validate(input) {
+        Ok(()) => 0,
+        Err(_) => 2,
+    }
 }
 
 /// Returns 0 for a valid editor glyph binary or 2 for malformed data.

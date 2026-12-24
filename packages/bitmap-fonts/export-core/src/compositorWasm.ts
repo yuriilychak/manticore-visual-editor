@@ -89,6 +89,7 @@ interface CompositorExports extends WebAssembly.Exports {
     resultPointer: number,
     resultLength: number
   ) => number;
+  validate_atlas_directory_packed: (pointer: number, length: number) => number;
   validate_glyph_binary_packed: (
     inputPointer: number,
     inputLength: number,
@@ -695,6 +696,18 @@ export async function createBasicGlyphBinaries(
     if (!binary) throw new Error('Missing basic glyph batch result');
     return binary;
   });
+}
+
+export async function isValidAtlasDirectory(binary: Uint8Array): Promise<boolean> {
+  if (binary.length < 20) return false;
+  const wasm = await getWasm();
+  const pointer = wasm.alloc(binary.length);
+  try {
+    new Uint8Array(wasm.memory.buffer).set(binary, pointer);
+    return wasm.validate_atlas_directory_packed(pointer, binary.length) === 0;
+  } finally {
+    wasm.dealloc(pointer, binary.length);
+  }
 }
 
 /** Checks the complete glyph binary in Rust without decoding its sections in JavaScript. */
