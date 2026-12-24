@@ -179,6 +179,9 @@ export function computeLayout(
     addY += Math.abs(shadow.offsetY) + blur
   }
 
+  // Raster cells and crop origins must be pixel-aligned. The shadow itself retains its fractional offset.
+  addX = Math.ceil(addX)
+  addY = Math.ceil(addY)
   const itemWidth = font.size + addX * 2
   const itemHeight = Math.ceil(fontBoxMetrics.height) + addY * 2
   const padding = font.size

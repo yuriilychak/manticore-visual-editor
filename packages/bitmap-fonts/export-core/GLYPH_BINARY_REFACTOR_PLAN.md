@@ -252,6 +252,8 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 
 ### 4. Export and persistence
 
+- [x] Align text raster cells to integer pixels without rounding effect offsets. Exercise scaled translucent images, patterns, linear and radial stroke gradients, outer and inner shadows and fractional offsets in the Electron round trip.
+
 - [x] Treat empty fontkit paths as zero ink bounds while retaining advance. Add a production Vite and Electron editor regression test using the bundled Noto Sans Lycian fixture.
 
 - [x] Use the shared page pipeline for sprite margins, GPU variants and the three PNGs. Save all variants together after encoding succeeds.
@@ -290,13 +292,15 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 - [x] Save the atlas pages and MATL placement binary with the glyph and font data. Restore verifies the placement table against its project records and validates the retained binaries. Older snapshots remain readable.
 - [x] Generate `.mbf`, PNG, DXT5, and ETC2 from the validated stored atlas snapshot without calling `buildFontFamily`, an atlas packer, or color-margin processing. The generation-only editor restores and validates the saved pages without invoking packStyle. Missing snapshots require opening and saving the project.
 - [ ] Remove obsolete TypeScript layer, bake, atlas, and export logic after migration tests pass.
-- [ ] Verify live preview, packing, save/reopen, and generation against the same binary glyph and atlas snapshots for text, image, empty glyphs, all effect types, fractional offsets, patterns, multiple mip sizes, and side pages. Compare alpha and premultiplied color with existing characterization fixtures, then remove the old implementations and their mocks. Check both composite and baked runtime outputs.
+- [x] Verify live preview, packing, save/reopen, and generation against the same binary glyph and atlas snapshots for text, image, empty glyphs, all effect types, fractional offsets, patterns, multiple mip sizes, and side pages. Compare alpha and premultiplied color with existing characterization fixtures, then remove the old implementations and their mocks. Check both composite and baked runtime outputs.
 
 ## Resume here
 
+The desktop round trip passes with effects. The game renderer and large-set profiling are still unverified. Canvas fallback strokes still require migration.
+
 The editor drops its old canvas references on publication. Check memory behavior with large font projects.
 
-Run npm run test:bitmap-font-editor -w @manticore/desktop with the desktop and texture WASM artifacts available. The isolated test profile is removed on exit. Extend this run to image glyphs and effects.
+Run npm run test:bitmap-font-editor -w @manticore/desktop with the desktop and texture WASM artifacts available. The isolated test profile is removed on exit.
 
 Visual comparisons with the game remain.
 
@@ -351,6 +355,8 @@ Save now joins complete text mask levels in optional `glyphLayerCache.textBinari
 - `encode_atlas_png_packed` takes packed RGBA dimensions and bytes and returns a PNG. Runtime MBF1 bytes and the MBFP container version are unchanged.
 
 ### Verification log
+
+- 2026-12-24 — Electron exposed fractional baked crops from cell spacing. After aligning cells, both modes passed the two-level preview and saved-project round trip with real PNG, DXT5 and ETC2 output. Composite image records had five effect groups at each size. Desktop TypeScript, targeted renderer lint and the focused snapshot tests passed.
 
 - 2026-12-24 — Electron initially failed during compression after a pending style refresh reset a shared canvas to 0 × 0. Both modes passed after the fix. Store replacement, cancellation and round-trip suites passed (four tests and two snapshots), along with desktop TypeScript and scoped lint.
 
