@@ -71,6 +71,34 @@ pub fn combine(input: &[u8], output: &mut [u8]) -> Result<(), &'static str> {
     Ok(())
 }
 
+/// MKRN stores the sorted, combined base-size pairs without MBF1 quantization.
+pub fn validate_directory(input: &[u8], base: u32) -> Result<(), &'static str> {
+    if input.len() < 12
+        || &input[..4] != b"MKRN"
+        || crate::read_u16(input, 4)? != 1
+        || base == 0
+        || u32::from(crate::read_u16(input, 6)?) != base
+    {
+        return Err("invalid kerning header");
+    }
+    let count = crate::read_u32(input, 8)?;
+    if count > 1_000_000 || input.len() != 12 + count * RECORD_SIZE {
+        return Err("invalid kerning length");
+    }
+    let mut previous = None;
+    for item in input[12..].chunks_exact(RECORD_SIZE) {
+        let (first, target, _) = record(item)?;
+        if char::from_u32(first).is_none()
+            || char::from_u32(target).is_none()
+            || previous.is_some_and(|pair| pair >= (first, target))
+        {
+            return Err("invalid kerning pair order");
+        }
+        previous = Some((first, target));
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -85,6 +113,26 @@ mod tests {
             bytes.extend_from_slice(&amount.to_le_bytes());
         }
         bytes
+    }
+
+    #[test]
+    fn checks_persisted_pairs() {
+        let mut bytes = b"MKRN\x01\0\x10\0\x02\0\0\0".to_vec();
+        bytes.extend(&input(&[(65, 86, -0.75), (86, 65, 0.125)], &[])[8..]);
+        assert!(validate_directory(&bytes, 16).is_ok());
+        assert!(validate_directory(&bytes, 8).is_err());
+        assert!(validate_directory(&bytes[..43], 16).is_err());
+        for (at, n) in [
+            (4, 2u32),
+            (8, u32::MAX),
+            (12, 0xd800),
+            (28, 64),
+            (40, 0x7ff00000),
+        ] {
+            let mut bad = bytes.clone();
+            bad[at..at + 4].copy_from_slice(&n.to_le_bytes());
+            assert!(validate_directory(&bad, 16).is_err());
+        }
     }
 
     #[test]

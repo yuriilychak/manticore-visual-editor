@@ -5,7 +5,13 @@ import {
   type ExportGlyphData,
   type ExportProjectData
 } from '@snowb/export-core';
-import { buildEditorFontBinary, isValidGlyphBinary, joinPreviewLevels } from '@snowb/export-core/compositor-wasm';
+import {
+  buildEditorFontBinary,
+  decodeKerningDirectory,
+  encodeKerningDirectory,
+  isValidGlyphBinary,
+  joinPreviewLevels
+} from '@snowb/export-core/compositor-wasm';
 
 import { getAtlasNames, getAtlasPageByLetter, type GlyphGroup } from '../../store/legend/glyphGroups';
 import type { CanvasSource } from '../../store/legend/types';
@@ -31,6 +37,7 @@ interface StoredLevel {
 export interface StoredGlyphLayerCache {
   version: 1 | 2;
   fontBinary?: Uint8Array;
+  kerningBinary?: Uint8Array;
   imageBinaries?: Array<[string, Uint8Array]>;
   textBinaries?: Array<[string, Uint8Array]>;
   sizes: number[];
@@ -91,6 +98,7 @@ export async function capturePackedAtlasCache(
     atlases: CanvasSource[];
     atlasNames: string[];
     atlasPixels: Uint8Array[];
+    kerningByFirst?: Parameters<typeof encodeKerningDirectory>[0];
     imagePreviews?: Map<string, Uint8Array>[];
     textPreviews?: Map<string, Uint8Array>[];
     imageBinaries?: Array<[string, Uint8Array]>;
@@ -102,6 +110,11 @@ export async function capturePackedAtlasCache(
 ): Promise<void> {
   cache.imageBinaries = await collectBinaries(family.imagePreviews, family.imageBinaries, cache.levels.length);
   cache.textBinaries = await collectBinaries(family.textPreviews, family.textBinaries, cache.levels.length);
+  if (family.kerningByFirst)
+    cache.kerningBinary = await encodeKerningDirectory(
+      family.kerningByFirst,
+      base.outputFont?.size ?? base.style.font.size
+    );
   cache.fontBinary = await fontDirectory(cache, base, groups, baked);
   cache.packed = {
     key: packedAtlasKey(base, groups, baked),
@@ -369,6 +382,10 @@ export async function buildCachedFontFamily(
     tints,
     imageBinaries: cache.imageBinaries,
     textBinaries: cache.textBinaries,
+    kerningByFirst:
+      cache.kerningBinary === undefined
+        ? undefined
+        : await decodeKerningDirectory(cache.kerningBinary, base.outputFont?.size ?? base.style.font.size),
     marginsApplied: true
   };
 }

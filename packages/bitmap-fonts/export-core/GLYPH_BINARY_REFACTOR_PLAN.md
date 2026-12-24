@@ -105,6 +105,10 @@ GBRQ record 9 accepts the same trims and pixels as record 8 for a canvas stroke 
 - `build_atlases(font_binary, glyph_binaries, mode) -> atlas pages + placement table`, where `mode` selects composite or baked runtime output. This result is saved with the project and drives both the preview and generation; generation does not invoke the packer.
 - `layout_preview(font_binary, text, size, spacing) -> draw commands` with floating point positions. Canvas remains the drawing backend.
 
+### MKRN version 1
+
+The optional `glyphLayerCache.kerningBinary` stores the sorted base-size pair table after combining manual adjustments and source font kerning. The little-endian format uses `MKRN`, version and base size (u16), pair count (u32), then 16 bytes per pair for first and target scalar (u32) and unquantized combined amount (f64). Rust checks the base size, length, count up to one million, valid scalars, strict pair order and finite amounts. PLY2 and MBF1 apply the same tenths rounding.
+
 ### MATL version 1
 
 The placement directory refers to the straight RGBA pages by zero-based index. All fields are little endian. The 20-byte header contains `MATL`, six u16 values (version 1, composite flag, padding, page count, level count, reserved zero) and the u32 glyph count per level. Page records contain width and height as u16 and byte length as u32. Pixel buffers stay separate so saving a placement table does not duplicate the atlas.
@@ -212,6 +216,8 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 
 ### 4. Export and persistence
 
+- [x] Save and validate the combined kerning table as MKRN. Older projects can still derive pairs from their fonts.
+
 - [x] Freeze main and side runtime records and raw atlas bytes for a mixed two-level project in baked and composite mode.
 
 - [x] Use validated MATL quads and tints for restored composite glyphs and omit duplicate effect and tint records from new snapshots.
@@ -240,7 +246,9 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 
 ## Resume here
 
-The shared snapshot now collects kerning once per build or restore. Persist the combined pair table so restore can skip reading the source fonts.
+MKRN now supplies saved kerning on reopen and generation. Fresh snapshots still query the source font. Share runtime metrics next.
+
+The shared snapshot now collects kerning once per build or restore.
 
 The round-trip fixture checks two pages and sizes through generation, project encoding, restore and generation again.
 
@@ -289,6 +297,8 @@ Save now joins complete text mask levels in optional `glyphLayerCache.textBinari
 - `encode_atlas_png_packed` takes packed RGBA dimensions and bytes and returns a PNG. Runtime MBF1 bytes and the MBFP container version are unchanged.
 
 ### Verification log
+
+- 2026-12-24 — 80 native tests and the WASM smoke passed, including truncated, duplicate or out-of-order and wrong-size kerning data checks. Four desktop tests and both snapshots passed with the source font set to throw if consulted on reopen. Desktop TypeScript and scoped desktop ESLint passed.
 
 - 2026-12-24 — 79 native tests, release WASM glyph smoke, 48 desktop tests, two unchanged snapshots, desktop TypeScript and scoped desktop ESLint passed. The smoke fixture combines a source pair and a manual adjustment at half the base size. Generation reuses the preview result.
 

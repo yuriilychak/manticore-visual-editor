@@ -167,6 +167,15 @@ test.each([true, false])(
     expect(restored.imageBinaries?.map(([letter]) => letter)).toEqual(['★']);
     expect(restored.textBinaries?.map(([letter]) => letter)).toEqual(['A']);
     expect(restored.sprites).toBeUndefined();
+    expect(restored.kerningBinary?.slice(0, 4)).toEqual(new Uint8Array([77, 75, 82, 78]));
+    const invalid = restored.kerningBinary!.slice(0, -1);
+    await expect(
+      restoreFontSnapshot({ ...restored, kerningBinary: invalid }, project, sizes, groups, baked)
+    ).rejects.toThrow('Invalid kerning directory');
+    const reopenedFont = jest.fn(() => {
+      throw new Error('Unexpected font access');
+    });
+    project.style.font.opentype = { charToGlyphIndex: reopenedFont, unitsPerEm: 1000 } as never;
     clearSharedFontFamily();
     jest.clearAllMocks();
     await restoreFontSnapshot(restored, project, sizes, groups, baked);
@@ -175,6 +184,7 @@ test.each([true, false])(
     expect(reopened.atlasPixels).toEqual(family.atlasPixels);
     const after = await generateRuntimeFont(jest.fn());
     expect(after).toEqual(before);
+    expect(reopenedFont).not.toHaveBeenCalled();
     expect(getFontGlyphs).not.toHaveBeenCalled();
     expect(renderGlyphGroups).not.toHaveBeenCalled();
     expect(packAtlasPage).not.toHaveBeenCalled();

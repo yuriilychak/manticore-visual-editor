@@ -16,7 +16,8 @@ async function withKerning(family: Build, project: ExportProjectData): Promise<F
   const baseSize = project.outputFont?.size ?? project.style.font.size;
   const base = family.levels.find((level) => level.outputFont?.size === baseSize);
   if (!base) throw new Error('Missing base font size');
-  const kerningByFirst = await getRuntimeKerningWithRust(base);
+  const kerningByFirst =
+    ('kerningByFirst' in family ? family.kerningByFirst : undefined) ?? (await getRuntimeKerningWithRust(base));
   const pairs = new Map(
     Array.from(kerningByFirst, ([first, outgoing]) => [
       first,

@@ -709,6 +709,25 @@ pub unsafe extern "C" fn build_glyph_binary_packed(
     0
 }
 
+/// Validates an MKRN directory for the project's base font size.
+/// # Safety
+/// `input_pointer` addresses `input_length` readable bytes.
+#[no_mangle]
+pub unsafe extern "C" fn validate_kerning_directory_packed(
+    input_pointer: *const u8,
+    input_length: usize,
+    base: u32,
+) -> i32 {
+    if input_pointer.is_null() {
+        return 2;
+    }
+    let input = std::slice::from_raw_parts(input_pointer, input_length);
+    match runtime_kerning::validate_directory(input, base) {
+        Ok(()) => 0,
+        Err(_) => 2,
+    }
+}
+
 /// Checks the complete MATL placement directory in one call.
 /// # Safety
 /// `input_pointer` addresses `input_length` bytes.

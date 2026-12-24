@@ -89,6 +89,7 @@ interface CompositorExports extends WebAssembly.Exports {
     resultPointer: number,
     resultLength: number
   ) => number;
+  validate_kerning_directory_packed: (pointer: number, length: number, base: number) => number;
   validate_atlas_directory_packed: (pointer: number, length: number) => number;
   validate_glyph_binary_packed: (
     inputPointer: number,
@@ -421,6 +422,60 @@ export interface RuntimeKerningPair {
   first: number;
   target: number;
   amount: number;
+}
+
+type KerningTable = Map<number, Array<{ target: number; amount: number }>>;
+
+async function validateKerningDirectory(bytes: Uint8Array, base: number) {
+  if (!(bytes instanceof Uint8Array) || bytes.length < 12 || bytes.length > 16000012 ||
+      !Number.isInteger(base) || base < 1 || base > 65535)
+    throw new RangeError('Invalid kerning directory');
+  const wasm = await getWasm();
+  const pointer = wasm.alloc(bytes.length);
+  try {
+    new Uint8Array(wasm.memory.buffer).set(bytes, pointer);
+    if (wasm.validate_kerning_directory_packed(pointer, bytes.length, base) !== 0)
+      throw new RangeError('Invalid kerning directory');
+  } finally {
+    wasm.dealloc(pointer, bytes.length);
+  }
+}
+
+export async function encodeKerningDirectory(pairs: KerningTable, base: number) {
+  let count = 0;
+  for (const outgoing of pairs.values()) count += outgoing.length;
+  if (count > 1_000_000) throw new RangeError('Too many runtime kerning pairs');
+  const bytes = new Uint8Array(12 + count * 16);
+  const view = new DataView(bytes.buffer);
+  bytes.set([77, 75, 82, 78, 1, 0]);
+  view.setUint16(6, base, true);
+  view.setUint32(8, count, true);
+  let pos = 12;
+  for (const [first, outgoing] of pairs) {
+    for (const { target, amount } of outgoing) {
+      if (![first, target].every((value) => Number.isInteger(value) && value >= 0 && value <= 0x10ffff))
+        throw new RangeError('Invalid kerning character');
+      view.setUint32(pos, first, true);
+      view.setUint32(pos + 4, target, true);
+      view.setFloat64(pos + 8, amount, true);
+      pos += 16;
+    }
+  }
+  await validateKerningDirectory(bytes, base);
+  return bytes;
+}
+
+export async function decodeKerningDirectory(bytes: Uint8Array, base: number): Promise<KerningTable> {
+  await validateKerningDirectory(bytes, base);
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const pairs: KerningTable = new Map();
+  for (let pos = 12; pos < bytes.length; pos += 16) {
+    const first = view.getUint32(pos, true);
+    const outgoing = pairs.get(first) ?? [];
+    outgoing.push({ target: view.getUint32(pos + 4, true), amount: view.getFloat64(pos + 8, true) });
+    pairs.set(first, outgoing);
+  }
+  return pairs;
 }
 
 /** Combines ordered manual overrides and source-font pair values in Rust. */

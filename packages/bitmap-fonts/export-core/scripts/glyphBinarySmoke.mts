@@ -32,6 +32,8 @@ const {
   applyInnerShadowGlyphPixels,
   applyGlyphChanges,
   buildEditorFontBinary,
+  encodeKerningDirectory,
+  decodeKerningDirectory,
   isValidAtlasDirectory,
   buildGlyphBinary,
   blurGlyphPixels,
@@ -141,6 +143,10 @@ const kerningProject = {
 } as unknown as ExportProjectData;
 const combinedPairs = await getRuntimeKerningWithRust(kerningProject);
 assert.deepEqual(combinedPairs, getRuntimeKerning(kerningProject));
+const pairDirectory = await encodeKerningDirectory(combinedPairs, 10);
+assert.deepEqual(await decodeKerningDirectory(pairDirectory, 10), combinedPairs);
+await assert.rejects(decodeKerningDirectory(pairDirectory, 11), RangeError);
+await assert.rejects(decodeKerningDirectory(pairDirectory.slice(0, -1), 10), RangeError);
 const pairedLevel = {
   ...previewLevel,
   outputFont: { size: 5, lineHeight: 6 },
