@@ -499,13 +499,13 @@ Audit app and module-worker entry points, barrel exports, tests and smoke script
 
 - [x] Remove retired pattern and rectangle packing helpers and update their tests.
 - [x] Remove unused store functions and hooks.
-- [ ] Prune unused types, imports and barrel exports.
+- [x] Prune unused types, imports and barrel exports.
 - [ ] Review test-only helpers, mocks and dependencies.
 - [ ] Verify desktop regressions, workers and real font exports.
 
 ## Resume here
 
-Next, prune unused types and re-exports.
+Next, review test fixtures, mocks and dependencies.
 
 `9f633b8` implements preview rasterization. `428b93d` retains immutable MATL and straight RGBA pages in WASM and reuses request/output storage. PRV1 has a 48-byte header with magic, level, width and height (u32), scale, left, top and vertical shift (f64). Each ordered item contains a Unicode scalar (u32) and x and y (f64). Numbers are little endian. The renderer clips quads, applies ordered tints and source-over blending, and filters premultiplied colors before returning straight RGBA. Limits include 512 MiB of retained source bytes, 16,777,216 frame pixels and 32,767 pixels per axis. Check memory when several workers retain large assets.
 
@@ -530,6 +530,8 @@ Test Project 4 uses MBFP and glyph cache v3. The external project revisions are 
 - `encode_atlas_png_packed` takes packed RGBA dimensions and bytes and returns a PNG. Runtime MBF1 bytes and the MBFP container version are unchanged.
 
 ### Verification log
+
+- 2026-12-24 — 16.3 — Removed duplicate renderer configuration types, obsolete state types and unused Legend re-exports. Desktop type checking and four-worker Electron smoke passed, including baked and composite variants.
 
 - 2026-12-24 — 16.2 — Removed unused store actions, selectors, hooks and the empty Legend initialization call. Checked symbol references across desktop sources, tests and smoke scripts. Desktop type checking and 125 focused tests passed.
 

@@ -23,12 +23,6 @@ export interface ImageFileInfo {
   buffer: ArrayBuffer
 }
 
-export interface KerningUpdate {
-  letter: string
-  nextLetter: string
-  value: number
-}
-
 export interface MetricAdjustment {
   // `letter` identifies the glyph but is not used when passed as Partial<MetricAdjustment>
   // to setGlyphAdjustMetric/setImageGlyphAdjustMetric (letter is a separate parameter).

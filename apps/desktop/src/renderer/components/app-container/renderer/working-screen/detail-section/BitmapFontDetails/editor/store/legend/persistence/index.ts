@@ -10,10 +10,7 @@
  */
 
 // Serialization
-export {
-  serializeProject,
-  type SerializableProject,
-} from './serialize'
+export { serializeProject } from './serialize'
 
 // Deserialization
 export {
