@@ -430,9 +430,20 @@ Run `node --import tsx packages/bitmap-fonts/export-core/scripts/profilePreview.
 
 The SHA-256 frame hash matched across all nine runs at each scale. Native-size aligned quads bypass bilinear filtering. Scaled and fractional quads reuse horizontal filter weights across rows. Keep the existing SIMD-enabled release build. This workload shows little difference from automatically generated scalar code. Large fractional frames remain above a 16.7 ms frame budget. A future optimization should profile blending and sampling separately.
 
+## 12. Explicit WASM SIMD
+
+Compare release builds against 75b67c2 with automatic vectorization enabled. Keep scalar implementations for other targets and incomplete vectors. Require identical output bytes, including transparent pixels, clipping and rounding. Measure warmed medians on the same machine.
+
+- [x] Vectorize fractional preview sampling.
+- [ ] Vectorize preview blending and tinting.
+- [ ] Vectorize shadow convolution.
+- [ ] Vectorize bicubic image scaling.
+- [ ] Vectorize gradient and mask generation.
+- [ ] Optimize atlas composition and copying.
+
 ## Resume here
 
-Steps 7–11 are complete. The v3 save format and MBF1 outputs remain unchanged. Further performance work can target cold fontkit pair extraction and large fractional preview frames using the recorded baselines.
+Next, vectorize preview blending and tinting.
 
 `9f633b8` implements preview rasterization. `428b93d` retains immutable MATL and straight RGBA pages in WASM and reuses request/output storage. PRV1 has a 48-byte header with magic, level, width and height (u32), scale, left, top and vertical shift (f64). Each ordered item contains a Unicode scalar (u32) and x and y (f64). Numbers are little endian. The renderer clips quads, applies ordered tints and source-over blending, and filters premultiplied colors before returning straight RGBA. Limits include 512 MiB of retained source bytes, 16,777,216 frame pixels and 32,767 pixels per axis. Check memory when several workers retain large assets.
 
@@ -457,6 +468,8 @@ Test Project 4 uses MBFP and glyph cache v3. The external project revisions are 
 - `encode_atlas_png_packed` takes packed RGBA dimensions and bytes and returns a PNG. Runtime MBF1 bytes and the MBFP container version are unchanged.
 
 ### Verification log
+
+- 2026-12-24 — 12.1 — Four adjacent fractional samples per SIMD vector. profilePreview.mts measured 46.19 → 36.77 ms at 1.25×. Aligned and fractional frame hashes matched, including ten clipped overlap cases with and without tint.
 
 - 2026-12-24 — The optimized preview passed 95 native tests, release bridge smoke, runtime parity, live export, Electron round trips, Rust formatting and all 110 focused desktop tests. Full desktop Jest passed 189 of 216 tests with the same 27 failures in seven suites as before step 7.
 

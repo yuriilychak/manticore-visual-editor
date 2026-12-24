@@ -1,4 +1,6 @@
 //! Draw retained MATL quads in layout order. Atlas pages and frame pixels are straight RGBA.
+#[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+mod simd;
 use crate::{atlas_directory as atlas, read_u16, read_u32};
 use std::collections::BTreeMap;
 
@@ -121,7 +123,19 @@ impl Frame<'_> {
             .collect();
         for py in first_y..bottom {
             let (y0, y1, fy, cy) = axis(py, top, h, self.scale);
-            for (px, &(x0, x1, fx, cx)) in (first_x..right).zip(&columns) {
+            let done = 0;
+            #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+            let done = done
+                + simd::sample_row(
+                    page,
+                    (sx, sy),
+                    &columns,
+                    (y0, y1, fy, cy),
+                    &mut self.pixels
+                        [(py * self.width + first_x) * 4..(py * self.width + right) * 4],
+                    tint,
+                );
+            for (px, &(x0, x1, fx, cx)) in (first_x..right).zip(&columns).skip(done) {
                 let mut src = [0f32; 4];
                 for (row, wy) in [(y0, 1.0 - fy), (y1, fy)] {
                     for (col, wx) in [(x0, 1.0 - fx), (x1, fx)] {

@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { performance } from 'node:perf_hooks';
@@ -51,3 +52,29 @@ try {
 } finally {
   renderer.dispose();
 }
+
+// Exercise partial vectors, edge coverage, transparent texels and ordered blending.
+const digest = createHash('sha256');
+for (const tinted of [false, true]) {
+  if (tinted) {
+    directory[6] = 1;
+    directory.set([1, 0, 1, 0, 137, 31, 97, 223], 52);
+  }
+  const clipped = await createPreviewRenderer(directory, [pixels]);
+  try {
+    for (const scale of [1, 0.0625, 0.71, 1.125, 2.37]) {
+      const list = [-5, 4, 7.25].map((x) => ({ letter: 'A', next: '', x, y: x, width: 64, height: 64 }));
+      digest.update(
+        clipped.render({
+          level: 0,
+          scale,
+          drawYOffset: 0,
+          layout: { width: 61, height: 53, xOffset: 0, yOffset: 0, list }
+        }).pixels
+      );
+    }
+  } finally {
+    clipped.dispose();
+  }
+}
+assert.equal(digest.digest('hex'), '42dc8f93a904a1c4d288126d4ddd181a16eb4dfbc1f6d95935fcab017b7d308b');
