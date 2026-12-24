@@ -138,6 +138,10 @@ function wrapGlyph(glyph: FontkitGlyph, font: FontkitFont): AdaptedGlyph {
     getPath(x: number, y: number, fontSize: number): AdaptedPath {
       const scale = fontSize / font.unitsPerEm
       const commands = convertAndScaleCommands(glyph.path.commands, x, y, scale)
+      // Fontkit uses infinite bounds for paths with no ink, including spaces.
+      if (!commands.length) {
+        return { commands, getBoundingBox: () => ({ x1: 0, y1: 0, x2: 0, y2: 0 }), strokeWidth: 0 }
+      }
 
       // Compute bounding box from the glyph's bbox (font-units) scaled
       const bbox = glyph.bbox

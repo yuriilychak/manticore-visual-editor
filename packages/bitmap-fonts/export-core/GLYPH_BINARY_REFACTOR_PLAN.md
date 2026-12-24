@@ -250,6 +250,8 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 
 ### 4. Export and persistence
 
+- [x] Treat empty fontkit paths as zero ink bounds while retaining advance. Add a production Vite and Electron editor regression test using the bundled Noto Sans Lycian fixture.
+
 - [x] Use the shared page pipeline for sprite margins, GPU variants and the three PNGs. Save all variants together after encoding succeeds.
 
 - [x] Prepare font margins once with the shared pipeline and reuse completed page bytes for Rust PNG and both GPU encoders during generation.
@@ -290,7 +292,9 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 
 ## Resume here
 
-Browser integration and visual comparisons remain.
+Run npm run test:bitmap-font-editor -w @manticore/desktop with the desktop and texture WASM artifacts available. The isolated test profile is removed on exit. Extend this run to image glyphs and effects.
+
+Visual comparisons with the game remain.
 
 Base groups cache measurements only.
 
@@ -312,7 +316,7 @@ The editor builds retained text and image glyphs for each size. Baked pages use 
 
 Cache version 2 stores validated MATL placements, MKRN base kerning and MMET metrics beside MFNT, MGLY and straight RGBA pages. Composite layers and tints are restored from MATL. New snapshots omit separate sprite rasters. Version 1 and snapshots missing the optional metric or kerning directories still have compatibility paths. The parity tests own the old pixel model and bake adapter.
 
-Inspect responsiveness with large image sets after removing the image worker. Run the real editor and game renderer checks before closing the visual parity tasks.
+Inspect responsiveness with large image sets after removing the image worker. Run game renderer checks before closing the visual parity tasks.
 
 GBRQ and MGLY accept 1–256 sorted stops. Earlier readers reject extended counts. Rust bounds total retained mask pixels at the previous maximum of 16 full 4096 × 4096 masks. MBF1 still permits 255 total layers per level, so use baked output for larger stacks.
 
@@ -343,6 +347,8 @@ Save now joins complete text mask levels in optional `glyphLayerCache.textBinari
 - `encode_atlas_png_packed` takes packed RGBA dimensions and bytes and returns a PNG. Runtime MBF1 bytes and the MBFP container version are unchanged.
 
 ### Verification log
+
+- 2026-12-24 — Electron initially failed to save MATL because spaces had infinite trim values. With zero ink bounds, two mip levels and two charset pages passed in baked and composite mode. Both preview canvases matched decoded PNGs. All eight files per mode matched after strict reopen. Vite warned about mixed dynamic and static compositor imports. Targeted lint passed.
 
 - 2026-12-24 — 87 Rust tests, binary smoke and live export passed after removing the raw rectangle bridge. Desktop TypeScript, targeted ESLint and whitespace passed.
 

@@ -15,6 +15,7 @@
     "check": "tsc --noEmit",
     "lint": "eslint src vite.config.ts rollup.config.mjs",
     "pretest": "npm --workspace maxrects-packer-algo run build && npm --workspace @snowb/export-core run build:wasm",
+    "test:bitmap-font-editor": "node scripts/bitmap-font-smoke/run.mjs",
     "test": "jest --config jest.config.mjs --runInBand",
     "test:coverage": "jest --config jest.config.mjs --coverage --runInBand",
     "clean": "rimraf dist release"
