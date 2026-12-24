@@ -77,8 +77,8 @@ async function buildTextStack(
   textStroke?: GlyphLevelBuildSettings['textStroke']
 ) {
   let outline: GlyphLevelBuildSettings['outline'];
-  if (textStroke) {
-    const stroke = config.stroke!;
+  if (config.stroke && config.stroke.width > 0) {
+    const stroke = config.stroke;
     const gradient = stroke.type === 1 ? gradientSettings(stroke, false) : undefined;
 
     outline = {
@@ -132,21 +132,7 @@ function renderTextMasks(letters: string[], config: ReturnType<typeof toGlyphRen
     shadow: undefined,
     innerShadow: undefined
   });
-  const fallbackLetters =
-    config.stroke?.strokeType === 0 && config.stroke.width > 0
-      ? letters.filter((letter) => !resolveGlyphFont(letter, config.font))
-      : letters;
-  const stroke =
-    config.stroke && fallbackLetters.length
-      ? getFontGlyphs(fallbackLetters, {
-          ...config,
-          fill: { ...config.fill, type: 0, color: WHITE },
-          stroke: { ...config.stroke, type: 0, color: WHITE },
-          shadow: undefined,
-          innerShadow: undefined
-        })
-      : null;
-  return { fill, stroke };
+  return fill;
 }
 
 function extractTextMask(letter: string, rendered: ReturnType<typeof getFontGlyphs>) {
@@ -239,21 +225,17 @@ export async function buildCompositAtlases(
         rendered = renderTextMasks(letters, config);
         textRenders.set(groupKey, rendered);
       }
-      const fill = extractTextMask(glyph.letter, rendered.fill);
+      const fill = extractTextMask(glyph.letter, rendered);
       if (!fill) continue;
 
-      const vectorMask = await vectorTextOutlineMask(glyph.letter, config);
-      const canvasStroke =
-        !vectorMask && rendered.stroke && config.stroke?.width ? extractTextMask(glyph.letter, rendered.stroke) : null;
-      const stroke = vectorMask ?? canvasStroke;
+      const stroke = await vectorTextOutlineMask(glyph.letter, config);
       const textStroke = stroke
         ? {
             fillTrimLeft: fill.trimOffsetLeft,
             fillTrimTop: fill.trimOffsetTop,
             trimOffsetLeft: stroke.trimOffsetLeft,
             trimOffsetTop: stroke.trimOffsetTop,
-            pixels: 'pixels' in stroke ? stroke.pixels : readMask(stroke.canvas),
-            repairInterior: Boolean(canvasStroke)
+            pixels: stroke.pixels
           }
         : undefined;
       const binary = await buildTextStack(glyph.letter, fill.canvas, config, textStroke);

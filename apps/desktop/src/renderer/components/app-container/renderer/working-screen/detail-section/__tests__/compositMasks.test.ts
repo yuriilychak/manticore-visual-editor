@@ -669,7 +669,7 @@ test('image shadow blur uses the Rust mask path during composite export', async 
 function enableTextCompositor() {
   return jest.requireActual<typeof import('@snowb/export-core/compositor-wasm')>('@snowb/export-core/compositor-wasm');
 }
-test('text outline keeps a filled interior and draws before the fill', async () => {
+test('Rust outlines pathless text from one basic raster, keeps a filled interior and draws before the fill', async () => {
   const { buildCompositAtlases } = await import('../BitmapFontDetails/editor/file/export/buildCompositAtlases');
   jest.mocked(getGlyphList).mockReturnValue([]);
   jest.mocked(createStyleConfig).mockReturnValue({} as never);
@@ -680,10 +680,7 @@ test('text outline keeps a filled interior and draws before the fill', async () 
   jest.mocked(getFontGlyphs).mockImplementation((_, config) => {
     const canvas = createCanvas(6, 6);
     const ctx = canvas.getContext('2d');
-    if (config.stroke) {
-      ctx.fillStyle = '#fff';
-      ctx.fillRect(0, 0, 6, 6);
-    }
+    expect(config.stroke).toBeUndefined();
     if (config.fill.color === 'rgba(255,255,255,1)') {
       ctx.fillStyle = '#fff';
       ctx.fillRect(1, 1, 4, 4);
@@ -708,6 +705,7 @@ test('text outline keeps a filled interior and draws before the fill', async () 
   const layers = glyphLayers(result.levels[0].glyphList[0]);
   expect(layers.map((layer) => layer.effect)).toEqual([CompositeGlyphEffect.Stroke, CompositeGlyphEffect.Fill]);
   const outline = layers[0];
+  expect([outline.width, outline.height]).toEqual([8, 8]);
   const pixel = (
     result.atlas.getContext('2d') as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D
   ).getImageData(outline.x + 3, outline.y + 3, 1, 1).data;
@@ -735,7 +733,7 @@ test('adapted text outline uses Rust cropped bounds without a Canvas stroke rend
       })
     })
   } as never;
-  jest.mocked(resolveGlyphFont).mockReturnValueOnce(adapted).mockReturnValueOnce(adapted);
+  jest.mocked(resolveGlyphFont).mockReturnValueOnce(adapted);
   jest.mocked(getFontGlyphs).mockImplementation(
     (_, config) =>
       ({

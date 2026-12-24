@@ -291,7 +291,7 @@ fn build_multi_level_glyph(request: &[u8]) -> Result<Vec<u8>, &'static str> {
             gradient,
             inner_shadow,
             pattern,
-            mode == 1 && source_kind == 1,
+            mode == 1 && source_kind != 0,
             outline_paint,
             source_kind == 2,
             text_stroke,

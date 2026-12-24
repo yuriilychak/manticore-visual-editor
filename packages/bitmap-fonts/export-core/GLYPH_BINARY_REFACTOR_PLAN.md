@@ -151,6 +151,8 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 
 ### 2. Glyph updates and baking
 
+- [x] Build outside strokes from basic coverage in Rust when no adapted font path exists. Keep vector strokes for adapted fonts.
+
 - [x] Retired the raw mip adapter, canvas source maps and rebake fallback. Pack empty and populated charset pages from the retained request.
 
 - [x] Made the image cache call the retained builder directly and capture enabled paints before asynchronous work.
@@ -300,10 +302,12 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 
 ## Resume here
 
-The Rust writer is the sole production serializer. Next remove Canvas stroke extraction for fonts without paths.
+Both stroke paths use Rust. Next derive the measured text rectangle from retained preview bounds to avoid the second Canvas effects pass.
+
+The Rust writer is the sole production serializer. Pathless text now uses a Rust raster outline.
 
 
-The desktop round trip passes with effects. The game renderer and large-set profiling are still unverified. Canvas fallback strokes still require migration.
+The desktop round trip passes with effects. The game renderer and large-set profiling are still unverified. The group measurement pass still enables Canvas effects.
 
 The editor drops its old canvas references on publication. Check memory behavior with large font projects.
 
@@ -317,7 +321,7 @@ The active editor no longer calls PackingEngine or requires an initial atlas.
 
 Rust scales mip metrics. The editor still supplies effect scaling settings.
 
-Canvas stroke extraction and full live renderer parity are still open.
+Check fallback outline appearance with platform fonts.
 
 The raster origin bridge is available for both output modes.
 
@@ -343,7 +347,7 @@ Supported image glyphs supply one ordered Rust draw result per size, including f
 
 The [straight-alpha contract](BINARY_FORMAT_PROPOSAL.md#current-alpha-contract) now covers all variants. Game-side blending still needs a renderer check. The shared snapshot keeps straight RGBA bytes alongside the display canvases so transparent margin colors survive Save and Generate. The generation-only editor loads saved pages, checks sizes, names, glyph order and quad bounds and skips source packing. Rust encodes PNG from the same bytes used for DXT5 and ETC2. Preview builds can regenerate missing or stale legacy caches. Keep the generated-directory version check and atomic replacement.
 
-The shared build joins complete text mask levels in optional `glyphLayerCache.textBinaries` entries and preserves them on resave. Adapted outside strokes now pass directly from Rust path rasterization to the retained stack. Canvas strokes use the same stack after Rust seam repair. Full-state gradient builds now preserve equal offsets in order. MCHG image operations still require strictly increasing offsets. Rust calculates symmetric display bounds separately from the actual baked crop. Zero-width strokes retain the basic binary. The image cache is shared by refresh, packing and export, including plain images. Image pattern fills now preserve the source underneath. Inner shadows use the composed alpha for supported combinations. The baked preview now samples fractional outer shadows before deriving the inner mask. The desktop sends nonempty baked pages directly to flags 3.
+The shared build joins complete text mask levels in optional `glyphLayerCache.textBinaries` entries and preserves them on resave. Adapted outside strokes now pass directly from Rust path rasterization to the retained stack. Fonts without paths use the Rust filled raster outline. Legacy cropped Canvas inputs remain readable. Full-state gradient builds now preserve equal offsets in order. MCHG image operations still require strictly increasing offsets. Rust calculates symmetric display bounds separately from the actual baked crop. Zero-width strokes retain the basic binary. The image cache is shared by refresh, packing and export, including plain images. Image pattern fills now preserve the source underneath. Inner shadows use the composed alpha for supported combinations. The baked preview now samples fractional outer shadows before deriving the inner mask. The desktop sends nonempty baked pages directly to flags 3.
 
 ### Additional transient contracts
 
@@ -362,6 +366,8 @@ The shared build joins complete text mask levels in optional `glyphLayerCache.te
 - `encode_atlas_png_packed` takes packed RGBA dimensions and bytes and returns a PNG. Runtime MBF1 bytes and the MBFP container version are unchanged.
 
 ### Verification log
+
+- 2026-12-24 — Pathless stroke passed 87 native tests, the release WASM smoke and 21 desktop tests including 2 snapshots. A 6×6 fill produces an 8×8 filled outline with no Canvas stroke call. Raster outlines can differ from platform path joins.
 
 - 2026-12-24 — Legacy writer isolation passed runtime parity (including duplicate side ID rejection), glyph binary and live export scripts, 8 desktop tests with 2 snapshots, desktop typecheck and scoped lint.
 
