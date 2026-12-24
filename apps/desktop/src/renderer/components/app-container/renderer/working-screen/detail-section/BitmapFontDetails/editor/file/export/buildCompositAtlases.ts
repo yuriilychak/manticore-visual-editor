@@ -365,7 +365,7 @@ export async function buildCompositAtlases(
     imagePreviews,
     textPreviews,
     tints,
-    levels: levels.map((level, index) => ({
+    levels: levels.map<ExportProjectData>((level, index) => ({
       ...level,
       glyphList: level.glyphList.map((glyph, glyphIndex) => ({
         ...glyph,

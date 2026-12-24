@@ -15,7 +15,7 @@ fn write(bytes: &mut [u8], values: [f64; 4]) -> Result<(), &'static str> {
 }
 
 pub fn layout(input: &[u8], output: &mut [u8]) -> Result<(), &'static str> {
-    if input.len() < 40 || &input[..4] != b"PLY1" {
+    if input.len() < 40 || !matches!(&input[..4], b"PLY1" | b"PLY2") {
         return Err("invalid preview header");
     }
     let lines = u32::from_le_bytes(input[4..8].try_into().unwrap());
@@ -23,12 +23,22 @@ pub fn layout(input: &[u8], output: &mut [u8]) -> Result<(), &'static str> {
     let line_height = value(input, 16)?;
     let empty_height = value(input, 24)?;
     let count = u32::from_le_bytes(input[32..36].try_into().unwrap()) as usize;
+    let pair_ratio = if &input[..4] == b"PLY2" {
+        let base = crate::read_u16(input, 36)?;
+        let level = crate::read_u16(input, 38)?;
+        if base == 0 || level == 0 {
+            return Err("invalid kerning scale");
+        }
+        Some(f64::from(level) / f64::from(base))
+    } else {
+        None
+    };
     if lines == 0
         || scale <= 0.0
         || line_height <= 0.0
         || empty_height < 0.0
         || count > 1_000_000
-        || input[36..40] != [0; 4]
+        || (pair_ratio.is_none() && input[36..40] != [0; 4])
         || input.len() != 40 + count * 56
         || output.len() != 32 + count * 32
     {
@@ -63,7 +73,13 @@ pub fn layout(input: &[u8], output: &mut [u8]) -> Result<(), &'static str> {
             (width * scale, height * scale)
         };
         write(target, [x, y, w, h])?;
-        pen += advance + value(record, 48)? * scale;
+        let pair = value(record, 48)?;
+        // MBF1 stores one pair list in base-size tenths with ties rounded up.
+        let spacing = match pair_ratio {
+            Some(ratio) => (pair * 10.0 + 0.5).floor() / 10.0 * ratio,
+            None => pair,
+        };
+        pen += advance + spacing * scale;
         left = left.min(x);
         top = top.min(y);
         right = right.max(x + w);
@@ -101,6 +117,12 @@ fn positions_scaled_pairs_across_empty_lines() {
     assert_eq!(value(&output, 64).unwrap(), 3.375);
     assert_eq!(value(&output, 96).unwrap(), -0.5);
     assert_eq!(value(&output, 104).unwrap(), 25.0);
+    request[3] = b'2';
+    assert!(layout(&request, &mut output).is_err());
+    request[36] = 16;
+    request[38] = 8;
+    layout(&request, &mut output).unwrap();
+    assert_eq!(value(&output, 64).unwrap(), 3.45);
     request[40] = 3;
     assert!(layout(&request, &mut output).is_err());
     assert!(layout(&request[..48], &mut output).is_err());

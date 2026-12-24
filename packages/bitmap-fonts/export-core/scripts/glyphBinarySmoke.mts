@@ -139,7 +139,17 @@ const kerningProject = {
   ],
   style: { font: { opentype: kerningFont, size: 10, variationSettings: {} } }
 } as unknown as ExportProjectData;
-assert.deepEqual(await getRuntimeKerningWithRust(kerningProject), getRuntimeKerning(kerningProject));
+const combinedPairs = await getRuntimeKerningWithRust(kerningProject);
+assert.deepEqual(combinedPairs, getRuntimeKerning(kerningProject));
+const pairedLevel = {
+  ...previewLevel,
+  outputFont: { size: 5, lineHeight: 6 },
+  glyphList: ['A', 'V'].map((letter) => ({ ...metricGlyph, letter, kerning: { V: -9 } })),
+  runtimeKerning: { baseSize: 10, pairs: new Map([[65, new Map([[86, combinedPairs.get(65)![0].amount]])]]) }
+};
+const paired = await layoutGlyphPreview(pairedLevel, 'AV', 1, 12, 10);
+assert.equal(paired.list[1].x, previewMetric.advance - 0.1 + previewMetric.xOffset);
+
 function section(binary: Uint8Array, kind: number): Uint8Array | undefined {
   const view = new DataView(binary.buffer, binary.byteOffset, binary.byteLength);
   for (let index = 0; index < view.getUint16(6, true); index++) {

@@ -368,7 +368,15 @@ export async function layoutGlyphPreview(
   const output = wasm.alloc(outputLength);
   try {
     const view = new DataView(wasm.memory.buffer);
-    view.setUint32(input, 0x504c5931);
+    const kerning = level.runtimeKerning;
+    view.setUint32(input, kerning ? 0x504c5932 : 0x504c5931);
+    if (kerning) {
+      const size = level.outputFont?.size ?? level.style.font.size;
+      if (![kerning.baseSize, size].every((v) => Number.isInteger(v) && v > 0 && v <= 65535))
+        throw new RangeError('Invalid kerning scale');
+      view.setUint16(input + 36, kerning.baseSize, true);
+      view.setUint16(input + 38, size, true);
+    }
     view.setUint32(input + 4, lines.length, true);
     view.setFloat64(input + 8, scale, true);
     view.setFloat64(input + 16, lineHeight, true);
@@ -378,7 +386,10 @@ export async function layoutGlyphPreview(
       const pos = input + 40 + index * 56;
       view.setUint32(pos, row, true);
       const { advance, xOffset, yOffset } = byGlyph.get(glyph)!;
-      [advance, xOffset, yOffset, glyph.width, glyph.height, glyph.kerning?.[next] ?? 0].forEach((n, i) =>
+      const spacing = kerning
+        ? kerning.pairs.get(glyph.letter.codePointAt(0)!)?.get(next.codePointAt(0)!) ?? 0
+        : glyph.kerning?.[next] ?? 0;
+      [advance, xOffset, yOffset, glyph.width, glyph.height, spacing].forEach((n, i) =>
         view.setFloat64(pos + 8 + i * 8, n, true)
       );
     });

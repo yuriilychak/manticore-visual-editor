@@ -189,6 +189,8 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 
 ### 3. Font and atlas pipeline
 
+- [x] Share combined manual and source-font kerning between preview and generation. PLY2 applies the runtime rounding and level ratio in Rust.
+
 - [x] Define MATL v1 and validate the page directory, ordered quads, padded bounds and level identities in Rust/WASM.
 
 - [x] Store font configuration and glyph references in a versioned font binary.
@@ -238,7 +240,9 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 
 ## Resume here
 
-The round-trip fixture checks two pages and sizes through generation, project encoding, restore and generation again. Next align source kerning in the preview with the runtime snapshot.
+The shared snapshot now collects kerning once per build or restore. Persist the combined pair table so restore can skip reading the source fonts.
+
+The round-trip fixture checks two pages and sizes through generation, project encoding, restore and generation again.
 
 Version 2 compact caches restore layer order, fractional offsets and tints from MATL.
 
@@ -264,7 +268,7 @@ GBRQ and MGLY accept 1–256 sorted stops. Earlier readers reject extended count
 
 The desktop now resolves standalone CSS colors through the existing locked CSS parser. Context-dependent references such as unresolved variables still require a concrete color.
 
-The preview now uses the selected shared atlas for images and text. Rust calculates glyph positions from the selected level’s runtime metrics and manual pair spacing. The editor still selects the mip, maps letters to records and draws tinted sprites. Export includes source kerning as well. Compare a real kerned font in the running editor before claiming full preview parity.
+The preview now uses the selected shared atlas for images and text. Rust calculates glyph positions from the selected level’s runtime metrics and combined source and manual pair spacing. The editor still selects the mip, maps letters to records and draws tinted sprites. Compare a real kerned font in the running editor before claiming full preview parity.
 
 Supported image glyphs supply one ordered Rust draw result per size, including fractional shadow positions. Baked and composite atlas paths consume the same retained binary. Save joins all retained sizes of each supported image into a single MGLY with its character ID. The optional `glyphLayerCache.imageBinaries` entries are pairs of letter and bytes. Restore checks the scalar ID and level count, requires basic and baked sections at each level, and requires kind 15 on all text levels and no image levels. The optional `glyphLayerCache.fontBinary` holds the Rust MFNT directory of sizes, line heights, groups and sorted character references. Restore compares this directory to the project. Existing caches with no directory remain readable.
 
@@ -278,12 +282,15 @@ Save now joins complete text mask levels in optional `glyphLayerCache.textBinari
 
 - `CBK1` layer color mode 0 uses intrinsic RGBA, mode 1 tints an alpha mask and mode 2 tints a translated shadow mask. Mode 2 samples alpha bilinearly inside the rounded draw bounds, clamping at the mask edges. Unchanged integer offsets use exact texels.
 
+- `PLY2` uses the PLY1 layout with two nonzero u16 fields in the final header word for base size and selected level size. Its pair amount is the combined base value. Rust rounds to MBF1 tenths and scales by level size divided by base size before applying the display scale.
 - `PLY1` uses a 40-byte header with magic, line count (u32), scale, line height and empty glyph height (f64), count and zero reserved word (u32). Each 56-byte record contains line index and zero reserved word followed by six f64 values for advance, offsets, dimensions and pair spacing. The result contains a bounds rectangle followed by one rectangle per record, each with four f64 values.
 - `FBR1` carries mode, base/min/max, level count and group count as u16, then size/height pairs (u16/f32), group flags and UTF-8 byte lengths (u16) with names, then scalar/group pairs (u32/u16). Rust validates and sorts references into MFNT.
 - `JGL1` carries a scalar ID (u32) and length-prefixed single-level glyphs (u32 byte lengths). Rust checks and renumbers sections into a multi-level MGLY. The validator accepts an expected ID (0xffffffff skips) and level count (zero skips).
 - `encode_atlas_png_packed` takes packed RGBA dimensions and bytes and returns a PNG. Runtime MBF1 bytes and the MBFP container version are unchanged.
 
 ### Verification log
+
+- 2026-12-24 — 79 native tests, release WASM glyph smoke, 48 desktop tests, two unchanged snapshots, desktop TypeScript and scoped desktop ESLint passed. The smoke fixture combines a source pair and a manual adjustment at half the base size. Generation reuses the preview result.
 
 - 2026-12-24 — 84 tests passed in 14 desktop suites and both snapshots matched. The new fixture uses real WASM layer building, placement, runtime writing and PNG encoding, a supplied basic text mask, an in-process packing worker substitute, a no-op margin pass and compressor doubles that expose raw inputs. It checks unchanged tints, pages and all file bytes after restore without rerasterizing. Separate live export tests exercise actual margins and codecs.
 

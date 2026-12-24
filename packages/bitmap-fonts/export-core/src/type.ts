@@ -146,6 +146,11 @@ export class CompositeGlyphLayer {
  * Rendered project data used by the runtime font generator and preview
  */
 export interface ExportProjectData {
+  /** The shared base-size pairs include manual and source-font contributions. */
+  runtimeKerning?: {
+    baseSize: number
+    pairs: ReadonlyMap<number, ReadonlyMap<number, number>>
+  }
   name: string
   outputFont?: { size: number; lineHeight: number; sizeRange?: [number, number] }
   glyphFonts?: Array<{ text: string; size: number; opentype: AdaptedFont | null }>

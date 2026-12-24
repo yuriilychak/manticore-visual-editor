@@ -1,4 +1,4 @@
-import type { ExportProjectData } from '@snowb/export-core';
+import { type ExportProjectData, getRuntimeKerningWithRust } from '@snowb/export-core';
 import type { GlyphGroup } from 'src/store/legend/glyphGroups';
 import { getAtlasPageByLetter } from 'src/store/legend/glyphGroups';
 import { projectStore$ } from 'src/store/legend/projectStore';
@@ -10,7 +10,22 @@ import { buildFontFamily } from './buildFontFamily';
 import { restoreGenerationFamily, type StoredGlyphLayerCache } from './glyphLayerCache';
 
 type Build = Awaited<ReturnType<typeof buildFontFamily>>;
-type FontFamily = Build;
+type FontFamily = Build & { kerningByFirst: Awaited<ReturnType<typeof getRuntimeKerningWithRust>> };
+
+async function withKerning(family: Build, project: ExportProjectData): Promise<FontFamily> {
+  const baseSize = project.outputFont?.size ?? project.style.font.size;
+  const base = family.levels.find((level) => level.outputFont?.size === baseSize);
+  if (!base) throw new Error('Missing base font size');
+  const kerningByFirst = await getRuntimeKerningWithRust(base);
+  const pairs = new Map(
+    Array.from(kerningByFirst, ([first, outgoing]) => [
+      first,
+      new Map(outgoing.map(({ target, amount }) => [target, amount]))
+    ])
+  );
+  const runtimeKerning = { baseSize, pairs };
+  return { ...family, kerningByFirst, levels: family.levels.map((level) => ({ ...level, runtimeKerning })) };
+}
 type Reuse = { atlases: CanvasSource[]; pages: ReadonlySet<number> };
 
 interface Snapshot {
@@ -21,7 +36,7 @@ interface Snapshot {
 
 let snapshot: Snapshot | null = null;
 
-async function finishAtlasPages(family: Build, groups: GlyphGroup[]): Promise<FontFamily> {
+async function finishAtlasPages(family: Build, groups: GlyphGroup[]): Promise<Build> {
   if ('marginsApplied' in family && family.marginsApplied) return family;
   const pageByLetter = getAtlasPageByLetter(groups);
   const clusterizer = await createTextureAtlasClusterizer();
@@ -109,7 +124,9 @@ export async function restoreFontSnapshot(
   groups: GlyphGroup[],
   baked: boolean
 ): Promise<void> {
-  const result = restoreGenerationFamily(cache, project, sizes, groups, baked);
+  const result = restoreGenerationFamily(cache, project, sizes, groups, baked).then((family) =>
+    withKerning(family, project)
+  );
   const next = { key: snapshotKey(project, sizes, groups), sources: [...(project.packCanvases ?? [])], result };
   snapshot = next;
   try {
@@ -145,7 +162,9 @@ export function getSharedFontFamily(
   const sources = project.packCanvases ?? [];
   if (snapshot?.key === key && matchesSources(snapshot.sources, sources)) return snapshot.result;
 
-  const result = buildFontFamily(project, sizes, groups, reuse).then((family) => finishAtlasPages(family, groups));
+  const result = buildFontFamily(project, sizes, groups, reuse)
+    .then((family) => finishAtlasPages(family, groups))
+    .then((family) => withKerning(family, project));
   const next = { key, sources: [...sources], result };
   snapshot = next;
   void result.catch(() => {

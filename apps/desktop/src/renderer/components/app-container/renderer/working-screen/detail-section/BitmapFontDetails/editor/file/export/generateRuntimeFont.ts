@@ -1,10 +1,4 @@
-import {
-  CompositeGlyphEffect,
-  getMipSizes,
-  getRuntimeKerningWithRust,
-  type RuntimeGlyph,
-  type RuntimeLayer
-} from '@snowb/export-core';
+import { CompositeGlyphEffect, getMipSizes, type RuntimeGlyph, type RuntimeLayer } from '@snowb/export-core';
 import {
   calculateRuntimeGlyphMetrics,
   encodeAtlasPng,
@@ -42,12 +36,10 @@ export async function generateRuntimeFont(
   const groups = projectStore$.glyphGroups.get();
   const sizes = getMipSizes(size, sizeRange[0], sizeRange[1]);
   onProgress(`Reading preview atlases for ${sizes.length} font sizes`, 0, 4);
-  const { levels, atlases, atlasPixels } = await getFontSnapshot(project, sizes, groups);
+  const { levels, atlases, atlasPixels, kerningByFirst } = await getFontSnapshot(project, sizes, groups);
   const sideCount = atlases.length - 1;
   if (sideCount > 64) throw new Error('A runtime font supports at most 64 side atlases.');
   const pages = getAtlasPageByLetter(groups);
-  const baseIndex = sizes.indexOf(size);
-  const kerningByFirst = await getRuntimeKerningWithRust(levels[baseIndex]);
   const glyphCount = levels[0].glyphList.length;
   if (levels.some((level) => level.glyphList.length !== glyphCount))
     throw new Error('Glyph count changed between size levels.');

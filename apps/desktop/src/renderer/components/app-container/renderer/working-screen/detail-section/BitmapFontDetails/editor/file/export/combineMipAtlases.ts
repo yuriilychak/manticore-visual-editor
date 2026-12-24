@@ -127,7 +127,7 @@ function assembleLevels(
     atlas: atlases[0],
     atlases,
     atlasNames,
-    levels: levels.map((level, levelIndex) => ({
+    levels: levels.map<ExportProjectData>((level, levelIndex) => ({
       ...level,
       glyphList: level.glyphList.map((glyph, glyphIndex) => {
         const position = positions.get(`${levelIndex}:${glyphIndex}`);
