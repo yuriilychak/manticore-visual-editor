@@ -21,6 +21,9 @@ import { clearSharedFontFamily, getSharedFontFamily } from '../sharedFontFamily'
 
 jest.mock('src/store/legend', () => ({ getExportProjectData: jest.fn() }));
 jest.mock('@snowb/export-core/compositor-wasm', () => ({
+  isValidAtlasDirectory: jest.requireActual<typeof import('@snowb/export-core/compositor-wasm')>(
+    '@snowb/export-core/compositor-wasm'
+  ).isValidAtlasDirectory,
   getFontMipSizes: async () => [4, 8],
   calculateRuntimeGlyphMetrics: jest.fn(),
   encodeAtlasPng: jest.fn(),
@@ -108,7 +111,7 @@ test('exports main and side binaries and three textures per page across two size
   atlasPixels[0].set([111, 57, 128, 1], 4);
   jest
     .mocked(buildFontFamily)
-    .mockResolvedValue({ levels, atlases: levels[1].packCanvases, atlasPixels } as Awaited<
+    .mockResolvedValue({ levels, atlases: levels[1].packCanvases, atlasPixels, tints: new Map() } as Awaited<
       ReturnType<typeof buildFontFamily>
     >);
   jest

@@ -2,7 +2,6 @@ import { layoutGlyphPreview } from '@snowb/export-core/compositor-wasm'
 import {
   FunctionComponent,
   useEffect,
-  useMemo,
   useRef,
   useState,
 } from 'react'
@@ -10,7 +9,6 @@ import useDrag from 'src/app/hooks/useDrag'
 import useWheel from 'src/app/hooks/useWheel'
 import { zoomAtPoint } from 'src/app/hooks/zoomAtPoint'
 import { darkBgPixel, lightBgPixel } from 'src/app/theme/bgPixel'
-import { tintToCss } from 'src/file/export/packedTint'
 import {
   clearSelection,
   setPreviewTransform,
@@ -25,6 +23,8 @@ import {
   usePreviewTransform,
   useShowBaselines,
 } from 'src/store/legend'
+import type { JobResult } from 'src/workers/fontJobs'
+import { runFontJob } from 'src/workers/fontPool'
 
 import Box from '@mui/material/Box'
 import CircularProgress from '@mui/material/CircularProgress'
@@ -59,15 +59,19 @@ const PreviewCanvas: FunctionComponent<{ font: CombinedFontPreview | null; error
   const levelIndex = font?.selectIndex(fontSize * previewScale) ?? 0
   const selectedMipSize = font?.sizes[levelIndex]
   const level = font?.levels[levelIndex] ?? null
-  const mipGlyphs = useMemo(() => new Map(level?.glyphList.map(glyph => [glyph.letter, glyph])), [level])
+  const lineHeight = effectiveFontSize * effectiveLineHeight
+  const drawYOffset = Math.max((lineHeight - effectiveFontSize) / 2, 0)
+  const source = useRef<Promise<void> | null>(null)
   const layerScale = fontSize / (selectedMipSize ?? outputFont.size)
   const [layout, setLayout] = useState<{
     level: typeof level
     text: string
     scale: number
+    lineHeight: number
+    frame: JobResult<'preview'>
     data: Awaited<ReturnType<typeof layoutGlyphPreview>>
   } | null>(null)
-  const data = layout && layout.level === level && layout.text === displayText && layout.scale === layerScale
+  const data = layout && layout.level === level && layout.text === displayText && layout.scale === layerScale && layout.lineHeight === lineHeight
     ? layout.data : null
   const [layoutError, setLayoutError] = useState<string | null>(null)
   const canCompose = Boolean(font && level && data) && !isPacking && !isRenderingGlyphs
@@ -120,19 +124,42 @@ const PreviewCanvas: FunctionComponent<{ font: CombinedFontPreview | null; error
   })
 
   useEffect(() => {
-    if (!level) return
-    let cancelled = false
-    void layoutGlyphPreview(level, displayText, layerScale, effectiveFontSize * effectiveLineHeight,
-      (maxBaseLine - minBaseLine) * sizeRatio).then(result => {
-      if (!cancelled) {
-        setLayout({ level, text: displayText, scale: layerScale, data: result })
-        setLayoutError(null)
-      }
-    }).catch((reason: unknown) => {
-      if (!cancelled) setLayoutError(reason instanceof Error ? reason.message : String(reason))
+    if (!font) return
+    const controller = new AbortController()
+    const ready = runFontJob('previewSource', {
+      directory: font.previewDirectory, pages: font.atlasPixels,
+    }, controller.signal)
+    // A cancelled source may have no remaining frame waiting on it.
+    void ready.catch(() => {})
+    source.current = ready
+    return () => {
+      controller.abort()
+      source.current = null
+    }
+  }, [font])
+
+  useEffect(() => {
+    const ready = source.current
+    if (!level || !ready) return
+    const controller = new AbortController()
+    const { signal } = controller
+    const render = async () => {
+      await ready
+      if (signal.aborted) return
+      const result = await layoutGlyphPreview(level, displayText, layerScale, lineHeight,
+        (maxBaseLine - minBaseLine) * sizeRatio)
+      const frame = await runFontJob('preview', {
+        level: levelIndex, layout: result, scale: layerScale, drawYOffset,
+      }, signal)
+      if (signal.aborted) return
+      setLayout({ level, text: displayText, scale: layerScale, lineHeight, data: result, frame })
+      setLayoutError(null)
+    }
+    void render().catch((reason: unknown) => {
+      if (!signal.aborted) setLayoutError(reason instanceof Error ? reason.message : String(reason))
     })
-    return () => { cancelled = true }
-  }, [level, displayText, layerScale, effectiveFontSize, effectiveLineHeight, maxBaseLine, minBaseLine, sizeRatio])
+    return () => controller.abort()
+  }, [font, level, levelIndex, displayText, layerScale, lineHeight, drawYOffset, maxBaseLine, minBaseLine, sizeRatio])
 
   useWheel(domRef, ({ factor, x, y }) => {
     const {
@@ -153,61 +180,16 @@ const PreviewCanvas: FunctionComponent<{ font: CombinedFontPreview | null; error
   // Draw canvas when data changes
   useEffect(() => {
     const canvas = canvasRef.current
-    if (!canvas || !canCompose || !data || !font || !level) {
-      return
-    }
+    if (!canvas || !canCompose || !data || !layout) return
     const ctx = canvas.getContext('2d')
-    if (!ctx) {
-      return
-    }
-
-    const lh = effectiveFontSize * effectiveLineHeight
-    const drawYOffset = Math.max((lh - effectiveFontSize) / 2, 0)
-
-    canvas.width = Math.max(Math.round(data.width), 1)
-    canvas.height = Math.max(Math.round(data.height), 1)
+    if (!ctx) return
+    const lh = lineHeight
+    const { width, height, pixels } = layout.frame
+    canvas.width = width
+    canvas.height = height
     canvas.style.width = `${data.width}px`
     canvas.style.height = `${data.height}px`
-
-    ctx.clearRect(0, 0, canvas.width, canvas.height)
-    if (!outputFont.composit) {
-      const padding = level.layout.padding
-      for (const item of data.list) {
-        const glyph = mipGlyphs.get(item.letter)
-        if (!glyph?.width || !glyph.height) continue
-        const atlas = font.atlases[glyph.page]
-        ctx.drawImage(atlas, glyph.x + padding, glyph.y + padding, glyph.width, glyph.height,
-          item.x - data.xOffset, item.y - data.yOffset + drawYOffset, item.width, item.height)
-      }
-    } else {
-      const tintedSprites = new Map<string, OffscreenCanvas>()
-      data.list.forEach((item) => {
-        const glyph = mipGlyphs?.get(item.letter)
-        if (!glyph) return
-        for (const [effect, layers] of glyph.effects ?? []) for (const layer of layers) {
-          const atlas = font.atlases[glyph.page]
-          if (!atlas || !layer.width || !layer.height) continue
-          const tint = font.tints.get(effect)?.get(layer.sprite)
-          const key = `${glyph.page}:${layer.sprite}:${tint ?? ''}`
-          let tinted = tintedSprites.get(key)
-          if (!tinted) {
-            tinted = new OffscreenCanvas(layer.width, layer.height)
-            const tintCtx = tinted.getContext('2d')!
-            tintCtx.drawImage(atlas, layer.x, layer.y, layer.width, layer.height, 0, 0, layer.width, layer.height)
-            if (tint !== undefined) {
-              tintCtx.globalCompositeOperation = 'source-in'
-              tintCtx.fillStyle = tintToCss(tint)
-              tintCtx.fillRect(0, 0, layer.width, layer.height)
-            }
-            tintedSprites.set(key, tinted)
-          }
-          ctx.drawImage(tinted, item.x - data.xOffset + layer.xOffset * layerScale,
-            item.y - data.yOffset + drawYOffset + layer.yOffset * layerScale,
-            layer.width * layerScale, layer.height * layerScale)
-        }
-      })
-      ctx.globalCompositeOperation = 'source-over'
-    }
+    ctx.putImageData(new ImageData(pixels, width, height), 0, 0)
     if (isShowBaselines) {
       for (let index = 0; index < data.lines; index += 1) {
         ;[middle, hanging, top, alphabetic, ideographic, bottom].forEach(
@@ -244,25 +226,8 @@ const PreviewCanvas: FunctionComponent<{ font: CombinedFontPreview | null; error
     }
 
   }, [
-    alphabetic,
-    bottom,
-    data,
-    effectiveFontSize,
-    effectiveLineHeight,
-    hanging,
-    ideographic,
-    canCompose,
-    isShowBaselines,
-    maxBaseLine,
-    middle,
-    minBaseLine,
-    level,
-    layerScale,
-    font,
-    mipGlyphs,
-    outputFont.composit,
-    sizeRatio,
-    top,
+    alphabetic, bottom, data, layout, lineHeight, drawYOffset, hanging, ideographic,
+    canCompose, isShowBaselines, maxBaseLine, middle, minBaseLine, sizeRatio, top,
   ])
 
   const handleClearSelection = () => {
@@ -351,14 +316,11 @@ const PreviewCanvas: FunctionComponent<{ font: CombinedFontPreview | null; error
           },
         }}
       >
-        <canvas ref={canvasRef} />
+        <canvas ref={canvasRef} aria-label="Bitmap font preview" />
         {data ? (
           <LetterList
             data={data}
-            drawYOffset={Math.max(
-              (effectiveFontSize * effectiveLineHeight - effectiveFontSize) / 2,
-              0,
-            )}
+            drawYOffset={drawYOffset}
           />
         ) : null}
       </Box>

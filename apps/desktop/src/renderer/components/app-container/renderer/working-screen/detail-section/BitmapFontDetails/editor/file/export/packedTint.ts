@@ -34,5 +34,3 @@ export function packTint(value: string): number {
   }
   return ((red << 24) | (green << 16) | (blue << 8) | alpha) >>> 0;
 }
-
-export const tintToCss = (packed: number): string => `#${packed.toString(16).padStart(8, '0')}`;

@@ -185,6 +185,7 @@ test.each([true, false])(
     };
     const frames = await renderFrames(cache.packed!.directory!, family);
     expect(frames[0]).not.toEqual(frames[1]);
+    expect(cache.packed?.directory).toBe(family.previewDirectory);
     expect(cache.textBinaries).toBe(family.textBinaries);
     expect(cache.imageBinaries).toBe(family.imageBinaries);
     const partial = await getSharedFontFamily({ ...project, name: 'Partial' }, sizes, groups, {

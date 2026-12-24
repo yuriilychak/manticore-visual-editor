@@ -1,5 +1,4 @@
 import { getFontSnapshot } from 'src/file/export/sharedFontFamily';
-import { decodeProject } from 'src/file/conversion/fileTypes/mbfp/codec';
 import { runFontJob } from 'src/workers/fontPool';
 import { getFontMipSizes, layoutGlyphPreview } from '@snowb/export-core/compositor-wasm';
 import React, { createRef } from 'react';
@@ -29,11 +28,22 @@ import {
   styleStore$,
   setGlyphGroups,
   setText,
+  setPreviewText,
+  setPreviewTransform,
+  setShowBaselines,
   packStyle,
   uiStore$
 } from 'src/store/legend';
 import { createGlyphGroup } from 'src/store/legend/glyphGroups';
 import fontUrl from '../../../../packages/project/src/import-asset-file-pool/__tests__/fixtures/NotoSansLycian-Regular.ttf?url';
+
+// Inspect straight RGBA before Chromium premultiplies it for the display surface.
+const uploads = new WeakMap();
+const putImageData = CanvasRenderingContext2D.prototype.putImageData;
+CanvasRenderingContext2D.prototype.putImageData = function (image, ...args) {
+  if (this.canvas.matches('canvas[aria-label="Bitmap font preview"]')) uploads.set(this.canvas, image.data.slice());
+  return putImageData.call(this, image, ...args);
+};
 
 const root = createRoot(document.getElementById('root'));
 const ref = createRef();
@@ -97,6 +107,8 @@ async function run() {
     const groups = [createGlyphGroup('Latin', ' 𐊀𐊁'), { ...createGlyphGroup('Other', '𐊂★'), useOwnAtlas: true }];
     setGlyphGroups(groups);
     setText(' 𐊀𐊁𐊂★');
+    setShowBaselines(false);
+    setPreviewText('𐊀★');
     await applyEffects(composit);
     await packStyle();
     const deadline = performance.now() + 30000;
@@ -139,25 +151,41 @@ async function run() {
         throw new Error('Invalid empty glyph measurements');
     }
     await ref.current.save();
-    // Exercise the module worker path independently of the interactive canvas.
-    const directory = decodeProject(saved).extensions.glyphLayerCache.packed.directory;
-    await runFontJob('previewSource', { directory, pages: family.atlasPixels });
-    const layout = await layoutGlyphPreview(family.levels[0], '𐊀★', 1.25, size, size);
-    const request = { layout, level: 0, scale: 1.25, drawYOffset: 0.5 };
-    const [first, bakedPage, compositePage, second] = await Promise.all([
-      runFontJob('preview', request),
-      runFontJob('baked', []),
-      runFontJob('composite', []),
-      runFontJob('preview', request)
-    ]);
-    if (
-      !bakedPage?.atlas.length ||
-      !compositePage.pixels.length ||
-      !first.pixels.some((value, index) => index % 4 === 3 && value) ||
-      (await digest(first.pixels)) !== (await digest(second.pixels))
-    )
-      throw new Error('Unexpected font worker output');
-    console.log('Worker preview and atlas jobs passed');
+    // Verify the visible canvas, including a zoom that switches to the smaller mip.
+    for (const level of [1, 0]) {
+      const scale = size / sizes[level];
+      setPreviewTransform({ previewScale: 1 / scale, previewOffsetX: 0, previewOffsetY: 0 });
+      setPreviewText('𐊁★');
+      await delay(20);
+      const text = level ? '𐊀★' : '𐊀★𐊂';
+      setPreviewText(text);
+      const lineHeight = styleStore$.outputFont.lineHeight.get();
+      const layout = await layoutGlyphPreview(family.levels[level], text, scale, lineHeight, size);
+      const request = { layout, level, scale, drawYOffset: Math.max(0, (lineHeight - size) / 2) };
+      const frame = await runFontJob('preview', request);
+      if (!frame.pixels.some((value, index) => index % 4 === 3 && value)) throw new Error('Empty frame');
+      const expectedHash = await digest(frame.pixels);
+      const timeout = performance.now() + 5000;
+      for (;;) {
+        await delay(40);
+        const canvas = document.querySelector('canvas[aria-label="Bitmap font preview"]');
+        if (
+          canvas &&
+          canvas.width === frame.width &&
+          canvas.height === frame.height &&
+          uploads.has(canvas) &&
+          (await digest(uploads.get(canvas))) === expectedHash
+        )
+          break;
+        if (performance.now() > timeout)
+          throw new Error(
+            'Live preview did not match worker at level ' + level + ' ' + canvas?.width + 'x' + canvas?.height
+          );
+      }
+      const started = performance.now();
+      for (let i = 0; i < 20; i++) await runFontJob('preview', request);
+      console.log('20 warm worker frames', level, (performance.now() - started).toFixed(1), 'ms');
+    }
     const before = await ref.current.generate(() => {});
     if (before.length !== 8) throw new Error('Incomplete export');
     for (const [index, page] of pages.entries()) {

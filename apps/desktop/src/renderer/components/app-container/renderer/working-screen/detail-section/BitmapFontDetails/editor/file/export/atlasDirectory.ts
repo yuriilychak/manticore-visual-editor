@@ -13,8 +13,13 @@ const QUAD_BYTES = 28;
 const BAKED = 5;
 
 /** Encode the placement records in the same order as the preview and runtime writer. */
-export async function atlasDirectory(cache: StoredGlyphLayerCache, groups: GlyphGroup[], baked: boolean) {
-  const { levels, packed } = cache;
+export async function atlasDirectory(
+  cache: StoredGlyphLayerCache,
+  groups: GlyphGroup[],
+  baked: boolean,
+  packed: Pick<NonNullable<StoredGlyphLayerCache['packed']>, 'pages'> | undefined = cache.packed
+) {
+  const { levels } = cache;
   if (!packed || !levels.length) throw new Error('Missing atlas snapshot');
   const pages = getAtlasPageByLetter(groups);
   const glyphCount = levels[0].glyphs.length;

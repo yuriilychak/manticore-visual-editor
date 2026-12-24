@@ -8,14 +8,18 @@ import { styleStore$ } from 'src/store/legend/stores/styleStore';
 import type { CanvasSource } from 'src/store/legend/types';
 import { createTextureAtlasClusterizer, type TextureAtlasSprite } from 'texture-atlas-clusterizer';
 
+import { atlasDirectory } from './atlasDirectory';
 import { hasFinishedPage, rememberFinishedPage } from './atlasPageCache';
 import { buildFontFamily } from './buildFontFamily';
-import { restoreGenerationFamily, type StoredGlyphLayerCache } from './glyphLayerCache';
+import { captureGlyphLayerCache, restoreGenerationFamily, type StoredGlyphLayerCache } from './glyphLayerCache';
 
 type Build = Awaited<ReturnType<typeof buildFontFamily>>;
-type FontFamily = Build & { kerningByFirst: Awaited<ReturnType<typeof getRuntimeKerningWithRust>> };
+type FontFamily = Build & { previewDirectory: Uint8Array; kerningByFirst: Awaited<ReturnType<typeof getRuntimeKerningWithRust>> };
 
-async function withRuntimeMetrics(family: Build, project: ExportProjectData): Promise<FontFamily> {
+async function withRuntimeMetrics(
+  family: Build & { previewDirectory: Uint8Array },
+  project: ExportProjectData
+): Promise<FontFamily> {
   const baseSize = project.outputFont?.size ?? project.style.font.size;
   const base = family.levels.find((level) => level.outputFont?.size === baseSize);
   if (!base) throw new Error('Missing base font size');
@@ -198,9 +202,15 @@ export function getSharedFontFamily(
   const sources = project.packCanvases ?? [];
   if (snapshot?.key === key && matchesSources(snapshot.sources, sources)) return snapshot.result;
 
+  const baked = !styleStore$.outputFont.get().composit;
   const result = buildFontFamily(project, sizes, groups, reuse)
     .then((family) => finishAtlasPages(family, groups))
-    .then((family) => withRuntimeMetrics(family, project));
+    .then(async (family) => {
+      if ('previewDirectory' in family) return withRuntimeMetrics(family, project);
+      const pages = family.atlases.map(({ width, height }, i) => ({ width, height, pixels: family.atlasPixels[i] }));
+      const previewDirectory = await atlasDirectory(captureGlyphLayerCache(family, sizes), groups, baked, { pages });
+      return withRuntimeMetrics({ ...family, previewDirectory }, project);
+    });
   const next = { key, sources: [...sources], result };
   snapshot = next;
   void result.catch(() => {

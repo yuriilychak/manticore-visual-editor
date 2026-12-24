@@ -83,6 +83,7 @@ export async function capturePackedAtlasCache(
     atlases: CanvasSource[];
     atlasNames: string[];
     atlasPixels: Uint8Array[];
+    previewDirectory?: Uint8Array;
     levels?: ExportProjectData[];
     kerningByFirst?: Parameters<typeof encodeKerningDirectory>[0];
     imageBinaries?: Array<[string, Uint8Array]>;
@@ -111,7 +112,7 @@ export async function capturePackedAtlasCache(
       return { width, height, pixels: pixels.slice() };
     })
   };
-  cache.packed.directory = await atlasDirectory(cache, groups, baked);
+  cache.packed.directory = family.previewDirectory ?? (await atlasDirectory(cache, groups, baked));
   cache.tints = [];
   for (const level of cache.levels) for (const glyph of level.glyphs) glyph.effects = [];
 }
@@ -343,6 +344,7 @@ export async function buildCachedFontFamily(
   return {
     atlas: atlases[0],
     atlases,
+    previewDirectory: packed.directory.slice(),
     atlasPixels: packed.pages.map(({ pixels }) => pixels),
     atlasNames: packed.names,
     levels: cache.metricBinary === undefined ? levels : await decodeMetricDirectory(cache.metricBinary, levels),

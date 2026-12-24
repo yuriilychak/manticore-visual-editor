@@ -20,6 +20,8 @@ import { getAtlasNames } from 'src/store/legend/glyphGroups';
 import type { CanvasSource } from 'src/store/legend/types';
 
 export interface CombinedFontPreview {
+  previewDirectory: Uint8Array;
+  atlasPixels: Uint8Array[];
   atlas: CanvasSource;
   atlases: CanvasSource[];
   atlasNames: string[];

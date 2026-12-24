@@ -318,8 +318,8 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 
 - [x] Build a checked Rust CPU renderer for baked and composite MATL quads with fractional placement, scale, tint, clipping and premultiplied bilinear sampling.
 - [x] Retain atlas bytes in WASM across frames and reuse output storage. Check the binary boundary and compare render fixtures at multiple scales and page counts.
-- [ ] Run preview rendering on a stable member of the shared font worker pool. Replace per-layer Canvas drawing with a single RGBA upload. Preserve selection, zoom, guides and cancellation.
-- [ ] Verify live baked and composite previews and measure repeated renders. Record remaining main-thread work and SIMD or GPU opportunities based on measurements.
+- [x] Run preview rendering on a stable member of the shared font worker pool. Replace per-layer Canvas drawing with a single RGBA upload. Preserve selection, zoom, guides and cancellation.
+- [x] Verify live baked and composite previews and measure repeated renders. Record remaining main-thread work and SIMD or GPU opportunities based on measurements.
 
 ### 6. Shared bitmap font workers
 
@@ -339,8 +339,8 @@ The editor's `App.tsx` mounts `workers/fontPool.ts` when the edit modal opens. T
 | Job | Current behavior | Production routing |
 | --- | --- | --- |
 | `init` | Instantiates the compiled module before queued work starts | Editor mount |
-| `previewSource` | Replaces the worker's retained MATL and straight RGBA pages | Smoke test only |
-| `preview` | Reads the retained snapshot and returns a transferable RGBA frame | Smoke test only |
+| `previewSource` | Replaces the worker's retained MATL and straight RGBA pages | Live preview |
+| `preview` | Reads the retained snapshot and returns a transferable RGBA frame | Live preview |
 | `baked` | Packs retained glyph levels and crops for one page | Smoke test with empty entries |
 | `composite` | Packs one page with local sprite IDs starting at zero | Smoke test with empty entries |
 | Character measurements, rasterization, text and image effects | Planned handlers sharing the same WASM instance | Renderer thread today |
@@ -361,7 +361,8 @@ After worker integration, audit source kerning extraction and unit conversion in
 
 ## Resume here
 
-**Next commit — connect live preview to the pool (section 5, integration step 1).** The modal starts the pool and the Electron harness exercises it. Production `PreviewCanvas.tsx` still composites with Canvas. Basic character rasterization, glyph effects and atlas packing currently run on the renderer thread. The former image and base packing workers were removed in `37d7a86` and `a15957c`.
+Live preview runs on slot zero. Next, dispatch dirty atlas pages independently.
+
 
 `9f633b8` implements preview rasterization. `428b93d` retains immutable MATL and straight RGBA pages in WASM and reuses request/output storage. PRV1 has a 48-byte header with magic, level, width and height (u32), scale, left, top and vertical shift (f64). Each ordered item contains a Unicode scalar (u32) and x and y (f64). Numbers are little endian. The renderer clips quads, applies ordered tints and source-over blending, and filters premultiplied colors before returning straight RGBA. Limits include 512 MiB of retained source bytes, 16,777,216 frame pixels and 32,767 pixels per axis. Check memory when several workers retain large assets.
 
@@ -386,6 +387,8 @@ Test Project 4 uses MBFP and glyph cache v3. The external project revisions are 
 - `encode_atlas_png_packed` takes packed RGBA dimensions and bytes and returns a PNG. Runtime MBF1 bytes and the MBFP container version are unchanged.
 
 ### Verification log
+
+- 2026-12-24 — Baked and composite Electron smoke passed at both mip levels, checking exact RGBA bytes at putImageData before canvas premultiplication. Twenty warm worker requests took 6.6–22.3 ms total per run on the tiny fixture. Layout, guides and the upload remain on the main thread. Profile larger frames before choosing SIMD or GPU work. Desktop type check and focused Jest checks passed.
 
 - 2026-12-24 — Worker pool checkpoint. Desktop TypeScript, targeted ESLint, 11 Jest tests in four suites, both snapshots and release WASM smoke passed. The Electron editor created real workers in baked and composite modes, rendered two matching frames per retained two-page snapshot, dispatched empty atlas jobs, saved and reopened projects and rejected legacy versions. Live Canvas replacement, populated atlas jobs, character and effect jobs and performance measurement are pending.
 
