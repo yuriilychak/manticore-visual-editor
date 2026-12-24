@@ -201,6 +201,8 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 
 ### 3. Font and atlas pipeline
 
+- [x] Stop resizing published atlas canvases on replacement or store reset. Let their backing storage live as long as preview, save or generation uses the snapshot.
+
 - [x] Remove packAndComposePixels and its position decoding from the TypeScript bridge. Retain the shared Rust implementation used internally by both packers.
 
 - [x] Remove the obsolete packing engine, worker pool, intermediate canvas composition and placement helpers. Keep group measurements without stacking temporary source canvases.
@@ -292,6 +294,8 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 
 ## Resume here
 
+The editor drops its old canvas references on publication. Check memory behavior with large font projects.
+
 Run npm run test:bitmap-font-editor -w @manticore/desktop with the desktop and texture WASM artifacts available. The isolated test profile is removed on exit. Extend this run to image glyphs and effects.
 
 Visual comparisons with the game remain.
@@ -347,6 +351,8 @@ Save now joins complete text mask levels in optional `glyphLayerCache.textBinari
 - `encode_atlas_png_packed` takes packed RGBA dimensions and bytes and returns a PNG. Runtime MBF1 bytes and the MBFP container version are unchanged.
 
 ### Verification log
+
+- 2026-12-24 — Electron initially failed during compression after a pending style refresh reset a shared canvas to 0 × 0. Both modes passed after the fix. Store replacement, cancellation and round-trip suites passed (four tests and two snapshots), along with desktop TypeScript and scoped lint.
 
 - 2026-12-24 — Electron initially failed to save MATL because spaces had infinite trim values. With zero ink bounds, two mip levels and two charset pages passed in baked and composite mode. Both preview canvases matched decoded PNGs. All eight files per mode matched after strict reopen. Vite warned about mixed dynamic and static compositor imports. Targeted lint passed.
 

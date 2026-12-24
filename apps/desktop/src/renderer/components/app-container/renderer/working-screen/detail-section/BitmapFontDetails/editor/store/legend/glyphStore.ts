@@ -368,17 +368,6 @@ export function batchUpdateGlyphInfo(updates: GlyphInfoUpdate[]): void {
   }
 }
 
-/**
- * Release GPU memory held by a canvas by zeroing its dimensions.
- * Browsers release the backing GPU texture when width/height become 0.
- */
-function releaseCanvas(canvas: CanvasSource | null): void {
-  if (canvas) {
-    canvas.width = 0
-    canvas.height = 0
-  }
-}
-
 // ============================================================================
 // Packing State Management
 // ============================================================================
@@ -401,13 +390,8 @@ export function setRenderingState(isRendering: boolean): void {
  * Set pack canvases
  */
 export function setPackCanvases(canvases: CanvasSource[]): void {
-  const oldCanvases = _packCanvases
-  if (oldCanvases && oldCanvases.length > 0) {
-    const newSet = new Set(canvases)
-    oldCanvases.forEach((c) => {
-      if (!newSet.has(c)) releaseCanvas(c)
-    })
-  }
+  // Save and generation can still hold the previous snapshot. Drop our reference
+  // without resizing its canvases while the encoders are reading their dimensions.
   _packCanvases = canvases
   glyphStore$.packing.packCanvasesVersion.set(
     glyphStore$.packing.packCanvasesVersion.get() + 1,
@@ -531,8 +515,6 @@ export function observePackingState(
  * Reset glyph store to initial state
  */
 export function resetGlyphStore(): void {
-  // Release GPU memory before clearing references
-  _packCanvases.forEach(releaseCanvas)
   _packCanvases = []
 
   batch(() => {
