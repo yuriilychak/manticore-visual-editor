@@ -1,6 +1,7 @@
 import { CompositeGlyphEffect, CompositeGlyphLayer, type ExportProjectData } from '@snowb/export-core';
 import {
   encodeTextOutlineAutoRequest,
+  getCompositeGlyphDrawLayers,
   getCompositeGlyphFillLayers,
   getCompositeGlyphGradientLayer,
   getCompositeGlyphInnerShadowDescriptor,
@@ -42,7 +43,18 @@ import { GlyphComposite } from './GlyphComposite';
 import { packTint } from './packedTint';
 import { type GlyphAtlasRectangle, packGlyphRectangles } from './packGlyphRectangles';
 
-type Sprite = { canvas: CanvasSource; layer: CompositeGlyphLayer; page: number };
+const DRAW_EFFECT = {
+  outlineShadow: CompositeGlyphEffect.Shadow,
+  shadow: CompositeGlyphEffect.Shadow,
+  outline: CompositeGlyphEffect.Stroke,
+  basic: CompositeGlyphEffect.Image,
+  gradient: CompositeGlyphEffect.Fill,
+  imageOverlay: CompositeGlyphEffect.Fill,
+  pattern: CompositeGlyphEffect.Fill,
+  innerShadow: CompositeGlyphEffect.InnerShadow
+} as const;
+
+type Sprite = { layer: CompositeGlyphLayer; page: number } & ({ canvas: CanvasSource } | { pixels: Uint8Array });
 type Rect = GlyphAtlasRectangle & { sprite: number };
 type SpriteIndex = WeakMap<CanvasSource, Map<number, number>>;
 
@@ -84,7 +96,7 @@ function findSprite(index: SpriteIndex, canvas: CanvasSource, page: number): num
   return index.get(canvas)?.get(page) ?? -1;
 }
 
-function pushSprite(sprites: Sprite[], index: SpriteIndex, sprite: Sprite): number {
+function pushSprite(sprites: Sprite[], index: SpriteIndex, sprite: Sprite & { canvas: CanvasSource }): number {
   const position = sprites.length;
   sprites.push(sprite);
   let pages = index.get(sprite.canvas);
@@ -115,15 +127,7 @@ function crop(source: CanvasSource, x: number, y: number, width: number, height:
   return canvas;
 }
 
-async function imageOutlineMask(source: CanvasSource, width: number, color: string, retainedBinary?: Uint8Array) {
-  if (retainedBinary) {
-    try {
-      const descriptor = await getCompositeGlyphOutlineDescriptor(retainedBinary, 0);
-      return { ...descriptor, canvas: canvasFromPackedMask(descriptor.pixels) };
-    } catch (error) {
-      if (!(error instanceof RangeError)) throw error;
-    }
-  }
+async function imageOutlineMask(source: CanvasSource, width: number, color: string) {
   const context = source.getContext('2d', { willReadFrequently: true }) as
     CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
   if (!context) throw new Error('Could not read image outline source');
@@ -345,16 +349,8 @@ export async function innerShadowMask(
 
 async function compositeInnerShadowLayer(
   mask: CanvasSource,
-  inner: { blur: number; offsetX: number; offsetY: number; color: string },
-  retainedBinary?: Uint8Array
+  inner: { blur: number; offsetX: number; offsetY: number; color: string }
 ) {
-  if (retainedBinary) {
-    try {
-      return await getCompositeGlyphInnerShadowDescriptor(retainedBinary, 0);
-    } catch (error) {
-      if (!(error instanceof RangeError)) throw error;
-    }
-  }
   const context = mask.getContext('2d', { willReadFrequently: true }) as
     CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
   if (!context) throw new Error('Could not read composite inner-shadow source');
@@ -392,7 +388,6 @@ async function addFillLayers(
   xOffset: number,
   yOffset: number,
   pending: Promise<void>[],
-  retainedBinary?: Uint8Array,
   solidTint?: number
 ): Promise<CompositeGlyphLayer[]> {
   const added: CompositeGlyphLayer[] = [];
@@ -407,7 +402,7 @@ async function addFillLayers(
           fill.patternTexture.repetition
         )
       : fill.type === 1 || solidFromBinary
-        ? (retainedBinary ?? (await createGradientBinary(mask, fill, solidFromBinary)))
+        ? await createGradientBinary(mask, fill, solidFromBinary)
         : null;
   const ordered = fillBinary ? await getCompositeGlyphFillLayers(fillBinary, 0) : null;
   if (ordered && (ordered[0].kind === 'pattern') !== (fill.type === 2))
@@ -551,6 +546,7 @@ export async function buildCompositAtlases(
   const glyphEffects = levels.map((level) =>
     level.glyphList.map(() => new Map<CompositeGlyphEffect, CompositeGlyphLayer[]>())
   );
+  const imagePreviews = levels.map(() => new Map<string, Uint8Array>());
   const imageMipCandidates: Array<{
     levelIndex: number;
     glyphIndex: number;
@@ -581,22 +577,42 @@ export async function buildCompositAtlases(
       let strokeTint: number | undefined;
       let vectorOutline = false;
       let imageLayer: CompositeGlyphLayer | null = null;
-      let retainedImageBinary: Uint8Array | undefined;
       if (image?.rawSource) {
-        const source = await scaleImageBicubic(image.rawSource, image.scale * scale);
-        if (
-          (image.effectFlags & IMAGE_STROKE) !== 0 ||
-          (image.effectFlags & IMAGE_INNER_SHADOW) !== 0 ||
-          ((image.effectFlags & IMAGE_FILL) !== 0 && (imageStyle.fill.type === 0 || imageStyle.fill.type === 1))
-        ) {
-          try {
-            retainedImageBinary = (
-              await renderImageGlyphEffectsAsync(image.rawSource, image.effectFlags, imageStyle, image.scale * scale)
-            ).binary;
-          } catch {
-            /* Build the effect from its mask when the preview worker is unavailable. */
+        if (image.effectFlags) {
+          const preview = await renderImageGlyphEffectsAsync(
+            image.rawSource,
+            image.effectFlags,
+            imageStyle,
+            image.scale * scale
+          ).catch(() => undefined);
+          if (preview?.binary) {
+            imagePreviews[levelIndex].set(glyph.letter, preview.binary);
+            const commands = await getCompositeGlyphDrawLayers(preview.binary, 0);
+            const basic = commands.find(({ kind }) => kind === 'basic')!;
+            const origin = unpackGlyphPixels(basic.pixels);
+            const x = Math.round((glyph.width - origin.width) / 2);
+            const y = Math.round((glyph.height - origin.height) / 2);
+            for (const command of commands) {
+              const { width, height, pixels } = unpackGlyphPixels(command.pixels);
+              const effect = DRAW_EFFECT[command.kind];
+              const sprite = sprites.length;
+              const layer = new CompositeGlyphLayer({
+                sprite,
+                x: 0,
+                y: 0,
+                width,
+                height,
+                xOffset: x + command.xOffset,
+                yOffset: y + command.yOffset
+              });
+              sprites.push({ layer, page, pixels });
+              appendEffectLayers(glyphEffects[levelIndex][glyphIndex], effect, [layer]);
+              if (!command.intrinsicColor) setPackedTint(tints, effect, sprite, command.tint);
+            }
+            continue;
           }
         }
+        const source = await scaleImageBicubic(image.rawSource, image.scale * scale);
         fillMask = maskFrom(source);
         fillX = Math.round((glyph.width - source.width) / 2);
         fillY = Math.round((glyph.height - source.height) / 2);
@@ -634,8 +650,7 @@ export async function buildCompositAtlases(
           const outline = await imageOutlineMask(
             source,
             imageStyle.stroke.width,
-            imageStyle.stroke.type === 0 ? imageStyle.stroke.color : '#000',
-            retainedImageBinary
+            imageStyle.stroke.type === 0 ? imageStyle.stroke.color : '#000'
           );
           strokeMask = outline.canvas;
           strokeX = fillX + outline.xOffset;
@@ -727,7 +742,6 @@ export async function buildCompositAtlases(
               strokeX,
               strokeY,
               pendingMaskRenders,
-              undefined,
               strokeTint
             )
           : [];
@@ -744,13 +758,12 @@ export async function buildCompositAtlases(
           page,
           fillX,
           fillY,
-          pendingMaskRenders,
-          retainedImageBinary
+          pendingMaskRenders
         );
         appendEffectLayers(effects, CompositeGlyphEffect.Fill, fillLayers);
       }
       if (inner && (!image || image.effectFlags & IMAGE_INNER_SHADOW)) {
-        const descriptor = await compositeInnerShadowLayer(fillMask, inner, retainedImageBinary);
+        const descriptor = await compositeInnerShadowLayer(fillMask, inner);
         const canvas = canvasFromPackedMask(descriptor.pixels);
         const sprite = sprites.length;
         pushSprite(sprites, spriteIndex, {
@@ -774,7 +787,9 @@ export async function buildCompositAtlases(
 
   await Promise.all(pendingMaskRenders);
 
-  const spritePixels = sprites.map(({ canvas }) => {
+  const spritePixels = sprites.map((sprite) => {
+    if ('pixels' in sprite) return sprite.pixels;
+    const { canvas } = sprite;
     const context = canvas.getContext('2d', { willReadFrequently: true }) as
       CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
     if (!context) throw new Error('Could not read a glyph layer');
@@ -819,7 +834,7 @@ export async function buildCompositAtlases(
         const result = await bakeImageMipWithRust({
           glyphId: codePoints[0].codePointAt(0)!,
           level: candidate.levelIndex,
-          source: { pixels: spritePixels[candidate.sprite], width: sprite.canvas.width, height: sprite.canvas.height },
+          source: { pixels: spritePixels[candidate.sprite], width: sprite.layer.width, height: sprite.layer.height },
           width: glyph.width,
           height: glyph.height,
           x: candidate.x,
@@ -835,7 +850,12 @@ export async function buildCompositAtlases(
         /* Keep the existing composite pixels if this binary effect cannot be baked. */
       }
     }
-    return { ...(await combineMipAtlases(levels, groups, reuse, bakedPixels, rawImageMips)), composites, tints };
+    return {
+      ...(await combineMipAtlases(levels, groups, reuse, bakedPixels, rawImageMips)),
+      composites,
+      tints,
+      imagePreviews
+    };
   }
 
   const rectangles: Rect[] = sprites.map((sprite, index) => ({
@@ -843,13 +863,13 @@ export async function buildCompositAtlases(
     page: sprite.page,
     x: 0,
     y: 0,
-    width: sprite.canvas.width + ATLAS_PADDING * 2,
-    height: sprite.canvas.height + ATLAS_PADDING * 2,
-    source: { pixels: spritePixels[index], width: sprite.canvas.width, height: sprite.canvas.height },
+    width: sprite.layer.width + ATLAS_PADDING * 2,
+    height: sprite.layer.height + ATLAS_PADDING * 2,
+    source: { pixels: spritePixels[index], width: sprite.layer.width, height: sprite.layer.height },
     sourceX: 0,
     sourceY: 0,
-    pixelWidth: sprite.canvas.width,
-    pixelHeight: sprite.canvas.height
+    pixelWidth: sprite.layer.width,
+    pixelHeight: sprite.layer.height
   }));
   const { atlases, placed, largest } = await packGlyphRectangles(rectangles, atlasNames);
   placed.forEach((rect) => {
@@ -871,6 +891,7 @@ export async function buildCompositAtlases(
     atlases,
     atlasNames,
     composites,
+    imagePreviews,
     tints,
     levels: levels.map((level, index) => ({
       ...level,

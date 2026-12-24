@@ -1,10 +1,10 @@
 import { applyInnerShadowGlyphPixels, blurGlyphPixels, getBakedGlyphPreview, getGlyphPreviewDrawList, outlineGlyphPixels, scaleImageRaster } from '@snowb/export-core/compositor-wasm'
-import { createGlyphFromSettings } from '@snowb/export-core/glyph-build-request'
+import { createGlyphFromSettings, type GlyphBuildSettings } from '@snowb/export-core/glyph-build-request'
 import { packGlyphPixels, unpackGlyphPixels } from '@snowb/export-core/packed-glyph-pixels'
 import { getCanvasStyle } from '@snowb/font-core'
 import { packTint } from 'src/file/export/packedTint'
 
-import { renderPatternMask } from '../../utils/patternRaster'
+import { patternSettings, renderPatternMask } from '../../utils/patternRaster'
 
 import { getPatternImage } from './stores/styleSetterFactory'
 import type { StyleData } from './stores/styleStore'
@@ -98,6 +98,26 @@ export function createShadowMask(raw: CanvasSource, blur: number): Promise<Offsc
   return createEffectMask(raw, blur, 'shadow')
 }
 
+function tintBytes(value: string): Uint8Array {
+  const color = packTint(value)
+  return new Uint8Array([color >>> 24, (color >>> 16) & 255, (color >>> 8) & 255, color & 255])
+}
+
+function imageFillSettings(fill: StyleData['fill'], pattern?: ImageBitmap | null): Pick<GlyphBuildSettings, 'gradient' | 'pattern'> | null {
+  if (fill.type === 2) {
+    const { scale, repetition } = fill.patternTexture
+    return { pattern: { ...patternSettings(pattern ?? getPatternImage('fill'), scale, repetition), imageOverlay: true } }
+  }
+  const { type, angle, palette } = fill.type === 0
+    ? { type: 0 as const, angle: 0, palette: [{ offset: 0, color: fill.color }] }
+    : fill.gradient
+  if ((type !== 0 && type !== 1) || !Number.isFinite(angle) || !palette.length || palette.length > 16 ||
+      palette.some((stop, index) => !Number.isFinite(stop.offset) || stop.offset < 0 || stop.offset > 1 ||
+        (index > 0 && stop.offset <= palette[index - 1].offset))) return null
+  return { gradient: { kind: type, angle, imageOverlay: true,
+    stops: palette.map(({ offset, color }) => ({ offset, color: tintBytes(color) })) } }
+}
+
 export async function renderImageGlyphEffects(raw: CanvasSource, flags: number, style: StyleData, scale = 1, patterns?: { fill: ImageBitmap | null; stroke: ImageBitmap | null }): Promise<{ canvas: CanvasSource; padding: number; binary?: Uint8Array }> {
   const image = await scaleImageBicubic(raw, scale)
   if (flags === 0) return { canvas: image, padding: 0 }
@@ -124,65 +144,46 @@ export async function renderImageGlyphEffects(raw: CanvasSource, flags: number, 
       const data = context.createImageData(baked.width, baked.height)
       data.data.set(baked.pixels)
       context.putImageData(data, 0, 0)
-      return { canvas: result, padding: 0 }
+      return { canvas: result, padding: 0, binary: effected }
     }
   }
   const strokeWidth = flags & IMAGE_STROKE ? Math.max(0, style.stroke.width) : 0
   const shadow = flags & IMAGE_SHADOW ? style.shadow : null
   const padding = Math.ceil(Math.max(strokeWidth, shadow ? Math.fround(Math.fround(Math.max(0, shadow.blur)) * 3) + Math.max(Math.abs(shadow.offsetX), Math.abs(shadow.offsetY)) : 0))
-  const combinedFill = flags === (IMAGE_FILL | IMAGE_STROKE | IMAGE_SHADOW)
-  const outlineFill = flags === (IMAGE_FILL | IMAGE_STROKE)
-  const shadowFill = flags === (IMAGE_FILL | IMAGE_SHADOW)
-  const effectFill = combinedFill || outlineFill || shadowFill
-  const fillGradient = flags & IMAGE_FILL
-    ? style.fill.type === 0
-      ? { type: 0 as const, angle: 0, palette: [{ offset: 0, color: style.fill.color }] }
-      : style.fill.gradient
-    : null
-  if ((flags === IMAGE_FILL || effectFill) && fillGradient && (style.fill.type === 0 || style.fill.type === 1) &&
-      (fillGradient.type === 0 || fillGradient.type === 1) &&
-      Number.isFinite(fillGradient.angle) && fillGradient.palette.length >= 1 && fillGradient.palette.length <= 16 &&
-      fillGradient.palette.every((stop, index) => Number.isFinite(stop.offset) && stop.offset >= 0 && stop.offset <= 1 &&
-        (index === 0 || stop.offset > fillGradient.palette[index - 1].offset)) &&
-      (!(outlineFill || combinedFill) || (style.stroke.type === 0 && Number.isFinite(strokeWidth) && strokeWidth > 0 && strokeWidth <= 1024 &&
+  const hasStroke = Boolean(flags & IMAGE_STROKE)
+  if ((flags & IMAGE_FILL) && !(flags & ~(IMAGE_FILL | IMAGE_STROKE | IMAGE_SHADOW)) &&
+      (!hasStroke || (style.stroke.type === 0 && Number.isFinite(strokeWidth) && strokeWidth > 0 && strokeWidth <= 1024 &&
         image.width + Math.ceil(strokeWidth) * 2 <= 4096 && image.height + Math.ceil(strokeWidth) * 2 <= 4096)) &&
-      (!(shadowFill || combinedFill) || (shadow && Number.isFinite(shadow.blur) && shadow.blur >= 0 && shadow.blur <= 1024 &&
+      (!shadow || (Number.isFinite(shadow.blur) && shadow.blur >= 0 && shadow.blur <= 1024 &&
         Number.isInteger(shadow.offsetX) && Math.abs(shadow.offsetX) <= 2048 &&
         Number.isInteger(shadow.offsetY) && Math.abs(shadow.offsetY) <= 2048 &&
         image.width + Math.ceil(Math.fround(Math.fround(shadow.blur) * 3)) * 2 <= 4096 &&
         image.height + Math.ceil(Math.fround(Math.fround(shadow.blur) * 3)) * 2 <= 4096)) &&
       image.width > 0 && image.height > 0 && image.width + padding * 2 <= 4096 && image.height + padding * 2 <= 4096) {
-    let colors: Uint8Array[] | null = null
-    let outlineColor: number | null = null
-    let shadowColor: number | null = null
+    let fill: ReturnType<typeof imageFillSettings> = null
+    let outline: GlyphBuildSettings['outline']
+    let shadowEffect: GlyphBuildSettings['shadow']
     try {
-      const packed = fillGradient.palette.map(stop => packTint(stop.color))
-      colors = packed.map(color => new Uint8Array([color >>> 24, (color >>> 16) & 255, (color >>> 8) & 255, color & 255]))
-      if (outlineFill || combinedFill) outlineColor = packTint(style.stroke.color)
-      if ((shadowFill || combinedFill) && shadow) shadowColor = packTint(shadow.color)
-    } catch { /* Keep the canvas path for unsupported CSS colors. */ }
+      if (hasStroke) outline = { width: strokeWidth, color: tintBytes(style.stroke.color) }
+      if (shadow) shadowEffect = { blur: shadow.blur, offsetX: shadow.offsetX, offsetY: shadow.offsetY,
+        color: tintBytes(shadow.color), baseOnly: true }
+      fill = imageFillSettings(style.fill, patterns?.fill)
+    } catch { /* Unsupported colors still use the canvas renderer. */ }
     const source = image.getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null
-    if (colors && source && (!(outlineFill || combinedFill) || outlineColor !== null) &&
-        (!(shadowFill || combinedFill) || shadowColor !== null)) {
+    if (fill && source) {
       const pixels = new Uint8Array(source.getImageData(0, 0, image.width, image.height).data)
-      const gradient = { kind: fillGradient.type, angle: fillGradient.angle,
-        stops: colors.map((color, index) => ({ offset: fillGradient.palette[index].offset, color })) }
-      const colorBytes = (color: number): Uint8Array => new Uint8Array([color >>> 24, (color >>> 16) & 255, (color >>> 8) & 255, color & 255])
-      const outline = outlineColor !== null ? { width: strokeWidth, color: colorBytes(outlineColor) } : undefined
-      const shadowEffect = shadow && shadowColor !== null
-        ? { blur: shadow.blur, offsetX: shadow.offsetX, offsetY: shadow.offsetY, color: colorBytes(shadowColor) } : undefined
       const effected = await createGlyphFromSettings({
         glyphId: 0,
         basic: packGlyphPixels({ pixels, width: image.width, height: image.height }),
         outline,
-        shadow: shadowEffect ? { ...shadowEffect, baseOnly: true } : undefined,
-        gradient: { ...gradient, imageOverlay: true }
+        shadow: shadowEffect,
+        ...fill
       })
       const preview = await getBakedGlyphPreview(effected)
       const baked = unpackGlyphPixels(preview.pixels)
       const result = createImageCanvas(image.width + padding * 2, image.height + padding * 2)
       const context = result.getContext('2d')
-      if (!context) throw new Error('Could not create an image gradient preview canvas')
+      if (!context) throw new Error('Could not create an image fill preview canvas')
       const data = context.createImageData(baked.width, baked.height)
       data.data.set(baked.pixels)
       context.putImageData(data, padding + preview.xOffset, padding + preview.yOffset)
@@ -226,7 +227,7 @@ export async function renderImageGlyphEffects(raw: CanvasSource, flags: number, 
       })
       if (shadowEffect && (!Number.isInteger(shadowEffect.offsetX) || !Number.isInteger(shadowEffect.offsetY))) {
         const canvas = await drawGlyphPreviewLayers(effected, image.width + padding * 2, image.height + padding * 2, padding)
-        return { canvas, padding }
+        return { canvas, padding, binary: effected }
       }
       const preview = await getBakedGlyphPreview(effected)
       const baked = unpackGlyphPixels(preview.pixels)
@@ -236,7 +237,7 @@ export async function renderImageGlyphEffects(raw: CanvasSource, flags: number, 
       const data = resultContext.createImageData(baked.width, baked.height)
       data.data.set(baked.pixels)
       resultContext.putImageData(data, padding + preview.xOffset, padding + preview.yOffset)
-      return { canvas: result, padding }
+      return { canvas: result, padding, binary: effected }
     }
   }
   const canvas = createImageCanvas(image.width + padding * 2, image.height + padding * 2)

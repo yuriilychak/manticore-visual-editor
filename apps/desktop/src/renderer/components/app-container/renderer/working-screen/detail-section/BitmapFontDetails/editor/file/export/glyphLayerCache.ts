@@ -5,8 +5,9 @@ import {
   type ExportGlyphData,
   type ExportProjectData
 } from '@snowb/export-core';
+import { buildEditorFontBinary, isValidGlyphBinary, joinPreviewLevels } from '@snowb/export-core/compositor-wasm';
 
-import { getAtlasNames, type GlyphGroup } from '../../store/legend/glyphGroups';
+import { getAtlasNames, getAtlasPageByLetter, type GlyphGroup } from '../../store/legend/glyphGroups';
 import type { CanvasSource } from '../../store/legend/types';
 
 import { GlyphComposite } from './GlyphComposite';
@@ -29,6 +30,8 @@ interface StoredLevel {
 
 export interface StoredGlyphLayerCache {
   version: 1;
+  fontBinary?: Uint8Array;
+  imageBinaries?: Array<[string, Uint8Array]>;
   sizes: number[];
   levels: StoredLevel[];
   sprites: Array<{ id: number; width: number; height: number; pixels: Uint8Array }>;
@@ -52,26 +55,47 @@ export function packedAtlasKey(base: ExportProjectData, groups: GlyphGroup[], ba
   });
 }
 
-export function capturePackedAtlasCache(
+function fontDirectory(cache: StoredGlyphLayerCache, base: ExportProjectData, groups: GlyphGroup[], baked: boolean) {
+  const size = base.outputFont?.size ?? base.style.font.size;
+  return buildEditorFontBinary({
+    composit: !baked,
+    size,
+    sizeRange: base.outputFont?.sizeRange ?? [size, size],
+    levels: cache.levels,
+    groups,
+    letters: base.glyphList.map(({ letter }) => letter)
+  });
+}
+
+export async function capturePackedAtlasCache(
   cache: StoredGlyphLayerCache,
-  family: { atlases: CanvasSource[]; atlasNames: string[] },
+  family: {
+    atlases: CanvasSource[];
+    atlasNames: string[];
+    atlasPixels: Uint8Array[];
+    imagePreviews?: Map<string, Uint8Array>[];
+    imageBinaries?: Array<[string, Uint8Array]>;
+  },
   base: ExportProjectData,
   groups: GlyphGroup[],
   baked: boolean
-): void {
+): Promise<void> {
+  cache.imageBinaries = family.imageBinaries ?? [];
+  if (family.imagePreviews?.length === cache.levels.length) {
+    for (const letter of family.imagePreviews[0].keys()) {
+      const previews = family.imagePreviews.map((level) => level.get(letter));
+      if (previews.every((binary): binary is Uint8Array => binary !== undefined))
+        cache.imageBinaries.push([letter, await joinPreviewLevels(letter, previews)]);
+    }
+  }
+  cache.fontBinary = await fontDirectory(cache, base, groups, baked);
   cache.packed = {
     key: packedAtlasKey(base, groups, baked),
     names: [...family.atlasNames],
-    pages: family.atlases.map((atlas) => {
-      const canvas = new OffscreenCanvas(atlas.width, atlas.height);
-      const context = canvas.getContext('2d');
-      if (!context) throw new Error('Could not save the font atlas preview.');
-      context.drawImage(atlas, 0, 0);
-      return {
-        width: canvas.width,
-        height: canvas.height,
-        pixels: new Uint8Array(context.getImageData(0, 0, canvas.width, canvas.height).data)
-      };
+    pages: family.atlases.map(({ width, height }, index) => {
+      const pixels = family.atlasPixels[index];
+      if (pixels?.length !== width * height * 4) throw new Error('Invalid font atlas snapshot.');
+      return { width, height, pixels: pixels.slice() };
     })
   };
 }
@@ -169,6 +193,78 @@ export function isUsableGlyphLayerCache(
   );
 }
 
+// A generation-only editor has no live canvas coordinates. Compare the saved
+// project inputs and validate the packed coordinates against their own pages.
+export async function restoreGenerationFamily(
+  cache: StoredGlyphLayerCache | null,
+  base: ExportProjectData,
+  sizes: number[],
+  groups: GlyphGroup[],
+  baked: boolean
+) {
+  if (!isUsableGlyphLayerCache(cache, sizes, base) || !cache.packed)
+    throw new Error('Open and save the bitmap font to create a current atlas snapshot.');
+  const saved = JSON.parse(cache.packed.key);
+  if (
+    saved.baked !== baked ||
+    JSON.stringify(saved.groups) !== JSON.stringify(groups) ||
+    JSON.stringify(saved.outputFont) !== JSON.stringify(base.outputFont) ||
+    JSON.stringify(saved.globalAdjustMetric) !== JSON.stringify(base.globalAdjustMetric) ||
+    !Array.isArray(saved.glyphs) ||
+    saved.glyphs.length !== base.glyphList.length ||
+    base.glyphList.some((glyph, i) => saved.glyphs[i].letter !== glyph.letter || saved.glyphs[i].type !== glyph.type)
+  )
+    throw new Error('The saved bitmap font atlas does not match the project.');
+  const restored = await buildCachedFontFamily(
+    cache,
+    {
+      ...base,
+      layout: saved.layout,
+      glyphList: saved.glyphs,
+      style: { font: { ...base.style.font, ...saved.font } }
+    },
+    groups,
+    baked
+  );
+  const pages = getAtlasPageByLetter(groups);
+  for (const [index, level] of restored.levels.entries()) {
+    if (level.outputFont?.size !== sizes[index]) throw new Error('Invalid saved font size.');
+    for (const glyph of level.glyphList) {
+      const page = restored.atlases[pages.get(glyph.letter) ?? 0];
+      const quads = glyph.effects
+        ? [...glyph.effects.values()].flat()
+        : glyph.width && glyph.height
+          ? [
+              {
+                x: glyph.x + level.layout.padding,
+                y: glyph.y + level.layout.padding,
+                width: glyph.width,
+                height: glyph.height,
+                xOffset: 0,
+                yOffset: 0
+              }
+            ]
+          : [];
+      for (const { x, y, width, height, xOffset, yOffset } of quads) {
+        if (
+          !page ||
+          ![x, y, width, height].every(Number.isInteger) ||
+          !Number.isFinite(xOffset) ||
+          !Number.isFinite(yOffset) ||
+          width < 1 ||
+          height < 1 ||
+          x < 1 ||
+          y < 1 ||
+          x + width >= page.width ||
+          y + height >= page.height
+        )
+          throw new Error(`Invalid saved atlas placement for ${glyph.letter}.`);
+      }
+    }
+  }
+  return restored;
+}
+
 export async function buildCachedFontFamily(
   cache: StoredGlyphLayerCache,
   base: ExportProjectData,
@@ -177,6 +273,25 @@ export async function buildCachedFontFamily(
 ) {
   if (!baked && hasInvalidSavedCompositePlacements(cache))
     throw new Error('The saved bitmap font has unpositioned composite layers. Rebuild and save the atlas.');
+  if (cache.fontBinary !== undefined) {
+    const expected = await fontDirectory(cache, base, groups, baked);
+    const stored = cache.fontBinary;
+    if (
+      !(stored instanceof Uint8Array) ||
+      stored.length !== expected.length ||
+      expected.some((byte, i) => stored[i] !== byte)
+    )
+      throw new Error('The saved bitmap font directory does not match the project.');
+  }
+  const images = new Set(base.glyphList.filter((glyph) => glyph.type === 'image').map((glyph) => glyph.letter));
+  for (const [letter, binary] of cache.imageBinaries ?? []) {
+    if (
+      !images.delete(letter) ||
+      !(binary instanceof Uint8Array) ||
+      !(await isValidGlyphBinary(binary, letter, cache.levels.length))
+    )
+      throw new Error(`Invalid saved image glyph for ${letter}.`);
+  }
   const sprites = new Map(cache.sprites.map((sprite) => [sprite.id, sprite]));
   const tints = new Map(cache.tints.map(([effect, colors]) => [effect, new Map(colors)]));
   const composites = cache.levels.map((level) =>
@@ -210,12 +325,15 @@ export async function buildCachedFontFamily(
   if (
     packed?.key !== packedAtlasKey(base, groups, baked) ||
     packed.names.length !== packed.pages.length ||
+    packed.names.length !== getAtlasNames(groups).length ||
     !packed.names.every((name, index) => name === getAtlasNames(groups)[index]) ||
     !packed.pages.every(
       (page) =>
         Number.isInteger(page.width) &&
         Number.isInteger(page.height) &&
         page.width > 0 &&
+        page.width <= 4096 &&
+        page.height <= 4096 &&
         page.height > 0 &&
         page.pixels instanceof Uint8Array &&
         page.pixels.length === page.width * page.height * 4
@@ -231,7 +349,17 @@ export async function buildCachedFontFamily(
     context.putImageData(image, 0, 0);
     return canvas;
   });
-  return { atlas: atlases[0], atlases, atlasNames: packed.names, levels, composites, tints, marginsApplied: true };
+  return {
+    atlas: atlases[0],
+    atlases,
+    atlasPixels: packed.pages.map(({ pixels }) => pixels),
+    atlasNames: packed.names,
+    levels,
+    composites,
+    tints,
+    imageBinaries: cache.imageBinaries,
+    marginsApplied: true
+  };
 }
 
 let restoredCache: StoredGlyphLayerCache | null = null;

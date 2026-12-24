@@ -329,6 +329,67 @@ impl<'a> FontBinary<'a> {
     }
 }
 
+/// Convert UI-ordered size, charset, and glyph records to canonical MFNT bytes.
+pub fn from_request(bytes: &[u8]) -> Result<Vec<u8>, &'static str> {
+    if bytes.get(..4) != Some(b"FBR1") {
+        return Err("invalid font request");
+    }
+    let mut cursor = 4;
+    let mode = read_u16(bytes, &mut cursor)?;
+    let base_size = read_u16(bytes, &mut cursor)?;
+    let min_size = read_u16(bytes, &mut cursor)?;
+    let max_size = read_u16(bytes, &mut cursor)?;
+    let level_count = read_u16(bytes, &mut cursor)?;
+    let group_count = read_u16(bytes, &mut cursor)?;
+    if mode > 1 || level_count > 125 {
+        return Err("invalid font request settings");
+    }
+    let mut levels = Vec::new();
+    for _ in 0..level_count {
+        levels.push(FontLevel {
+            size: read_u16(bytes, &mut cursor)?,
+            line_height: f32::from_bits(read_u32(bytes, &mut cursor)?),
+        });
+    }
+    let mut groups = Vec::new();
+    for id in 0..group_count {
+        let flags = read_u16(bytes, &mut cursor)?;
+        if flags > 1 {
+            return Err("invalid group flags");
+        }
+        let length = read_u16(bytes, &mut cursor)? as usize;
+        let name = std::str::from_utf8(take(bytes, &mut cursor, length)?)
+            .map_err(|_| "invalid charset name")?;
+        groups.push(CharsetGroup {
+            id,
+            own_atlas: flags == 1,
+            name,
+        });
+    }
+    let mut glyphs = Vec::new();
+    while cursor < bytes.len() {
+        if glyphs.len() == 65535 {
+            return Err("too many font glyphs");
+        }
+        glyphs.push(GlyphReference {
+            glyph_id: read_u32(bytes, &mut cursor)?,
+            group_id: read_u16(bytes, &mut cursor)?,
+        });
+    }
+    glyphs.sort_unstable_by_key(|glyph| glyph.glyph_id);
+    FontBinary {
+        is_composit: mode == 1,
+        base_size,
+        min_size,
+        max_size,
+        levels,
+        groups,
+        glyphs,
+        shared_config: Vec::new(),
+    }
+    .encode()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

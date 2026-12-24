@@ -28,6 +28,12 @@ export function rasterizePatternImage(source: HTMLImageElement | ImageBitmap | n
   return raster;
 }
 
+export function patternSettings(pattern: HTMLImageElement | ImageBitmap | null, scale: number, repetition: string) {
+  const modes = { repeat: 0, 'repeat-x': 1, 'repeat-y': 2, 'no-repeat': 3 } as const;
+  if (!Object.hasOwn(modes, repetition)) throw new RangeError('Invalid pattern repetition');
+  return { scale, repetition: modes[repetition as keyof typeof modes], raster: rasterizePatternImage(pattern) };
+}
+
 /** Build a retained pattern glyph from a basic mask and decoded image. */
 export async function buildPatternLayerBinary(
   mask: CanvasSource,
@@ -38,8 +44,6 @@ export async function buildPatternLayerBinary(
   const source = mask.getContext('2d', { willReadFrequently: true }) as
     CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
   if (!source) throw new Error('Could not read pattern mask');
-  const modes = { repeat: 0, 'repeat-x': 1, 'repeat-y': 2, 'no-repeat': 3 } as const;
-  if (!Object.hasOwn(modes, repetition)) throw new RangeError('Invalid pattern repetition');
   return createCompositeGlyphFromSettings(
     0,
     [
@@ -49,7 +53,7 @@ export async function buildPatternLayerBinary(
           height: mask.height,
           pixels: new Uint8Array(source.getImageData(0, 0, mask.width, mask.height).data)
         }),
-        pattern: { scale, repetition: modes[repetition as keyof typeof modes], raster: rasterizePatternImage(pattern) }
+        pattern: patternSettings(pattern, scale, repetition)
       }
     ],
     'text'

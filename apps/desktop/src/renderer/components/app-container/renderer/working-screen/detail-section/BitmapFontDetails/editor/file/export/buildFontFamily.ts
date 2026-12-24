@@ -12,7 +12,7 @@ import {
   buildCachedFontFamily,
   hasInvalidSavedCompositePlacements,
   isUsableGlyphLayerCache,
-  setRestoredGlyphLayerCache,
+  packedAtlasKey,
   takeRestoredGlyphLayerCache
 } from './glyphLayerCache';
 import { type ImageMipSource, renderMipLevel } from './renderMipLevel';
@@ -23,21 +23,19 @@ export async function buildFontFamily(
   groups: GlyphGroup[] = projectStore$.glyphGroups.get(),
   reuse?: { atlases: CanvasSource[]; pages: ReadonlySet<number> },
   onProgress?: (stage: string, done: number, total: number) => void
-) {
+): Promise<Awaited<ReturnType<typeof buildCachedFontFamily>> | Awaited<ReturnType<typeof buildCompositAtlases>>> {
   const baseSize = projectData.outputFont?.size ?? projectData.style.font.size;
   const restored = takeRestoredGlyphLayerCache();
   const baked = !styleStore$.outputFont.composit.get();
-  if (restored && (baked || !hasInvalidSavedCompositePlacements(restored))) {
-    try {
-      if (!isUsableGlyphLayerCache(restored, sizes, projectData))
-        throw new Error('The saved bitmap font atlas does not match the project.');
-      onProgress?.('Restoring saved font atlas', 0, 1);
-      return await buildCachedFontFamily(restored, projectData, groups, baked);
-    } catch (error) {
-      setRestoredGlyphLayerCache(restored);
-      throw error;
-    }
+  if (
+    isUsableGlyphLayerCache(restored, sizes, projectData) &&
+    restored.packed?.key === packedAtlasKey(projectData, groups, baked) &&
+    (baked || !hasInvalidSavedCompositePlacements(restored))
+  ) {
+    onProgress?.('Restoring saved font atlas', 0, 1);
+    return buildCachedFontFamily(restored, projectData, groups, baked);
   }
+  // Older projects can rebuild missing or stale snapshots in the editor.
   const renderedLevels: ExportProjectData[] = [];
   const images = getGlyphList(projectStore$.current.text.get()).filter((glyph) => glyph.type === 'image');
   const style = styleStore$.style.get();

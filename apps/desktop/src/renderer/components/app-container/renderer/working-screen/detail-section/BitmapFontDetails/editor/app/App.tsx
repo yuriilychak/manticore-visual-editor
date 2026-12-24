@@ -13,12 +13,11 @@ import {
   setRestoredGlyphLayerCache,
   type StoredGlyphLayerCache
 } from 'src/file/export/glyphLayerCache';
-import { clearSharedFontFamily, getSharedFontFamily } from 'src/file/export/sharedFontFamily';
+import { clearSharedFontFamily, getSharedFontFamily, restoreFontSnapshot } from 'src/file/export/sharedFontFamily';
 import {
   addFont,
   cleanupListeners,
   getExportProjectData,
-  getPackCanvases,
   glyphStore$,
   initializeProject,
   initLegendState,
@@ -102,7 +101,13 @@ const App = forwardRef<BitmapFontAppHandle, AppProps>(function App(
     const groups = projectStore$.glyphGroups.get();
     const family = await getSharedFontFamily(exported, sizes, groups);
     project.extensions.glyphLayerCache = captureGlyphLayerCache(family, sizes);
-    capturePackedAtlasCache(project.extensions.glyphLayerCache, family, exported, groups, !styleStore$.outputFont.composit.get());
+    await capturePackedAtlasCache(
+      project.extensions.glyphLayerCache,
+      family,
+      exported,
+      groups,
+      !styleStore$.outputFont.composit.get()
+    );
     const images = project.glyphImages.flatMap((glyph) =>
       glyph.buffer && glyph.buffer.length > 0 ? [{ fileName: glyph.fileName || 'image', buffer: glyph.buffer }] : []
     );
@@ -136,7 +141,7 @@ const App = forwardRef<BitmapFontAppHandle, AppProps>(function App(
           if (decoded.style?.font) decoded.style.font.fonts = [];
           await deserializeProject(decoded);
           if (cancelled) return;
-          await initializeImageGlyphSources();
+          if (!strictFonts) await initializeImageGlyphSources();
         }
         if (cancelled) return;
         for (const [index, { id, name: fontName, buffer }] of fonts.entries()) {
@@ -159,29 +164,24 @@ const App = forwardRef<BitmapFontAppHandle, AppProps>(function App(
           }
         }
         if (cancelled) return;
-        setRestoredGlyphLayerCache(savedLayerCache);
-        const previousPackVersion = glyphStore$.packing.packCanvasesVersion.get();
-        if (strictFonts) onLoadingStage?.('Rendering glyphs and packing the source atlas');
-        await packStyle();
-        if (cancelled) return;
         if (strictFonts) {
-          onLoadingStage?.('Waiting for source atlas pages to finish packing');
-          const deadline = Date.now() + 120_000;
-          while (
-            glyphStore$.packing.packCanvasesVersion.get() <= previousPackVersion ||
-            glyphStore$.packing.isPacking.get() ||
-            glyphStore$.packing.isRenderingGlyphs.get()
-          ) {
-            if (cancelled) return;
-            if (uiStore$.ui.packFailed.get()) throw new Error('Bitmap font atlas packing failed.');
-            if (Date.now() > deadline) throw new Error('Timed out waiting for bitmap font atlas packing.');
-            await new Promise((resolve) => window.setTimeout(resolve, 50));
-          }
-          if (uiStore$.ui.packFailed.get() || getPackCanvases().length === 0)
-            throw new Error('Bitmap font atlas packing failed.');
+          onLoadingStage?.('Restoring saved bitmap font atlas pages');
+          const exported = getExportProjectData();
+          const { size, sizeRange, composit } = styleStore$.outputFont.get();
+          await restoreFontSnapshot(
+            savedLayerCache,
+            exported,
+            getMipSizes(size, sizeRange[0], sizeRange[1]),
+            projectStore$.glyphGroups.get(),
+            !composit
+          );
+        } else {
+          setRestoredGlyphLayerCache(savedLayerCache);
+          await packStyle();
+          if (cancelled) return;
+          setupAutoRunListeners();
         }
         if (cancelled) return;
-        setupAutoRunListeners();
         setInitializing(false);
         onReady?.();
       } catch (error) {
@@ -220,7 +220,7 @@ const App = forwardRef<BitmapFontAppHandle, AppProps>(function App(
             vertical: 'top'
           }}
         >
-          <Wrap isLoading={isLoading} loadingLabel={loadingLabel} renderEditor={!waitingForProject} />
+          <Wrap isLoading={isLoading} loadingLabel={loadingLabel} renderEditor={!waitingForProject && !strictFonts} />
         </SnackbarProvider>
       </ThemeProvider>
     </StyledEngineProvider>

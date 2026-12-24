@@ -5,7 +5,12 @@ import {
   type RuntimeGlyph,
   type RuntimeLayer
 } from '@snowb/export-core';
-import { calculateRuntimeGlyphMetrics, writeRuntimeFontWithRust } from '@snowb/export-core/compositor-wasm';
+import {
+  calculateRuntimeGlyphMetrics,
+  encodeAtlasPng,
+  writeRuntimeFontWithRust
+} from '@snowb/export-core/compositor-wasm';
+import { packGlyphPixels } from '@snowb/export-core/packed-glyph-pixels';
 import { getExportProjectData } from 'src/store/legend';
 import { getAtlasPageByLetter } from 'src/store/legend/glyphGroups';
 import { projectStore$ } from 'src/store/legend/projectStore';
@@ -13,7 +18,7 @@ import { styleStore$ } from 'src/store/legend/stores/styleStore';
 import { createTextureCompressor } from 'texture-compressor';
 
 import { extendRuntimeLayer } from './extendRuntimeLayer';
-import { getSharedFontFamily } from './sharedFontFamily';
+import { getFontSnapshot } from './sharedFontFamily';
 
 const RUNTIME_EFFECTS = {
   [CompositeGlyphEffect.Fill]: 'fill',
@@ -33,15 +38,11 @@ export async function generateRuntimeFont(
   onProgress: (stage: string, done: number, total: number) => void
 ): Promise<GeneratedRuntimeFile[]> {
   const project = getExportProjectData();
-  for (const glyph of project.glyphList) {
-    if (glyph.width > 0 && glyph.height > 0 && !project.packCanvases?.[glyph.page])
-      throw new Error(`Glyph ${glyph.letter} has no packed atlas page. Reopen the editor and check its preview.`);
-  }
   const { size, sizeRange, composit } = styleStore$.outputFont.get();
   const groups = projectStore$.glyphGroups.get();
   const sizes = getMipSizes(size, sizeRange[0], sizeRange[1]);
-  onProgress(`Building font atlases for ${sizes.length} font sizes`, 0, 4);
-  const { levels, atlases } = await getSharedFontFamily(project, sizes, groups);
+  onProgress(`Reading preview atlases for ${sizes.length} font sizes`, 0, 4);
+  const { levels, atlases, atlasPixels } = await getFontSnapshot(project, sizes, groups);
   const sideCount = atlases.length - 1;
   if (sideCount > 64) throw new Error('A runtime font supports at most 64 side atlases.');
   const pages = getAtlasPageByLetter(groups);
@@ -114,27 +115,23 @@ export async function generateRuntimeFont(
     ...font.sides.map(({ id, data }) => ({ name: `font-${id}.mbf`, data }))
   ];
   for (const [page, atlas] of atlases.entries()) {
-      const pageLabel = `Atlas ${page + 1}/${atlases.length} (${atlas.width} × ${atlas.height} px)`;
-      const pageProgress = (step: number) => 1 + ((page + step / 4) / atlases.length) * 2;
-      onProgress(`${pageLabel}: reading pixels`, pageProgress(0), 4);
-      const canvas = new OffscreenCanvas(Math.max(4, atlas.width), Math.max(4, atlas.height));
-      const context = canvas.getContext('2d');
-      if (!context) throw new Error('Could not read the generated font atlas.');
-      context.drawImage(atlas, 0, 0);
-      const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
-      const stem = page === 0 ? 'font' : `font-${page}`;
-      onProgress(`${pageLabel}: encoding PNG`, pageProgress(2), 4);
-      files.push({
-        name: `${stem}.png`,
-        data: new Uint8Array(await (await canvas.convertToBlob({ type: 'image/png' })).arrayBuffer())
-      });
-      const rgba = new Uint8Array(pixels.data);
-      for (const [formatIndex, format] of (['dxt5', 'etc2'] as const).entries()) {
-        onProgress(`${pageLabel}: compressing ${format.toUpperCase()}`, pageProgress(2 + formatIndex), 4);
-        const result = await compressor.compress(format, { pixels: rgba, width: canvas.width, height: canvas.height });
-        files.push({ name: `${stem}.${format}`, data: result.data });
-      }
-      onProgress(`${pageLabel}: complete`, 1 + ((page + 1) / atlases.length) * 2, 4);
+    const pageLabel = `Atlas ${page + 1}/${atlases.length} (${atlas.width} × ${atlas.height} px)`;
+    const pageProgress = (step: number) => 1 + ((page + step / 4) / atlases.length) * 2;
+    onProgress(`${pageLabel}: reading pixels`, pageProgress(0), 4);
+    const { width, height } = atlas;
+    const rgba = atlasPixels[page];
+    const stem = page === 0 ? 'font' : `font-${page}`;
+    onProgress(`${pageLabel}: encoding PNG`, pageProgress(2), 4);
+    files.push({
+      name: `${stem}.png`,
+      data: await encodeAtlasPng(packGlyphPixels({ pixels: rgba, width, height }))
+    });
+    for (const [formatIndex, format] of (['dxt5', 'etc2'] as const).entries()) {
+      onProgress(`${pageLabel}: compressing ${format.toUpperCase()}`, pageProgress(2 + formatIndex), 4);
+      const result = await compressor.compress(format, { pixels: rgba.slice(), width, height });
+      files.push({ name: `${stem}.${format}`, data: result.data });
+    }
+    onProgress(`${pageLabel}: complete`, 1 + ((page + 1) / atlases.length) * 2, 4);
   }
   return files;
 }

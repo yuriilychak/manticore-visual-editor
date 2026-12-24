@@ -19,7 +19,7 @@ test('packs and composes sources in one Rust call', async () => {
   const handler = (self as unknown as { onmessage: (event: MessageEvent) => void }).onmessage;
   handler({ data: { id: 7, sources: [source] } } as MessageEvent);
   await new Promise((resolve) => setTimeout(resolve, 0));
-  expect(packAndComposePixels).toHaveBeenCalledWith([source]);
+  expect(packAndComposePixels).toHaveBeenCalledWith([source], 2);
   expect(posted[0].message).toEqual({ id: 7, atlas, positions });
   expect(posted[0].transfer).toEqual([atlas.buffer]);
 });

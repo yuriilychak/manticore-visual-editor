@@ -1,6 +1,7 @@
 import { afterEach, expect, jest, test } from '@jest/globals';
 import { CompositeGlyphEffect, type ExportProjectData } from '@snowb/export-core';
 import {
+  getCompositeGlyphDrawLayers,
   getCompositeGlyphInnerShadowDescriptor,
   getCompositeGlyphLayer,
   getCompositeGlyphOutlineDescriptor,
@@ -21,6 +22,7 @@ jest.mock('src/store/legend/actions/packingActions', () => ({
   toGlyphRenderConfig: jest.fn(() => ({}))
 }));
 jest.mock('@snowb/export-core/compositor-wasm', () => ({
+  getCompositeGlyphDrawLayers: jest.fn(),
   getCompositeGlyphLayer: jest.fn(),
   getCompositeGlyphInnerShadowDescriptor: jest.fn(),
   getCompositeGlyphOutlineDescriptor: jest.fn(),
@@ -40,7 +42,7 @@ jest.mock('src/store/legend/imageGlyphEffects', () => ({
   scaleImageBicubic: jest.fn(async () => new FakeCanvas(1, 1, [80, 90, 100, 255])),
   scaleImageEffectStyle: jest.fn(() => ({ shadow: { blur: 1, offsetX: 0, offsetY: 0, color: '#ff0000' } }))
 }));
-jest.mock('src/store/legend/imageGlyphWorker', () => ({ renderImageGlyphEffectsAsync: jest.fn() }));
+jest.mock('src/store/legend/imageGlyphWorker', () => ({ renderImageGlyphEffectsAsync: jest.fn(async () => ({})) }));
 jest.mock('../packGlyphRectangles', () => ({ packGlyphRectangles: jest.fn() }));
 
 class FakeCanvas {
@@ -89,7 +91,10 @@ afterEach(() => {
   if (originalOffscreenCanvas) Object.defineProperty(globalThis, 'OffscreenCanvas', originalOffscreenCanvas);
   else Reflect.deleteProperty(globalThis, 'OffscreenCanvas');
   jest.clearAllMocks();
-  jest.mocked(renderImageGlyphEffectsAsync).mockReset();
+  jest
+    .mocked(renderImageGlyphEffectsAsync)
+    .mockReset()
+    .mockResolvedValue({ binary: undefined } as never);
 });
 
 test.each([0, 1])('image shadow atlas stores a white tint mask with blur %i', async (blur) => {
@@ -149,6 +154,27 @@ test.each([false, true])('image stroke atlas uses the outline descriptor (previe
     blend: 'source-over',
     pixels: packGlyphPixels({ width: 3, height: 3, pixels: outlinePixels })
   });
+  if (reuse) {
+    const basic = {
+      kind: 'basic' as const,
+      index: 0,
+      tint: 0,
+      intrinsicColor: true,
+      xOffset: 0,
+      yOffset: 0,
+      pixels: packGlyphPixels({ width: 1, height: 1, pixels: new Uint8Array([80, 90, 100, 255]) })
+    };
+    const effect = {
+      kind: 'outline' as const,
+      index: 0,
+      tint: 0x12345678,
+      intrinsicColor: false,
+      xOffset: -1,
+      yOffset: -1,
+      pixels: packGlyphPixels({ width: 3, height: 3, pixels: outlinePixels })
+    };
+    jest.mocked(getCompositeGlyphDrawLayers).mockResolvedValueOnce([effect, basic]);
+  }
   jest.mocked(packGlyphRectangles).mockImplementation(async (rectangles) => ({
     atlases: [new FakeCanvas(3, 3) as unknown as OffscreenCanvas],
     placed: rectangles.map((rectangle) => ({ ...rectangle, x: 0, y: 0 })),
@@ -164,7 +190,8 @@ test.each([false, true])('image stroke atlas uses the outline descriptor (previe
 
   if (reuse) {
     expect(createCompositeGlyphFromSettings).not.toHaveBeenCalled();
-    expect(getCompositeGlyphOutlineDescriptor).toHaveBeenCalledWith(new Uint8Array([46]), 0);
+    expect(getCompositeGlyphDrawLayers).toHaveBeenCalledWith(new Uint8Array([46]), 0);
+    expect(getCompositeGlyphOutlineDescriptor).not.toHaveBeenCalled();
   } else {
     expect(createCompositeGlyphFromSettings).toHaveBeenCalledWith(
       0,
@@ -228,6 +255,27 @@ test.each([false, true])('image inner shadow atlas uses the binary descriptor (p
     blend: 'source-over',
     pixels
   });
+  if (reuse) {
+    const basic = {
+      kind: 'basic' as const,
+      index: 0,
+      tint: 0,
+      intrinsicColor: true,
+      xOffset: 0,
+      yOffset: 0,
+      pixels: packGlyphPixels({ width: 1, height: 1, pixels: new Uint8Array([80, 90, 100, 255]) })
+    };
+    const effect = {
+      kind: 'innerShadow' as const,
+      index: 0,
+      tint: 0x12345678,
+      intrinsicColor: false,
+      xOffset: 0,
+      yOffset: 0,
+      pixels: pixels
+    };
+    jest.mocked(getCompositeGlyphDrawLayers).mockResolvedValueOnce([basic, effect]);
+  }
   jest.mocked(packGlyphRectangles).mockImplementation(async (rectangles) => ({
     atlases: [new FakeCanvas(1, 1) as unknown as OffscreenCanvas],
     placed: rectangles.map((rectangle) => ({ ...rectangle, x: 0, y: 0 })),
@@ -243,7 +291,8 @@ test.each([false, true])('image inner shadow atlas uses the binary descriptor (p
 
   if (reuse) {
     expect(createCompositeGlyphFromSettings).not.toHaveBeenCalled();
-    expect(getCompositeGlyphInnerShadowDescriptor).toHaveBeenCalledWith(new Uint8Array([46]), 0);
+    expect(getCompositeGlyphDrawLayers).toHaveBeenCalledWith(new Uint8Array([46]), 0);
+    expect(getCompositeGlyphInnerShadowDescriptor).not.toHaveBeenCalled();
   } else {
     expect(createCompositeGlyphFromSettings).toHaveBeenCalledWith(
       0,

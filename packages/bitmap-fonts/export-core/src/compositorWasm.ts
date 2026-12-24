@@ -53,6 +53,10 @@ interface CompositorExports extends WebAssembly.Exports {
     resultPointer: number,
     resultLength: number
   ) => number;
+  join_preview_levels_packed: CompositorExports['write_runtime_font_packed'];
+  build_editor_font_packed: CompositorExports['write_runtime_font_packed'];
+  encode_atlas_png_packed: CompositorExports['write_runtime_font_packed'];
+  layout_preview_packed: CompositorExports['write_runtime_font_packed'];
   bake_composite_glyphs_packed: CompositorExports['write_runtime_font_packed'];
   scale_image_raster_packed: (
     inputPointer: number,
@@ -74,7 +78,7 @@ interface CompositorExports extends WebAssembly.Exports {
     resultPointer: number,
     resultLength: number
   ) => number;
-  validate_glyph_binary_packed: (inputPointer: number, inputLength: number) => number;
+  validate_glyph_binary_packed: (inputPointer: number, inputLength: number, glyphId: number, levels: number) => number;
   extract_baked_glyph_packed: (
     inputPointer: number,
     inputLength: number,
@@ -103,6 +107,7 @@ interface CompositorExports extends WebAssembly.Exports {
   ) => number;
   extract_composite_gradient_layers_packed: CompositorExports['extract_baked_glyph_packed'];
   extract_composite_fill_layers_packed: CompositorExports['extract_baked_glyph_packed'];
+  extract_composite_draw_layers_packed: CompositorExports['extract_baked_glyph_packed'];
   extract_preview_draw_list_packed: (
     inputPointer: number,
     inputLength: number,
@@ -321,6 +326,70 @@ export async function calculateRuntimeGlyphMetrics(
   }
 }
 
+export async function layoutGlyphPreview(
+  level: ExportProjectData,
+  text: string,
+  scale: number,
+  lineHeight: number,
+  emptyHeight: number
+) {
+  const lines = text.split(/\r\n|\r|\n/);
+  const byLetter = new Map(level.glyphList.map((glyph) => [glyph.letter, glyph]));
+  const entries = lines.flatMap((line, row) =>
+    Array.from(line).flatMap((letter, index, letters) => {
+      const glyph = byLetter.get(letter);
+      return glyph ? [{ row, glyph, next: letters[index + 1] ?? '' }] : [];
+    })
+  );
+  if (entries.length > 1_000_000) throw new RangeError('Preview text is too long');
+  const glyphs = [...new Set(entries.map((entry) => entry.glyph))];
+  const metrics = await calculateRuntimeGlyphMetrics(glyphs.map((glyph) => ({ level, glyph })));
+  const byGlyph = new Map(glyphs.map((glyph, index) => [glyph, metrics[index]]));
+  const wasm = await getWasm();
+  const inputLength = 40 + 56 * entries.length;
+  const outputLength = 32 + 32 * entries.length;
+  const input = wasm.alloc(inputLength);
+  const output = wasm.alloc(outputLength);
+  try {
+    const view = new DataView(wasm.memory.buffer);
+    view.setUint32(input, 0x504c5931);
+    view.setUint32(input + 4, lines.length, true);
+    view.setFloat64(input + 8, scale, true);
+    view.setFloat64(input + 16, lineHeight, true);
+    view.setFloat64(input + 24, emptyHeight, true);
+    view.setUint32(input + 32, entries.length, true);
+    entries.forEach(({ row, glyph, next }, index) => {
+      const pos = input + 40 + index * 56;
+      view.setUint32(pos, row, true);
+      const { advance, xOffset, yOffset } = byGlyph.get(glyph)!;
+      [advance, xOffset, yOffset, glyph.width, glyph.height, glyph.kerning?.[next] ?? 0].forEach((n, i) =>
+        view.setFloat64(pos + 8 + i * 8, n, true)
+      );
+    });
+    if (wasm.layout_preview_packed(input, inputLength, output, outputLength) !== 0)
+      throw new RangeError('Invalid glyph preview layout');
+    const result = new DataView(wasm.memory.buffer, output, outputLength);
+    const rect = (pos: number) => ({
+      x: result.getFloat64(pos, true),
+      y: result.getFloat64(pos + 8, true),
+      width: result.getFloat64(pos + 16, true),
+      height: result.getFloat64(pos + 24, true)
+    });
+    const { x: xOffset, y: yOffset, width, height } = rect(0);
+    return {
+      lines: lines.length,
+      xOffset,
+      yOffset,
+      width,
+      height,
+      list: entries.map(({ glyph, next }, index) => ({ ...rect(32 + index * 32), letter: glyph.letter, next }))
+    };
+  } finally {
+    wasm.dealloc(output, outputLength);
+    wasm.dealloc(input, inputLength);
+  }
+}
+
 export interface RuntimeKerningPair {
   first: number;
   target: number;
@@ -431,6 +500,107 @@ export async function buildGlyphBinary(request: Uint8Array): Promise<Uint8Array>
   }
 }
 
+async function encodeEditorBuffer(
+  request: Uint8Array,
+  operation: 'join_preview_levels_packed' | 'build_editor_font_packed' | 'encode_atlas_png_packed'
+): Promise<Uint8Array> {
+  if (request.length < 8) throw new RangeError('Invalid editor buffer');
+  const wasm = await getWasm();
+  const inputPointer = wasm.alloc(request.length);
+  const resultPointer = wasm.alloc(8);
+  let outputPointer = 0;
+  let outputLength = 0;
+  try {
+    new Uint8Array(wasm.memory.buffer).set(request, inputPointer);
+    const status = wasm[operation](inputPointer, request.length, resultPointer, 8);
+    if (status !== 0)
+      throw new RangeError(
+        operation === 'encode_atlas_png_packed' ? 'Could not encode atlas PNG' : 'Invalid editor font metadata'
+      );
+    const result = new DataView(wasm.memory.buffer);
+    outputPointer = result.getUint32(resultPointer, true);
+    outputLength = result.getUint32(resultPointer + 4, true);
+    if (outputLength < 36 || outputPointer + outputLength > wasm.memory.buffer.byteLength)
+      throw new Error('Invalid editor buffer result');
+    return new Uint8Array(wasm.memory.buffer, outputPointer, outputLength).slice();
+  } finally {
+    if (outputPointer) wasm.dealloc(outputPointer, outputLength);
+    wasm.dealloc(resultPointer, 8);
+    wasm.dealloc(inputPointer, request.length);
+  }
+}
+
+export function encodeAtlasPng(request: Uint8Array) {
+  return encodeEditorBuffer(request, 'encode_atlas_png_packed');
+}
+
+export function joinPreviewLevels(letter: string, levels: readonly Uint8Array[]) {
+  if (Array.from(letter).length !== 1 || !levels.length || levels.length > 64)
+    throw new RangeError('Invalid glyph levels');
+  const bytes = new Uint8Array(levels.reduce((total, level) => total + 4 + level.length, 8));
+  const view = new DataView(bytes.buffer);
+  view.setUint32(0, 0x4a474c31);
+  view.setUint32(4, letter.codePointAt(0)!, true);
+  let cursor = 8;
+  for (const level of levels) {
+    view.setUint32(cursor, level.length, true);
+    bytes.set(level, cursor + 4);
+    cursor += 4 + level.length;
+  }
+  return encodeEditorBuffer(bytes, 'join_preview_levels_packed');
+}
+
+export function buildEditorFontBinary(settings: {
+  composit: boolean;
+  size: number;
+  sizeRange: readonly number[];
+  levels: readonly { size: number; lineHeight: number }[];
+  groups: readonly { name: string; text: string; useOwnAtlas: boolean }[];
+  letters: readonly string[];
+}) {
+  const encoder = new TextEncoder();
+  const names = settings.groups.map((group) => encoder.encode(group.name));
+  const groupIds = new Map<string, number>();
+  settings.groups.forEach(({ text }, index) => {
+    for (const letter of text) groupIds.set(letter, index);
+  });
+  const bytes = new Uint8Array(
+    16 + settings.levels.length * 6 + names.reduce((n, name) => n + 4 + name.length, 0) + settings.letters.length * 6
+  );
+  const view = new DataView(bytes.buffer);
+  let cursor = 4;
+  const word = (value: number) => {
+    if (!Number.isInteger(value) || value < 0 || value > 65535) throw new RangeError('Invalid editor font field');
+    view.setUint16(cursor, value, true);
+    cursor += 2;
+  };
+  bytes.set(encoder.encode('FBR1'));
+  word(Number(settings.composit));
+  word(settings.size);
+  word(settings.sizeRange[0]);
+  word(settings.sizeRange[1]);
+  word(settings.levels.length);
+  word(settings.groups.length);
+  for (const level of settings.levels) {
+    word(level.size);
+    view.setFloat32(cursor, level.lineHeight, true);
+    cursor += 4;
+  }
+  names.forEach((name, index) => {
+    word(Number(settings.groups[index].useOwnAtlas));
+    word(name.length);
+    bytes.set(name, cursor);
+    cursor += name.length;
+  });
+  for (const letter of settings.letters) {
+    if (Array.from(letter).length !== 1) throw new RangeError('Invalid editor glyph ID');
+    view.setUint32(cursor, letter.codePointAt(0)!, true);
+    cursor += 4;
+    word(groupIds.get(letter) ?? 0);
+  }
+  return encodeEditorBuffer(bytes, 'build_editor_font_packed');
+}
+
 /** Creates basic glyph binaries in one MCHG/WASM call and preserves the caller's order. */
 export async function createBasicGlyphBinaries(
   glyphs: Array<{ glyphId: number; raster: PackedGlyphPixels }>
@@ -478,12 +648,15 @@ export async function createBasicGlyphBinaries(
 }
 
 /** Checks the complete glyph binary in Rust without decoding its sections in JavaScript. */
-export async function isValidGlyphBinary(binary: Uint8Array): Promise<boolean> {
+export async function isValidGlyphBinary(binary: Uint8Array, letter?: string, levels = 0): Promise<boolean> {
+  if (letter !== undefined && Array.from(letter).length !== 1) return false;
   const wasm = await getWasm();
   const pointer = wasm.alloc(binary.length);
   try {
     new Uint8Array(wasm.memory.buffer).set(binary, pointer);
-    return wasm.validate_glyph_binary_packed(pointer, binary.length) === 0;
+    return (
+      wasm.validate_glyph_binary_packed(pointer, binary.length, letter?.codePointAt(0) ?? 0xffffffff, levels) === 0
+    );
   } finally {
     wasm.dealloc(pointer, binary.length);
   }
@@ -843,6 +1016,115 @@ export function getCompositeGlyphFillLayers(binary: Uint8Array, level: number): 
   return readCompositeGlyphFillLayers(binary, level, true);
 }
 
+export interface CompositeGlyphDrawLayer {
+  kind: 'outlineShadow' | 'shadow' | 'outline' | 'basic' | 'gradient' | 'imageOverlay' | 'pattern' | 'innerShadow';
+  index: number;
+  tint: number;
+  xOffset: number;
+  yOffset: number;
+  intrinsicColor: boolean;
+  pixels: PackedGlyphPixels;
+}
+
+/** Reads all retained layers in Rust bake order from one opaque glyph level. */
+export async function getCompositeGlyphDrawLayers(
+  binary: Uint8Array,
+  level: number
+): Promise<CompositeGlyphDrawLayer[]> {
+  if (!Number.isInteger(level) || level < 0 || level > 0xffff) throw new RangeError('Invalid glyph level');
+  const wasm = await getWasm();
+  const inputPointer = wasm.alloc(binary.length);
+  const resultPointer = wasm.alloc(8);
+  let outputPointer = 0;
+  let outputLength = 0;
+  try {
+    new Uint8Array(wasm.memory.buffer).set(binary, inputPointer);
+    if (wasm.extract_composite_draw_layers_packed(inputPointer, binary.length, level, resultPointer, 8) !== 0)
+      throw new RangeError('Glyph has no composite draw layers');
+    const result = new DataView(wasm.memory.buffer);
+    outputPointer = result.getUint32(resultPointer, true);
+    outputLength = result.getUint32(resultPointer + 4, true);
+    if (outputLength < 4 || outputPointer + outputLength > wasm.memory.buffer.byteLength)
+      throw new Error('Invalid composite draw layer result');
+    const output = new Uint8Array(wasm.memory.buffer, outputPointer, outputLength).slice();
+    const view = new DataView(output.buffer);
+    const count = view.getUint16(0, true);
+    if (count < 1 || count > 21 || view.getUint16(2, true) !== 0) throw new Error('Invalid composite draw layer count');
+    const kinds = new Map<number, CompositeGlyphDrawLayer['kind']>([
+      [9, 'outlineShadow'],
+      [4, 'shadow'],
+      [2, 'outline'],
+      [1, 'basic'],
+      [5, 'gradient'],
+      [7, 'imageOverlay'],
+      [12, 'pattern'],
+      [13, 'innerShadow']
+    ]);
+    const ranks = new Map<number, number>([
+      [9, 0],
+      [4, 1],
+      [2, 2],
+      [1, 3],
+      [5, 4],
+      [7, 4],
+      [12, 4],
+      [13, 5]
+    ]);
+    const layers: CompositeGlyphDrawLayer[] = [];
+    let offset = 4;
+    let lastRank = -1;
+    let basicCount = 0;
+    const fillIndices = new Set<number>();
+    const seenKinds = new Set<number>();
+    let fillKind = 0;
+    for (let position = 0; position < count; position++) {
+      if (offset + 24 > output.length) throw new Error('Truncated composite draw layer');
+      const index = view.getUint16(offset, true);
+      const sectionKind = view.getUint16(offset + 2, true);
+      const kind = kinds.get(sectionKind);
+      const rank = ranks.get(sectionKind);
+      const tint = view.getUint32(offset + 4, false);
+      const xOffset = view.getFloat32(offset + 8, true);
+      const yOffset = view.getFloat32(offset + 12, true);
+      const mode = view.getUint32(offset + 16, true);
+      const length = view.getUint32(offset + 20, true);
+      offset += 24;
+      if (
+        !kind ||
+        rank === undefined ||
+        rank < lastRank ||
+        !Number.isFinite(xOffset) ||
+        !Number.isFinite(yOffset) ||
+        mode !== (sectionKind === 1 || sectionKind === 7 || sectionKind === 12 ? 1 : 0) ||
+        (sectionKind !== 5 && index !== 0) ||
+        (sectionKind === 5 && fillIndices.has(index)) ||
+        (sectionKind !== 5 && seenKinds.has(sectionKind)) ||
+        (rank === 4 && fillKind !== 0 && fillKind !== sectionKind) ||
+        (sectionKind === 1 && (basicCount > 0 || tint !== 0 || xOffset !== 0 || yOffset !== 0)) ||
+        (mode === 1 && tint !== 0) ||
+        length < 4 ||
+        offset + length > output.length
+      )
+        throw new Error('Invalid composite draw layer record');
+      lastRank = rank;
+      if (sectionKind === 1) basicCount++;
+      if (sectionKind === 5) fillIndices.add(index);
+      else seenKinds.add(sectionKind);
+      if (rank === 4) fillKind = sectionKind;
+      const pixels = output.subarray(offset, offset + length);
+      unpackGlyphPixels(pixels);
+      layers.push({ kind, index, tint, xOffset, yOffset, intrinsicColor: mode === 1, pixels });
+      offset += length;
+    }
+    if (basicCount !== 1 || offset !== output.length) throw new Error('Invalid composite draw layer list');
+    return layers;
+  } finally {
+    if (outputPointer) wasm.dealloc(outputPointer, outputLength);
+    wasm.dealloc(resultPointer, 8);
+    wasm.dealloc(inputPointer, binary.length);
+  }
+}
+
 export interface GlyphPreviewDrawCommand {
   kind: 'basic' | 'outline' | 'shadow';
   x: number;
@@ -1034,7 +1316,7 @@ export async function setGlyphInnerShadow(
 export async function setGlyphPatternFill(
   binary: Uint8Array,
   glyphId: number,
-  pattern: { scale: number; repetition: number; raster: Uint8Array } | null
+  pattern: { scale: number; repetition: number; raster: Uint8Array; imageOverlay?: boolean } | null
 ): Promise<Uint8Array> {
   if (
     !Number.isInteger(glyphId) ||
@@ -1063,7 +1345,7 @@ export async function setGlyphPatternFill(
   if (pattern) {
     view.setUint32(28, 1, true);
     view.setFloat32(32, pattern.scale, true);
-    view.setUint32(36, pattern.repetition, true);
+    view.setUint32(36, pattern.repetition | (pattern.imageOverlay ? 0x100 : 0), true);
     batch.set(pattern.raster, 40);
   }
   const changed = await applyGlyphChanges([binary], batch);

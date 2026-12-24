@@ -8,6 +8,7 @@ mod gradient;
 mod image_scale;
 mod outline;
 mod pattern;
+mod preview_layout;
 mod runtime_binary;
 mod runtime_kerning;
 mod runtime_metrics;
@@ -15,9 +16,10 @@ mod shadow;
 mod vector_outline;
 
 use glyph_binary::{
-    create_basic_glyph, extract_baked_preview, extract_composite_effect_descriptor,
-    extract_composite_fill_layers, extract_composite_gradient_layer,
-    extract_composite_gradient_layers, extract_composite_layer, GlyphBinary, BAKED_RASTER,
+    create_basic_glyph, extract_baked_preview, extract_composite_draw_layers,
+    extract_composite_effect_descriptor, extract_composite_fill_layers,
+    extract_composite_gradient_layer, extract_composite_gradient_layers, extract_composite_layer,
+    GlyphBinary, BAKED_RASTER,
 };
 use gradient::gradient_rgba;
 use outline::outline_rgba;
@@ -407,6 +409,118 @@ pub unsafe extern "C" fn combine_runtime_kerning_packed(
     }
 }
 
+fn encode_atlas_png(input: &[u8]) -> Result<Vec<u8>, &'static str> {
+    glyph_binary::validate_raster(input)?;
+    let width = u16::from_le_bytes([input[0], input[1]]);
+    let height = u16::from_le_bytes([input[2], input[3]]);
+    if width == 0 {
+        return Err("empty atlas");
+    }
+    let mut bytes = Vec::new();
+    let mut encoder = png::Encoder::new(&mut bytes, width.into(), height.into());
+    encoder.set_color(png::ColorType::Rgba);
+    encoder.set_depth(png::BitDepth::Eight);
+    let mut writer = encoder.write_header().map_err(|_| "invalid PNG header")?;
+    writer
+        .write_image_data(&input[4..])
+        .map_err(|_| "invalid PNG pixels")?;
+    writer.finish().map_err(|_| "invalid PNG output")?;
+    Ok(bytes)
+}
+
+#[test]
+fn png_preserves_transparent_margin_rgb() {
+    let source = [2, 0, 1, 0, 91, 52, 27, 0, 72, 42, 12, 61];
+    let bytes = encode_atlas_png(&source).unwrap();
+    let mut reader = png::Decoder::new(bytes.as_slice()).read_info().unwrap();
+    let mut pixels = [0; 8];
+    reader.next_frame(&mut pixels).unwrap();
+    assert_eq!(pixels, source[4..]);
+    assert!(encode_atlas_png(&source[..11]).is_err());
+    assert!(encode_atlas_png(&[0; 4]).is_err());
+}
+
+/// Joins single-level previews into an editable glyph.
+/// # Safety
+/// Input and result pointers address their declared lengths and do not overlap.
+#[no_mangle]
+pub unsafe extern "C" fn join_preview_levels_packed(
+    input_pointer: *const u8,
+    input_length: usize,
+    result_pointer: *mut u8,
+    result_length: usize,
+) -> i32 {
+    if input_pointer.is_null() || result_pointer.is_null() || result_length < 8 {
+        return 2;
+    }
+    let input = std::slice::from_raw_parts(input_pointer, input_length);
+    let Ok(mut output) = glyph_binary::join_preview_levels(input).map(Vec::into_boxed_slice) else {
+        return 2;
+    };
+    let Ok(pointer) = u32::try_from(output.as_mut_ptr() as usize) else {
+        return 2;
+    };
+    let result = std::slice::from_raw_parts_mut(result_pointer, result_length);
+    result[..4].copy_from_slice(&pointer.to_le_bytes());
+    result[4..8].copy_from_slice(&(output.len() as u32).to_le_bytes());
+    std::mem::forget(output);
+    0
+}
+
+/// Encodes FBR1 metadata as a canonical MFNT directory.
+/// # Safety
+/// Input and result pointers address their declared lengths and do not overlap.
+#[no_mangle]
+pub unsafe extern "C" fn build_editor_font_packed(
+    input_pointer: *const u8,
+    input_length: usize,
+    result_pointer: *mut u8,
+    result_length: usize,
+) -> i32 {
+    if input_pointer.is_null() || result_pointer.is_null() || result_length < 8 {
+        return 2;
+    }
+    let input = std::slice::from_raw_parts(input_pointer, input_length);
+    let Ok(mut output) = font_binary::from_request(input).map(Vec::into_boxed_slice) else {
+        return 2;
+    };
+    let Ok(pointer) = u32::try_from(output.as_mut_ptr() as usize) else {
+        return 2;
+    };
+    let result = std::slice::from_raw_parts_mut(result_pointer, result_length);
+    result[..4].copy_from_slice(&pointer.to_le_bytes());
+    result[4..8].copy_from_slice(&(output.len() as u32).to_le_bytes());
+    std::mem::forget(output);
+    0
+}
+
+/// Encodes packed straight-alpha RGBA without losing transparent color margins.
+/// # Safety
+/// Input and result pointers address their declared lengths and do not overlap.
+#[no_mangle]
+pub unsafe extern "C" fn encode_atlas_png_packed(
+    input_pointer: *const u8,
+    input_length: usize,
+    result_pointer: *mut u8,
+    result_length: usize,
+) -> i32 {
+    if input_pointer.is_null() || result_pointer.is_null() || result_length < 8 {
+        return 2;
+    }
+    let input = std::slice::from_raw_parts(input_pointer, input_length);
+    let Ok(mut output) = encode_atlas_png(input).map(Vec::into_boxed_slice) else {
+        return 2;
+    };
+    let Ok(pointer) = u32::try_from(output.as_mut_ptr() as usize) else {
+        return 2;
+    };
+    let result = std::slice::from_raw_parts_mut(result_pointer, result_length);
+    result[..4].copy_from_slice(&pointer.to_le_bytes());
+    result[4..8].copy_from_slice(&(output.len() as u32).to_le_bytes());
+    std::mem::forget(output);
+    0
+}
+
 /// Encodes complete main and side runtime MBF1 files from transient glyph records.
 /// The owned result begins with a u32 main length and u32 lengths for each side,
 /// followed by the files in the same order. Returns 0 or 2.
@@ -434,6 +548,29 @@ pub unsafe extern "C" fn write_runtime_font_packed(
     result[4..8].copy_from_slice(&(output.len() as u32).to_le_bytes());
     std::mem::forget(output);
     0
+}
+
+/// Writes PLY1 preview bounds and float glyph placements.
+/// Returns 0 on success or 2 for malformed input or output length.
+/// # Safety
+/// Input and output pointers address their declared lengths and do not overlap.
+#[no_mangle]
+pub unsafe extern "C" fn layout_preview_packed(
+    input_pointer: *const u8,
+    input_length: usize,
+    output_pointer: *mut u8,
+    output_length: usize,
+) -> i32 {
+    if input_pointer.is_null() || output_pointer.is_null() {
+        return 2;
+    }
+    let input = std::slice::from_raw_parts(input_pointer, input_length);
+    let output = std::slice::from_raw_parts_mut(output_pointer, output_length);
+    if preview_layout::layout(input, output).is_err() {
+        2
+    } else {
+        0
+    }
 }
 
 /// Bakes ordered glyph layers into caller-owned straight-alpha RGBA buffers.
@@ -525,16 +662,41 @@ pub unsafe extern "C" fn build_glyph_binary_packed(
 pub unsafe extern "C" fn validate_glyph_binary_packed(
     input_pointer: *const u8,
     input_length: usize,
+    glyph_id: u32,
+    levels: u32,
 ) -> i32 {
     if input_pointer.is_null() {
         return 2;
     }
     let input = std::slice::from_raw_parts(input_pointer, input_length);
-    if GlyphBinary::decode(input).is_ok() {
-        0
-    } else {
-        2
+    let Ok(glyph) = GlyphBinary::decode(input) else {
+        return 2;
+    };
+    if glyph_id != u32::MAX && glyph_id != glyph.glyph_id {
+        return 2;
     }
+    if levels != 0 {
+        if levels > 64
+            || glyph
+                .sections
+                .iter()
+                .any(|section| u32::from(section.level) >= levels)
+        {
+            return 2;
+        }
+        for kind in [glyph_binary::BASIC_RASTER, BAKED_RASTER] {
+            if glyph
+                .sections
+                .iter()
+                .filter(|section| section.kind == kind)
+                .count()
+                != levels as usize
+            {
+                return 2;
+            }
+        }
+    }
+    0
 }
 
 /// Extracts a baked preview payload: signed x/y offsets (i16 LE), then packed RGBA pixels.
@@ -766,6 +928,36 @@ pub unsafe extern "C" fn extract_composite_fill_layers_packed(
     }
     let input = std::slice::from_raw_parts(input_pointer, input_length);
     let Ok(output) = extract_composite_fill_layers(input, level) else {
+        return 2;
+    };
+    let mut output = output.into_boxed_slice();
+    let Ok(pointer) = u32::try_from(output.as_mut_ptr() as usize) else {
+        return 2;
+    };
+    let result = std::slice::from_raw_parts_mut(result_pointer, result_length);
+    result[..4].copy_from_slice(&pointer.to_le_bytes());
+    result[4..8].copy_from_slice(&(output.len() as u32).to_le_bytes());
+    std::mem::forget(output);
+    0
+}
+
+/// Extracts all retained composite layers in Rust bake order as tagged 24-byte records.
+/// Result header: output pointer and length (u32 LE). Returns 0 or 2.
+/// # Safety
+/// Input and result pointers address their declared lengths and do not overlap.
+#[no_mangle]
+pub unsafe extern "C" fn extract_composite_draw_layers_packed(
+    input_pointer: *const u8,
+    input_length: usize,
+    level: u16,
+    result_pointer: *mut u8,
+    result_length: usize,
+) -> i32 {
+    if input_pointer.is_null() || result_pointer.is_null() || result_length < 8 {
+        return 2;
+    }
+    let input = std::slice::from_raw_parts(input_pointer, input_length);
+    let Ok(output) = extract_composite_draw_layers(input, level) else {
         return 2;
     };
     let mut output = output.into_boxed_slice();

@@ -3,7 +3,7 @@ import { blurGlyphPixels, getBakedGlyphPreview, getGlyphPreviewDrawList } from '
 import { createGlyphFromSettings } from '@snowb/export-core/glyph-build-request';
 import { packGlyphPixels } from '@snowb/export-core/packed-glyph-pixels';
 
-import { renderPatternMask } from '../../../utils/patternRaster';
+import { patternSettings, renderPatternMask } from '../../../utils/patternRaster';
 
 import {
   IMAGE_FILL,
@@ -21,30 +21,56 @@ jest.mock('@snowb/export-core/compositor-wasm', () => ({
   outlineGlyphPixels: jest.fn()
 }));
 jest.mock('@snowb/export-core/glyph-build-request', () => ({ createGlyphFromSettings: jest.fn() }));
-jest.mock('../../../utils/patternRaster', () => ({ renderPatternMask: jest.fn() }));
+jest.mock('../../../utils/patternRaster', () => ({ patternSettings: jest.fn(), renderPatternMask: jest.fn() }));
 
-test('image pattern fill sends the basic raster and selected pattern to Rust', async () => {
-  const drawImage = jest.fn();
-  const save = jest.fn();
-  const restore = jest.fn();
-  class FakeCanvas {
-    readonly width = 1;
-    readonly height = 1;
-    getContext() {
-      return { drawImage, save, restore };
+test.each([IMAGE_FILL, IMAGE_FILL | IMAGE_STROKE | IMAGE_SHADOW])(
+  'image pattern overlay retains the colored basic raster and pattern source for flags %i',
+  async (flags) => {
+    const putImageData = jest.fn();
+    const basic = new Uint8ClampedArray([0, 0, 255, 128]);
+    class FakeCanvas {
+      readonly width = 1;
+      readonly height = 1;
+      getContext() {
+        return {
+          getImageData: () => ({ data: basic }),
+          createImageData: () => ({ data: new Uint8ClampedArray(4) }),
+          putImageData
+        };
+      }
     }
+    Object.defineProperty(globalThis, 'OffscreenCanvas', { configurable: true, value: FakeCanvas });
+    const pattern = {} as ImageBitmap;
+    const tile = packGlyphPixels({ width: 1, height: 1, pixels: new Uint8Array([255, 0, 0, 128]) });
+    const binary = new Uint8Array([2]);
+    jest.mocked(patternSettings).mockReturnValue({ scale: 1.5, repetition: 1, raster: tile });
+    jest.mocked(createGlyphFromSettings).mockResolvedValue(binary);
+    jest.mocked(getBakedGlyphPreview).mockResolvedValue({ xOffset: 0, yOffset: 0, pixels: tile });
+    const style = {
+      fill: { type: 2, patternTexture: { scale: 1.5, repetition: 'repeat-x' } },
+      stroke: { type: 0, width: 1, color: '#ff0000' },
+      shadow: { blur: 0, offsetX: 1, offsetY: 0, color: '#000' }
+    } as StyleData;
+    const result = await renderImageGlyphEffects(new FakeCanvas() as unknown as OffscreenCanvas, flags, style, 1, {
+      fill: pattern,
+      stroke: null
+    });
+    expect(patternSettings).toHaveBeenCalledWith(pattern, 1.5, 'repeat-x');
+    expect(createGlyphFromSettings).toHaveBeenCalledWith({
+      glyphId: 0,
+      basic: packGlyphPixels({ width: 1, height: 1, pixels: new Uint8Array(basic) }),
+      pattern: { scale: 1.5, repetition: 1, raster: tile, imageOverlay: true },
+      outline: flags & IMAGE_STROKE ? { width: 1, color: new Uint8Array([255, 0, 0, 255]) } : undefined,
+      shadow:
+        flags & IMAGE_SHADOW
+          ? { blur: 0, offsetX: 1, offsetY: 0, baseOnly: true, color: new Uint8Array([0, 0, 0, 255]) }
+          : undefined
+    });
+    expect(result.binary).toBe(binary);
+    expect(renderPatternMask).not.toHaveBeenCalled();
+    expect(putImageData).toHaveBeenCalledTimes(1);
   }
-  Object.defineProperty(globalThis, 'OffscreenCanvas', { configurable: true, value: FakeCanvas });
-  const pattern = {} as ImageBitmap;
-  jest.mocked(renderPatternMask).mockResolvedValue(new FakeCanvas() as unknown as OffscreenCanvas);
-  const style = { fill: { type: 2, patternTexture: { scale: 1.5, repetition: 'repeat-x' } } } as StyleData;
-  await renderImageGlyphEffects(new FakeCanvas() as unknown as OffscreenCanvas, IMAGE_FILL, style, 1, {
-    fill: pattern,
-    stroke: null
-  });
-  expect(renderPatternMask).toHaveBeenCalledWith(expect.any(FakeCanvas), pattern, 1.5, 'repeat-x');
-  expect(drawImage).toHaveBeenCalledTimes(2);
-});
+);
 
 test('image inner shadow stores settings in a binary and displays its baked preview', async () => {
   const putImageData = jest.fn();

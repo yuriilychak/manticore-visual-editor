@@ -1,10 +1,12 @@
-import { expect, test } from '@jest/globals';
+import { expect, jest, test } from '@jest/globals';
 import { createCanvas } from '@napi-rs/canvas';
 import { CompositeGlyphEffect, CompositeGlyphLayer } from '@snowb/export-core';
 
 import { GlyphComposite } from '../GlyphComposite';
 
 import { legacyGlyphBake } from './legacyGlyphBake';
+
+jest.mock('@snowb/export-core/compositor-wasm', () => ({}));
 
 test('stores layer coordinates in Uint16 words and preserves signed fractional offsets', () => {
   const layer = new CompositeGlyphLayer({

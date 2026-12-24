@@ -3,6 +3,7 @@ import { type ExportProjectData, getRuntimeGlyphMetrics, writeRuntimeFont } from
 import {
   calculateRuntimeGlyphMetrics,
   combineRuntimeKerning,
+  encodeAtlasPng,
   writeRuntimeFontWithRust
 } from '@snowb/export-core/compositor-wasm';
 import { getExportProjectData } from 'src/store/legend';
@@ -18,6 +19,7 @@ import { clearSharedFontFamily, getSharedFontFamily } from '../sharedFontFamily'
 jest.mock('src/store/legend', () => ({ getExportProjectData: jest.fn() }));
 jest.mock('@snowb/export-core/compositor-wasm', () => ({
   calculateRuntimeGlyphMetrics: jest.fn(),
+  encodeAtlasPng: jest.fn(),
   combineRuntimeKerning: jest.fn(),
   writeRuntimeFontWithRust: jest.fn()
 }));
@@ -100,11 +102,12 @@ test('exports main and side binaries and three textures per page across two size
     .mockImplementation(async (records) => records.map(({ level, glyph }) => getRuntimeGlyphMetrics(level, glyph)));
   jest.mocked(combineRuntimeKerning).mockResolvedValue(new Map());
   jest.mocked(writeRuntimeFontWithRust).mockImplementation(async (font) => writeRuntimeFont(font));
-  const compress = jest.fn(async () => ({ data: new Uint8Array([1, 2, 3]) }));
+  const compress = jest.fn<(format: string, source: { pixels: Uint8Array }) => Promise<{ data: Uint8Array }>>(async () => ({ data: new Uint8Array([1, 2, 3]) }));
   jest
     .mocked(createTextureCompressor)
     .mockResolvedValue({ compress } as unknown as Awaited<ReturnType<typeof createTextureCompressor>>);
-  const applyColorMargins = jest.fn(async () => {});
+  jest.mocked(encodeAtlasPng).mockResolvedValue(new Uint8Array([137, 80, 78, 71]));
+  const applyColorMargins = jest.fn(async (pixels: Uint8ClampedArray) => { pixels.set([91, 52, 27, 0]); });
   const terminate = jest.fn();
   jest
     .mocked(createTextureAtlasClusterizer)
@@ -112,12 +115,16 @@ test('exports main and side binaries and three textures per page across two size
       ReturnType<typeof createTextureAtlasClusterizer>
     >);
 
+  await expect(generateRuntimeFont(jest.fn())).rejects.toThrow('current bitmap font preview');
+  expect(buildFontFamily).not.toHaveBeenCalled();
   const preview = await getSharedFontFamily(levels[1], [4, 8], groups as ReturnType<typeof projectStore$.glyphGroups.get>);
   const files = await generateRuntimeFont(jest.fn());
 
   expect(preview.atlases).toHaveLength(2);
   expect(buildFontFamily).toHaveBeenCalledTimes(1);
-  expect(Canvas.drawnSources.slice(-2)).toEqual(preview.atlases);
+  expect(Canvas.drawnSources).toHaveLength(2);
+  expect(jest.mocked(encodeAtlasPng).mock.calls[0][0].slice(4, 8)).toEqual(new Uint8Array([91, 52, 27, 0]));
+  expect(compress).toHaveBeenCalledWith('dxt5', expect.objectContaining({ pixels: preview.atlasPixels[0] }));
   expect(writeRuntimeFontWithRust).toHaveBeenCalledTimes(1);
   expect(jest.mocked(buildFontFamily).mock.calls[0][1]).toEqual([4, 8]);
   expect(files.map((file) => file.name)).toEqual([

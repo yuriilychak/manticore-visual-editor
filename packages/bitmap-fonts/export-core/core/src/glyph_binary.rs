@@ -17,6 +17,7 @@ pub const FILLED_OUTLINE: u16 = 8;
 pub const OUTLINE_SHADOW_LAYER: u16 = 9;
 pub const INNER_SHADOW: u16 = 10;
 pub const PATTERN_FILL: u16 = 11;
+pub const PATTERN_IMAGE_OVERLAY: u32 = 1 << 8;
 pub const PATTERN_LAYER: u16 = 12;
 pub const INNER_SHADOW_LAYER: u16 = 13;
 
@@ -303,7 +304,11 @@ pub(crate) fn validate_pattern(payload: &[u8]) -> Result<(), &'static str> {
         return Err("truncated pattern fill");
     }
     let scale = f32::from_le_bytes(payload[..4].try_into().unwrap());
-    if !scale.is_finite() || scale <= 0.0 || scale > 4096.0 || read_u32(payload, 4)? > 3 {
+    if !scale.is_finite()
+        || scale <= 0.0
+        || scale > 4096.0
+        || read_u32(payload, 4)? & !PATTERN_IMAGE_OVERLAY > 3
+    {
         return Err("invalid pattern settings");
     }
     validate_raster(&payload[8..])?;
@@ -418,6 +423,40 @@ impl<'a> GlyphBinary<'a> {
     }
 }
 
+/// Assign the real scalar ID to cached single-level image previews and join their sections.
+pub fn join_preview_levels(request: &[u8]) -> Result<Vec<u8>, &'static str> {
+    if request.get(..4) != Some(b"JGL1") {
+        return Err("invalid preview join header");
+    }
+    let glyph_id = read_u32(request, 4)?;
+    let mut cursor = 8usize;
+    let mut level = 0u16;
+    let mut sections = Vec::new();
+    while cursor < request.len() {
+        if level >= 64 {
+            return Err("too many preview levels");
+        }
+        let length = read_u32(request, cursor)? as usize;
+        cursor += 4;
+        let end = cursor
+            .checked_add(length)
+            .ok_or("preview length overflow")?;
+        let glyph = GlyphBinary::decode(request.get(cursor..end).ok_or("truncated preview")?)?;
+        if glyph.glyph_id != 0 && glyph.glyph_id != glyph_id {
+            return Err("mismatched preview ID");
+        }
+        for section in glyph.sections {
+            if section.level != 0 {
+                return Err("expected a single preview level");
+            }
+            sections.push(Section { level, ..section });
+        }
+        cursor = end;
+        level += 1;
+    }
+    GlyphBinary { glyph_id, sections }.encode()
+}
+
 pub fn create_basic_glyph(glyph_id: u32, raster: &[u8]) -> Result<Vec<u8>, &'static str> {
     validate_raster(raster)?;
     let mut baked = vec![0u8; 4];
@@ -493,6 +532,7 @@ pub fn extract_composite_effect_descriptor(
 ) -> Result<Vec<u8>, &'static str> {
     if kind != OUTLINE_LAYER
         && kind != SHADOW_LAYER
+        && kind != OUTLINE_SHADOW_LAYER
         && kind != IMAGE_GRADIENT_OVERLAY
         && kind != PATTERN_LAYER
         && kind != INNER_SHADOW_LAYER
@@ -516,7 +556,7 @@ pub fn extract_composite_effect_descriptor(
             }
         }
         (x, y, &section[4..8], mask)
-    } else if kind == SHADOW_LAYER {
+    } else if kind == SHADOW_LAYER || kind == OUTLINE_SHADOW_LAYER {
         let offset_x = f32::from_le_bytes(section[4..8].try_into().unwrap());
         let offset_y = f32::from_le_bytes(section[8..12].try_into().unwrap());
         let mask_x = i16::from_le_bytes(section[16..18].try_into().unwrap()) as f32;
@@ -705,6 +745,82 @@ pub fn extract_composite_fill_layers(binary: &[u8], level: u16) -> Result<Vec<u8
     Ok(output)
 }
 
+/// Returns the retained layers in bake draw order using the tagged 24-byte record layout.
+/// Index is zero for non-fill effects; fill records retain their gradient stop indices.
+pub fn extract_composite_draw_layers(binary: &[u8], level: u16) -> Result<Vec<u8>, &'static str> {
+    let glyph = GlyphBinary::decode(binary)?;
+    let has = |kind| {
+        glyph
+            .sections
+            .iter()
+            .any(|section| section.level == level && section.kind == kind)
+    };
+    if !has(BASIC_RASTER) {
+        return Err("glyph has no basic raster at requested level");
+    }
+    let mut records = Vec::new();
+    for kind in [OUTLINE_SHADOW_LAYER, SHADOW_LAYER, OUTLINE_LAYER] {
+        if has(kind) {
+            let descriptor = extract_composite_effect_descriptor(binary, level, kind)?;
+            append_composite_draw_record(&mut records, kind, 0, &descriptor)?;
+        }
+    }
+    let basic = glyph
+        .sections
+        .iter()
+        .find(|section| section.level == level && section.kind == BASIC_RASTER)
+        .unwrap();
+    let mut basic_descriptor = vec![0u8; 16];
+    basic_descriptor[12..16].copy_from_slice(&1u32.to_le_bytes());
+    basic_descriptor.extend_from_slice(basic.payload);
+    append_composite_draw_record(&mut records, BASIC_RASTER, 0, &basic_descriptor)?;
+    if has(GRADIENT_FILL) || has(PATTERN_LAYER) {
+        let fill = extract_composite_fill_layers(binary, level)?;
+        records.extend_from_slice(&fill[4..]);
+    }
+    if has(INNER_SHADOW_LAYER) {
+        let descriptor = extract_composite_effect_descriptor(binary, level, INNER_SHADOW_LAYER)?;
+        append_composite_draw_record(&mut records, INNER_SHADOW_LAYER, 0, &descriptor)?;
+    }
+    let mut count = 0u16;
+    let mut cursor = 0usize;
+    while cursor < records.len() {
+        let length = read_u32(&records, cursor + 20)? as usize;
+        cursor = cursor
+            .checked_add(24)
+            .and_then(|value| value.checked_add(length))
+            .ok_or("composite draw list is too large")?;
+        count = count
+            .checked_add(1)
+            .ok_or("too many composite draw layers")?;
+    }
+    let mut output = Vec::with_capacity(4 + records.len());
+    output.extend_from_slice(&count.to_le_bytes());
+    output.extend_from_slice(&0u16.to_le_bytes());
+    output.extend_from_slice(&records);
+    Ok(output)
+}
+
+fn append_composite_draw_record(
+    output: &mut Vec<u8>,
+    kind: u16,
+    index: u16,
+    descriptor: &[u8],
+) -> Result<(), &'static str> {
+    let pixels = descriptor
+        .get(16..)
+        .ok_or("truncated composite effect descriptor")?;
+    let length = u32::try_from(pixels.len()).map_err(|_| "composite layer is too large")?;
+    output.extend_from_slice(&index.to_le_bytes());
+    output.extend_from_slice(&kind.to_le_bytes());
+    output.extend_from_slice(&descriptor[8..12]);
+    output.extend_from_slice(&descriptor[0..8]);
+    output.extend_from_slice(&descriptor[12..16]);
+    output.extend_from_slice(&length.to_le_bytes());
+    output.extend_from_slice(pixels);
+    Ok(())
+}
+
 /// Rebuilds the base-level outline and baked preview from the stored basic raster.
 pub fn set_outline_glyph(
     binary: &[u8],
@@ -721,6 +837,68 @@ mod tests {
         set_gradient_glyph, set_image_gradient_glyph, set_inner_shadow_glyph,
         set_pattern_fill_glyph, set_shadow_glyph, GradientSettings, GradientStop, ShadowSettings,
     };
+
+    #[test]
+    fn composite_draw_layers_keep_effect_order_and_pixels() {
+        let basic = create_basic_glyph('A' as u32, &[1, 0, 1, 0, 70, 80, 90, 128]).unwrap();
+        let outlined = set_outline_glyph(&basic, 1.0, [10, 20, 30, 255]).unwrap();
+        let shadowed = set_shadow_glyph(
+            &outlined,
+            Some(ShadowSettings {
+                blur: 0.0,
+                offset_x: 1.25,
+                offset_y: -0.5,
+                color: [12, 34, 56, 78],
+                base_only: false,
+            }),
+        )
+        .unwrap();
+        let filled = set_gradient_glyph(
+            &shadowed,
+            Some(GradientSettings {
+                kind: 0,
+                angle: 0.0,
+                stops: vec![GradientStop {
+                    offset: 0.0,
+                    color: [40, 50, 60, 70],
+                }],
+                image_overlay: false,
+            }),
+        )
+        .unwrap();
+        let complete =
+            set_inner_shadow_glyph(&filled, Some((0.0, 0.0, 0.0, [80, 90, 100, 110]))).unwrap();
+        let draw = extract_composite_draw_layers(&complete, 0).unwrap();
+        assert_eq!(read_u16(&draw, 0).unwrap(), 5);
+        let mut cursor = 4;
+        for kind in [
+            SHADOW_LAYER,
+            OUTLINE_LAYER,
+            BASIC_RASTER,
+            GRADIENT_FILL,
+            INNER_SHADOW_LAYER,
+        ] {
+            assert_eq!(read_u16(&draw, cursor + 2).unwrap(), kind);
+            let length = read_u32(&draw, cursor + 20).unwrap() as usize;
+            assert!(length >= 4);
+            if kind == SHADOW_LAYER {
+                assert_eq!(
+                    f32::from_le_bytes(draw[cursor + 8..cursor + 12].try_into().unwrap()),
+                    0.25
+                );
+            }
+            if kind == BASIC_RASTER {
+                assert_eq!(
+                    &draw[cursor + 24..cursor + 24 + length],
+                    &[1, 0, 1, 0, 70, 80, 90, 128]
+                );
+                assert_eq!(read_u32(&draw, cursor + 16).unwrap(), 1);
+            }
+            cursor += 24 + length;
+        }
+        assert_eq!(cursor, draw.len());
+        assert!(extract_composite_draw_layers(&complete, 1).is_err());
+    }
 
     #[test]
     fn image_gradient_overlay_descriptor_is_colored_and_untinted() {

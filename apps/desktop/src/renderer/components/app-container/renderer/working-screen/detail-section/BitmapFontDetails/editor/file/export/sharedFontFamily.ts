@@ -7,8 +7,10 @@ import type { CanvasSource } from 'src/store/legend/types';
 import { createTextureAtlasClusterizer, type TextureAtlasSprite } from 'texture-atlas-clusterizer';
 
 import { buildFontFamily } from './buildFontFamily';
+import { restoreGenerationFamily, type StoredGlyphLayerCache } from './glyphLayerCache';
 
-type FontFamily = Awaited<ReturnType<typeof buildFontFamily>>;
+type Build = Awaited<ReturnType<typeof buildFontFamily>>;
+type FontFamily = Build & { atlasPixels: Uint8Array[] };
 type Reuse = { atlases: CanvasSource[]; pages: ReadonlySet<number> };
 
 interface Snapshot {
@@ -19,12 +21,12 @@ interface Snapshot {
 
 let snapshot: Snapshot | null = null;
 
-async function finishAtlasPages(family: FontFamily, groups: GlyphGroup[]): Promise<FontFamily> {
+async function finishAtlasPages(family: Build, groups: GlyphGroup[]): Promise<FontFamily> {
   if ('marginsApplied' in family && family.marginsApplied) return family;
   const pageByLetter = getAtlasPageByLetter(groups);
   const clusterizer = await createTextureAtlasClusterizer();
   try {
-    const atlases = await Promise.all(
+    const pages = await Promise.all(
       family.atlases.map(async (atlas, page) => {
         const canvas = new OffscreenCanvas(Math.max(4, atlas.width), Math.max(4, atlas.height));
         const context = canvas.getContext('2d');
@@ -57,10 +59,11 @@ async function finishAtlasPages(family: FontFamily, groups: GlyphGroup[]): Promi
           await clusterizer.applyColorMargins(pixels.data, canvas.width, [...sprites.values()]);
           context.putImageData(pixels, 0, 0);
         }
-        return canvas;
+        return { canvas, pixels: new Uint8Array(pixels.data.buffer, pixels.data.byteOffset, pixels.data.length) };
       })
     );
-    return { ...family, atlas: atlases[0], atlases };
+    const atlases = pages.map(({ canvas }) => canvas);
+    return { ...family, atlas: atlases[0], atlases, atlasPixels: pages.map(({ pixels }) => pixels) };
   } finally {
     clusterizer.terminate();
   }
@@ -70,16 +73,10 @@ function matchesSources(a: CanvasSource[], b: CanvasSource[]): boolean {
   return a.length === b.length && a.every((source, index) => source === b[index]);
 }
 
-/** Share the in-flight or completed atlas build between preview, Save, and Generate. */
-export function getSharedFontFamily(
-  project: ExportProjectData,
-  sizes: number[],
-  groups: GlyphGroup[],
-  reuse?: Reuse
-): Promise<FontFamily> {
+function snapshotKey(project: ExportProjectData, sizes: number[], groups: GlyphGroup[]) {
   const output = styleStore$.outputFont.get();
   const style = styleStore$.style.get();
-  const key = JSON.stringify({
+  return JSON.stringify({
     projectId: projectStore$.current.id.get(),
     name: project.name,
     sizes,
@@ -94,6 +91,48 @@ export function getSharedFontFamily(
     fontAlphabetic: project.style.font.alphabetic,
     style: { ...style, font: { ...style.font, fonts: style.font.fonts.map(({ sourceIndex }) => sourceIndex) } }
   });
+}
+
+export async function restoreFontSnapshot(
+  cache: StoredGlyphLayerCache | null,
+  project: ExportProjectData,
+  sizes: number[],
+  groups: GlyphGroup[],
+  baked: boolean
+): Promise<void> {
+  const result = restoreGenerationFamily(cache, project, sizes, groups, baked);
+  const next = { key: snapshotKey(project, sizes, groups), sources: [...(project.packCanvases ?? [])], result };
+  snapshot = next;
+  try {
+    await result;
+  } catch (error) {
+    if (snapshot === next) snapshot = null;
+    throw error;
+  }
+}
+
+/** Generate consumes only the matching preview, including a build already in flight. */
+export async function getFontSnapshot(project: ExportProjectData, sizes: number[], groups: GlyphGroup[]) {
+  const current = snapshot;
+  if (
+    !current ||
+    current.key !== snapshotKey(project, sizes, groups) ||
+    !matchesSources(current.sources, project.packCanvases ?? [])
+  )
+    throw new Error('Wait for the current bitmap font preview before generating.');
+  const family = await current.result;
+  if (snapshot !== current) throw new Error('The bitmap font preview changed during generation.');
+  return family;
+}
+
+/** Share the in-flight or completed atlas build between preview, Save, and Generate. */
+export function getSharedFontFamily(
+  project: ExportProjectData,
+  sizes: number[],
+  groups: GlyphGroup[],
+  reuse?: Reuse
+): Promise<FontFamily> {
+  const key = snapshotKey(project, sizes, groups);
   const sources = project.packCanvases ?? [];
   if (snapshot?.key === key && matchesSources(snapshot.sources, sources)) return snapshot.result;
 

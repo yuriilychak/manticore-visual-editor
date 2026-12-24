@@ -15,3 +15,7 @@ Each `Uint8Array` or `ArrayBuffer` in the project data becomes a JSON object of 
 The optional `extensions.glyphLayerCache` stores rendered effect layers for every generated size. Sprite pixel buffers are stored once and referenced by sprite ID from each glyph. Older projects without this cache render glyphs normally when opened.
 
 The codec is in [codec.ts](codec.ts). Change the version byte when changing this layout.
+
+The optional `glyphLayerCache.fontBinary` contains MFNT metadata for sizes, charset groups and glyph references. The optional `imageBinaries` array pairs a letter with its multi-level MGLY when every size supplied a retained preview. These values use the existing binary section references. The editor validates the directory and image identities on restore.
+
+Packed pages contain straight RGBA bytes after color margin expansion. Save and Generate use the bytes directly because reading pixels back through a canvas can discard transparent RGB. Generation requires matching packed pages. Open and save older projects in the editor to build missing pages.

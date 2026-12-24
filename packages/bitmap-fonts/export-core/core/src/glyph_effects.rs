@@ -3,7 +3,8 @@
 use crate::glyph_binary::{
     create_basic_glyph, validate_raster, GlyphBinary, Section, BAKED_RASTER, BASIC_RASTER,
     FILLED_OUTLINE, GRADIENT_FILL, IMAGE_GRADIENT_OVERLAY, INNER_SHADOW, INNER_SHADOW_LAYER,
-    OUTLINE_LAYER, OUTLINE_SHADOW_LAYER, PATTERN_FILL, PATTERN_LAYER, SHADOW_LAYER, SHADOW_SCOPE,
+    OUTLINE_LAYER, OUTLINE_SHADOW_LAYER, PATTERN_FILL, PATTERN_IMAGE_OVERLAY, PATTERN_LAYER,
+    SHADOW_LAYER, SHADOW_SCOPE,
 };
 use crate::gradient::gradient_rgba;
 use crate::outline::outline_rgba;
@@ -806,10 +807,15 @@ fn rebuild_level(
         .payload;
     let width = read_u16(source, 0);
     let height = read_u16(source, 2);
-    let patterned = glyph
+    let pattern = glyph
         .sections
         .iter()
-        .find(|section| section.level == level && section.kind == PATTERN_FILL)
+        .find(|section| section.level == level && section.kind == PATTERN_FILL);
+    let pattern_flags = pattern.map_or(0, |section| {
+        u32::from_le_bytes(section.payload[4..8].try_into().unwrap())
+    });
+    let pattern_overlay = pattern_flags & PATTERN_IMAGE_OVERLAY != 0;
+    let patterned = pattern
         .map(|section| {
             let pattern_width = read_u16(section.payload, 8);
             let pattern_height = read_u16(section.payload, 10);
@@ -821,7 +827,7 @@ fn rebuild_level(
                 pattern_width,
                 pattern_height,
                 read_f32(section.payload, 0),
-                u32::from_le_bytes(section.payload[4..8].try_into().unwrap()),
+                pattern_flags & !PATTERN_IMAGE_OVERLAY,
             )
             .ok_or("could not sample glyph pattern")
         })
@@ -830,7 +836,7 @@ fn rebuild_level(
     if let Some(pixels) = &patterned {
         patterned_raster = packed(width, height, pixels);
     }
-    let display_source = if patterned.is_some() {
+    let display_source = if patterned.is_some() && !pattern_overlay {
         patterned_raster.as_slice()
     } else {
         source
@@ -965,6 +971,17 @@ fn rebuild_level(
         }
         pixels
     };
+    if pattern_overlay {
+        draw_basic(
+            &mut baked_pixels,
+            baked_width,
+            min_x,
+            min_y,
+            &patterned_raster,
+            width,
+            height,
+        );
+    }
     if let Some(settings) = glyph
         .sections
         .iter()
@@ -1428,6 +1445,24 @@ pub fn build_glyph_level(
 mod tests {
     use super::*;
     use crate::glyph_binary::{create_basic_glyph, extract_composite_layer};
+
+    #[test]
+    fn pattern_overlay_preserves_image_and_rebuilds_after_replacement() {
+        let basic = create_basic_glyph(65, &[1, 0, 1, 0, 0, 0, 255, 255]).unwrap();
+        let mut pattern = Vec::from(1f32.to_le_bytes());
+        pattern.extend_from_slice(&(PATTERN_IMAGE_OVERLAY | 3).to_le_bytes());
+        pattern.extend_from_slice(&[1, 0, 1, 0, 255, 0, 0, 128]);
+        let filled = set_pattern_fill_glyph(&basic, Some(&pattern)).unwrap();
+        assert_eq!(&extract_preview(&filled)[8..], &[128, 0, 127, 255]);
+        assert_eq!(
+            &extract_composite_layer(&filled, 0, PATTERN_LAYER).unwrap()[4..],
+            &[255, 0, 0, 128]
+        );
+        let changed = replace_basic_raster(&filled, &[1, 0, 1, 0, 0, 255, 0, 255]).unwrap();
+        assert_eq!(&extract_preview(&changed)[8..], &[128, 127, 0, 255]);
+        pattern[4] |= 4;
+        assert!(set_pattern_fill_glyph(&basic, Some(&pattern)).is_err());
+    }
 
     #[test]
     fn pattern_fill_is_retained_rebaked_and_cleared() {

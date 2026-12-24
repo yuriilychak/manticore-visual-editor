@@ -3,6 +3,7 @@ import { createCanvas } from '@napi-rs/canvas';
 import { CompositeGlyphEffect, type ExportGlyphData, type ExportProjectData } from '@snowb/export-core';
 import {
   encodeTextOutlineAutoRequest,
+  getCompositeGlyphDrawLayers,
   getCompositeGlyphFillLayers,
   getCompositeGlyphGradientLayer,
   getCompositeGlyphGradientLayers,
@@ -64,6 +65,7 @@ jest.mock('@snowb/export-core/compositor-wasm', () => {
     getCompositeGlyphShadowDescriptor: jest.fn(),
     getCompositeGlyphGradientLayer: jest.fn(),
     getCompositeGlyphGradientLayers: jest.fn(),
+    getCompositeGlyphDrawLayers: jest.fn(),
     getCompositeGlyphFillLayers: jest.fn(),
     createBasicGlyphBinaries: jest.fn(async (items: Array<{ glyphId: number; raster: Uint8Array }>) => items),
     packBakedGlyphs: jest.fn(async (items: Array<{ glyphId: number; raster: Uint8Array }>) => {
@@ -101,7 +103,7 @@ jest.mock('src/store/legend/imageGlyphEffects', () => ({
   scaleImageBicubic: jest.fn(),
   scaleImageEffectStyle: jest.fn()
 }));
-jest.mock('src/store/legend/imageGlyphWorker', () => ({ renderImageGlyphEffectsAsync: jest.fn() }));
+jest.mock('src/store/legend/imageGlyphWorker', () => ({ renderImageGlyphEffectsAsync: jest.fn(async () => ({})) }));
 jest.mock('src/store/legend/projectStore', () => ({ projectStore$: { current: { text: { get: () => '' } } } }));
 jest.mock('src/store/legend/stores/styleStore', () => ({ styleStore$: { style: { get: () => ({}) } } }));
 jest.mock('src/store/legend/stores/styleSetterFactory', () => ({ getPatternImage: jest.fn() }));
@@ -174,6 +176,7 @@ jest.mock('../BitmapFontDetails/editor/utils/canvasComposition', () => ({
 }));
 
 beforeEach(() => {
+  jest.mocked(renderImageGlyphEffectsAsync).mockReset().mockResolvedValue({ binary: undefined } as never);
   jest.mocked(getCompositeGlyphGradientLayers).mockReset();
   jest.mocked(getCompositeGlyphFillLayers).mockReset();
   jest.mocked(getCompositeGlyphFillLayers).mockImplementation(async (binary, level) =>
@@ -510,10 +513,11 @@ test('a transparent image tint uses normal layer composition', async () => {
   jest
     .mocked(renderImageGlyphEffectsAsync)
     .mockResolvedValue({ canvas: source as never, padding: 0, binary: previewBinary });
+  jest.mocked(getCompositeGlyphDrawLayers).mockResolvedValueOnce([
+    { ...gradientDescriptor(0, 0, packGlyphPixels({ width: 1, height: 1, pixels: new Uint8Array([0, 0, 255, 255]) }), 0, 0, true), kind: 'basic' },
+    { ...gradientDescriptor(0, 0, packGlyphPixels({ width: 1, height: 1, pixels: new Uint8Array([255, 0, 0, 128]) }), 0, 0, true), kind: 'imageOverlay' }
+  ]);
   jest.mocked(getCompositeGlyphGradientLayers)
-    .mockResolvedValueOnce([
-      gradientDescriptor(0, 0, packGlyphPixels({ width: 1, height: 1, pixels: new Uint8Array([255, 0, 0, 128]) }), 0, 0, true)
-    ])
     .mockResolvedValue([
       gradientDescriptor(
         0,
@@ -534,7 +538,7 @@ test('a transparent image tint uses normal layer composition', async () => {
   expect(layers.every((layer) => !('blend' in layer))).toBe(true);
   expect(renderImageGlyphEffectsAsync).toHaveBeenCalledWith(source as never, 1, expect.anything(), 1);
   expect(createCompositeGlyphFromSettings).not.toHaveBeenCalled();
-  expect(getCompositeGlyphGradientLayers).toHaveBeenCalledWith(previewBinary, 0);
+  expect(getCompositeGlyphDrawLayers).toHaveBeenCalledWith(previewBinary, 0);
   expect(result.tints.get(CompositeGlyphEffect.Fill)?.get(layers[1].sprite)).toBeUndefined();
   const [red, , blue, alpha] = legacyGlyphBake(result.composites[0][0]);
   expect(red).toBeGreaterThan(120);
@@ -582,8 +586,11 @@ test('an image gradient reuses the preview binary as one colored overlay', async
   const binary = new Uint8Array([79]);
   jest.mocked(renderImageGlyphEffectsAsync).mockResolvedValue({ canvas: source as never, padding: 0, binary });
   const mask = packGlyphPixels({ width: 1, height: 1, pixels: new Uint8Array([255, 255, 255, 255]) });
+  jest.mocked(getCompositeGlyphDrawLayers).mockResolvedValueOnce([
+    { ...gradientDescriptor(0, 0, packGlyphPixels({ width: 1, height: 1, pixels: new Uint8Array([255, 255, 255, 255]) }), 0, 0, true), kind: 'basic' },
+    { ...gradientDescriptor(0, 0, mask, 0, 0, true), kind: 'imageOverlay' }
+  ]);
   jest.mocked(getCompositeGlyphGradientLayers)
-    .mockResolvedValueOnce([gradientDescriptor(0, 0, mask, 0, 0, true)])
     .mockResolvedValue([
       gradientDescriptor(0, 0xff0000ff, mask),
       gradientDescriptor(1, 0x0000ffff, mask)
@@ -599,7 +606,7 @@ test('an image gradient reuses the preview binary as one colored overlay', async
 
   const result = await buildCompositAtlases([level], [createGlyphGroup('Latin', '★')], 72);
 
-  expect(getCompositeGlyphGradientLayers).toHaveBeenCalledWith(binary, 0);
+  expect(getCompositeGlyphDrawLayers).toHaveBeenCalledWith(binary, 0);
   expect(createCompositeGlyphFromSettings).not.toHaveBeenCalled();
   const layers = glyphLayers(result.levels[0].glyphList[0]);
   expect(layers.map((layer) => layer.effect)).toEqual([
@@ -608,8 +615,9 @@ test('an image gradient reuses the preview binary as one colored overlay', async
   ]);
   expect(result.tints.get(CompositeGlyphEffect.Fill)?.get(layers[1].sprite)).toBeUndefined();
 
+  jest.mocked(renderImageGlyphEffectsAsync).mockResolvedValueOnce({ canvas: source as never, padding: 0 });
   const fallback = await buildCompositAtlases([level], [createGlyphGroup('Latin', '★')], 72);
-  expect(getCompositeGlyphGradientLayers).toHaveBeenCalledTimes(2);
+  expect(getCompositeGlyphGradientLayers).toHaveBeenCalledTimes(1);
   expect(glyphLayers(fallback.levels[0].glyphList[0]).map((layer) => layer.effect)).toEqual([
     CompositeGlyphEffect.Image,
     CompositeGlyphEffect.Fill,

@@ -17,7 +17,7 @@ export interface GlyphBuildSettings {
   shadow?: Shadow & { baseOnly?: boolean };
   gradient?: Gradient;
   innerShadow?: Shadow;
-  pattern?: { scale: number; repetition: 0 | 1 | 2 | 3; raster: PackedGlyphPixels };
+  pattern?: { scale: number; repetition: 0 | 1 | 2 | 3; raster: PackedGlyphPixels; imageOverlay?: boolean };
 }
 
 function validColor(color: Color): boolean {
@@ -110,7 +110,7 @@ export function encodeGlyphBuildRequest(settings: GlyphBuildSettings): Uint8Arra
     const payload = new Uint8Array(8 + pattern.raster.length);
     const view = new DataView(payload.buffer);
     view.setFloat32(0, pattern.scale, true);
-    view.setUint32(4, pattern.repetition, true);
+    view.setUint32(4, pattern.repetition | (pattern.imageOverlay ? 0x100 : 0), true);
     payload.set(pattern.raster, 8);
     records.push({ kind: 6, payload });
   }

@@ -40,7 +40,7 @@ globalThis.fetch = (async (input: RequestInfo | URL) => {
   } as Response;
 }) as typeof fetch;
 
-const { createBasicGlyphBinary, packBakedGlyphLevels, setMipImageGlyphEffects, writeRuntimeFontWithRust } =
+const { createBasicGlyphBinary, encodeAtlasPng, packBakedGlyphLevels, setMipImageGlyphEffects, writeRuntimeFontWithRust } =
   await import('../src/compositorWasm.ts');
 assert.ok(GlobalFonts.registerFromPath(FONT_PATH, 'ExportSmoke'));
 const compressorWasm = await readFile(
@@ -175,12 +175,9 @@ for (const { letter, page } of CHARACTERS) {
   );
   assert.deepEqual(workerPixels, pixels, `${letter} worker color margins differ`);
   assert.notDeepEqual(workerPixels, new Uint8ClampedArray(atlas.pixels), `${letter} margins did not change the atlas`);
-  const canvas = createCanvas(atlas.width, atlas.width);
-  const context = canvas.getContext('2d');
-  const image = context.createImageData(atlas.width, atlas.width);
-  image.data.set(pixels);
-  context.putImageData(image, 0, 0);
-  const png = canvas.toBuffer('image/png');
+  const png = Buffer.from(
+    await encodeAtlasPng(packGlyphPixels({ width: atlas.width, height: atlas.height, pixels: new Uint8Array(pixels) }))
+  );
   pngByPage.set(page, png);
   assert.deepEqual([...png.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
   const dxt5 = compress('dxt5', new Uint8Array(pixels), atlas.width);
