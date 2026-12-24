@@ -1,8 +1,8 @@
 import { CompositeGlyphEffect, CompositeGlyphLayer, type ExportProjectData } from '@snowb/export-core';
 import {
   encodeTextOutlineAutoRequest,
+  getCompositeGlyphFillLayers,
   getCompositeGlyphGradientLayer,
-  getCompositeGlyphGradientLayers,
   getCompositeGlyphInnerShadowDescriptor,
   getCompositeGlyphLayer,
   getCompositeGlyphOutlineDescriptor,
@@ -32,7 +32,7 @@ import { getPatternImage } from 'src/store/legend/stores/styleSetterFactory';
 import { styleStore$ } from 'src/store/legend/stores/styleStore';
 import type { CanvasSource, ImageGlyphData } from 'src/store/legend/types';
 
-import { buildPatternLayerDescriptor } from '../../utils/patternRaster';
+import { buildPatternLayerBinary } from '../../utils/patternRaster';
 
 import { bakeGlyphComposites } from './bakeGlyphComposites';
 import { type BakedImageMip, bakeImageMipWithRust } from './bakeImageMipWithRust';
@@ -398,22 +398,21 @@ async function addFillLayers(
   const added: CompositeGlyphLayer[] = [];
   const solidFromBinary = fill.type === 0 && solidTint === undefined;
   const stops = fill.type === 1 ? fill.gradient.palette : solidFromBinary ? [{ offset: 0, color: fill.color }] : [];
-  const gradientBinary =
-    fill.type === 1 || solidFromBinary
-      ? (retainedBinary ?? (await createGradientBinary(mask, fill, solidFromBinary)))
-      : null;
-  const ordered = gradientBinary ? await getCompositeGlyphGradientLayers(gradientBinary, 0) : null;
-  const patternDescriptor =
+  const fillBinary =
     fill.type === 2
-      ? await buildPatternLayerDescriptor(
+      ? await buildPatternLayerBinary(
           mask,
           fill.patternImage ?? getPatternImage(effect === CompositeGlyphEffect.Fill ? 'fill' : 'stroke'),
           fill.patternTexture.scale,
           fill.patternTexture.repetition
         )
-      : null;
-  if (patternDescriptor && !patternDescriptor.intrinsicColor) throw new Error('Invalid colored pattern layer');
-  if (ordered && !ordered[0].intrinsicColor && ordered.length !== stops.length)
+      : fill.type === 1 || solidFromBinary
+        ? (retainedBinary ?? (await createGradientBinary(mask, fill, solidFromBinary)))
+        : null;
+  const ordered = fillBinary ? await getCompositeGlyphFillLayers(fillBinary, 0) : null;
+  if (ordered && (ordered[0].kind === 'pattern') !== (fill.type === 2))
+    throw new Error('Unexpected composite fill kind');
+  if (ordered && ordered[0].kind === 'gradient' && ordered.length !== stops.length)
     throw new Error('Incomplete composite gradient masks');
   const base = Math.floor((stops.length - 1) / 2);
   const indices = ordered
@@ -430,15 +429,13 @@ async function addFillLayers(
       : [0];
   indices.forEach((index, position) => {
     const color = ordered || fill.type === 2 ? undefined : fill.type === 1 ? stops[index].color : fill.color;
-    const canvas = patternDescriptor
-      ? canvasFromPackedMask(patternDescriptor.pixels)
-      : ordered
-        ? canvasFromPackedMask(ordered[position].pixels)
-        : fill.type === 1
-          ? queueGradientLayer(mask, fill, index, pending, Promise.resolve(null))
-          : mask;
-    const layerX = xOffset + (patternDescriptor?.xOffset ?? ordered?.[position].xOffset ?? 0);
-    const layerY = yOffset + (patternDescriptor?.yOffset ?? ordered?.[position].yOffset ?? 0);
+    const canvas = ordered
+      ? canvasFromPackedMask(ordered[position].pixels)
+      : fill.type === 1
+        ? queueGradientLayer(mask, fill, index, pending, Promise.resolve(null))
+        : mask;
+    const layerX = xOffset + (ordered?.[position].xOffset ?? 0);
+    const layerY = yOffset + (ordered?.[position].yOffset ?? 0);
     let sprite = findSprite(spriteIndex, canvas, page);
     if (sprite < 0) {
       sprite = sprites.length;

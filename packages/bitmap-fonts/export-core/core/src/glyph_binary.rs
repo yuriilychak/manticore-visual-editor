@@ -660,6 +660,51 @@ pub fn extract_composite_gradient_layers(
     Ok(output)
 }
 
+/// Returns ordered fill layers with each record's section kind in the former reserved field.
+/// Kinds 5 and 7 reuse the checked gradient result; kind 12 is one colored pattern layer.
+pub fn extract_composite_fill_layers(binary: &[u8], level: u16) -> Result<Vec<u8>, &'static str> {
+    let glyph = GlyphBinary::decode(binary)?;
+    if let Some(pattern) = glyph
+        .sections
+        .iter()
+        .find(|section| section.level == level && section.kind == PATTERN_LAYER)
+    {
+        let pixels = pattern.payload;
+        let length = u32::try_from(pixels.len()).map_err(|_| "composite pattern is too large")?;
+        let mut output = Vec::with_capacity(28 + pixels.len());
+        output.extend_from_slice(&1u16.to_le_bytes());
+        output.extend_from_slice(&0u16.to_le_bytes());
+        output.extend_from_slice(&0u16.to_le_bytes());
+        output.extend_from_slice(&PATTERN_LAYER.to_le_bytes());
+        output.extend_from_slice(&[0u8; 4]);
+        output.extend_from_slice(&0f32.to_le_bytes());
+        output.extend_from_slice(&0f32.to_le_bytes());
+        output.extend_from_slice(&1u32.to_le_bytes());
+        output.extend_from_slice(&length.to_le_bytes());
+        output.extend_from_slice(pixels);
+        return Ok(output);
+    }
+    let kind = if glyph
+        .sections
+        .iter()
+        .any(|section| section.level == level && section.kind == IMAGE_GRADIENT_OVERLAY)
+    {
+        IMAGE_GRADIENT_OVERLAY
+    } else {
+        GRADIENT_FILL
+    };
+    let mut output = extract_composite_gradient_layers(binary, level)?;
+    let count = u16::from_le_bytes([output[0], output[1]]) as usize;
+    let mut cursor = 4;
+    for _ in 0..count {
+        output[cursor + 2..cursor + 4].copy_from_slice(&kind.to_le_bytes());
+        let length =
+            u32::from_le_bytes(output[cursor + 20..cursor + 24].try_into().unwrap()) as usize;
+        cursor += 24 + length;
+    }
+    Ok(output)
+}
+
 /// Rebuilds the base-level outline and baked preview from the stored basic raster.
 pub fn set_outline_glyph(
     binary: &[u8],
@@ -707,6 +752,10 @@ mod tests {
         assert_eq!(&layers[20..24], &1u32.to_le_bytes());
         assert_eq!(&layers[24..28], &8u32.to_le_bytes());
         assert_eq!(&layers[28..], &[1, 0, 1, 0, 20, 40, 60, 64]);
+        let fill_layers = extract_composite_fill_layers(&filled, 0).unwrap();
+        assert_eq!(&fill_layers[6..8], &IMAGE_GRADIENT_OVERLAY.to_le_bytes());
+        assert_eq!(&fill_layers[..6], &layers[..6]);
+        assert_eq!(&fill_layers[8..], &layers[8..]);
         assert!(extract_composite_effect_descriptor(&basic, 0, IMAGE_GRADIENT_OVERLAY).is_err());
     }
 
@@ -740,6 +789,10 @@ mod tests {
             &layers[28..],
             extract_composite_gradient_layer(&filled, 0, 0).unwrap()
         );
+        let fill_layers = extract_composite_fill_layers(&filled, 0).unwrap();
+        assert_eq!(&fill_layers[6..8], &GRADIENT_FILL.to_le_bytes());
+        assert_eq!(&fill_layers[..6], &layers[..6]);
+        assert_eq!(&fill_layers[8..], &layers[8..]);
     }
 
     #[test]
@@ -823,6 +876,15 @@ mod tests {
         pattern.extend_from_slice(&[1, 0, 1, 0, 20, 40, 60, 128]);
         let filled = set_pattern_fill_glyph(&basic, Some(&pattern)).unwrap();
         let descriptor = extract_composite_effect_descriptor(&filled, 0, PATTERN_LAYER).unwrap();
+        let fill_layers = extract_composite_fill_layers(&filled, 0).unwrap();
+        assert_eq!(&fill_layers[..8], &[1, 0, 0, 0, 0, 0, 12, 0]);
+        assert_eq!(&fill_layers[8..20], &descriptor[..12]);
+        assert_eq!(&fill_layers[20..24], &1u32.to_le_bytes());
+        assert_eq!(
+            &fill_layers[24..28],
+            &(descriptor.len() as u32 - 16).to_le_bytes()
+        );
+        assert_eq!(&fill_layers[28..], &descriptor[16..]);
         assert_eq!(&descriptor[..12], &[0; 12]);
         assert_eq!(&descriptor[12..16], &1u32.to_le_bytes());
         assert_eq!(

@@ -34,6 +34,7 @@ const {
   createBasicGlyphBinaries,
   createBasicGlyphBinary,
   getBakedGlyphPreview,
+  getCompositeGlyphFillLayers,
   getCompositeGlyphGradientLayer,
   getCompositeGlyphGradientLayers,
   getCompositeGlyphImageOverlayDescriptor,
@@ -290,6 +291,9 @@ for (const index of nineOffsets.keys()) {
   );
 }
 const orderedNine = await getCompositeGlyphGradientLayers(nineStopGradient, 0);
+const orderedNineFill = await getCompositeGlyphFillLayers(nineStopGradient, 0);
+assert.deepEqual(orderedNineFill.map(({ kind, ...layer }) => layer), orderedNine);
+assert.ok(orderedNineFill.every((layer) => layer.kind === 'gradient'));
 assert.deepEqual(orderedNine.map((layer) => layer.index), [4, 5, 6, 7, 8, 3, 2, 1, 0]);
 for (const layer of orderedNine) {
   assert.equal(layer.tint, ((layer.index * 20 * 0x1000000) + 0xffff) >>> 0);
@@ -329,12 +333,19 @@ assert.deepEqual(
   await fillPatternGlyphPixels(raster, patternRaster, 1, 'repeat')
 );
 const patternDescriptor = await getCompositeGlyphPatternDescriptor(compositePattern, 1);
+const orderedPattern = await getCompositeGlyphFillLayers(compositePattern, 1);
+assert.equal(orderedPattern.length, 1);
+assert.equal(orderedPattern[0].kind, 'pattern');
+assert.equal(orderedPattern[0].intrinsicColor, true);
+assert.equal(orderedPattern[0].tint, 0);
+assert.deepEqual(orderedPattern[0].pixels, patternDescriptor.pixels);
 assert.deepEqual(patternDescriptor.pixels, await getCompositeGlyphLayer(compositePattern, 1, 'pattern'));
 assert.equal(patternDescriptor.xOffset, 0);
 assert.equal(patternDescriptor.yOffset, 0);
 assert.equal(patternDescriptor.intrinsicColor, true);
 assert.equal(patternDescriptor.blend, 'source-over');
 await assert.rejects(getCompositeGlyphPatternDescriptor(compositePattern, 0), RangeError);
+await assert.rejects(getCompositeGlyphFillLayers(compositePattern, 0), RangeError);
 assert.deepEqual(
   await getCompositeGlyphLayer(compositePattern, 1, 'innerShadow'),
   await innerShadowGlyphPixels(raster, 0, 1, 0)
@@ -945,6 +956,10 @@ assert.equal(imageOverlayDescriptor.yOffset, 0);
 assert.equal(imageOverlayDescriptor.blend, 'source-over');
 const imageOverlayPixels = unpackGlyphPixels(imageOverlayDescriptor.pixels);
 const orderedOverlay = await getCompositeGlyphGradientLayers(imageOverlayGlyph, 0);
+const orderedOverlayFill = await getCompositeGlyphFillLayers(imageOverlayGlyph, 0);
+assert.equal(orderedOverlayFill.length, 1);
+assert.equal(orderedOverlayFill[0].kind, 'imageOverlay');
+assert.deepEqual(orderedOverlayFill[0].pixels, imageOverlayDescriptor.pixels);
 assert.equal(orderedOverlay.length, 1);
 assert.equal(orderedOverlay[0].index, 0);
 assert.equal(orderedOverlay[0].tint, 0);

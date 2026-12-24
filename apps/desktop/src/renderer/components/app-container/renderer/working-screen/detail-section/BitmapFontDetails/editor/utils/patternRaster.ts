@@ -28,8 +28,8 @@ export function rasterizePatternImage(source: HTMLImageElement | ImageBitmap | n
   return raster;
 }
 
-/** Build intrinsically colored pattern pixels and draw metadata from a basic mask. */
-export async function buildPatternLayerDescriptor(
+/** Build a retained pattern glyph from a basic mask and decoded image. */
+export async function buildPatternLayerBinary(
   mask: CanvasSource,
   pattern: HTMLImageElement | ImageBitmap | null,
   scale: number,
@@ -40,7 +40,7 @@ export async function buildPatternLayerDescriptor(
   if (!source) throw new Error('Could not read pattern mask');
   const modes = { repeat: 0, 'repeat-x': 1, 'repeat-y': 2, 'no-repeat': 3 } as const;
   if (!Object.hasOwn(modes, repetition)) throw new RangeError('Invalid pattern repetition');
-  const binary = await createCompositeGlyphFromSettings(
+  return createCompositeGlyphFromSettings(
     0,
     [
       {
@@ -54,7 +54,16 @@ export async function buildPatternLayerDescriptor(
     ],
     'text'
   );
-  return getCompositeGlyphPatternDescriptor(binary, 0);
+}
+
+/** Build intrinsically colored pattern pixels and draw metadata from a basic mask. */
+export async function buildPatternLayerDescriptor(
+  mask: CanvasSource,
+  pattern: HTMLImageElement | ImageBitmap | null,
+  scale: number,
+  repetition: string
+) {
+  return getCompositeGlyphPatternDescriptor(await buildPatternLayerBinary(mask, pattern, scale, repetition), 0);
 }
 
 /** Hand an untinted basic mask to Rust and draw its returned pattern pixels. */

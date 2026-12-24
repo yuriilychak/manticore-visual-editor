@@ -3,11 +3,11 @@ import { createCanvas } from '@napi-rs/canvas';
 import { CompositeGlyphEffect, type ExportGlyphData, type ExportProjectData } from '@snowb/export-core';
 import {
   encodeTextOutlineAutoRequest,
+  getCompositeGlyphFillLayers,
   getCompositeGlyphGradientLayer,
   getCompositeGlyphGradientLayers,
   getCompositeGlyphLayer,
   getCompositeGlyphOutlineDescriptor,
-  getCompositeGlyphPatternDescriptor,
   getCompositeGlyphShadowDescriptor,
   gradientGlyphPixels,
   rasterizeTextOutlineAuto
@@ -64,6 +64,7 @@ jest.mock('@snowb/export-core/compositor-wasm', () => {
     getCompositeGlyphShadowDescriptor: jest.fn(),
     getCompositeGlyphGradientLayer: jest.fn(),
     getCompositeGlyphGradientLayers: jest.fn(),
+    getCompositeGlyphFillLayers: jest.fn(),
     createBasicGlyphBinaries: jest.fn(async (items: Array<{ glyphId: number; raster: Uint8Array }>) => items),
     packBakedGlyphs: jest.fn(async (items: Array<{ glyphId: number; raster: Uint8Array }>) => {
       const source = unpackGlyphPixels(items[0].raster);
@@ -174,6 +175,13 @@ jest.mock('../BitmapFontDetails/editor/utils/canvasComposition', () => ({
 
 beforeEach(() => {
   jest.mocked(getCompositeGlyphGradientLayers).mockReset();
+  jest.mocked(getCompositeGlyphFillLayers).mockReset();
+  jest.mocked(getCompositeGlyphFillLayers).mockImplementation(async (binary, level) =>
+    (await getCompositeGlyphGradientLayers(binary, level))?.map((layer) => ({
+      ...layer,
+      kind: layer.intrinsicColor ? 'imageOverlay' : 'gradient'
+    })) as never
+  );
 });
 
 function whiteMask(size: number) {
@@ -337,14 +345,16 @@ test('composite pattern fill sends its basic mask to Rust', async () => {
   const pixels = new Uint8Array(4 * 4 * 4);
   pixels.set([255, 0, 0, 255]);
   jest.mocked(createCompositeGlyphFromSettings).mockResolvedValue(new Uint8Array([91]));
-  jest.mocked(getCompositeGlyphPatternDescriptor).mockResolvedValue({
+  jest.mocked(getCompositeGlyphFillLayers).mockResolvedValueOnce([{
+    kind: 'pattern',
+    index: 0,
     xOffset: 0,
     yOffset: 0,
     tint: 0,
     blend: 'source-over',
     intrinsicColor: true,
     pixels: new Uint8Array([4, 0, 4, 0, ...pixels])
-  });
+  }]);
   const level = {
     outputFont: { size: 72, lineHeight: 90 },
     style: { font: { size: 72 } },
@@ -363,7 +373,7 @@ test('composite pattern fill sends its basic mask to Rust', async () => {
     ],
     'text'
   );
-  expect(getCompositeGlyphPatternDescriptor).toHaveBeenCalledWith(new Uint8Array([91]), 0);
+  expect(getCompositeGlyphFillLayers).toHaveBeenCalledWith(new Uint8Array([91]), 0);
   const fillLayer = glyphLayers(result.levels[0].glyphList[0]).find((layer) => layer.effect === CompositeGlyphEffect.Fill)!;
   expect(result.tints.get(CompositeGlyphEffect.Fill)?.get(fillLayer.sprite)).toBeUndefined();
   const atlasPixel = (

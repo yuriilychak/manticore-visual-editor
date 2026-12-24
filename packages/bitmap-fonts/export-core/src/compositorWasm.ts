@@ -102,6 +102,7 @@ interface CompositorExports extends WebAssembly.Exports {
     resultLength: number
   ) => number;
   extract_composite_gradient_layers_packed: CompositorExports['extract_baked_glyph_packed'];
+  extract_composite_fill_layers_packed: CompositorExports['extract_baked_glyph_packed'];
   extract_preview_draw_list_packed: (
     inputPointer: number,
     inputLength: number,
@@ -732,21 +733,22 @@ export async function getCompositeGlyphGradientLayer(
   }
 }
 
-/** Reads ordered tinted masks or one colored image overlay from a retained MGLY gradient. */
-export async function getCompositeGlyphGradientLayers(
+export interface CompositeGlyphFillLayer {
+  kind: 'gradient' | 'imageOverlay' | 'pattern';
+  index: number;
+  tint: number;
+  xOffset: number;
+  yOffset: number;
+  blend: 'source-over';
+  intrinsicColor: boolean;
+  pixels: PackedGlyphPixels;
+}
+
+async function readCompositeGlyphFillLayers(
   binary: Uint8Array,
-  level: number
-): Promise<
-  Array<{
-    index: number;
-    tint: number;
-    xOffset: number;
-    yOffset: number;
-    blend: 'source-over';
-    intrinsicColor: boolean;
-    pixels: PackedGlyphPixels;
-  }>
-> {
+  level: number,
+  tagged: boolean
+): Promise<CompositeGlyphFillLayer[]> {
   if (!Number.isInteger(level) || level < 0 || level > 0xffff) throw new RangeError('Invalid glyph level');
   const wasm = await getWasm();
   const inputPointer = wasm.alloc(binary.length);
@@ -755,8 +757,9 @@ export async function getCompositeGlyphGradientLayers(
   let outputLength = 0;
   try {
     new Uint8Array(wasm.memory.buffer).set(binary, inputPointer);
-    if (wasm.extract_composite_gradient_layers_packed(inputPointer, binary.length, level, resultPointer, 8) !== 0)
-      throw new RangeError('Glyph has no requested composite gradient');
+    const extract = tagged ? wasm.extract_composite_fill_layers_packed : wasm.extract_composite_gradient_layers_packed;
+    if (extract(inputPointer, binary.length, level, resultPointer, 8) !== 0)
+      throw new RangeError('Glyph has no requested composite fill');
     const result = new DataView(wasm.memory.buffer);
     outputPointer = result.getUint32(resultPointer, true);
     outputLength = result.getUint32(resultPointer + 4, true);
@@ -765,22 +768,14 @@ export async function getCompositeGlyphGradientLayers(
     const output = new Uint8Array(wasm.memory.buffer, outputPointer, outputLength).slice();
     const view = new DataView(output.buffer);
     const count = view.getUint16(0, true);
-    if (count < 1 || count > 16 || view.getUint16(2, true) !== 0) throw new Error('Invalid gradient draw order');
-    const layers: Array<{
-      index: number;
-      tint: number;
-      xOffset: number;
-      yOffset: number;
-      blend: 'source-over';
-      intrinsicColor: boolean;
-      pixels: PackedGlyphPixels;
-    }> = [];
+    if (count < 1 || count > 16 || view.getUint16(2, true) !== 0) throw new Error('Invalid composite fill draw order');
+    const layers: CompositeGlyphFillLayer[] = [];
     const seen = new Set<number>();
     let offset = 4;
     for (let position = 0; position < count; position++) {
-      if (offset + 24 > output.length) throw new Error('Truncated gradient draw order');
+      if (offset + 24 > output.length) throw new Error('Truncated composite fill draw order');
       const index = view.getUint16(offset, true);
-      const reserved = view.getUint16(offset + 2, true);
+      const sectionKind = view.getUint16(offset + 2, true);
       const tint = view.getUint32(offset + 4, false);
       const xOffset = view.getFloat32(offset + 8, true);
       const yOffset = view.getFloat32(offset + 12, true);
@@ -790,28 +785,62 @@ export async function getCompositeGlyphGradientLayers(
       if (
         index >= count ||
         seen.has(index) ||
-        reserved !== 0 ||
+        (tagged ? sectionKind !== 5 && sectionKind !== 7 && sectionKind !== 12 : sectionKind !== 0) ||
         !Number.isFinite(xOffset) ||
         !Number.isFinite(yOffset) ||
         (mode !== 0 && mode !== 1) ||
         (mode === 1 && (count !== 1 || tint !== 0)) ||
+        (tagged && ((sectionKind === 5 && mode !== 0) || (sectionKind !== 5 && mode !== 1))) ||
         length < 4 ||
         offset + length > output.length
       )
-        throw new Error('Invalid gradient draw record');
+        throw new Error('Invalid composite fill draw record');
       seen.add(index);
       const pixels = output.subarray(offset, offset + length);
       unpackGlyphPixels(pixels);
-      layers.push({ index, tint, xOffset, yOffset, blend: 'source-over', intrinsicColor: mode === 1, pixels });
+      const kind = tagged
+        ? sectionKind === 12
+          ? 'pattern'
+          : sectionKind === 7
+            ? 'imageOverlay'
+            : 'gradient'
+        : mode === 1
+          ? 'imageOverlay'
+          : 'gradient';
+      if (layers.length > 0 && kind !== layers[0].kind) throw new Error('Mixed composite fill kinds');
+      layers.push({ kind, index, tint, xOffset, yOffset, blend: 'source-over', intrinsicColor: mode === 1, pixels });
       offset += length;
     }
-    if (offset !== output.length) throw new Error('Trailing gradient draw bytes');
+    if (offset !== output.length) throw new Error('Trailing composite fill draw bytes');
     return layers;
   } finally {
     if (outputPointer) wasm.dealloc(outputPointer, outputLength);
     wasm.dealloc(resultPointer, 8);
     wasm.dealloc(inputPointer, binary.length);
   }
+}
+
+/** Reads ordered tinted masks or one colored image overlay from a retained MGLY gradient. */
+export async function getCompositeGlyphGradientLayers(
+  binary: Uint8Array,
+  level: number
+): Promise<Array<Omit<CompositeGlyphFillLayer, 'kind'>>> {
+  return (await readCompositeGlyphFillLayers(binary, level, false)).map(
+    ({ index, tint, xOffset, yOffset, blend, intrinsicColor, pixels }) => ({
+      index,
+      tint,
+      xOffset,
+      yOffset,
+      blend,
+      intrinsicColor,
+      pixels
+    })
+  );
+}
+
+/** Reads a checked ordered fill list tagged as gradient, image overlay, or pattern. */
+export function getCompositeGlyphFillLayers(binary: Uint8Array, level: number): Promise<CompositeGlyphFillLayer[]> {
+  return readCompositeGlyphFillLayers(binary, level, true);
 }
 
 export interface GlyphPreviewDrawCommand {
