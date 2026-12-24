@@ -1,4 +1,4 @@
-import type { GlyphComposite } from '../GlyphComposite';
+import type { GlyphComposite } from './GlyphComposite';
 
 /** Previous TypeScript baker retained only as an independent parity reference. */
 export function legacyGlyphBake(composite: GlyphComposite): Uint8Array {

@@ -833,10 +833,10 @@ gradientView.setFloat32(24, 0, true);
 await assert.rejects(applyGlyphChanges([wideGlyph], oneChange(71, 6, gradientPayload)), RangeError);
 
 const referenceModule =
-  await import('../../../../apps/desktop/src/renderer/components/app-container/renderer/working-screen/detail-section/BitmapFontDetails/editor/file/export/GlyphComposite.ts');
+  await import('../../../../apps/desktop/src/renderer/components/app-container/renderer/working-screen/detail-section/BitmapFontDetails/editor/file/export/__tests__/GlyphComposite.ts');
 const GlyphComposite = referenceModule.GlyphComposite ?? referenceModule.default?.GlyphComposite;
 const bakeModule =
-  await import('../../../../apps/desktop/src/renderer/components/app-container/renderer/working-screen/detail-section/BitmapFontDetails/editor/file/export/bakeGlyphComposites.ts');
+  await import('../../../../apps/desktop/src/renderer/components/app-container/renderer/working-screen/detail-section/BitmapFontDetails/editor/file/export/__tests__/bakeGlyphComposites.ts');
 const bakeGlyphComposites = bakeModule.bakeGlyphComposites ?? bakeModule.default?.bakeGlyphComposites;
 const legacyModule =
   await import('../../../../apps/desktop/src/renderer/components/app-container/renderer/working-screen/detail-section/BitmapFontDetails/editor/file/export/__tests__/legacyGlyphBake.ts');

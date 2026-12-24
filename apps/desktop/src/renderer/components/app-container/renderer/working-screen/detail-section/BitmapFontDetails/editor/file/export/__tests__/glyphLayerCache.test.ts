@@ -17,7 +17,6 @@ import {
 } from '../glyphLayerCache';
 import { packGlyphRectangles } from '../packGlyphRectangles';
 
-jest.mock('../bakeGlyphComposites', () => ({ bakeGlyphComposites: jest.fn() }));
 jest.mock('../packGlyphRectangles', () => ({
   packGlyphRectangles: jest.fn(async (rectangles: Array<{ x: number; y: number }>) => ({
     atlases: [{ width: 8, height: 8 }],

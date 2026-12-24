@@ -3,7 +3,7 @@ import { bakeCompositeGlyphs, type CompositeBakeGlyph } from '@snowb/export-core
 
 import type { GlyphComposite } from './GlyphComposite';
 
-/** Bake all size levels together so the editor makes one Rust call per font. */
+/** Exercise the batch baker against the previous desktop layer representation. */
 export async function bakeGlyphComposites(levels: readonly (readonly GlyphComposite[])[]): Promise<Uint8Array[][]> {
   const inputs: CompositeBakeGlyph[] = levels.flatMap((glyphs) =>
     glyphs.map((glyph) => ({

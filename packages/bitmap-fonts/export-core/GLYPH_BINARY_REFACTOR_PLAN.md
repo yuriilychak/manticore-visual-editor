@@ -203,12 +203,14 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 - [x] Route runtime glyph advances and offsets through one Rust/WASM batch, and combine manual and source-font kerning in Rust.
 - [x] Pack complete retained text and image previews directly in baked mode across sizes and charset pages.
 - [ ] Build composite and baked atlas pages from glyph binaries in Rust when preview data changes, including multi-level placements and dirty-page updates. Publish one immutable result for both preview and generation.
-- [ ] Define and validate the versioned atlas page and placement binary, including page IDs, interior coordinates, padding, origin offsets, and composite layer quads. The base `AutoPacker.worker.ts` now transfers binary rectangle/draw geometry and raw WASM placement buffers with checked decoding; it still receives source `ImageBitmap`s, and the final multi-level page/placement contract remains to be unified.
+- [x] Define and validate versioned MATL for atlas page IDs, dimensions, RGBA lengths, padding, interior coordinates, origins and composite layer quads. The editor base packer still uses separate transient geometry.
 - [ ] Render the editor preview from the shared atlas pages and placements. Cover each output size, charset page, and baked or composite mode so the visible atlas pixels and exported atlas pixels agree.
 - [ ] Return draw commands for canvas text layout with float scale and spacing, referring to the stored atlas placements rather than packing glyphs again.
 - [ ] Move preview layout and metrics into Rust; runtime export glyph metrics and kerning aggregation now use Rust. Remove TypeScript packing bounds, crop, offset, size-level, and placement calculations once their Rust results drive the UI.
 
 ### 4. Export and persistence
+
+- [x] Move GlyphComposite and the batch bake adapter to test fixtures. Keep independent pixel parity coverage.
 
 - [x] Remove the duplicate sprite rasters from new project snapshots and skip layer extraction in baked mode.
 
@@ -232,7 +234,9 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 
 ## Resume here
 
-Cache version 2 requires MATL on restore and omits sprite rasters. Version 1 snapshots remain readable. Move the old composite bake adapter and pixel model into the parity tests.
+The editor no longer builds GlyphComposite objects. The parity suite retains that model in __tests__. Next make MATL the source of restored quads and tints.
+
+Cache version 2 requires MATL on restore and omits sprite rasters. Version 1 snapshots remain readable.
 
 New project snapshots carry packed.directory alongside RGBA pages. Restore reproduces the directory from compatibility records and requires byte equality after Rust validation. Legacy snapshots still use the old checks. The editor still needs to consume placements directly from the binary.
 
@@ -272,6 +276,8 @@ Save now joins complete text mask levels in optional `glyphLayerCache.textBinari
 - `encode_atlas_png_packed` takes packed RGBA dimensions and bytes and returns a PNG. Runtime MBF1 bytes and the MBFP container version are unchanged.
 
 ### Verification log
+
+- 2026-12-24 — All 79 native tests, release glyph WASM smoke and seven desktop parity and cache tests passed with the relocated fixtures. Scoped ESLint passed after sorting the test imports.
 
 - 2026-12-24 — 76 desktop tests passed across eleven suites after isolating a draw mock that previously depended on a baked request consuming its response. The baked test asserts zero draw-layer requests. Desktop TypeScript and scoped ESLint passed.
 

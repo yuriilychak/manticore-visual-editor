@@ -2,8 +2,7 @@ import { expect, jest, test } from '@jest/globals';
 import { createCanvas } from '@napi-rs/canvas';
 import { CompositeGlyphEffect, CompositeGlyphLayer } from '@snowb/export-core';
 
-import { GlyphComposite } from '../GlyphComposite';
-
+import { GlyphComposite } from './GlyphComposite';
 import { legacyGlyphBake } from './legacyGlyphBake';
 
 jest.mock('@snowb/export-core/compositor-wasm', () => ({}));

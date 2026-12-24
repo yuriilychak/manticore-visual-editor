@@ -2,8 +2,8 @@ import { expect, jest, test } from '@jest/globals';
 import { CompositeGlyphEffect } from '@snowb/export-core';
 import { bakeCompositeGlyphs } from '@snowb/export-core/compositor-wasm';
 
-import { bakeGlyphComposites } from '../bakeGlyphComposites';
-import { GlyphComposite } from '../GlyphComposite';
+import { bakeGlyphComposites } from './bakeGlyphComposites';
+import { GlyphComposite } from './GlyphComposite';
 
 jest.mock('@snowb/export-core/compositor-wasm', () => ({ bakeCompositeGlyphs: jest.fn() }));
 
