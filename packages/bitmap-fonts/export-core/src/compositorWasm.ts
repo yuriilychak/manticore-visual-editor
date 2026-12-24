@@ -59,6 +59,16 @@ interface CompositorExports extends WebAssembly.Exports {
   encode_atlas_png_packed: CompositorExports['write_runtime_font_packed'];
   layout_preview_packed: CompositorExports['write_runtime_font_packed'];
   bake_composite_glyphs_packed: CompositorExports['write_runtime_font_packed'];
+  image_glyph_bounds: (
+    width: number,
+    height: number,
+    stroke: number,
+    blur: number,
+    x: number,
+    y: number,
+    output: number,
+    length: number
+  ) => number;
   scale_image_raster_packed: (
     inputPointer: number,
     inputLength: number,
@@ -531,6 +541,41 @@ async function encodeEditorBuffer(
 
 export function encodeAtlasPng(request: Uint8Array) {
   return encodeEditorBuffer(request, 'encode_atlas_png_packed');
+}
+
+export async function getImageGlyphBounds(
+  image: { width: number; height: number },
+  stroke: number,
+  shadow: { blur: number; offsetX: number; offsetY: number } | null
+) {
+  if (![image.width, image.height].every((size) => Number.isInteger(size) && size > 0 && size <= 65535))
+    throw new RangeError('Invalid image glyph dimensions');
+  const wasm = await getWasm();
+  const output = wasm.alloc(24);
+  try {
+    const status = wasm.image_glyph_bounds(
+      image.width,
+      image.height,
+      stroke,
+      shadow?.blur ?? 0,
+      shadow?.offsetX ?? 0,
+      shadow?.offsetY ?? 0,
+      output,
+      24
+    );
+    if (status !== 0) throw new RangeError('Invalid image glyph bounds');
+    const view = new DataView(wasm.memory.buffer, output, 24);
+    return {
+      width: view.getUint32(0, true),
+      height: view.getUint32(4, true),
+      padding: view.getUint32(8, true),
+      strokePadding: view.getUint32(12, true),
+      shadowPadding: view.getUint32(16, true),
+      canRetain: view.getUint32(20, true) === 1
+    };
+  } finally {
+    wasm.dealloc(output, 24);
+  }
 }
 
 export function joinPreviewLevels(letter: string, levels: readonly Uint8Array[]) {

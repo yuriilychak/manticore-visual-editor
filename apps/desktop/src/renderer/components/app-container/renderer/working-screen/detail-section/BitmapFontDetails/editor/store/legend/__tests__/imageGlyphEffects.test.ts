@@ -15,6 +15,9 @@ import {
 import type { StyleData } from '../stores/styleStore';
 
 jest.mock('@snowb/export-core/compositor-wasm', () => ({
+  getImageGlyphBounds: jest.requireActual<typeof import('@snowb/export-core/compositor-wasm')>(
+    '@snowb/export-core/compositor-wasm'
+  ).getImageGlyphBounds,
   blurGlyphPixels: jest.fn(),
   getBakedGlyphPreview: jest.fn(),
   outlineGlyphPixels: jest.fn()

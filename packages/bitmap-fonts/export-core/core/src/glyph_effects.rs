@@ -258,6 +258,54 @@ fn round_canvas(value: f32) -> i32 {
     (value + 0.5).floor() as i32
 }
 
+/// Symmetric display bounds and eligibility for an independently cropped MGLY.
+pub fn image_bounds(
+    width: u32,
+    height: u32,
+    stroke: f32,
+    blur: f32,
+    x: f32,
+    y: f32,
+) -> Option<[u32; 6]> {
+    if !(1..=65535).contains(&width)
+        || !(1..=65535).contains(&height)
+        || !stroke.is_finite()
+        || !blur.is_finite()
+        || !x.is_finite()
+        || !y.is_finite()
+        || stroke > 65535.0
+        || blur > 65535.0
+        || x.abs().max(y.abs()) > 65535.0
+    {
+        return None;
+    }
+    let ring = stroke.max(0.0).ceil() as i32;
+    let radius = blur.max(0.0) * 3.0;
+    let halo = radius.ceil() as i32;
+    let extent = |offset: f32| {
+        let shift = round_canvas(offset);
+        (ring.max(halo - shift), ring.max(halo + shift))
+    };
+    let (left, right) = extent(x);
+    let (top, bottom) = extent(y);
+    // Keep the editor's symmetric inset, including subpixel offsets rounded toward zero.
+    let inset = (radius + x.abs().max(y.abs())).ceil() as u32;
+    let padding = inset.max(left.max(right).max(top).max(bottom) as u32);
+    let fits = width + (left + right) as u32 <= 4096
+        && height + (top + bottom) as u32 <= 4096
+        && valid_outline(stroke)
+        && (0.0..=1024.0).contains(&blur)
+        && x.abs().max(y.abs()) <= 2048.0;
+    Some([
+        width + 2 * padding,
+        height + 2 * padding,
+        padding,
+        ring as u32,
+        halo as u32,
+        u32::from(fits),
+    ])
+}
+
 fn packed(width: usize, height: usize, pixels: &[u8]) -> Vec<u8> {
     let mut result = Vec::with_capacity(4 + pixels.len());
     result.extend_from_slice(&(width as u16).to_le_bytes());
@@ -1665,6 +1713,23 @@ mod tests {
     use super::*;
     use crate::glyph_binary::{create_basic_glyph, extract_composite_layer};
     use crate::shadow::apply_inner_shadow_rgba;
+
+    #[test]
+    fn image_bounds_cover_rounded_shadow_without_rejecting_asymmetric_crops() {
+        assert_eq!(
+            super::image_bounds(2, 3, 0.0, 0.1, 0.6, 0.0),
+            Some([6, 7, 2, 0, 1, 1])
+        );
+        assert_eq!(
+            super::image_bounds(4095, 1, 0.0, 0.0, -1.0, 0.0),
+            Some([4097, 3, 1, 0, 0, 1])
+        );
+        assert_eq!(
+            super::image_bounds(4095, 1, 0.5, 0.0, 0.0, 0.0).unwrap()[5],
+            0
+        );
+        assert!(super::image_bounds(2, 3, 0.0, f32::NAN, 0.0, 0.0).is_none());
+    }
 
     #[test]
     fn clips_offset_stroke_fill_to_the_independent_crop() {

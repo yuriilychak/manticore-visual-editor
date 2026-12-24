@@ -440,6 +440,35 @@ fn png_preserves_transparent_margin_rgb() {
     assert!(encode_atlas_png(&[0; 4]).is_err());
 }
 
+/// Writes display dimensions, inset, outline and blur padding, and a retention flag.
+/// # Safety
+/// The output pointer must address the declared number of writable bytes.
+#[no_mangle]
+pub unsafe extern "C" fn image_glyph_bounds(
+    width: u32,
+    height: u32,
+    stroke: f32,
+    blur: f32,
+    x: f32,
+    y: f32,
+    output: *mut u8,
+    length: usize,
+) -> i32 {
+    if output.is_null() || length != 24 {
+        return 2;
+    }
+    let Some(fields) = glyph_effects::image_bounds(width, height, stroke, blur, x, y) else {
+        return 2;
+    };
+    for (target, field) in std::slice::from_raw_parts_mut(output, length)
+        .chunks_exact_mut(4)
+        .zip(fields)
+    {
+        target.copy_from_slice(&field.to_le_bytes());
+    }
+    0
+}
+
 /// Joins single-level previews into an editable glyph.
 /// # Safety
 /// Input and result pointers address their declared lengths and do not overlap.

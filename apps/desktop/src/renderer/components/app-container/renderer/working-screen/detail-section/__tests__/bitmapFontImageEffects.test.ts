@@ -56,6 +56,19 @@ test('image fill overlays its colors and stroke expands the drawable source', as
     expect(center[0]).toBeGreaterThan(center[1]);
     expect(outline[1]).toBeGreaterThan(outline[0]);
 
+    const zeroWidth = await renderImageGlyphEffects(raw as unknown as HTMLCanvasElement, IMAGE_STROKE, {
+      ...style,
+      stroke: { ...style.stroke, width: 0 }
+    });
+    expect(zeroWidth.padding).toBe(0);
+    expect((await getCompositeGlyphDrawLayers(zeroWidth.binary!, 0)).map(({ kind }) => kind)).toEqual(['basic']);
+    const fractional = await renderImageGlyphEffects(raw as unknown as HTMLCanvasElement, IMAGE_SHADOW, {
+      ...style,
+      shadow: { ...style.shadow, blur: 0.1, offsetX: 0.6, color: '#000' }
+    });
+    expect(fractional.padding).toBe(2);
+    expect(fractional.canvas.width).toBe(7);
+
     const scaled = await renderImageGlyphEffects(raw as unknown as HTMLCanvasElement, IMAGE_STROKE, style, 2);
     expect(scaled.canvas.width).toBe(8);
     expect(scaled.padding).toBe(1);

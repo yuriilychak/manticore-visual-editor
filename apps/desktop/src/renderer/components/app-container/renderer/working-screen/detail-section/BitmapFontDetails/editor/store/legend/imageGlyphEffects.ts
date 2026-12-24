@@ -1,4 +1,4 @@
-import { applyInnerShadowGlyphPixels, blurGlyphPixels, getBakedGlyphPreview, outlineGlyphPixels, scaleImageRaster } from '@snowb/export-core/compositor-wasm'
+import { applyInnerShadowGlyphPixels, blurGlyphPixels, getBakedGlyphPreview, getImageGlyphBounds, outlineGlyphPixels, scaleImageRaster } from '@snowb/export-core/compositor-wasm'
 import { createGlyphFromSettings, type GlyphBuildSettings } from '@snowb/export-core/glyph-build-request'
 import { packGlyphPixels, unpackGlyphPixels } from '@snowb/export-core/packed-glyph-pixels'
 import { getCanvasStyle } from '@snowb/font-core'
@@ -100,21 +100,13 @@ export async function renderImageGlyphEffects(raw: CanvasSource, flags: number, 
   const image = await scaleImageBicubic(raw, scale)
   const strokeWidth = flags & IMAGE_STROKE ? Math.max(0, style.stroke.width) : 0
   const shadow = flags & IMAGE_SHADOW ? style.shadow : null
-  const padding = Math.ceil(Math.max(strokeWidth, shadow ? Math.fround(Math.fround(Math.max(0, shadow.blur)) * 3) + Math.max(Math.abs(shadow.offsetX), Math.abs(shadow.offsetY)) : 0))
-  const binaryShadow = shadow && Number.isFinite(shadow.blur) && shadow.blur >= 0 && shadow.blur <= 1024 &&
-    Number.isFinite(shadow.offsetX) && Math.abs(shadow.offsetX) <= 2048 &&
-    Number.isFinite(shadow.offsetY) && Math.abs(shadow.offsetY) <= 2048
-  const binaryOutline = flags & IMAGE_STROKE && [0, 1, 2].includes(style.stroke.type) &&
-    Number.isFinite(strokeWidth) && strokeWidth > 0 && strokeWidth <= 1024
+  const { width, height, padding, strokePadding, shadowPadding, canRetain } =
+    await getImageGlyphBounds(image, strokeWidth, shadow)
+  const binaryOutline = strokePadding > 0 && [0, 1, 2].includes(style.stroke.type)
   const inner = flags & IMAGE_INNER_SHADOW ? style.innerShadow : null
   const binaryEffects = flags === (flags & (IMAGE_FILL | IMAGE_SHADOW | IMAGE_STROKE | IMAGE_INNER_SHADOW)) &&
-    (!(flags & IMAGE_SHADOW) || binaryShadow) && (!(flags & IMAGE_STROKE) || binaryOutline)
-  const effectPadding = Math.max(binaryShadow ? Math.ceil(Math.fround(Math.fround(shadow.blur) * 3)) : 0,
-    binaryOutline ? Math.ceil(strokeWidth) : 0)
-  if (binaryEffects &&
-      image.width > 0 && image.height > 0 &&
-      image.width + effectPadding * 2 <= 4096 && image.height + effectPadding * 2 <= 4096 &&
-      image.width + padding * 2 <= 4096 && image.height + padding * 2 <= 4096) {
+    (!strokePadding || binaryOutline)
+  if (binaryEffects && canRetain) {
     let settings: Partial<GlyphBuildSettings> | null = null
     try {
       const fill = flags & IMAGE_FILL ? imageFillSettings(style.fill, patterns?.fill) : {}
@@ -146,7 +138,7 @@ export async function renderImageGlyphEffects(raw: CanvasSource, flags: number, 
       })
       const preview = await getBakedGlyphPreview(effected)
       const baked = unpackGlyphPixels(preview.pixels)
-      const result = createImageCanvas(image.width + padding * 2, image.height + padding * 2)
+      const result = createImageCanvas(width, height)
       const resultContext = result.getContext('2d')
       if (!resultContext) throw new Error('Could not create a shadowed image glyph canvas')
       const data = resultContext.createImageData(baked.width, baked.height)
@@ -155,13 +147,12 @@ export async function renderImageGlyphEffects(raw: CanvasSource, flags: number, 
       return { canvas: result, padding, binary: effected }
     }
   }
-  const canvas = createImageCanvas(image.width + padding * 2, image.height + padding * 2)
+  const canvas = createImageCanvas(width, height)
   const ctx = canvas.getContext('2d')
   if (!ctx) throw new Error('Could not create image glyph canvas')
 
   if (shadow) {
     const shadowBlur = Math.max(0, shadow.blur)
-    const shadowPadding = Math.ceil(Math.fround(Math.fround(shadowBlur) * 3))
     const shadowLayer = await createShadowMask(image, shadowBlur)
     const shadowCtx = shadowLayer.getContext('2d')
     if (shadowCtx) {
@@ -188,7 +179,7 @@ export async function renderImageGlyphEffects(raw: CanvasSource, flags: number, 
     }
   }
 
-  if (strokeLayer) ctx.drawImage(strokeLayer, padding - Math.ceil(strokeWidth), padding - Math.ceil(strokeWidth))
+  if (strokeLayer) ctx.drawImage(strokeLayer, padding - strokePadding, padding - strokePadding)
   ctx.drawImage(image, padding, padding)
 
   if (flags & IMAGE_FILL) {
