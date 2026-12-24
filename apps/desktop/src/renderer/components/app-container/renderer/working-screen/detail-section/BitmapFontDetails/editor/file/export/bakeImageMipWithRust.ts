@@ -17,7 +17,6 @@ interface ImageMipInput {
   y: number;
   flags: number;
   style: Pick<StyleData, 'fill' | 'stroke' | 'shadow'>;
-  reference: Uint8Array;
 }
 
 export interface BakedImageMip {
@@ -32,9 +31,9 @@ function colorBytes(value: string): Uint8Array {
   return new Uint8Array([color >>> 24, (color >>> 16) & 255, (color >>> 8) & 255, color & 255]);
 }
 
-/** Returns a Rust effect preview in the renderer's glyph bounds when it matches the existing bake. */
+/** Returns a supported Rust effect preview in the renderer's glyph bounds. */
 export async function bakeImageMipWithRust(input: ImageMipInput): Promise<BakedImageMip | null> {
-  const { glyphId, level, source, width, height, x, y, flags, style, reference } = input;
+  const { glyphId, level, source, width, height, x, y, flags, style } = input;
   if (
     !Number.isInteger(level) ||
     level < 1 ||
@@ -52,7 +51,6 @@ export async function bakeImageMipWithRust(input: ImageMipInput): Promise<BakedI
     height < 1 ||
     width > 4096 ||
     height > 4096 ||
-    reference.length !== width * height * 4 ||
     !Number.isInteger(x) ||
     !Number.isInteger(y)
   )
@@ -126,7 +124,7 @@ export async function bakeImageMipWithRust(input: ImageMipInput): Promise<BakedI
   const effected = await createCompositeGlyphFromSettings(glyphId, levels, 'image');
   const preview = await getBakedGlyphPreview(effected, level);
   const baked = unpackGlyphPixels(preview.pixels);
-  const output = new Uint8Array(reference.length);
+  const output = new Uint8Array(width * height * 4);
   const originX = x + preview.xOffset;
   const originY = y + preview.yOffset;
   for (let row = 0; row < baked.height; row++) {
@@ -138,14 +136,6 @@ export async function bakeImageMipWithRust(input: ImageMipInput): Promise<BakedI
       const sourceIndex = (row * baked.width + column) * 4;
       const targetIndex = (targetY * width + targetX) * 4;
       output.set(baked.pixels.subarray(sourceIndex, sourceIndex + 4), targetIndex);
-    }
-  }
-  for (let index = 0; index < output.length; index += 4) {
-    if (Math.abs(output[index + 3] - reference[index + 3]) > 2) return null;
-    for (let channel = 0; channel < 3; channel++) {
-      const actual = Math.round((output[index + channel] * output[index + 3]) / 255);
-      const expected = Math.round((reference[index + channel] * reference[index + 3]) / 255);
-      if (Math.abs(actual - expected) > 2) return null;
     }
   }
   return { pixels: output, binary: effected, cropX: x === 0 ? 0 : -x, cropY: y === 0 ? 0 : -y };

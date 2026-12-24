@@ -33,7 +33,7 @@ const style = {
   shadow: { blur: 1, offsetX: 1, offsetY: 1, color: '#091e50c8' }
 } as StyleData;
 
-test('uses a matching Rust mip shadow preview at the renderer glyph position', async () => {
+test('places a Rust mip shadow preview at the renderer glyph position', async () => {
   const source = { pixels: new Uint8Array([220, 30, 10, 255]), width: 1, height: 1 };
   const previewPixels = new Uint8Array(3 * 3 * 4);
   previewPixels.set([9, 30, 80, 200], (1 * 3 + 1) * 4);
@@ -55,8 +55,7 @@ test('uses a matching Rust mip shadow preview at the renderer glyph position', a
     x: 2,
     y: 2,
     flags: IMAGE_SHADOW,
-    style,
-    reference
+    style
   });
 
   expect(createCompositeGlyphFromSettings).toHaveBeenCalledWith(
@@ -76,7 +75,7 @@ test('uses a matching Rust mip shadow preview at the renderer glyph position', a
   expect(output).toEqual({ pixels: reference, binary: new Uint8Array([2]), cropX: -2, cropY: -2 });
 });
 
-test('keeps the composite pixels when the Rust mip outline differs', async () => {
+test('uses the Rust mip outline preview without comparing composite pixels', async () => {
   const source = { pixels: new Uint8Array([220, 30, 10, 255]), width: 1, height: 1 };
   jest.mocked(createCompositeGlyphFromSettings).mockResolvedValue(new Uint8Array([2]));
   jest.mocked(getBakedGlyphPreview).mockResolvedValue({
@@ -93,10 +92,9 @@ test('keeps the composite pixels when the Rust mip outline differs', async () =>
     x: 0,
     y: 0,
     flags: IMAGE_STROKE,
-    style,
-    reference: new Uint8Array(4)
+    style
   });
-  expect(output).toBeNull();
+  expect(output).toEqual({ pixels: source.pixels, binary: new Uint8Array([2]), cropX: 0, cropY: 0 });
   expect(createCompositeGlyphFromSettings).toHaveBeenCalledWith(
     65,
     [
@@ -131,8 +129,7 @@ test('routes combined outline, shadow, and gradient effects through the mip bina
     x: 0,
     y: 0,
     flags: IMAGE_FILL | IMAGE_STROKE | IMAGE_SHADOW,
-    style,
-    reference
+    style
   });
   expect(output).toEqual({ pixels: reference, binary: new Uint8Array([2]), cropX: 0, cropY: 0 });
   expect(createCompositeGlyphFromSettings).toHaveBeenCalledWith(
@@ -167,8 +164,7 @@ test('does not request a mip binary for an unsupported inner shadow', async () =
     x: 0,
     y: 0,
     flags: IMAGE_INNER_SHADOW | IMAGE_SHADOW,
-    style,
-    reference: new Uint8Array(4)
+    style
   });
   expect(output).toBeNull();
   expect(createCompositeGlyphFromSettings).not.toHaveBeenCalled();
@@ -197,8 +193,7 @@ test('rejects duplicate gradient stops before creating a mip binary', async () =
     x: 0,
     y: 0,
     flags: IMAGE_FILL,
-    style: duplicateStops,
-    reference: new Uint8Array(4)
+    style: duplicateStops
   });
   expect(output).toBeNull();
   expect(createCompositeGlyphFromSettings).not.toHaveBeenCalled();

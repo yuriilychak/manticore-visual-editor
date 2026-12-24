@@ -765,8 +765,7 @@ export async function buildCompositAtlases(
           x: candidate.x,
           y: candidate.y,
           flags: candidate.flags,
-          style: candidate.style,
-          reference: reference.pixels
+          style: candidate.style
         });
         if (result) {
           bakedPixels[candidate.levelIndex].set(glyph.letter, { ...reference, pixels: result.pixels });
