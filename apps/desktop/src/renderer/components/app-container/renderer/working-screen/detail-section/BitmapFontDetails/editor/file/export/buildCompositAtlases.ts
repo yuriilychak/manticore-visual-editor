@@ -359,12 +359,13 @@ export async function buildCompositAtlases(
     pixelWidth: sprite.layer.width,
     pixelHeight: sprite.layer.height
   }));
-  const { atlases, placed, largest } = await packGlyphRectangles(rectangles, atlasNames);
+  const { atlases, atlasPixels, placed, largest } = await packGlyphRectangles(rectangles, atlasNames);
   placed.forEach((rect) => {
     sprites[rect.sprite].layer.x = rect.x + ATLAS_PADDING;
     sprites[rect.sprite].layer.y = rect.y + ATLAS_PADDING;
   });
   return {
+    atlasPixels,
     atlas: atlases[0],
     atlases,
     atlasNames,

@@ -23,8 +23,12 @@ jest.mock('@snowb/export-core/compositor-wasm', () => ({
   combineRuntimeKerning: jest.fn(),
   writeRuntimeFontWithRust: jest.fn()
 }));
-jest.mock('src/store/legend/projectStore', () => ({ projectStore$: { current: { id: { get: jest.fn(() => 1) } }, glyphGroups: { get: jest.fn() } } }));
-jest.mock('src/store/legend/stores/styleStore', () => ({ styleStore$: { outputFont: { get: jest.fn() }, style: { get: jest.fn(() => ({ font: { fonts: [] } })) } } }));
+jest.mock('src/store/legend/projectStore', () => ({
+  projectStore$: { current: { id: { get: jest.fn(() => 1) } }, glyphGroups: { get: jest.fn() } }
+}));
+jest.mock('src/store/legend/stores/styleStore', () => ({
+  styleStore$: { outputFont: { get: jest.fn() }, style: { get: jest.fn(() => ({ font: { fonts: [] } })) } }
+}));
 jest.mock('texture-atlas-clusterizer', () => ({ createTextureAtlasClusterizer: jest.fn() }), { virtual: true });
 jest.mock('texture-compressor', () => ({ createTextureCompressor: jest.fn() }), { virtual: true });
 jest.mock('../buildFontFamily', () => ({ buildFontFamily: jest.fn() }));
@@ -48,9 +52,11 @@ test('exports main and side binaries and three textures per page across two size
     }
     getContext() {
       return {
-        drawImage: jest.fn((source: unknown) => { Canvas.drawnSources.push(source); }),
+        drawImage: jest.fn((source: unknown) => {
+          Canvas.drawnSources.push(source);
+        }),
         putImageData: jest.fn(),
-        getImageData: () => ({ data: new Uint8ClampedArray(this.width * this.height * 4) })
+        createImageData: () => ({ data: new Uint8ClampedArray(this.width * this.height * 4) })
       };
     }
     async convertToBlob() {
@@ -94,20 +100,28 @@ test('exports main and side binaries and three textures per page across two size
   jest
     .mocked(styleStore$.outputFont.get)
     .mockReturnValue({ size: 8, sizeRange: [4, 8], composit: false } as ReturnType<typeof styleStore$.outputFont.get>);
+  const atlasPixels = [new Uint8Array(256), new Uint8Array(256)];
+  atlasPixels[0].set([111, 57, 128, 1], 4);
   jest
     .mocked(buildFontFamily)
-    .mockResolvedValue({ levels, atlases: levels[1].packCanvases } as Awaited<ReturnType<typeof buildFontFamily>>);
+    .mockResolvedValue({ levels, atlases: levels[1].packCanvases, atlasPixels } as Awaited<
+      ReturnType<typeof buildFontFamily>
+    >);
   jest
     .mocked(calculateRuntimeGlyphMetrics)
     .mockImplementation(async (records) => records.map(({ level, glyph }) => getRuntimeGlyphMetrics(level, glyph)));
   jest.mocked(combineRuntimeKerning).mockResolvedValue(new Map());
   jest.mocked(writeRuntimeFontWithRust).mockImplementation(async (font) => writeRuntimeFont(font));
-  const compress = jest.fn<(format: string, source: { pixels: Uint8Array }) => Promise<{ data: Uint8Array }>>(async () => ({ data: new Uint8Array([1, 2, 3]) }));
+  const compress = jest.fn<(format: string, source: { pixels: Uint8Array }) => Promise<{ data: Uint8Array }>>(
+    async () => ({ data: new Uint8Array([1, 2, 3]) })
+  );
   jest
     .mocked(createTextureCompressor)
     .mockResolvedValue({ compress } as unknown as Awaited<ReturnType<typeof createTextureCompressor>>);
   jest.mocked(encodeAtlasPng).mockResolvedValue(new Uint8Array([137, 80, 78, 71]));
-  const applyColorMargins = jest.fn(async (pixels: Uint8ClampedArray) => { pixels.set([91, 52, 27, 0]); });
+  const applyColorMargins = jest.fn(async (pixels: Uint8ClampedArray) => {
+    pixels.set([91, 52, 27, 0]);
+  });
   const terminate = jest.fn();
   jest
     .mocked(createTextureAtlasClusterizer)
@@ -117,12 +131,19 @@ test('exports main and side binaries and three textures per page across two size
 
   await expect(generateRuntimeFont(jest.fn())).rejects.toThrow('current bitmap font preview');
   expect(buildFontFamily).not.toHaveBeenCalled();
-  const preview = await getSharedFontFamily(levels[1], [4, 8], groups as ReturnType<typeof projectStore$.glyphGroups.get>);
+  const preview = await getSharedFontFamily(
+    levels[1],
+    [4, 8],
+    groups as ReturnType<typeof projectStore$.glyphGroups.get>
+  );
   const files = await generateRuntimeFont(jest.fn());
 
   expect(preview.atlases).toHaveLength(2);
   expect(buildFontFamily).toHaveBeenCalledTimes(1);
-  expect(Canvas.drawnSources).toHaveLength(2);
+  expect(Canvas.drawnSources).toHaveLength(0);
+  expect(atlasPixels[0].slice(0, 4)).toEqual(new Uint8Array(4));
+  expect(preview.atlasPixels[0].slice(4, 8)).toEqual(new Uint8Array([111, 57, 128, 1]));
+  expect(jest.mocked(encodeAtlasPng).mock.calls[0][0].slice(8, 12)).toEqual(new Uint8Array([111, 57, 128, 1]));
   expect(jest.mocked(encodeAtlasPng).mock.calls[0][0].slice(4, 8)).toEqual(new Uint8Array([91, 52, 27, 0]));
   expect(compress).toHaveBeenCalledWith('dxt5', expect.objectContaining({ pixels: preview.atlasPixels[0] }));
   expect(writeRuntimeFontWithRust).toHaveBeenCalledTimes(1);
@@ -151,7 +172,10 @@ test('exports main and side binaries and three textures per page across two size
   expect(compress).toHaveBeenCalledTimes(4);
   expect(applyColorMargins).toHaveBeenCalledTimes(2);
   expect(terminate).toHaveBeenCalledTimes(1);
-  await getSharedFontFamily({ ...levels[1], packCanvases: [new Canvas(8, 8), new Canvas(8, 8)] } as unknown as ExportProjectData,
-    [4, 8], groups as ReturnType<typeof projectStore$.glyphGroups.get>);
+  await getSharedFontFamily(
+    { ...levels[1], packCanvases: [new Canvas(8, 8), new Canvas(8, 8)] } as unknown as ExportProjectData,
+    [4, 8],
+    groups as ReturnType<typeof projectStore$.glyphGroups.get>
+  );
   expect(buildFontFamily).toHaveBeenCalledTimes(2);
 });

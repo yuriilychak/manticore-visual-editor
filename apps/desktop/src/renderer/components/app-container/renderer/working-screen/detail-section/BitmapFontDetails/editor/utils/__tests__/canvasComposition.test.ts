@@ -56,6 +56,7 @@ test('crops packed pixel sources and decodes the packed atlas reply', async () =
   const atlasPixels = new Uint8Array(8 * 8 * 4);
   atlasPixels[(2 * 8 + 2) * 4] = 99;
   atlasPixels[(2 * 8 + 2) * 4 + 3] = 255;
+  atlasPixels.set([111, 57, 128, 1]);
   workers[0].onmessage!({
     data: {
       id: 1,
@@ -65,5 +66,6 @@ test('crops packed pixel sources and decodes the packed atlas reply', async () =
   } as MessageEvent);
   const result = await task;
   expect(result.size).toBe(8);
+  expect(result.pixels).toEqual(atlasPixels);
   expect(result.atlas.getContext('2d')!.getImageData(2, 2, 1, 1).data[0]).toBe(99);
 });

@@ -126,7 +126,7 @@ jest.mock('../BitmapFontDetails/editor/utils/canvasComposition', () => ({
       x += item.width + 4;
       return position;
     });
-    return { atlas, size, positions };
+    return { atlas, size, positions, pixels: new Uint8Array(context.getImageData(0, 0, size, size).data) };
   },
   composeCanvas: async (
     width: number,

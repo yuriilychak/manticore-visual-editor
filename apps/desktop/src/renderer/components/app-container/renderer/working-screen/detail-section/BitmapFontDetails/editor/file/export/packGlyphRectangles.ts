@@ -20,7 +20,7 @@ export async function packGlyphRectangles<T extends GlyphAtlasRectangle>(
   rectangles: T[],
   names: string[],
   reuse?: { atlases: CanvasSource[]; pages: ReadonlySet<number> }
-): Promise<{ atlases: CanvasSource[]; placed: T[]; largest: number }> {
+): Promise<{ atlasPixels: Uint8Array[]; atlases: CanvasSource[]; placed: T[]; largest: number }> {
   const pages = await Promise.all(
     names.map(async (name, page) => {
       const items = rectangles.filter((rectangle) => rectangle.page === page);
@@ -57,10 +57,11 @@ export async function packGlyphRectangles<T extends GlyphAtlasRectangle>(
       const previous = reuse?.pages.has(page) ? reuse.atlases[page] : undefined;
       const atlas =
         previous && previous.width === result.size && previous.height === result.size ? previous : result.atlas;
-      return { placed, size: result.size, atlas };
+      return { placed, pixels: result.pixels, size: result.size, atlas };
     })
   );
   return {
+    atlasPixels: pages.map((page) => page.pixels),
     atlases: pages.map((page) => page.atlas),
     placed: pages.flatMap((page) => page.placed),
     largest: Math.max(...pages.map((page) => page.size))

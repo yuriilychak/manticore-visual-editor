@@ -45,7 +45,12 @@ test.each(Array.from({ length: 16 }, (_, index) => index))(
     jest.mocked(getImageGlyphPreview).mockImplementation(buildImageGlyphPreview);
     jest
       .mocked(packGlyphRectangles)
-      .mockImplementation(async (rectangles) => ({ atlases: [source as never], placed: rectangles, largest: 64 }));
+      .mockImplementation(async (rectangles) => ({
+        atlases: [source as never],
+        atlasPixels: [new Uint8Array(12 * 12 * 4)],
+        placed: rectangles,
+        largest: 64
+      }));
     const level = {
       outputFont: { size: 72 },
       glyphList: [{ letter: 'A', width: 24, height: 24 }],

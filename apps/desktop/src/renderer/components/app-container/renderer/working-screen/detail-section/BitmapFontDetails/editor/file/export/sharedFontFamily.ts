@@ -10,7 +10,7 @@ import { buildFontFamily } from './buildFontFamily';
 import { restoreGenerationFamily, type StoredGlyphLayerCache } from './glyphLayerCache';
 
 type Build = Awaited<ReturnType<typeof buildFontFamily>>;
-type FontFamily = Build & { atlasPixels: Uint8Array[] };
+type FontFamily = Build;
 type Reuse = { atlases: CanvasSource[]; pages: ReadonlySet<number> };
 
 interface Snapshot {
@@ -31,8 +31,17 @@ async function finishAtlasPages(family: Build, groups: GlyphGroup[]): Promise<Fo
         const canvas = new OffscreenCanvas(Math.max(4, atlas.width), Math.max(4, atlas.height));
         const context = canvas.getContext('2d');
         if (!context) throw new Error('Could not prepare the font atlas preview.');
-        context.drawImage(atlas, 0, 0);
-        const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
+        // Reading the display canvas back would quantize low-alpha colors.
+        const source = family.atlasPixels[page];
+        if (!source || source.length !== atlas.width * atlas.height * 4)
+          throw new Error('Invalid bitmap font atlas pixels');
+        const pixels = context.createImageData(canvas.width, canvas.height);
+        if (canvas.width === atlas.width) pixels.data.set(source);
+        else
+          for (let row = 0; row < atlas.height; row++) {
+            const start = row * atlas.width * 4;
+            pixels.data.set(source.subarray(start, start + atlas.width * 4), row * canvas.width * 4);
+          }
         const sprites = new Map<string, TextureAtlasSprite>();
         for (const level of family.levels)
           for (const glyph of level.glyphList) {
@@ -57,8 +66,8 @@ async function finishAtlasPages(family: Build, groups: GlyphGroup[]): Promise<Fo
           }
         if (sprites.size) {
           await clusterizer.applyColorMargins(pixels.data, canvas.width, [...sprites.values()]);
-          context.putImageData(pixels, 0, 0);
         }
+        context.putImageData(pixels, 0, 0);
         return { canvas, pixels: new Uint8Array(pixels.data.buffer, pixels.data.byteOffset, pixels.data.length) };
       })
     );

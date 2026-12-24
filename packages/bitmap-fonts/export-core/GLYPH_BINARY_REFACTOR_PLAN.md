@@ -202,6 +202,8 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 
 ### 4. Export and persistence
 
+- [x] Preserve straight RGBA from both WASM atlas packers through margin expansion without a canvas readback.
+
 - [x] Generate existing main and side `.mbf` files in Rust; compare bytes with the TypeScript writer in baked and composite modes and compare rendered PNG quads with source glyph rasters across levels and pages. The production generator uses the Rust writer.
 - [x] Compare complete main and side `.mbf` bytes built from Rust versus previous TypeScript runtime metrics and kerning for text, image, empty, two-size, and multi-page fixtures.
 - [x] Document the proposed page-level worker package shared by sprite and bitmap font atlas output.
@@ -218,7 +220,9 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 
 ## Resume here
 
-Baked packing requires one scalar and one retained preview per visible glyph and size. Empty glyphs keep their metrics. Preserve the original WASM page bytes through color margin processing next.
+Both atlas packers return straight RGBA bytes for the shared snapshot. Margins are applied to a copy. Add the versioned placement table next.
+
+Baked packing requires one scalar and one retained preview per visible glyph and size. Empty glyphs keep their metrics.
 
 Both image worker files are removed. Measure renderer responsiveness on large image sets in Electron.
 
@@ -250,6 +254,8 @@ Save now joins complete text mask levels in optional `glyphLayerCache.textBinari
 - `encode_atlas_png_packed` takes packed RGBA dimensions and bytes and returns a PNG. Runtime MBF1 bytes and the MBFP container version are unchanged.
 
 ### Verification log
+
+- 2026-12-24 — 49 tests passed across eight atlas, snapshot, and generation suites. A pixel with alpha 1 survives to the PNG input, and the margin pass leaves the raw page unchanged. Desktop TypeScript and scoped ESLint passed. The full desktop run also reports UI and Jest module failures outside these suites.
 
 - 2026-12-24 — 45 tests passed across five atlas, glyph cache and mask suites, with real WASM multi-level crop and empty page coverage. Desktop TypeScript and scoped ESLint passed. A direct release WASM probe returned transparent 1×1 RGBA and zero placements for an empty page.
 

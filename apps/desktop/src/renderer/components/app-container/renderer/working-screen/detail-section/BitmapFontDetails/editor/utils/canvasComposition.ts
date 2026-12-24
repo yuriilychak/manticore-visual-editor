@@ -20,6 +20,7 @@ export interface AtlasItem {
 }
 
 export interface PackedAtlasPage {
+  pixels: Uint8Array;
   atlas: OffscreenCanvas;
   size: number;
   positions: Array<{ index: number; x: number; y: number }>;
@@ -101,7 +102,7 @@ function createWorker(): WorkerSlot {
     const image = context.createImageData(packed.width, packed.height);
     image.data.set(packed.pixels);
     context.putImageData(image, 0, 0);
-    request.resolve({ atlas, size: packed.width, positions: data.positions });
+    request.resolve({ atlas, pixels: packed.pixels, size: packed.width, positions: data.positions });
   };
   slot.worker.onerror = (event) => {
     for (const request of slot.requests.values()) request.reject(new Error(event.message));
@@ -158,7 +159,8 @@ export function packAtlasPage(items: AtlasItem[]): Promise<PackedAtlasPage> {
   })
     .then((result) => {
       if (cache.get(key) === task) {
-        const weight = result.size * result.size;
+        // Account for both the display canvas and the straight RGBA buffer.
+        const weight = 2 * result.size * result.size;
         cacheWeights.set(key, weight);
         cachedPixels += weight;
         while (cachedPixels > MAX_CACHE_PIXELS) {

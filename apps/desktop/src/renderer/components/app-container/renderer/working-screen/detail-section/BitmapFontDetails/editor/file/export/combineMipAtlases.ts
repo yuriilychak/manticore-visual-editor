@@ -51,6 +51,7 @@ function finishBakedPage(
   return {
     atlas: previous && previous.width === width && previous.height === width ? previous : canvas,
     placed,
+    pixels,
     largest: width
   };
 }
@@ -100,6 +101,7 @@ export async function combineRetainedAtlases(
     atlasNames,
     pageByLetter,
     packed.map((result) => result.atlas),
+    packed.map((result) => result.pixels),
     packed.flatMap((result) => result.placed),
     Math.max(...packed.map((result) => result.largest))
   );
@@ -110,6 +112,7 @@ function assembleLevels(
   atlasNames: string[],
   pageByLetter: ReadonlyMap<string, number>,
   atlases: CanvasSource[],
+  atlasPixels: Uint8Array[],
   placed: (Placement & { x: number; y: number })[],
   largest: number
 ) {
@@ -120,6 +123,7 @@ function assembleLevels(
     )
   );
   return {
+    atlasPixels,
     atlas: atlases[0],
     atlases,
     atlasNames,
