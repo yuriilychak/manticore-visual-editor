@@ -139,8 +139,14 @@ async function imageOutlineMask(source: CanvasSource, width: number): Promise<Of
   return canvas;
 }
 
-async function createGradientBinary(mask: CanvasSource, fill: FillRenderConfig): Promise<Uint8Array | null> {
-  const { type, angle, palette } = fill.gradient;
+async function createGradientBinary(
+  mask: CanvasSource,
+  fill: FillRenderConfig,
+  solid = false
+): Promise<Uint8Array | null> {
+  const { type, angle, palette } = solid
+    ? { type: 0 as const, angle: 0, palette: [{ offset: 0, color: fill.color }] }
+    : fill.gradient;
   if (
     (type !== 0 && type !== 1) ||
     !Number.isFinite(angle) ||
@@ -365,11 +371,13 @@ async function addFillLayers(
   page: number,
   xOffset: number,
   yOffset: number,
-  pending: Promise<void>[]
+  pending: Promise<void>[],
+  retainedSolid = false
 ): Promise<CompositeGlyphLayer[]> {
   const added: CompositeGlyphLayer[] = [];
-  const stops = fill.type === 1 ? fill.gradient.palette : [];
-  const gradientBinary = fill.type === 1 ? await createGradientBinary(mask, fill) : null;
+  const stops = fill.type === 1 ? fill.gradient.palette : retainedSolid ? [{ offset: 0, color: fill.color }] : [];
+  const gradientBinary =
+    fill.type === 1 || retainedSolid ? await createGradientBinary(mask, fill, retainedSolid) : null;
   const ordered = gradientBinary ? await getCompositeGlyphGradientLayers(gradientBinary, 0) : null;
   if (ordered && ordered.length !== stops.length) throw new Error('Incomplete composite gradient masks');
   const base = Math.floor((stops.length - 1) / 2);
@@ -386,13 +394,11 @@ async function addFillLayers(
         ]
       : [0];
   indices.forEach((index, position) => {
-    const color =
-      fill.type === 1 ? (ordered ? undefined : stops[index].color) : fill.type === 2 ? undefined : fill.color;
-    const canvas =
-      fill.type === 1
-        ? ordered
-          ? canvasFromPackedMask(ordered[position].pixels)
-          : queueGradientLayer(mask, fill, index, pending, Promise.resolve(null))
+    const color = ordered || fill.type === 2 ? undefined : fill.type === 1 ? stops[index].color : fill.color;
+    const canvas = ordered
+      ? canvasFromPackedMask(ordered[position].pixels)
+      : fill.type === 1
+        ? queueGradientLayer(mask, fill, index, pending, Promise.resolve(null))
         : fill.type === 2
           ? queuePatternLayer(mask, fill, effect === CompositeGlyphEffect.Fill ? 'fill' : 'stroke', pending)
           : mask;
@@ -685,7 +691,8 @@ export async function buildCompositAtlases(
           page,
           fillX,
           fillY,
-          pendingMaskRenders
+          pendingMaskRenders,
+          Boolean(image && fill.type === 0)
         );
         appendEffectLayers(effects, CompositeGlyphEffect.Fill, fillLayers);
       }

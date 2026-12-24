@@ -447,6 +447,7 @@ test('baked atlas uses the same image glyph layers', async () => {
 });
 
 test('a transparent image tint uses normal layer composition', async () => {
+  mockGeneratedGradients();
   const { buildCompositAtlases } = await import('../BitmapFontDetails/editor/file/export/buildCompositAtlases');
   const source = createCanvas(1, 1);
   source.getContext('2d').fillStyle = '#0000ff';
@@ -469,6 +470,21 @@ test('a transparent image tint uses normal layer composition', async () => {
   const layers = glyphLayers(result.levels[0].glyphList[0]);
   expect(layers.map((layer) => layer.effect)).toEqual([CompositeGlyphEffect.Image, CompositeGlyphEffect.Fill]);
   expect(layers.every((layer) => !('blend' in layer))).toBe(true);
+  expect(createCompositeGlyphFromSettings).toHaveBeenCalledWith(
+    0,
+    [
+      expect.objectContaining({
+        gradient: {
+          kind: 0,
+          angle: 0,
+          stops: [{ offset: 0, color: new Uint8Array([255, 0, 0, 128]) }]
+        }
+      })
+    ],
+    'text'
+  );
+  expect(getCompositeGlyphGradientLayers).toHaveBeenCalledTimes(1);
+  expect(result.tints.get(CompositeGlyphEffect.Fill)?.get(layers[1].sprite)).toBe(0xff000080);
   const [red, , blue, alpha] = legacyGlyphBake(result.composites[0][0]);
   expect(red).toBeGreaterThan(120);
   expect(blue).toBeGreaterThan(120);
