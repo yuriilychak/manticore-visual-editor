@@ -6,9 +6,13 @@ import {
   type PreviewFrameRequest
 } from '@snowb/export-core/compositor-wasm';
 
+import { measure, register } from './fontRaster';
+
 let preview: Awaited<ReturnType<typeof createPreviewRenderer>> | undefined;
 export const handlers = {
   init: initializeCompositor,
+  register,
+  measure,
   baked: (entries: Parameters<typeof packBakedGlyphLevels>[0]) => packBakedGlyphLevels(entries),
   composite: (entries: Parameters<typeof packCompositePage>[0]) => packCompositePage(entries, 0),
   async previewSource({ directory, pages }: { directory: Uint8Array; pages: Uint8Array[] }) {

@@ -28,3 +28,8 @@ export function runFontJob<K extends Exclude<JobKind, 'init'>>(
   if (!active) return Promise.reject(new Error('Font editor is closed'));
   return active.run(kind, input, signal);
 }
+
+export function registerFont(bytes: ArrayBuffer, family: string) {
+  if (!active) return Promise.reject(new Error('Font editor is closed'));
+  return active.register(bytes, family);
+}

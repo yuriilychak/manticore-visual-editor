@@ -326,7 +326,7 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 - [x] Mount a bounded pool for the lifetime of the editor modal. Compile the compositor once in the renderer and initialize each worker with the same compiled module.
 - [x] Dispatch typed jobs through one worker implementation. Test cancellation, failure, out-of-order completion, preview affinity and shutdown.
 - [x] Connect populated baked and composite pages to the pool. Preserve page order, cache identity, and globally unique sprite references.
-- [ ] Split basic character measurements and rasterization into independent chunks. Register source fonts and keep parsed fonts in worker memory.
+- [x] Split basic character measurements and rasterization into independent chunks. Register source fonts and keep parsed fonts in worker memory.
 - [ ] Run Rust effect generation alongside rasterization in each chunk. Route image scaling and effects through the same pool.
 - [ ] Verify changes with real fonts, variable axes, missing glyphs, multi-page projects, rapid edits and modal close/reopen. Profile UI responsiveness and peak memory.
 
@@ -343,7 +343,8 @@ The editor's `App.tsx` mounts `workers/fontPool.ts` when the edit modal opens. T
 | `preview` | Reads the retained snapshot and returns a transferable RGBA frame | Live preview |
 | `baked` | Packs retained glyph levels and crops for one page | Dirty atlas pages |
 | `composite` | Packs one page with local sprite IDs starting at zero | Dirty atlas pages |
-| Character measurements, rasterization, text and image effects | Planned handlers sharing the same WASM instance | Renderer thread today |
+| `register`, `measure` | Parse each source once per worker and measure balanced chunks | Base and mip metrics |
+| Text and image effects | Planned handlers sharing the same WASM instance | Renderer thread today |
 
 Each slot handles one job at a time. The shortest queue receives independent jobs. Preview source and frame jobs stay on slot zero so repeated frames reuse the same buffers. Input data is cloned today. Transfer newly owned output buffers and keep the editor's shared atlas and glyph bytes attached. An abort removes queued work or rejects the caller while an in-flight result drains. Closing the modal rejects pending work and terminates the pool. A normal job error leaves the worker available. A fatal worker or initialization error closes the pool.
 
@@ -361,7 +362,8 @@ After worker integration, audit source kerning extraction and unit conversion in
 
 ## Resume here
 
-Live preview and dirty atlas pages use the pool. Next, move character measurements into workers.
+Preview, atlas pages and character measurements use the modal pool. Next, run effect generation beside the masks.
+
 
 
 
@@ -388,6 +390,8 @@ Test Project 4 uses MBFP and glyph cache v3. The external project revisions are 
 - `encode_atlas_png_packed` takes packed RGBA dimensions and bytes and returns a PNG. Runtime MBF1 bytes and the MBFP container version are unchanged.
 
 ### Verification log
+
+- 2026-12-24 — Source registration and chunk tests passed after routing the test import through the Jest worker adapter. The other 21 focused suites, desktop check and Electron smoke passed. Canvas positions are local to each chunk. Measurements merge in scalar order before layout.
 
 - 2026-12-24 — Atlas jobs return local IDs. Assembly offsets sprites and tints together, allowing unchanged pages to retain pixels. Forced reverse completion preserved both serial snapshots. All 44 focused Jest tests, desktop type checking, targeted lint and Electron smoke passed.
 

@@ -2,13 +2,12 @@ import { batch, opaqueObject } from '@legendapp/state'
 import { measureBaseImages } from '@snowb/export-core/compositor-wasm'
 import type { AdaptedFont } from '@snowb/font-core'
 import {
-  getFontGlyphs,
-  getFontGlyphsProgressive,
+  type getFontGlyphs,
   type GlyphRenderConfig,
 } from '@snowb/font-renderer'
 
-import { basicGlyphConfig } from '../basicGlyphConfig'
-import { PERFORMANCE_THRESHOLDS } from '../config'
+import { characterChunks, prepareFont } from 'src/workers/fontChunks'
+import { runFontJob } from 'src/workers/fontPool'
 import type { GlyphGroup } from '../glyphGroups'
 import {
   batchUpdateGlyphInfo,
@@ -223,14 +222,11 @@ export async function renderGlyphGroups(scale = 1, signal?: AbortSignal, changed
       : undefined
     let result = cached?.letters === letterKey ? cached.render : undefined
     if (!result) {
-      const styleOptions = basicGlyphConfig(toGlyphRenderConfig(createStyleConfig(group, scale)))
-      const rendered = letters.length > PERFORMANCE_THRESHOLDS.PROGRESSIVE_THRESHOLD
-        ? await getFontGlyphsProgressive(letters, styleOptions, {
-            batchSize: PERFORMANCE_THRESHOLDS.BATCH_SIZE,
-            signal,
-          })
-        : getFontGlyphs(letters, styleOptions)
-      result = rendered.glyphs
+      const font = await prepareFont(createStyleConfig(group, scale).font)
+      const chunks = await Promise.all(characterChunks(letters, font.size).map((chunk) =>
+        runFontJob('measure', { letters: chunk, font }, signal)
+      ))
+      result = new Map(chunks.flatMap((chunk) => [...chunk]))
     }
     if (signal?.aborted) throw new DOMException('Rendering cancelled', 'AbortError')
     for (const [letter, glyph] of result) glyphs.set(letter, glyph)

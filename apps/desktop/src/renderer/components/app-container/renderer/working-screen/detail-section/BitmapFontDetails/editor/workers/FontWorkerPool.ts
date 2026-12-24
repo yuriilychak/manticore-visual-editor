@@ -55,6 +55,20 @@ export class FontWorkerPool {
       .catch((error: Error) => this.close(error));
   }
 
+  private sources = new WeakMap<ArrayBuffer, Promise<number>>();
+  private nextSource = 0;
+
+  register(bytes: ArrayBuffer, family: string) {
+    const cached = this.sources.get(bytes);
+    if (cached) return cached;
+    const id = this.nextSource++;
+    const ready = Promise.all(this.slots.map((slot) => this.schedule('register', { bytes, family, id }, slot))).then(
+      () => id
+    );
+    this.sources.set(bytes, ready);
+    return ready;
+  }
+
   run<K extends Exclude<JobKind, 'init'>>(kind: K, input: JobInput<K>, signal?: AbortSignal): Promise<JobResult<K>> {
     if (this.failure) return Promise.reject(this.failure);
     if (signal?.aborted) return Promise.reject(aborted());
@@ -63,6 +77,16 @@ export class FontWorkerPool {
       kind === 'preview' || kind === 'previewSource'
         ? this.slots[0]
         : this.slots.reduce((a, b) => (load(a) <= load(b) ? a : b));
+    return this.schedule(kind, input, slot, signal);
+  }
+
+  private schedule<K extends JobKind>(
+    kind: K,
+    input: JobInput<K>,
+    slot: Slot,
+    signal?: AbortSignal
+  ): Promise<JobResult<K>> {
+    if (this.failure) return Promise.reject(this.failure);
     return new Promise((resolve, reject) => {
       const task: Task = { kind, input, resolve: (value) => resolve(value as JobResult<K>), reject, signal };
       if (signal) {

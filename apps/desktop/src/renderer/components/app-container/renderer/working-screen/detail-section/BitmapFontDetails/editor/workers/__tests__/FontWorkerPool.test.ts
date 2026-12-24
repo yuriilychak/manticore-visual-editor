@@ -79,3 +79,18 @@ test('startup failure and modal close reject all outstanding work', async () => 
   await expect(task).rejects.toMatchObject({ name: 'AbortError' });
   expect(early.workers[0].postMessage).not.toHaveBeenCalled();
 });
+
+test('registers each source buffer once on every slot before measurements', async () => {
+  const { pool, workers, reply } = fixture();
+  const bytes = new ArrayBuffer(8);
+  const first = pool.register(bytes, 'Test');
+  expect(pool.register(bytes, 'Test')).toBe(first);
+  await Promise.resolve();
+  for (const [i, worker] of workers.entries()) {
+    reply(i);
+    expect(worker.postMessage).toHaveBeenLastCalledWith({ kind: 'register', input: { bytes, family: 'Test', id: 0 } });
+    reply(i);
+  }
+  await expect(first).resolves.toBe(0);
+  pool.close();
+});
