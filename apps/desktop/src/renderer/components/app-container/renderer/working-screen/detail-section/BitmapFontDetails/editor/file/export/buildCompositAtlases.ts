@@ -8,7 +8,6 @@ import { ATLAS_PADDING } from 'src/store/legend/atlasLimits';
 import { getAtlasNames, getAtlasPageByLetter, type GlyphGroup } from 'src/store/legend/glyphGroups';
 import { getGlyphList } from 'src/store/legend/glyphStore';
 import {
-  createShadowMask,
   createStrokeMask,
   IMAGE_FILL,
   IMAGE_INNER_SHADOW,
@@ -472,12 +471,7 @@ export async function buildCompositAtlases(
           [shadowFill, fillX, fillY],
           ...(strokeMask ? [[strokeMask, strokeX, strokeY]] : [])
         ] as Array<[CanvasSource, number, number]>) {
-          const canvas =
-            shadow.blur > 0
-              ? image
-                ? maskFrom(await createShadowMask(mask, shadow.blur))
-                : queueBlurMask(mask, shadow.blur, pendingMaskRenders)
-              : mask;
+          const canvas = shadow.blur > 0 ? queueBlurMask(mask, shadow.blur, pendingMaskRenders) : mask;
           const radius = shadow.blur > 0 ? Math.ceil(Math.fround(Math.fround(shadow.blur) * 3)) : 0;
           let sprite = shadow.blur > 0 ? -1 : findSprite(spriteIndex, mask, page);
           if (sprite < 0) {
