@@ -3,7 +3,7 @@ import { blurGlyphPixels, getBakedGlyphPreview } from '@snowb/export-core/compos
 import { createGlyphFromSettings } from '@snowb/export-core/glyph-build-request';
 import { packGlyphPixels } from '@snowb/export-core/packed-glyph-pixels';
 
-import { patternSettings, renderPatternMask } from '../../../utils/patternRaster';
+import { patternSettings } from '../../../utils/patternRaster';
 
 import {
   buildImageGlyphPreview,
@@ -22,7 +22,7 @@ jest.mock('@snowb/export-core/compositor-wasm', () => ({
   outlineGlyphPixels: jest.fn()
 }));
 jest.mock('@snowb/export-core/glyph-build-request', () => ({ createGlyphFromSettings: jest.fn() }));
-jest.mock('../../../utils/patternRaster', () => ({ patternSettings: jest.fn(), renderPatternMask: jest.fn() }));
+jest.mock('../../../utils/patternRaster', () => ({ patternSettings: jest.fn() }));
 
 test('plain images retain the basic glyph binary for save and export', async () => {
   const pixels = new Uint8Array([20, 40, 60, 128]);
@@ -99,7 +99,6 @@ test.each([
         : undefined
   });
   expect(result.binary).toBe(binary);
-  expect(renderPatternMask).not.toHaveBeenCalled();
   expect(putImageData).toHaveBeenCalledTimes(1);
 });
 

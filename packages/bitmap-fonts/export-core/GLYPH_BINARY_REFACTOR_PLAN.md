@@ -493,9 +493,19 @@ Four-worker Ubuntu Sans at 36 px, 384 input characters, 382 nonempty glyphs per 
 | 100 | 879.4 ms | 642.9 ms |
 | 800 | 640.2 ms | 213.1 ms |
 
+## 16. Post-migration dead code cleanup
+
+Audit app and module-worker entry points, barrel exports, tests and smoke scripts together. Keep serial parity fixtures and live compatibility fallbacks.
+
+- [x] Remove retired pattern and rectangle packing helpers and update their tests.
+- [ ] Remove unused store functions and hooks.
+- [ ] Prune unused types, imports and barrel exports.
+- [ ] Review test-only helpers, mocks and dependencies.
+- [ ] Verify desktop regressions, workers and real font exports.
+
 ## Resume here
 
-Steps 7–15 are complete. Canvas still draws basic character coverage. The editor workers use Rust to trim and extract it. No new dependencies or persisted formats were introduced.
+Next, prune unused state functions and hooks.
 
 `9f633b8` implements preview rasterization. `428b93d` retains immutable MATL and straight RGBA pages in WASM and reuses request/output storage. PRV1 has a 48-byte header with magic, level, width and height (u32), scale, left, top and vertical shift (f64). Each ordered item contains a Unicode scalar (u32) and x and y (f64). Numbers are little endian. The renderer clips quads, applies ordered tints and source-over blending, and filters premultiplied colors before returning straight RGBA. Limits include 512 MiB of retained source bytes, 16,777,216 frame pixels and 32,767 pixels per axis. Check memory when several workers retain large assets.
 
@@ -520,6 +530,8 @@ Test Project 4 uses MBFP and glyph cache v3. The external project revisions are 
 - `encode_atlas_png_packed` takes packed RGBA dimensions and bytes and returns a PNG. Runtime MBF1 bytes and the MBFP container version are unchanged.
 
 ### Verification log
+
+- 2026-12-24 — 16.1 — Retired the Canvas pattern mask helpers and the old rectangle list and glyph position update path. Tests now check decoded pattern reuse and selected image pixels and padding through the retained Rust atlas path. All 42 focused tests passed.
 
 - 2026-12-24 — 15.2 — Removed worker display copies and individual Canvas crops and reads. A partial-grid test compares each mask and metric with the original Canvas renderer and counts exactly one read per job. Updated the pathless outline fixture to supply untrimmed cells while keeping output expectations. All 33 focused desktop tests, desktop typecheck, scoped lint, runtime parity and live export passed. Four-worker Electron smoke matched variable-font hashes and both Test Project 4 fonts rebuilt in memory with all eight exports matching restored bytes.
 

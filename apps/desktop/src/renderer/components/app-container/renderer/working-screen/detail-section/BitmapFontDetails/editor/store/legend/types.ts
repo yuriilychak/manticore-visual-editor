@@ -79,19 +79,6 @@ export interface FontGlyphData extends GlyphData {
 }
 
 /**
- * Glyph position update payload
- * Used for batch position updates during packing
- */
-export interface GlyphPositionUpdate {
-  letter: string
-  x: number
-  y: number
-  page: number
-  type?: GlyphType
-  uid?: string
-}
-
-/**
  * Glyph info update payload
  * Used when glyph rendering completes
  */
@@ -127,19 +114,6 @@ export interface ProjectState {
   name: string
   text: string
   packing: PackingState
-}
-
-/**
- * Rectangle data for packing algorithm
- */
-export interface TextRectangle {
-  width: number
-  height: number
-  x: number
-  y: number
-  letter: string
-  type: GlyphType
-  uid?: string
 }
 
 /**

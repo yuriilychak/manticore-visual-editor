@@ -197,11 +197,9 @@ export type {
   GlyphData,
   FontGlyphData,
   ImageGlyphData,
-  GlyphPositionUpdate,
   GlyphInfoUpdate,
   PackingState,
   ProjectState,
-  TextRectangle,
   GlyphStoreState,
 } from './types'
 
@@ -222,9 +220,6 @@ export {
   removeImageGlyph,
   findImageGlyph,
   // Batch position updates (core optimization)
-  batchUpdateGlyphPositions,
-  resetGlyphPages,
-  resetFailedGlyphPositions,
   // Batch info updates
   batchUpdateGlyphInfo,
   // Packing state
@@ -237,7 +232,6 @@ export {
   getGlyphCount,
   getGlyphForLetter,
   getGlyphList,
-  getRectangleList,
   // Observers
   observeGlyphCount,
   observePackingState,
