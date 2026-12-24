@@ -35,31 +35,38 @@ PNG, BC3/DXT5, and ETC2 RGBA8. All three variants must have identical pixel
 dimensions and glyph/effect quad coordinates. The runtime selects a supported
 variant without changing the character records or loading another atlas.
 The binary and all three variants share a deterministic asset ID/name so a
-side binary can load its paired atlas on demand. The PNG is also the preview
-and uncompressed fallback.
+side binary can load its paired atlas on demand. The editor displays the completed RGBA pages. PNG is the uncompressed fallback.
 
-Reuse the texture-atlas-clusterizer color-margin step for padded sprite
-regions, then generate PNG and both compressed variants with
-`packages/texture/texture-compressor`. Match the atlas-packer generation path
-for padding, pixel extraction, and quality checks. The clusterizer assumes
-`atlas-packer`'s 2 px `ATLAS_PADDING`; the current composit font exporter
-reserves only 1 px around each sprite, so the font atlas generator must
-reserve 2 px or the clusterizer must accept a different padding value. Quad
-coordinates still point to the sprite interior, not its padding. Store
-premultiplied color in GPU textures and use premultiplied blending in the
-game renderer. PNG stores straight (unassociated)
-alpha, so premultiply it when uploading the PNG fallback. Premultiply the
-RGBA source before DXT5/ETC2 compression so their decoded GPU samples are
-already premultiplied. Apply tint/opacity to the premultiplied sample
-consistently for text masks and colored image glyphs.
+### Current alpha contract
 
-The current generator sends straight-alpha RGBA from `getImageData()` to
-`texture-compressor`; its adapter explicitly requires straight-alpha input.
-The compressed variants therefore currently use straight alpha. A renderer
-must use matching blending until the compressor gains an explicit
-premultiplied-input contract. Verify PNG fallback and both compressed
-variants against the same rendered glyph/effect samples, including soft edges
-and colored image glyphs.
+The `MBF1` texture variants all use **straight alpha**. A texel with RGB
+(200, 80, 40) and alpha 128 enters the encoder as (200, 80, 40, 128).
+The RGB bytes remain independent of opacity.
+
+| Boundary | Required representation |
+| --- | --- |
+| Canvas to Rust | Read tightly packed row-major RGBA8 with straight alpha. The first row is the top of the image. |
+| Rust scaling and baking | Weight colors by coverage while filtering or blending. Return straight RGBA8 after dividing by the resulting alpha where it is positive. |
+| Editor MGLY and draw commands | Basic, baked, pattern and painted rasters carry straight color. For tinted masks, use coverage from alpha and the separate straight RGBA tint. Ignore mask RGB at zero coverage. |
+| Atlas and project snapshot | Reserve two pixels around composite sprites. Quads address the interior. Expand margin RGB once during the preview build, preserving alpha. Store the completed RGBA bytes, including transparent RGB, alongside the display canvas. |
+| PNG and compression | Rust encodes PNG from the stored bytes. DXT5 and ETC2 each receive a copy of those same bytes with identical dimensions. Compression is lossy. All three decoders supply straight color. |
+| Game renderer | Upload all three variants without premultiplication. For straight shader output, use separate blend factors `SRC_ALPHA, ONE_MINUS_SRC_ALPHA` for RGB and `ONE, ONE_MINUS_SRC_ALPHA` for alpha. |
+
+For a tinted mask the shader emits tint RGB and alpha equal to sampled
+coverage times tint alpha times object opacity. For intrinsic color it
+emits sampled RGB and sampled alpha times object opacity. Apply coverage
+once. A half-covered mask with half-opacity tint at full object opacity
+contributes one quarter of the tint color over black.
+
+Use the stored bytes for generation. A canvas readback can discard margin
+colors under transparent texels. Verify transparent RGB in decoded PNG
+and compare rendered samples using alpha and premultiplied color. Test
+soft edges and colored image glyphs separately on each compressed format.
+
+The [shared output proposal](../../texture/ATLAS_OUTPUT_PIPELINE_PROPOSAL.md)
+describes a possible future premultiplied GPU mode. It needs an explicit
+asset contract, compressor support and matching renderer changes. Current
+files carry no switch for that mode.
 
 ## Wire conventions
 

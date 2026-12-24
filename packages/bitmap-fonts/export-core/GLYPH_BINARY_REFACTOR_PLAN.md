@@ -121,7 +121,7 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 - [x] Record the current data paths and define the editor glyph container header and section directory in this document.
 - [ ] Record output fixtures for text glyphs, image glyphs, empty glyphs, mip levels, all effects, kerning, and multi-page atlases.
 - [ ] Freeze section layouts for metrics, kerning, effect metadata, pixels, and baked preview pixels.
-- [ ] Specify straight versus premultiplied alpha at each Rust, PNG, compressor, and game renderer boundary. The current compressor requires straight alpha.
+- [x] Specify straight versus premultiplied alpha at each Rust, PNG, compressor, and game renderer boundary. See the [current alpha contract](BINARY_FORMAT_PROPOSAL.md#current-alpha-contract).
 
 ### 1. Glyph binary foundation
 
@@ -206,7 +206,7 @@ The preview now uses the selected shared atlas for images and text. Rust calcula
 
 Supported image glyphs supply one ordered Rust draw result per size, including fractional shadow positions. Both baked and composite atlas paths consume these pixels. Save joins all retained sizes of each supported image into a single MGLY with its character ID. The optional `glyphLayerCache.imageBinaries` entries are pairs of letter and bytes. Restore checks the scalar ID and level count, requires basic and baked sections at each level, and requires kind 15 on all text levels and no image levels. The optional `glyphLayerCache.fontBinary` holds the Rust MFNT directory of sizes, line heights, groups and sorted character references. Restore compares this directory to the project. Existing caches with no directory remain readable.
 
-The shared snapshot keeps straight RGBA bytes alongside the display canvases so transparent margin colors survive Save and Generate. The generation-only editor loads saved pages, checks sizes, names, glyph order and quad bounds and skips source packing. Rust encodes PNG from the same bytes used for DXT5 and ETC2. Preview builds can regenerate missing or stale legacy caches. Keep the generated-directory version check and atomic replacement.
+The [straight-alpha contract](BINARY_FORMAT_PROPOSAL.md#current-alpha-contract) now covers all variants. Game-side blending still needs a renderer check. The shared snapshot keeps straight RGBA bytes alongside the display canvases so transparent margin colors survive Save and Generate. The generation-only editor loads saved pages, checks sizes, names, glyph order and quad bounds and skips source packing. Rust encodes PNG from the same bytes used for DXT5 and ETC2. Preview builds can regenerate missing or stale legacy caches. Keep the generated-directory version check and atomic replacement.
 
 Save now joins complete text mask levels in optional `glyphLayerCache.textBinaries` entries and preserves them on resave. Adapted outside strokes now pass directly from Rust path rasterization to the retained stack. Canvas strokes use the same stack after Rust seam repair. Full-state gradient builds now preserve equal offsets in order. MCHG image operations still require strictly increasing offsets. Rust calculates symmetric display bounds separately from the actual baked crop. Zero-width strokes retain the basic binary. Next remove the remaining fallback for unsupported styles and bounds. The image cache is shared by refresh, packing and export, including plain images. Image pattern fills now preserve the source underneath. Inner shadows use the composed alpha for supported combinations. The baked preview now samples fractional outer shadows before deriving the inner mask. Keep the worker until all combinations are covered. Move the remaining sprite selection, placement and packing out of TypeScript. Persist a checked binary placement table and all editable glyphs, then retire the separate base packer and legacy sprite cache. Finish the shared texture output worker package and verify the running editor across effects, sizes, groups, both output modes and save/reopen.
 
@@ -222,6 +222,8 @@ Save now joins complete text mask levels in optional `glyphLayerCache.textBinari
 - `encode_atlas_png_packed` takes packed RGBA dimensions and bytes and returns a PNG. Runtime MBF1 bytes and the MBFP container version are unchanged.
 
 ### Verification log
+
+- 2026-12-24 — Reconciled the runtime proposal with Rust filtering and baking, two-pixel composite padding, preview margin processing, stored page bytes and the straight-alpha compressor API. The live fixture checks rendered PNG quads and both compressed encoders. Game-side rendering of compressed textures remains unverified. No file format or code changed.
 
 - 2026-12-24 — Restore rejects a same-ID image substituted for a text mask and mixed-source levels. Untyped editor validation still accepts mixed levels. The project round trip, 76 native tests, release WASM smoke, live export, desktop type checking, targeted ESLint and whitespace checks passed.
 
