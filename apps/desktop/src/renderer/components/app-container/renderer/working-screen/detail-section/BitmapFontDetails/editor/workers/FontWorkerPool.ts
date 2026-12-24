@@ -13,6 +13,7 @@ interface Slot {
   running?: Task;
   queue: Task[];
 }
+const interactive = (kind: JobKind) => kind === 'preview' || kind === 'previewSource';
 const aborted = () => new DOMException('Font work cancelled', 'AbortError');
 
 export class FontWorkerPool {
@@ -73,10 +74,7 @@ export class FontWorkerPool {
     if (this.failure) return Promise.reject(this.failure);
     if (signal?.aborted) return Promise.reject(aborted());
     const load = (slot: Slot) => slot.queue.length + Number(!!slot.running);
-    const slot =
-      kind === 'preview' || kind === 'previewSource'
-        ? this.slots[0]
-        : this.slots.reduce((a, b) => (load(a) <= load(b) ? a : b));
+    const slot = interactive(kind) ? this.slots[0] : this.slots.reduce((a, b) => (load(a) <= load(b) ? a : b));
     return this.schedule(kind, input, slot, signal);
   }
 
@@ -97,19 +95,38 @@ export class FontWorkerPool {
         };
         signal.addEventListener('abort', task.cancel, { once: true });
       }
-      slot.queue.push(task);
+      // Keep preview source/frame order while jumping ahead of queued rebuilds.
+      const next = interactive(kind) ? slot.queue.findIndex((item) => !interactive(item.kind)) : -1;
+      if (next < 0) slot.queue.push(task);
+      else slot.queue.splice(next, 0, task);
       if (this.started) this.pump(slot);
     });
   }
 
   private started = false;
   private pump(slot: Slot) {
-    if (this.failure || slot.running || !slot.queue.length) return;
+    if (this.failure || slot.running) return;
+    if (!slot.queue.length) {
+      // Each slot has the same registered sources. Only independent jobs can move.
+      for (const other of this.slots) {
+        const index = other.queue.findIndex(
+          (task) => task.kind !== 'register' && task.kind !== 'init' && !interactive(task.kind)
+        );
+        if (index < 0) continue;
+        slot.queue.push(...other.queue.splice(index, 1));
+        break;
+      }
+      if (!slot.queue.length) return;
+    }
     this.started = true;
     const task = slot.queue.shift()!;
     slot.running = task;
     try {
-      slot.worker.postMessage({ kind: task.kind, input: task.input });
+      const message = { kind: task.kind, input: task.input };
+      // captureRaster allocates a fresh packed buffer for this single image job.
+      if (task.kind === 'image')
+        slot.worker.postMessage(message, [(task.input as JobInput<'image'>).source.buffer as ArrayBuffer]);
+      else slot.worker.postMessage(message);
     } catch (error) {
       slot.running = undefined;
       if (task.cancel) task.signal?.removeEventListener('abort', task.cancel);

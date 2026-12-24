@@ -1,5 +1,5 @@
-import type { CharacterChunk } from './fontRaster';
 import type { JobInput, JobResult } from './fontJobs';
+import type { CharacterChunk } from './fontRaster';
 
 type Metrics = JobResult<'measure'> extends Map<string, infer T> ? T : never;
 type RecordData = JobResult<'text'>[number];

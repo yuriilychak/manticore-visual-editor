@@ -347,7 +347,7 @@ The editor's `App.tsx` mounts `workers/fontPool.ts` when the edit modal opens. T
 | `kerning` | Each left-side range sees all right-side glyphs, including other ranges | Changed font, size, charset or variations |
 | `text`, `image` | Rasterize text coverage or scale image inputs, then build Rust effects and transfer glyph binaries | Edit and mip rebuilds |
 
-Each slot handles one job at a time. The shortest queue receives independent jobs. Preview source and frame jobs stay on slot zero so repeated frames reuse the same buffers. Input data is cloned today. Transfer newly owned output buffers and keep the editor's shared atlas and glyph bytes attached. An abort removes queued work or rejects the caller while an in-flight result drains. Closing the modal rejects pending work and terminates the pool. A normal job error leaves the worker available. A fatal worker or initialization error closes the pool.
+Each slot handles one job at a time. The shortest queue receives independent jobs. Idle slots can take independent work from another queue. A queued preview request precedes background work and preserves the order of source and frame requests. Preview source and frame jobs stay on slot zero so repeated frames reuse the same buffers. Fresh image inputs and newly owned output buffers transfer ownership. Shared atlas pages and glyph bytes stay attached to the editor. An abort removes queued work or rejects the caller while an in-flight result drains. Closing the modal rejects pending work and terminates the pool. A normal job error leaves the worker available. A fatal worker or initialization error closes the pool.
 
 #### Integration sequence
 
@@ -375,11 +375,12 @@ On Linux, Ubuntu Sans at 36 px produced 382 visible glyph binaries out of 384 in
 
 These are individual smoke runs. Startup includes editor initialization. Rebuilds include polling, and the first weight includes registration. Long tasks cover the whole test, including setup, hashing, image readback and generation. Peak working set covers the renderer process with its workers. Electron does not isolate each worker's resident memory in this measurement. The four-worker cap remains provisional. Profile larger projects before raising it or choosing SIMD or GPU rendering.
 
-#### Rust boundary audit
+#### Current Rust boundary
 
-- `runtimeMetrics.ts` extracts fontkit pairs in a quadratic loop on the renderer and converts source units using group size and units per em. Rust combines manual and source pairs. The next migration candidate is to extract raw pairs from the workers' parsed fonts and convert units in Rust, checking fractional values and manual overrides against MBF1 fixtures.
-- `generateRuntimeFont.ts` reconstructs ordered layers from effect maps and rounds line heights before the Rust writer. `atlasDirectory.ts` writes MATL fields in TypeScript. Both still depend on the same placements. A Rust writer consuming validated MATL and metrics could remove the duplicate mapping.
-- `sharedFontFamily.ts` computes a JSON key from project, glyph and style state, checks canvas identities and publishes the finished pages with metrics. `atlasPageCache.ts` checks retained bytes and crops. Keep editor revision and request cancellation in TypeScript. Check cache invalidation and saved v3 parity before changing these boundaries.
+- Worker-local fontkit extracts raw kerning pairs, including pairs across chunk boundaries. Rust scales and combines them with manual adjustments. The public helper still supports serial extraction for non-editor callers.
+- Workers rasterize browser coverage and invoke Rust for effects, outlines and packing. MAQ1 transports page-local placements, glyph identities and trim data. Rust constructs MATL and assigns global sprite IDs. TypeScript retains display layer objects for editor controls and the color-margin pass.
+- MBWR 3 carries the validated MATL, MMET and MKRN buffers. Rust assembles ordered layers, rounds line heights, applies the atlas margin and writes MBF1. The other transient writer inputs remain available to parity scripts. Saved project and game format versions are unchanged.
+- `sharedFontFamily.ts` maintains the project and revision key. `glyphReuse.ts` caches measurement and effect records per raster cell and style in the modal. Unchanged mip records share joined binaries. `atlasPageCache.ts` checks retained bytes and crops before reusing finished pages. Changing a grid's dimensions or moving a glyph can invalidate multiple cells to preserve antialiasing.
 
 ### 7. Kerning
 
@@ -401,11 +402,27 @@ These are individual smoke runs. Startup includes editor initialization. Rebuild
 
 ### 11. Performance
 
+- [x] Prioritize interactive frames over queued work, redistribute waiting jobs and transfer fresh image inputs.
+
 - [ ] Measure larger workloads, worker scheduling and transfers. Tune CPU parallelism based on measurements and assess SIMD.
+
+#### Worker profiles after incremental regeneration
+
+Each run used Ubuntu Sans at 36 px, a 384-character grid and 128 characters for the kerning scan. The two worker counts produced identical complete glyph hashes for both font weights. Each scan found 1,608 nonzero source pairs. Repeated renders checked object identity and transferred no new glyph records.
+
+| Elapsed milliseconds | One worker | Four workers |
+| --- | ---: | ---: |
+| Cold text, weights 100 / 800 | 749 / 714 | 633 / 476 |
+| Cached text, weights 100 / 800 | 0.30 / 0.50 | 0.20 / 0.40 |
+| Cold kerning | 607 | 678 |
+| Cached kerning | <0.1 | 0.1 |
+| Dirty page, baked / composite | 86 / 86 | 125 / 102 |
+
+These are individual local runs. Cold text includes registration for the first weight. The small edit and kerning cases show no consistent benefit from extra slots. Keep hardware concurrency minus one, capped at four. Larger independent text batches benefit from idle slots taking queued work. Kerning jobs retain the full target alphabet but subdivide left-side ranges to let queued frames run between jobs.
 
 ## Resume here
 
-Next, measure cold and repeated worker loads and prioritize interactive work.
+Next, benchmark the aligned and fractional preview paths against scalar and SIMD-enabled builds.
 
 `9f633b8` implements preview rasterization. `428b93d` retains immutable MATL and straight RGBA pages in WASM and reuses request/output storage. PRV1 has a 48-byte header with magic, level, width and height (u32), scale, left, top and vertical shift (f64). Each ordered item contains a Unicode scalar (u32) and x and y (f64). Numbers are little endian. The renderer clips quads, applies ordered tints and source-over blending, and filters premultiplied colors before returning straight RGBA. Limits include 512 MiB of retained source bytes, 16,777,216 frame pixels and 32,767 pixels per axis. Check memory when several workers retain large assets.
 
@@ -430,6 +447,8 @@ Test Project 4 uses MBFP and glyph cache v3. The external project revisions are 
 - `encode_atlas_png_packed` takes packed RGBA dimensions and bytes and returns a PNG. Runtime MBF1 bytes and the MBFP container version are unchanged.
 
 ### Verification log
+
+- 2026-12-24 — Electron and all 110 focused tests passed at this checkpoint. The smoke harness checked one and four slots, including cold and repeated text and kerning. Interactive requests preserve source ordering. Idle workers may take independent jobs. Newly captured image buffers transfer to workers. Type checking and focused lint passed.
 
 - 2026-12-24 — Measurement and text caches retain individual cells across mips, including empty results. Keys include the registered source, axes, effective paint, size and grid position. Reused records skip MGLY joins and unchanged pages retain their canvas. 39 focused tests and two snapshots passed. In-memory rebuilds of both installed fonts matched all eight generated files.
 

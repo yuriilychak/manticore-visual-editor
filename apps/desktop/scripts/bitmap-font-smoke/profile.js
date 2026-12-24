@@ -1,5 +1,7 @@
 import { createAdaptedFont } from '@snowb/font-core';
 import { characterChunks, prepareFont } from 'src/workers/fontChunks';
+import { textRecords } from 'src/workers/glyphReuse';
+import { sourcePairs } from 'src/workers/workerKerning';
 import { fontWorkerCount, runFontJob } from 'src/workers/fontPool';
 
 export async function verifyVariableFont(encoded) {
@@ -36,8 +38,19 @@ export async function verifyVariableFont(encoded) {
     );
     if (!Number.isFinite(fallback.get(missing)?.fontWidth)) throw new Error('Missing glyph fallback failed');
     const chunks = characterChunks(letters, font.size);
-    const records = (await Promise.all(chunks.map((chunk) => runFontJob('text', { ...chunk, font, settings })))).flat();
+    const render = () =>
+      textRecords.render(chunks, { font, settings }, async (chunk) => {
+        const records = await runFontJob('text', { ...chunk, font, settings });
+        return new Map(records.map((record) => [record.letter, record]));
+      });
+    const records = [...(await render()).values()];
     const elapsed = performance.now() - start;
+    const warm = performance.now();
+    const repeated = await render();
+    const reused = performance.now() - warm;
+    if (records.some((record) => repeated.get(record.letter) !== record))
+      throw new Error('Repeated render rebuilt a glyph');
+    console.log('PROFILE warm text', wght, reused.toFixed(2), 'ms');
     const glyph = records.find((record) => record.letter === 'A');
     if (!glyph || records.length < letters.length / 2) throw new Error('Incomplete variable glyphs');
     const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', glyph.binary)).join('.');
@@ -59,4 +72,19 @@ export async function verifyVariableFont(encoded) {
       fingerprint
     );
   }
+
+  const group = { text: letters.slice(0, 128).join(''), size: source.size };
+  const start = performance.now();
+  const pairs = await sourcePairs(source.fonts[0], group);
+  const cold = performance.now() - start;
+  const warm = performance.now();
+  if ((await sourcePairs(source.fonts[0], group)) !== pairs) throw new Error('Kerning was recomputed');
+  console.log(
+    'PROFILE kerning',
+    pairs.length,
+    cold.toFixed(1),
+    'ms cold',
+    (performance.now() - warm).toFixed(2),
+    'ms warm'
+  );
 }

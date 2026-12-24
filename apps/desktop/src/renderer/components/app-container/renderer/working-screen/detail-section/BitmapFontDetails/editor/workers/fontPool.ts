@@ -1,8 +1,8 @@
 import { getCompositorModule } from '@snowb/export-core/compositor-wasm';
 
 import type { JobInput, JobKind, JobResult } from './fontJobs';
-import { measurements, textRecords } from './glyphReuse';
 import { FontWorkerPool } from './FontWorkerPool';
+import { measurements, textRecords } from './glyphReuse';
 
 // Each worker owns a WASM heap and canvas scratch space. Leave a core for the UI.
 export const fontWorkerCount = Math.min(4, Math.max(1, (navigator.hardwareConcurrency || 2) - 1));

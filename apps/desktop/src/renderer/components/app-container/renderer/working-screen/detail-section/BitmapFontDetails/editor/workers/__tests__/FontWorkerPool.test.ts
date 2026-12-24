@@ -94,3 +94,36 @@ test('registers each source buffer once on every slot before measurements', asyn
   await expect(first).resolves.toBe(0);
   pool.close();
 });
+
+test('interactive requests pass queued pages and keep their source order', async () => {
+  const { pool, workers, reply } = fixture(1);
+  await Promise.resolve();
+  reply(0);
+  const input = { directory: new Uint8Array(), pages: [] };
+  const pending = Promise.all([
+    pool.run('baked', []),
+    pool.run('composite', []),
+    pool.run('previewSource', input),
+    pool.run('preview', {} as never)
+  ]);
+  for (const kind of ['baked', 'previewSource', 'preview', 'composite']) {
+    expect(workers[0].postMessage).toHaveBeenLastCalledWith(expect.objectContaining({ kind }));
+    reply(0);
+  }
+  await pending;
+  pool.close();
+});
+
+test('an idle slot takes a queued page from a busy slot', async () => {
+  const { pool, workers, reply } = fixture();
+  await Promise.resolve();
+  reply(0);
+  reply(1);
+  const pending = Promise.all([pool.run('baked', []), pool.run('baked', []), pool.run('composite', [])]);
+  reply(1, { result: 2 });
+  expect(workers[1].postMessage).toHaveBeenLastCalledWith({ kind: 'composite', input: [] });
+  reply(1, { result: 3 });
+  reply(0, { result: 1 });
+  await expect(pending).resolves.toEqual([1, 2, 3]);
+  pool.close();
+});

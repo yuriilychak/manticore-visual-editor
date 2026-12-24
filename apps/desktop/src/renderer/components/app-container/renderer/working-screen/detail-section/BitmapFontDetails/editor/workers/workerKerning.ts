@@ -8,6 +8,13 @@ const cache = new WeakMap<ArrayBuffer, Map<string, Rows>>();
 export function workerKerning({ font, text, size, variationSettings }: KerningGroup): Rows {
   const source = styleStore$.style.get().font.fonts.find((item) => item.opentype === font);
   if (!source) throw new Error('Missing bitmap font kerning source');
+  return sourcePairs(source, { text, size, variationSettings });
+}
+
+export function sourcePairs(
+  source: { font: ArrayBuffer; family: string },
+  { text, size, variationSettings }: Omit<KerningGroup, 'font'>
+): Rows {
   const bytes = source.font;
   const entries = cache.get(bytes) ?? new Map<string, Rows>();
   cache.set(bytes, entries);
@@ -17,7 +24,8 @@ export function workerKerning({ font, text, size, variationSettings }: KerningGr
   if (cached) return cached;
   const pending = registerFont(bytes, source.family).then(async (id) => {
     const length = Array.from(text).length;
-    const count = Math.min(length, fontWorkerCount);
+    // Bound the work between opportunities to service a preview frame.
+    const count = Math.min(length, Math.max(fontWorkerCount, Math.ceil((length * length) / 8192)));
     // Each row visits all right-hand glyphs, including those assigned to other slots.
     const parts = await Promise.all(
       Array.from({ length: count }, (_, i) =>

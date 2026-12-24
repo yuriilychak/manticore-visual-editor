@@ -13,8 +13,8 @@ import { getPatternImage } from 'src/store/legend/stores/styleSetterFactory';
 import { styleStore$ } from 'src/store/legend/stores/styleStore';
 import type { CanvasSource, ImageGlyphData } from 'src/store/legend/types';
 import { characterChunks, prepareFont } from 'src/workers/fontChunks';
-import { textRecords } from 'src/workers/glyphReuse';
 import { runFontJob } from 'src/workers/fontPool';
+import { textRecords } from 'src/workers/glyphReuse';
 
 import { patternSettings } from '../../utils/patternRaster';
 
