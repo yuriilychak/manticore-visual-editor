@@ -1,7 +1,12 @@
 import { expect, jest, test } from '@jest/globals';
 import { createCanvas } from '@napi-rs/canvas';
 import type { ExportProjectData } from '@snowb/export-core';
-import { layoutGlyphPreview, packBakedGlyphLevels, packCompositePage } from '@snowb/export-core/compositor-wasm';
+import {
+  createPreviewRenderer,
+  layoutGlyphPreview,
+  packBakedGlyphLevels,
+  packCompositePage
+} from '@snowb/export-core/compositor-wasm';
 import { getFontGlyphs } from '@snowb/font-renderer';
 import { createHash } from 'node:crypto';
 import { getExportProjectData } from 'src/store/legend';
@@ -166,6 +171,20 @@ test.each([true, false])(
     }).toMatchSnapshot();
     const cache = captureGlyphLayerCache(family, sizes);
     await capturePackedAtlasCache(cache, family, project, groups, baked);
+    const renderFrames = async (directory: Uint8Array, data: typeof family) => {
+      const renderer = await createPreviewRenderer(directory, data.atlasPixels);
+      try {
+        return (await display(data)).map((layout, level) => {
+          const frame = renderer.render({ level, layout, scale: 1.25, drawYOffset: 0.5 });
+          expect(frame.pixels.some((v, i) => i % 4 === 3 && v > 0)).toBe(true);
+          return fingerprint(new Uint8Array(frame.pixels.buffer));
+        });
+      } finally {
+        renderer.dispose();
+      }
+    };
+    const frames = await renderFrames(cache.packed!.directory!, family);
+    expect(frames[0]).not.toEqual(frames[1]);
     expect(cache.textBinaries).toBe(family.textBinaries);
     expect(cache.imageBinaries).toBe(family.imageBinaries);
     const partial = await getSharedFontFamily({ ...project, name: 'Partial' }, sizes, groups, {
@@ -210,6 +229,7 @@ test.each([true, false])(
     await restoreFontSnapshot(restored, project, sizes, groups, baked);
     const reopened = await getSharedFontFamily(project, sizes, groups);
     expect(await display(reopened)).toEqual(positions);
+    expect(await renderFrames(restored.packed!.directory!, reopened)).toEqual(frames);
     expect(reopened.levels[0].packCanvases).toBe(reopened.atlases);
     expect(reopened.tints).toEqual(family.tints);
     expect(reopened.atlasPixels).toEqual(family.atlasPixels);

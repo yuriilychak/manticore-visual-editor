@@ -29,6 +29,7 @@ const {
   bakeCompositeGlyphs,
   calculateRuntimeGlyphMetrics,
   layoutGlyphPreview,
+  createPreviewRenderer,
   joinPreviewLevels,
   applyInnerShadowGlyphPixels,
   applyGlyphChanges,
@@ -116,6 +117,43 @@ const emptyAtlas = new Uint8Array(48);
 emptyAtlas.set([77, 65, 84, 76, 1, 0, 0, 0, 2, 0, 1, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0, 4, 0, 0, 0, 32]);
 assert.equal(await isValidAtlasDirectory(emptyAtlas), true);
 assert.equal(await isValidAtlasDirectory(emptyAtlas.subarray(0, 47)), false);
+// Two baked pages, one glyph each. Positions are fractional and the text revisits page zero.
+const previewDirectory = new Uint8Array(36 + 2 * 48);
+previewDirectory.set([77,65,84,76,1,0,0,0,0,0,2,0,1,0,0,0,2]);
+for (const i of [0, 1]) {
+  previewDirectory.set([1,0,1,0,4], 20+i*8);
+  const pos = 36+i*48;
+  previewDirectory.set([65+i,0,0,0,i,0,1,0,1,0,1],pos);
+  previewDirectory[pos+24]=5;
+  previewDirectory.set([1,0,1],pos+36);
+}
+const redPage = new Uint8Array([255,0,0,255]);
+const bluePage = new Uint8Array([0,0,255,128]);
+await assert.rejects(createPreviewRenderer(previewDirectory, [redPage]), RangeError);
+await assert.rejects(createPreviewRenderer(previewDirectory.slice(1), [bluePage,redPage]), RangeError);
+const renderer = await createPreviewRenderer(previewDirectory, [redPage,bluePage]);
+const frameRequest = {
+  level: 0, scale: 1, drawYOffset: 0,
+  layout: {
+    width: 4, height: 1, xOffset: -0.5, yOffset: 0,
+    list: ['A','B','A'].map((letter,i) => ({ letter, x: i, y: 0, width: 1, height: 1, next: '' }))
+  }
+};
+const firstFrame = renderer.render(frameRequest);
+assert.deepEqual([...firstFrame.pixels], [255,0,0,128,153,0,102,160,204,0,51,160,255,0,0,128]);
+const largeFrame = renderer.render({
+  ...frameRequest, scale: 2, layout: { ...frameRequest.layout, xOffset: 0, width: 100, height: 2 }
+});
+assert.deepEqual([...largeFrame.pixels.slice(0,8)], [255,0,0,255,127,0,128,255]);
+assert.deepEqual(renderer.render(frameRequest),firstFrame);
+assert.ok(renderer.render({...frameRequest,layout:{...frameRequest.layout,list:[]}}).pixels.every(n=>n===0));
+assert.throws(()=>renderer.render({...frameRequest,level:1}),RangeError);
+assert.throws(()=>renderer.render({...frameRequest,scale:NaN}),RangeError);
+assert.throws(()=>renderer.render({...frameRequest,layout:{...frameRequest.layout,width:40000}}),RangeError);
+assert.deepEqual([...redPage],[255,0,0,255]);
+renderer.dispose();
+renderer.dispose();
+assert.throws(()=>renderer.render(frameRequest),/closed/);
 const directory = await buildEditorFontBinary(directorySettings);
 assert.equal(String.fromCharCode(...directory.subarray(0, 4)), 'MFNT');
 assert.deepEqual(directory.slice(-16), new Uint8Array([65, 0, 0, 0, 0, 0, 0, 0, 17, 4, 0, 0, 1, 0, 0, 0]));

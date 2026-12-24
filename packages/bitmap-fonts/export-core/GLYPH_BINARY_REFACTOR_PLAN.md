@@ -317,15 +317,24 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 ### 5. Rust preview rendering
 
 - [x] Build a checked Rust CPU renderer for baked and composite MATL quads with fractional placement, scale, tint, clipping and premultiplied bilinear sampling.
-- [ ] Retain atlas bytes in WASM across frames and reuse output storage. Check the binary boundary and compare render fixtures at multiple scales and page counts.
-- [ ] Run preview rendering in a dedicated worker. Replace per-layer Canvas drawing with a single RGBA upload. Preserve selection, zoom, guides and cancellation.
+- [x] Retain atlas bytes in WASM across frames and reuse output storage. Check the binary boundary and compare render fixtures at multiple scales and page counts.
+- [ ] Run preview rendering on a stable member of the shared font worker pool. Replace per-layer Canvas drawing with a single RGBA upload. Preserve selection, zoom, guides and cancellation.
 - [ ] Verify live baked and composite previews and measure repeated renders. Record remaining main-thread work and SIMD or GPU opportunities based on measurements.
+
+### 6. Shared bitmap font workers
+
+- [ ] Dispatch typed jobs through a bounded pool with one worker implementation. Keep one WASM instance per worker. Test failure, cancellation and deterministic results.
+- [ ] Process independent baked and composite atlas pages concurrently. Preserve page order and stable sprite references when tasks finish out of order.
+- [ ] Split character measurements, rasterization and text effects across the pool using worker-local fonts and OffscreenCanvas.
+- [ ] Run image scaling and effect generation in the same pool. Verify real fonts and multi-page generation.
 
 ## Resume here
 
+The preview bridge retains immutable MATL and page bytes per renderer, reuses request and output space, and returns independent transferable frames.
+
 PRV1 renders validated MATL glyphs from straight RGBA pages in text order. The 48-byte header contains magic, level, width and height (u32), scale, left, top and vertical shift (f64). Each following record is a Unicode scalar (u32) and two f64 positions. All numbers use little endian.
 
-Basic character rasterization, glyph effects and atlas packing currently run on the renderer thread. The old image and base packing workers were removed. Texture margins and compression still have worker pools. Section 5 covers preview composition. Moving source rasterization and atlas construction off the UI thread is separate work.
+Basic character rasterization, glyph effects and atlas packing currently run on the renderer thread. The old image and base packing workers were removed. Texture margins and compression still have worker pools. Section 5 covers preview composition. Section 6 tracks their replacement.
 
 The v3 migration is complete. Section 5 tracks interactive preview rendering. Test Project 4 was reopened from disk with the v3-only build. Project files and backups live outside this Git repository.
 
@@ -356,6 +365,8 @@ Run `npm run test:bitmap-font-editor -w @manticore/desktop` with desktop and tex
 - `encode_atlas_png_packed` takes packed RGBA dimensions and bytes and returns a PNG. Runtime MBF1 bytes and the MBFP container version are unchanged.
 
 ### Verification log
+
+- 2026-12-24 — Release WASM smoke passed two-page fractional placement, enlargement, frame reuse, invalid inputs and disposal. Baked and composite snapshot tests matched frame hashes across save and reopen at both mip levels. Desktop TypeScript and scoped lint passed.
 
 - 2026-12-24 — Rust renderer passed 91 native tests, including fractional coverage, hidden colors, negative clipping, ordered tints and invalid input. Release WASM smoke passed and Clippy retained 24 existing warnings.
 

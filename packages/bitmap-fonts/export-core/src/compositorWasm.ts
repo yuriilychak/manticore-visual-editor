@@ -58,6 +58,10 @@ interface CompositorExports extends WebAssembly.Exports {
   pack_composite_page_packed: CompositorExports['write_runtime_font_packed'];
   build_editor_font_packed: CompositorExports['write_runtime_font_packed'];
   encode_atlas_png_packed: CompositorExports['write_runtime_font_packed'];
+  render_preview_packed: (
+    directory: number, directoryLength: number, pixels: number, pixelsLength: number,
+    request: number, requestLength: number, output: number, outputLength: number
+  ) => number;
   layout_preview_packed: CompositorExports['write_runtime_font_packed'];
   bake_composite_glyphs_packed: CompositorExports['write_runtime_font_packed'];
   text_glyph_bounds: (input: number, length: number, left: number, top: number, output: number, capacity: number) => number;
@@ -608,6 +612,85 @@ export async function layoutGlyphPreview(
     wasm.dealloc(output, outputLength);
     wasm.dealloc(input, inputLength);
   }
+}
+
+export interface PreviewFrameRequest {
+  level: number;
+  scale: number;
+  drawYOffset: number;
+  layout: Pick<Awaited<ReturnType<typeof layoutGlyphPreview>>, 'width' | 'height' | 'xOffset' | 'yOffset' | 'list'>;
+}
+
+/** One owner per snapshot. Returned frames may be transferred without detaching WASM memory. */
+export async function createPreviewRenderer(directory: Uint8Array, pages: readonly Uint8Array[]) {
+  if (!(await isValidAtlasDirectory(directory))) throw new RangeError('Invalid preview directory');
+  const header = new DataView(directory.buffer, directory.byteOffset, directory.byteLength);
+  if (pages.length !== header.getUint16(10, true) ||
+      pages.some((page, i) => page.byteLength !== header.getUint32(24 + i * 8, true)))
+    throw new RangeError('Invalid preview pages');
+  const wasm = await getWasm();
+  const length = pages.reduce((sum, page) => sum + page.byteLength, directory.byteLength);
+  if (length > 512 * 1024 * 1024) throw new RangeError('Preview atlas exceeds 512 MiB');
+  const directoryLength = directory.byteLength;
+  const source = wasm.alloc(length);
+  const storage = new Uint8Array(wasm.memory.buffer, source, length);
+  storage.set(directory);
+  let offset = directoryLength;
+  for (const page of pages) {
+    storage.set(page, offset);
+    offset += page.byteLength;
+  }
+  let scratch = 0;
+  let capacity = 0;
+  let disposed = false;
+  return {
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      if (capacity) wasm.dealloc(scratch, capacity);
+      wasm.dealloc(source, length);
+    },
+    render({ level, scale, drawYOffset, layout }: PreviewFrameRequest) {
+      if (disposed) throw new Error('Preview renderer is closed');
+      const width = Math.max(1, Math.round(layout.width));
+      const height = Math.max(1, Math.round(layout.height));
+      if (!Number.isInteger(level) || level < 0 || level >= 64 ||
+          ![layout.width, layout.height].every((v) => Number.isFinite(v) && v >= 0 && v <= 32767) ||
+          width * height > 16777216 || layout.list.length > 1000000)
+        throw new RangeError('Invalid preview frame dimensions');
+      const inputLength = 48 + layout.list.length * 20;
+      const outputLength = width * height * 4;
+      const needed = inputLength + outputLength;
+      if (needed > capacity) {
+        if (capacity) wasm.dealloc(scratch, capacity);
+        capacity = 0;
+        scratch = wasm.alloc(needed);
+        capacity = needed;
+      }
+      const view = new DataView(wasm.memory.buffer, scratch, inputLength);
+      view.setUint32(0, 0x50525631); // PRV1
+      view.setUint32(4, level, true);
+      view.setUint32(8, width, true);
+      view.setUint32(12, height, true);
+      view.setFloat64(16, scale, true);
+      view.setFloat64(24, layout.xOffset, true);
+      view.setFloat64(32, layout.yOffset, true);
+      view.setFloat64(40, drawYOffset, true);
+      layout.list.forEach(({ letter, x, y }, index) => {
+        if (Array.from(letter).length !== 1) throw new RangeError('Invalid preview character');
+        const at = 48 + index * 20;
+        view.setUint32(at, letter.codePointAt(0)!, true);
+        view.setFloat64(at + 4, x, true);
+        view.setFloat64(at + 12, y, true);
+      });
+      const output = scratch + inputLength;
+      if (wasm.render_preview_packed(source, directoryLength, source + directoryLength, length - directoryLength,
+        scratch, inputLength, output, outputLength) !== 0)
+        throw new RangeError('Invalid preview placement or render limit exceeded');
+      const pixels = new Uint8ClampedArray(wasm.memory.buffer, output, outputLength).slice();
+      return { width, height, pixels };
+    }
+  };
 }
 
 export interface RuntimeKerningPair {
