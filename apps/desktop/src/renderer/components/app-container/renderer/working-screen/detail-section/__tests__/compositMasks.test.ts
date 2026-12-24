@@ -1,12 +1,9 @@
 import { expect, jest, test } from '@jest/globals';
 import { createCanvas } from '@napi-rs/canvas';
 import { CompositeGlyphEffect, type ExportGlyphData, type ExportProjectData } from '@snowb/export-core';
-import {
-  blurCompositeMaskPixels,
-  fillPatternGlyphPixels,
-  gradientGlyphPixels,
-  innerShadowGlyphPixels
-} from '@snowb/export-core/compositor-wasm';
+import { getCompositeGlyphLayer, gradientGlyphPixels } from '@snowb/export-core/compositor-wasm';
+import { createCompositeGlyphFromSettings } from '@snowb/export-core/glyph-build-request';
+import { packGlyphPixels } from '@snowb/export-core/packed-glyph-pixels';
 import { getFontGlyphs } from '@snowb/font-renderer';
 import { TextDecoder, TextEncoder } from 'node:util';
 
@@ -18,12 +15,7 @@ import {
 } from '../BitmapFontDetails/editor/store/legend/actions/packingActions';
 import { createGlyphGroup } from '../BitmapFontDetails/editor/store/legend/glyphGroups';
 import { getGlyphList } from '../BitmapFontDetails/editor/store/legend/glyphStore';
-import {
-  createShadowMask,
-  createStrokeMask,
-  scaleImageBicubic,
-  scaleImageEffectStyle
-} from '../BitmapFontDetails/editor/store/legend/imageGlyphEffects';
+import { scaleImageBicubic, scaleImageEffectStyle } from '../BitmapFontDetails/editor/store/legend/imageGlyphEffects';
 
 Object.defineProperty(globalThis, 'OffscreenCanvas', { value: createCanvas, configurable: true });
 Object.defineProperty(globalThis, 'TextEncoder', { value: TextEncoder, configurable: true });
@@ -52,9 +44,7 @@ jest.mock('@snowb/export-core/compositor-wasm', () => {
     return packed;
   };
   return {
-    blurCompositeMaskPixels: jest.fn(),
-    fillPatternGlyphPixels: jest.fn(),
-    innerShadowGlyphPixels: jest.fn(),
+    getCompositeGlyphLayer: jest.fn(),
     createBasicGlyphBinaries: jest.fn(async (items: Array<{ glyphId: number; raster: Uint8Array }>) => items),
     packBakedGlyphs: jest.fn(async (items: Array<{ glyphId: number; raster: Uint8Array }>) => {
       const source = unpackGlyphPixels(items[0].raster);
@@ -81,10 +71,9 @@ jest.mock('@snowb/export-core/compositor-wasm', () => {
     })
   };
 });
+jest.mock('@snowb/export-core/glyph-build-request', () => ({ createCompositeGlyphFromSettings: jest.fn() }));
 jest.mock('src/store/legend/glyphStore', () => ({ getGlyphList: jest.fn(() => []) }));
 jest.mock('src/store/legend/imageGlyphEffects', () => ({
-  createStrokeMask: jest.fn(),
-  createShadowMask: jest.fn(),
   IMAGE_FILL: 1,
   IMAGE_STROKE: 2,
   IMAGE_SHADOW: 4,
@@ -240,7 +229,8 @@ test('composite pattern fill sends its basic mask to Rust', async () => {
   );
   const pixels = new Uint8Array(4 * 4 * 4);
   pixels.set([255, 0, 0, 255]);
-  jest.mocked(fillPatternGlyphPixels).mockResolvedValue(new Uint8Array([4, 0, 4, 0, ...pixels]));
+  jest.mocked(createCompositeGlyphFromSettings).mockResolvedValue(new Uint8Array([91]));
+  jest.mocked(getCompositeGlyphLayer).mockResolvedValue(new Uint8Array([4, 0, 4, 0, ...pixels]));
   const level = {
     outputFont: { size: 72, lineHeight: 90 },
     style: { font: { size: 72 } },
@@ -249,16 +239,36 @@ test('composite pattern fill sends its basic mask to Rust', async () => {
     packCanvases: []
   } as unknown as ExportProjectData;
   await buildCompositAtlases([level], [createGlyphGroup('Latin', 'A')], 72);
-  expect(fillPatternGlyphPixels).toHaveBeenCalledWith(expect.any(Uint8Array), expect.any(Uint8Array), 1, 'repeat');
+  expect(createCompositeGlyphFromSettings).toHaveBeenCalledWith(
+    0,
+    [
+      expect.objectContaining({
+        basic: expect.any(Uint8Array),
+        pattern: { scale: 1, repetition: 0, raster: expect.any(Uint8Array) }
+      })
+    ],
+    'text'
+  );
+  expect(getCompositeGlyphLayer).toHaveBeenCalledWith(new Uint8Array([91]), 0, 'pattern');
 });
 
 test('inner shadow mask includes the edge of a tightly cropped glyph', async () => {
   const { innerShadowMask } = await import('../BitmapFontDetails/editor/file/export/buildCompositAtlases');
   const pixels = new Uint8Array(12 * 12 * 4);
   pixels.set([255, 255, 255, 100], (6 * 12 + 1) * 4);
-  jest.mocked(innerShadowGlyphPixels).mockResolvedValue(new Uint8Array([12, 0, 12, 0, ...pixels]));
+  jest.mocked(createCompositeGlyphFromSettings).mockResolvedValue(new Uint8Array([92]));
+  jest.mocked(getCompositeGlyphLayer).mockResolvedValue(new Uint8Array([12, 0, 12, 0, ...pixels]));
   const shadow = await innerShadowMask(whiteMask(12) as unknown as HTMLCanvasElement, 1, 2, 0);
-  expect(innerShadowGlyphPixels).toHaveBeenCalledWith(expect.any(Uint8Array), 1, 2, 0);
+  expect(createCompositeGlyphFromSettings).toHaveBeenCalledWith(
+    0,
+    [
+      expect.objectContaining({
+        innerShadow: { blur: 1, offsetX: 2, offsetY: 0, color: new Uint8Array([0, 0, 0, 255]) }
+      })
+    ],
+    'text'
+  );
+  expect(getCompositeGlyphLayer).toHaveBeenCalledWith(new Uint8Array([92]), 0, 'innerShadow');
   expect(shadow.getContext('2d')!.getImageData(1, 6, 1, 1).data[3]).toBeGreaterThan(0);
   expect(shadow.getContext('2d')!.getImageData(11, 6, 1, 1).data[3]).toBeLessThan(255);
 });
@@ -571,7 +581,8 @@ test('text shadow blur uses a Rust-generated white mask', async () => {
   );
   const pixels = new Uint8Array(10 * 10 * 4);
   pixels.set([255, 255, 255, 128], (5 * 10 + 5) * 4);
-  jest.mocked(blurCompositeMaskPixels).mockResolvedValue(new Uint8Array([10, 0, 10, 0, ...pixels]));
+  jest.mocked(createCompositeGlyphFromSettings).mockResolvedValue(new Uint8Array([93]));
+  jest.mocked(getCompositeGlyphLayer).mockResolvedValue(new Uint8Array([10, 0, 10, 0, ...pixels]));
   const level = {
     outputFont: { size: 72, lineHeight: 90 },
     style: { font: { size: 72 } },
@@ -580,7 +591,12 @@ test('text shadow blur uses a Rust-generated white mask', async () => {
     packCanvases: []
   } as unknown as ExportProjectData;
   const result = await buildCompositAtlases([level], [createGlyphGroup('Latin', 'A')], 72);
-  expect(blurCompositeMaskPixels).toHaveBeenCalledWith(expect.any(Uint8Array), 1);
+  expect(createCompositeGlyphFromSettings).toHaveBeenCalledWith(
+    0,
+    [expect.objectContaining({ shadow: { blur: 1, offsetX: 0, offsetY: 0, color: new Uint8Array([0, 0, 0, 255]) } })],
+    'text'
+  );
+  expect(getCompositeGlyphLayer).toHaveBeenCalledWith(new Uint8Array([93]), 0, 'shadow');
   const shadow = glyphLayers(result.levels[0].glyphList[0]).find(
     (layer) => layer.effect === CompositeGlyphEffect.Shadow
   )!;
@@ -590,20 +606,16 @@ test('text shadow blur uses a Rust-generated white mask', async () => {
 test('image outline and its shadow contain an opaque white glyph interior', async () => {
   const { buildCompositAtlases } = await import('../BitmapFontDetails/editor/file/export/buildCompositAtlases');
   const source = whiteMask(4);
-  const border = createCanvas(6, 6);
-  const borderCtx = border.getContext('2d');
-  borderCtx.fillStyle = '#fff';
-  borderCtx.fillRect(0, 0, 6, 1);
-  borderCtx.fillRect(0, 5, 6, 1);
-  borderCtx.fillRect(0, 0, 1, 6);
-  borderCtx.fillRect(5, 0, 1, 6);
   jest
     .mocked(getGlyphList)
     .mockReturnValue([
       { type: 'image', letter: '★', selected: true, rawSource: source, scale: 1, effectFlags: 2 | 4 }
     ] as never);
   jest.mocked(scaleImageBicubic).mockImplementation(async (canvas) => canvas);
-  jest.mocked(createStrokeMask).mockResolvedValue(border as never);
+  jest.mocked(createCompositeGlyphFromSettings).mockResolvedValue(new Uint8Array([94]));
+  jest
+    .mocked(getCompositeGlyphLayer)
+    .mockResolvedValue(packGlyphPixels({ width: 6, height: 6, pixels: new Uint8Array(6 * 6 * 4).fill(255) }));
   jest.mocked(scaleImageEffectStyle).mockReturnValue({
     stroke: { type: 0, color: '#00f', width: 1, strokeType: 0 },
     shadow: { color: '#000', blur: 0, offsetX: 0, offsetY: 0 }
@@ -616,6 +628,12 @@ test('image outline and its shadow contain an opaque white glyph interior', asyn
     packCanvases: []
   } as unknown as ExportProjectData;
   const result = await buildCompositAtlases([level], [createGlyphGroup('Latin', '★')], 72);
+  expect(createCompositeGlyphFromSettings).toHaveBeenCalledWith(
+    0,
+    [expect.objectContaining({ outline: { width: 1, color: new Uint8Array([0, 0, 0, 255]) } })],
+    'image'
+  );
+  expect(getCompositeGlyphLayer).toHaveBeenCalledWith(new Uint8Array([94]), 0, 'outline');
   const layers = glyphLayers(result.levels[0].glyphList[0]);
   const outline = layers.find((layer) => layer.effect === CompositeGlyphEffect.Stroke)!;
   const outlineShadow = layers.find(
@@ -640,7 +658,10 @@ test('image shadow blur uses the Rust mask path during composite export', async 
       { type: 'image', letter: '★', selected: true, rawSource: source, scale: 1, effectFlags: 4 }
     ] as never);
   jest.mocked(scaleImageBicubic).mockImplementation(async (canvas) => canvas);
-  jest.mocked(createShadowMask).mockResolvedValue(whiteMask(10) as never);
+  jest.mocked(createCompositeGlyphFromSettings).mockResolvedValue(new Uint8Array([95]));
+  jest
+    .mocked(getCompositeGlyphLayer)
+    .mockResolvedValue(packGlyphPixels({ width: 10, height: 10, pixels: new Uint8Array(10 * 10 * 4).fill(255) }));
   jest.mocked(scaleImageEffectStyle).mockReturnValue({
     shadow: { color: '#000', blur: 1, offsetX: 2, offsetY: 0 }
   } as never);
@@ -652,7 +673,12 @@ test('image shadow blur uses the Rust mask path during composite export', async 
     packCanvases: []
   } as unknown as ExportProjectData;
   const result = await buildCompositAtlases([level], [createGlyphGroup('Latin', '★')], 72);
-  expect(createShadowMask).toHaveBeenCalledWith(expect.anything(), 1);
+  expect(createCompositeGlyphFromSettings).toHaveBeenCalledWith(
+    0,
+    [expect.objectContaining({ shadow: { blur: 1, offsetX: 0, offsetY: 0, color: new Uint8Array([0, 0, 0, 255]) } })],
+    'text'
+  );
+  expect(getCompositeGlyphLayer).toHaveBeenCalledWith(new Uint8Array([95]), 0, 'shadow');
   const shadow = glyphLayers(result.levels[0].glyphList[0]).find(
     (layer) => layer.effect === CompositeGlyphEffect.Shadow
   )!;

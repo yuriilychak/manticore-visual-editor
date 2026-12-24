@@ -177,6 +177,8 @@ When a step is complete, check its box, record any changed wire fields here, and
 
 ### Verification log
 
+- 2026-12-24: Updated the broader composite-mask characterization suite to mock and assert the new full-state pattern, inner-shadow, shadow, and image-outline layer routes. Its 15 tests now pass, including sprite order, white mask interiors, shadow bounds, and offsets. This suite had five stale transient-call mocks after the preceding commits; production code did not change in this test repair.
+
 - 2026-12-24: Exposed the checked MGLY outline layer as a white packed mask and routed image composite stroke sprites through the filled image outline from `GBRQ`. Rust performs the existing interior seam fill, so the image path no longer calls the canvas seam helper. The 58 native Rust tests, release WASM build and bridge smoke, five focused desktop tests, and desktop TypeScript check passed. Text stroke masks and composite sprite decisions remain in TypeScript.
 
 - 2026-12-24: Routed image composite shadow masks through the same generated white shadow layer as text masks, replacing the transient image blur and canvas whitening path. The focused composite atlas suite (4 tests) and desktop TypeScript check passed. Sprite placement and tint remain unchanged; outline, gradient, and layer construction still need migration.
