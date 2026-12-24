@@ -133,6 +133,8 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 
 ### 2. Glyph updates and baking
 
+- [x] Normalize named CSS colors, HSL and modern RGB notation before constructing retained glyphs.
+
 - [x] Build unstroked text fills and both shadows in one text-mask request per glyph and level for baked and composite atlases.
 
 - [x] Bake retained text masks from the same ordered Rust commands returned to composite export.
@@ -206,6 +208,8 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 
 ## Resume here
 
+The desktop now resolves standalone CSS colors through the existing locked CSS parser. Context-dependent references such as unresolved variables still require a concrete color.
+
 The preview now uses the selected shared atlas for images and text. Rust calculates glyph positions from the selected level’s runtime metrics and manual pair spacing. The editor still selects the mip, maps letters to records and draws tinted sprites. Export includes source kerning as well. Compare a real kerned font in the running editor before claiming full preview parity.
 
 Supported image glyphs supply one ordered Rust draw result per size, including fractional shadow positions. Both baked and composite atlas paths consume these pixels. Save joins all retained sizes of each supported image into a single MGLY with its character ID. The optional `glyphLayerCache.imageBinaries` entries are pairs of letter and bytes. Restore checks the scalar ID and level count, requires basic and baked sections at each level, and requires kind 15 on all text levels and no image levels. The optional `glyphLayerCache.fontBinary` holds the Rust MFNT directory of sizes, line heights, groups and sorted character references. Restore compares this directory to the project. Existing caches with no directory remain readable.
@@ -226,6 +230,8 @@ Save now joins complete text mask levels in optional `glyphLayerCache.textBinari
 - `encode_atlas_png_packed` takes packed RGBA dimensions and bytes and returns a PNG. Runtime MBF1 bytes and the MBFP container version are unchanged.
 
 ### Verification log
+
+- 2026-12-24 — The CSS fixture checks parsed tints and real WASM overlay and stroke pixels. Three suites (25 tests), desktop type checking and targeted ESLint passed. The offline lockfile update promoted @asamuzakjp/css-color to a direct desktop dependency. npm warned that electron-rebuild and node-abi require Node 22.12 or later on this Node 20 installation.
 
 - 2026-12-24 — Direct desktop packing passed a real WASM two-size, two-page fixture with retained text, shared image ID zero, transparent crop borders and an empty space. The test verifies actual atlas pixels and no second bake. Seven desktop suites (57 tests), desktop type checking, targeted ESLint, Rust formatting and whitespace checks passed. Running Electron and game rendering remain unverified.
 

@@ -20,6 +20,7 @@
     "clean": "rimraf dist release"
   },
   "dependencies": {
+    "@asamuzakjp/css-color": "^3.2.0",
     "@emotion/react": "^11.14.0",
     "@emotion/styled": "^11.14.1",
     "@legendapp/state": "^2.1.15",

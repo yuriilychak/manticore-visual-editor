@@ -56,6 +56,16 @@ test('image fill overlays its colors and stroke expands the drawable source', as
     expect(center[0]).toBeGreaterThan(center[1]);
     expect(outline[1]).toBeGreaterThan(outline[0]);
 
+    const css = await renderImageGlyphEffects(raw as unknown as HTMLCanvasElement, IMAGE_FILL | IMAGE_STROKE, {
+      ...style,
+      fill: { ...style.fill, color: 'hsl(120 100% 50% / 50%)' },
+      stroke: { ...style.stroke, color: 'rebeccapurple' }
+    });
+    const commands = await getCompositeGlyphDrawLayers(css.binary!, 0);
+    expect(commands.find(({ kind }) => kind === 'outline')?.tint).toBe(0x663399ff);
+    const overlay = commands.find(({ kind }) => kind === 'imageOverlay')!;
+    expect([...unpackGlyphPixels(overlay.pixels).pixels.slice(16, 20)]).toEqual([0, 255, 0, 128]);
+
     const zeroWidth = await renderImageGlyphEffects(raw as unknown as HTMLCanvasElement, IMAGE_STROKE, {
       ...style,
       stroke: { ...style.stroke, width: 0 }

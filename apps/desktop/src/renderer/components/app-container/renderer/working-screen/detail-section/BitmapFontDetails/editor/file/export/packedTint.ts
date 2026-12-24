@@ -1,3 +1,5 @@
+import { isColor, resolve } from '@asamuzakjp/css-color';
+
 /** RGBA bytes packed in display order: 0xRRGGBBAA. */
 const byte = (value: number): number => Math.max(0, Math.min(255, Math.round(value)));
 
@@ -19,7 +21,12 @@ export function packTint(value: string): number {
     alpha = expanded.length === 8 ? parseInt(expanded.slice(6, 8), 16) : 255;
   } else {
     const match = /^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*(?:,\s*([\d.]+)\s*)?\)$/.exec(value);
-    if (!match) throw new Error(`Unsupported glyph tint: ${value}`);
+    if (!match) {
+      const hex = isColor(value) && resolve(value, { format: 'hexAlpha' });
+      if (typeof hex !== 'string' || !/^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(hex))
+        throw new Error(`Unsupported glyph tint: ${value}`);
+      return packTint(hex);
+    }
     red = byte(Number(match[1]));
     green = byte(Number(match[2]));
     blue = byte(Number(match[3]));
