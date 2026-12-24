@@ -193,6 +193,7 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 - [ ] Make the output pipeline consume completed binary atlas pages and return or store binary PNG and compressed texture files. Rust/WASM owns color margins and all pixel and encoding transformations; TypeScript only starts jobs, reports progress, and delivers the resulting files.
 - [x] Update the shared atlas output proposal so font generation encodes stored, already margin-expanded pages and does not change their pixels. Margin expansion belongs to the atlas rebuild that creates the preview snapshot.
 - [x] Save and restore complete per-size text mask binaries alongside image binaries.
+- [x] Validate text mask versus image identity for every cached MGLY level during restore.
 - [ ] Save new glyph/font binaries in `project.mbfp` and load or regenerate older `glyphLayerCache` data.
 - [ ] Save the atlas pages and placement binary with the glyph/font data. The project now saves completed RGBA pages beside the existing packed glyph level records, and restores matching pages without packing. A dedicated versioned binary placement format and glyph-binary validation remain. Missing or mismatched saved pages now raise an error instead of repacking cached layer objects.
 - [x] Generate `.mbf`, PNG, DXT5, and ETC2 from the validated stored atlas snapshot without calling `buildFontFamily`, an atlas packer, or color-margin processing. The generation-only editor restores and validates the saved pages without invoking packStyle. Missing snapshots require opening and saving the project.
@@ -203,7 +204,7 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 
 The preview now uses the selected shared atlas for images and text. Rust calculates glyph positions from the selected level’s runtime metrics and manual pair spacing. The editor still selects the mip, maps letters to records and draws tinted sprites. Export includes source kerning as well. Compare a real kerned font in the running editor before claiming full preview parity.
 
-Supported image glyphs supply one ordered Rust draw result per size, including fractional shadow positions. Both baked and composite atlas paths consume these pixels. Save joins all retained sizes of each supported image into a single MGLY with its character ID. The optional `glyphLayerCache.imageBinaries` entries are pairs of letter and bytes. Restore validates scalar ID, level count and basic and baked sections. The optional `glyphLayerCache.fontBinary` holds the Rust MFNT directory of sizes, line heights, groups and sorted character references. Restore compares this directory to the project. Existing caches with no directory remain readable.
+Supported image glyphs supply one ordered Rust draw result per size, including fractional shadow positions. Both baked and composite atlas paths consume these pixels. Save joins all retained sizes of each supported image into a single MGLY with its character ID. The optional `glyphLayerCache.imageBinaries` entries are pairs of letter and bytes. Restore checks the scalar ID and level count, requires basic and baked sections at each level, and requires kind 15 on all text levels and no image levels. The optional `glyphLayerCache.fontBinary` holds the Rust MFNT directory of sizes, line heights, groups and sorted character references. Restore compares this directory to the project. Existing caches with no directory remain readable.
 
 The shared snapshot keeps straight RGBA bytes alongside the display canvases so transparent margin colors survive Save and Generate. The generation-only editor loads saved pages, checks sizes, names, glyph order and quad bounds and skips source packing. Rust encodes PNG from the same bytes used for DXT5 and ETC2. Preview builds can regenerate missing or stale legacy caches. Keep the generated-directory version check and atomic replacement.
 
@@ -221,6 +222,8 @@ Save now joins complete text mask levels in optional `glyphLayerCache.textBinari
 - `encode_atlas_png_packed` takes packed RGBA dimensions and bytes and returns a PNG. Runtime MBF1 bytes and the MBFP container version are unchanged.
 
 ### Verification log
+
+- 2026-12-24 — Restore rejects a same-ID image substituted for a text mask and mixed-source levels. Untyped editor validation still accepts mixed levels. The project round trip, 76 native tests, release WASM smoke, live export, desktop type checking, targeted ESLint and whitespace checks passed.
 
 - 2026-12-24 — Rust bounds cover 0.1 blur with 0.6 offset without clipping and accept a 4095-wide source whose one-sided shadow fits 4096. Zero stroke width retains a plain binary. All 76 native tests, WASM smoke, six desktop suites (52 tests), desktop type checking, targeted lint, Rust formatting and whitespace checks passed. Live export also passed for Latin and Cyrillic at two sizes before the bounds change.
 

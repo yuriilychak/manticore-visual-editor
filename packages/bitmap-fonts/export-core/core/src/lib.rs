@@ -693,6 +693,7 @@ pub unsafe extern "C" fn validate_glyph_binary_packed(
     input_length: usize,
     glyph_id: u32,
     levels: u32,
+    source: u32,
 ) -> i32 {
     if input_pointer.is_null() {
         return 2;
@@ -703,6 +704,23 @@ pub unsafe extern "C" fn validate_glyph_binary_packed(
     };
     if glyph_id != u32::MAX && glyph_id != glyph.glyph_id {
         return 2;
+    }
+    // Source 0 is an unconstrained editor binary. Typed cache entries cover every level.
+    if source != 0 {
+        let masks = glyph
+            .sections
+            .iter()
+            .filter(|s| s.kind == glyph_binary::TEXT_MASK)
+            .count();
+        if levels == 0
+            || match source {
+                1 => masks != 0,
+                2 => masks != levels as usize,
+                _ => true,
+            }
+        {
+            return 2;
+        }
     }
     if levels != 0 {
         if levels > 64

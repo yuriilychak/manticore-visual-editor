@@ -89,7 +89,13 @@ interface CompositorExports extends WebAssembly.Exports {
     resultPointer: number,
     resultLength: number
   ) => number;
-  validate_glyph_binary_packed: (inputPointer: number, inputLength: number, glyphId: number, levels: number) => number;
+  validate_glyph_binary_packed: (
+    inputPointer: number,
+    inputLength: number,
+    glyphId: number,
+    levels: number,
+    source: number
+  ) => number;
   extract_baked_glyph_packed: (
     inputPointer: number,
     inputLength: number,
@@ -692,14 +698,26 @@ export async function createBasicGlyphBinaries(
 }
 
 /** Checks the complete glyph binary in Rust without decoding its sections in JavaScript. */
-export async function isValidGlyphBinary(binary: Uint8Array, letter?: string, levels = 0): Promise<boolean> {
+export async function isValidGlyphBinary(
+  binary: Uint8Array,
+  letter?: string,
+  levels = 0,
+  source?: 'image' | 'text'
+): Promise<boolean> {
+  if (!Number.isInteger(levels) || levels < 0 || levels > 64) return false;
   if (letter !== undefined && Array.from(letter).length !== 1) return false;
   const wasm = await getWasm();
   const pointer = wasm.alloc(binary.length);
   try {
     new Uint8Array(wasm.memory.buffer).set(binary, pointer);
     return (
-      wasm.validate_glyph_binary_packed(pointer, binary.length, letter?.codePointAt(0) ?? 0xffffffff, levels) === 0
+      wasm.validate_glyph_binary_packed(
+        pointer,
+        binary.length,
+        letter?.codePointAt(0) ?? 0xffffffff,
+        levels,
+        source === 'text' ? 2 : source === 'image' ? 1 : 0
+      ) === 0
     );
   } finally {
     wasm.dealloc(pointer, binary.length);

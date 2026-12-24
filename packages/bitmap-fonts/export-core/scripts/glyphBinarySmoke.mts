@@ -569,6 +569,17 @@ for (const level of [0, 1]) {
   ]);
   assert.deepEqual(atlas, pixels);
 }
+assert.equal(await isValidGlyphBinary(strokedText, 'A', 2, 'text'), true);
+assert.equal(await isValidGlyphBinary(strokedText, 'A', 2, 'image'), false);
+const mixedSources = await joinPreviewLevels('A', [
+  imageOutlineMask,
+  await createCompositeGlyphFromSettings(65, [translucentText], 'textMask')
+]);
+assert.equal(await isValidGlyphBinary(mixedSources, 'A', 2), true);
+assert.equal(await isValidGlyphBinary(mixedSources, 'A', 2, 'text'), false);
+assert.equal(await isValidGlyphBinary(mixedSources, 'A', 2, 'image'), false);
+assert.equal(await isValidGlyphBinary(imageOutlineMask, 'A', 1, 'image'), true);
+assert.equal(await isValidGlyphBinary(imageOutlineMask, 'A', 1.5, 'image'), false);
 const rebuiltStroke = (await applyGlyphChanges([strokedText], oneChange(65, 1, raster)))[0].binary!;
 assert.deepEqual(
   await getCompositeGlyphOutlineDescriptor(rebuiltStroke, 0),

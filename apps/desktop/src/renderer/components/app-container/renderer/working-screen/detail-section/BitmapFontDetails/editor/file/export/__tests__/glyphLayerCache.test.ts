@@ -135,7 +135,9 @@ test('saved layer bytes and effect order survive a project file round trip', asy
       buildCachedFontFamily({ ...saved, fontBinary: new Uint8Array(4) }, level, groups, false)
     ).rejects.toThrow('directory');
     expect(saved.textBinaries).toEqual([['A', binary]]);
+    const wrongSource = await createCompositeGlyphFromSettings(65, [{ basic }], 'image');
     for (const invalid of [
+      { textBinaries: [['A', wrongSource]] },
       {
         textBinaries: [
           ['A', binary],

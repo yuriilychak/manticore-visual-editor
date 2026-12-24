@@ -297,13 +297,15 @@ export async function buildCachedFontFamily(
       throw new Error('The saved bitmap font directory does not match the project.');
   }
   for (const type of ['image', 'text'] as const) {
-    const letters = new Set(base.glyphList.filter((glyph) => glyph.type === type).map((glyph) => glyph.letter));
+    const letters = new Set(
+      base.glyphList.filter((glyph) => (glyph.type ?? 'text') === type).map((glyph) => glyph.letter)
+    );
     const binaries = type === 'image' ? cache.imageBinaries : cache.textBinaries;
     for (const [letter, binary] of binaries ?? []) {
       if (
         !letters.delete(letter) ||
         !(binary instanceof Uint8Array) ||
-        !(await isValidGlyphBinary(binary, letter, cache.levels.length))
+        !(await isValidGlyphBinary(binary, letter, cache.levels.length, type))
       )
         throw new Error(`Invalid saved ${type} glyph for ${letter}.`);
     }
