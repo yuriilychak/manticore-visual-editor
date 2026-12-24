@@ -10,7 +10,6 @@ import { buildImageGlyphPreview } from '../../../store/legend/imageGlyphEffects'
 import { styleStore$ } from '../../../store/legend/stores/styleStore';
 
 import { buildCompositAtlases } from '../buildCompositAtlases';
-import { packGlyphRectangles } from '../packGlyphRectangles';
 
 jest.mock('src/store/legend/actions/packingActions', () => ({
   createStyleConfig: jest.fn(),
@@ -21,7 +20,6 @@ jest.mock('src/store/legend/projectStore', () => ({ projectStore$: { current: { 
 jest.mock('src/store/legend/stores/styleStore', () => ({ styleStore$: { style: { get: jest.fn() } } }));
 jest.mock('src/store/legend/stores/styleSetterFactory', () => ({ getPatternImage: jest.fn() }));
 jest.mock('src/store/legend/imageGlyphCache', () => ({ getImageGlyphPreview: jest.fn() }));
-jest.mock('../packGlyphRectangles', () => ({ packGlyphRectangles: jest.fn() }));
 
 Object.defineProperty(globalThis, 'OffscreenCanvas', { configurable: true, value: createCanvas });
 
@@ -43,14 +41,6 @@ test.each(Array.from({ length: 16 }, (_, index) => index))(
       .mocked(getGlyphList)
       .mockReturnValue([{ letter: 'A', type: 'image', rawSource: source, scale: 1, effectFlags: flags }] as never);
     jest.mocked(getImageGlyphPreview).mockImplementation(buildImageGlyphPreview);
-    jest
-      .mocked(packGlyphRectangles)
-      .mockImplementation(async (rectangles) => ({
-        atlases: [source as never],
-        atlasPixels: [new Uint8Array(12 * 12 * 4)],
-        placed: rectangles,
-        largest: 64
-      }));
     const level = {
       outputFont: { size: 72 },
       glyphList: [{ letter: 'A', width: 24, height: 24 }],
@@ -67,11 +57,17 @@ test.each(Array.from({ length: 16 }, (_, index) => index))(
       ...(flags & 8 ? [CompositeGlyphEffect.InnerShadow] : [])
     ];
     expect([...result.levels[0].glyphList[0].effects!.keys()]).toEqual(expected);
-    const rectangles = jest.mocked(packGlyphRectangles).mock.calls.at(-1)![0];
-    expect(rectangles).toHaveLength(commands.length);
+    expect(layers).toHaveLength(commands.length);
     commands.forEach((command, i) => {
       const { width, height, pixels } = unpackGlyphPixels(command.pixels);
-      expect(rectangles[i].source).toEqual({ width, height, pixels });
+      const { x, y } = layers[i];
+      expect(layers[i]).toMatchObject({ width, height });
+      for (let row = 0; row < height; row++) {
+        const start = ((y + row) * result.atlas.width + x) * 4;
+        expect(result.atlasPixels[0].subarray(start, start + width * 4)).toEqual(
+          pixels.subarray(row * width * 4, (row + 1) * width * 4)
+        );
+      }
       expect(layers[i]).toMatchObject({ sprite: i, xOffset: 6 + command.xOffset, yOffset: 6 + command.yOffset });
       expect(result.tints.get(expected[i])?.get(i)).toBe(command.intrinsicColor ? undefined : command.tint);
       if (command.kind === 'innerShadow' && flags === 8)

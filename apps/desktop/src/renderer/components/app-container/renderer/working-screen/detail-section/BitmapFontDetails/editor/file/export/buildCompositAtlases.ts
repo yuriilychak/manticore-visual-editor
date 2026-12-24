@@ -1,15 +1,14 @@
 import { CompositeGlyphEffect, CompositeGlyphLayer, type ExportProjectData } from '@snowb/export-core';
 import {
   encodeTextOutlineAutoRequest,
-  getCompositeGlyphDrawLayers,
+  packCompositePage,
   rasterizeTextOutlineAuto
 } from '@snowb/export-core/compositor-wasm';
 import { createCompositeGlyphFromSettings, type GlyphLevelBuildSettings } from '@snowb/export-core/glyph-build-request';
-import { MAX_GRADIENT_STOPS, packGlyphPixels, unpackGlyphPixels } from '@snowb/export-core/packed-glyph-pixels';
+import { MAX_GRADIENT_STOPS, packGlyphPixels } from '@snowb/export-core/packed-glyph-pixels';
 import { pathDoSharp } from '@snowb/font-core';
 import { type FillRenderConfig, getFontGlyphs, resolveGlyphFont } from '@snowb/font-renderer';
 import { createStyleConfig, toGlyphRenderConfig } from 'src/store/legend/actions/packingActions';
-import { ATLAS_PADDING } from 'src/store/legend/atlasLimits';
 import { getAtlasNames, getAtlasPageByLetter, type GlyphGroup } from 'src/store/legend/glyphGroups';
 import { getGlyphList } from 'src/store/legend/glyphStore';
 import { getImageGlyphPreview } from 'src/store/legend/imageGlyphCache';
@@ -23,47 +22,6 @@ import { patternSettings } from '../../utils/patternRaster';
 
 import { combineRetainedAtlases, type RetainedPreview } from './combineMipAtlases';
 import { packTint } from './packedTint';
-import { type GlyphAtlasRectangle, packGlyphRectangles } from './packGlyphRectangles';
-
-const DRAW_EFFECT = {
-  outlineShadow: CompositeGlyphEffect.Shadow,
-  shadow: CompositeGlyphEffect.Shadow,
-  outline: CompositeGlyphEffect.Stroke,
-  basic: CompositeGlyphEffect.Image,
-  gradient: CompositeGlyphEffect.Fill,
-  imageOverlay: CompositeGlyphEffect.Fill,
-  pattern: CompositeGlyphEffect.Fill,
-  innerShadow: CompositeGlyphEffect.InnerShadow
-} as const;
-
-type Sprite = { layer: CompositeGlyphLayer; page: number; pixels: Uint8Array };
-type Rect = GlyphAtlasRectangle & { sprite: number };
-
-function appendEffectLayers(
-  effects: Map<CompositeGlyphEffect, CompositeGlyphLayer[]>,
-  effect: CompositeGlyphEffect,
-  layers: CompositeGlyphLayer[]
-): void {
-  if (!layers.length) return;
-  const existing = effects.get(effect);
-  if (existing) existing.push(...layers);
-  else effects.set(effect, layers);
-}
-
-function setPackedTint(
-  tints: Map<CompositeGlyphEffect, Map<number, number>>,
-  effect: CompositeGlyphEffect,
-  sprite: number,
-  tint: number
-): void {
-  let colors = tints.get(effect);
-  if (!colors) {
-    colors = new Map();
-    tints.set(effect, colors);
-  }
-  if (!colors.has(sprite)) colors.set(sprite, tint);
-}
-
 const WHITE = 'rgba(255,255,255,1)';
 
 function crop(source: CanvasSource, x: number, y: number, width: number, height: number): OffscreenCanvas {
@@ -221,7 +179,9 @@ export async function buildCompositAtlases(
 ) {
   const atlasNames = getAtlasNames(groups);
   const pageByLetter = getAtlasPageByLetter(groups);
-  const sprites: Sprite[] = [];
+  const pages = atlasNames.map(
+    () => [] as { preview: RetainedPreview; effects: Map<CompositeGlyphEffect, CompositeGlyphLayer[]> }[]
+  );
   const tints = new Map<CompositeGlyphEffect, Map<number, number>>();
   const imageGlyphs = new Map(
     getGlyphList(projectStore$.current.text.get())
@@ -234,32 +194,6 @@ export async function buildCompositAtlases(
   const imagePreviews = levels.map(() => new Map<string, Uint8Array>());
   const textPreviews = levels.map(() => new Map<string, Uint8Array>());
   const retained = levels.map(() => new Map<string, RetainedPreview>());
-  function appendCommands(
-    commands: Awaited<ReturnType<typeof getCompositeGlyphDrawLayers>>,
-    effects: Map<CompositeGlyphEffect, CompositeGlyphLayer[]>,
-    page: number,
-    x: number,
-    y: number
-  ) {
-    for (const command of commands) {
-      const { width, height, pixels } = unpackGlyphPixels(command.pixels);
-      const effect = DRAW_EFFECT[command.kind];
-      const sprite = sprites.length;
-      const layer = new CompositeGlyphLayer({
-        sprite,
-        x: 0,
-        y: 0,
-        width,
-        height,
-        xOffset: x + command.xOffset,
-        yOffset: y + command.yOffset
-      });
-      sprites.push({ layer, page, pixels });
-      appendEffectLayers(effects, effect, [layer]);
-      if (!command.intrinsicColor) setPackedTint(tints, effect, sprite, command.tint);
-    }
-  }
-
   for (const [levelIndex, level] of levels.entries()) {
     const size = level.outputFont?.size ?? level.style.font.size;
     const scale = size / baseSize;
@@ -267,7 +201,11 @@ export async function buildCompositAtlases(
     const textRenders = new Map<string, ReturnType<typeof renderTextMasks>>();
     for (const [glyphIndex, glyph] of level.glyphList.entries()) {
       if (!glyph.width || !glyph.height) continue;
-      const page = pageByLetter.get(glyph.letter) ?? 0;
+      const storePreview = (preview: RetainedPreview) => {
+        if (baked) retained[levelIndex].set(glyph.letter, preview);
+        else
+          pages[pageByLetter.get(glyph.letter) ?? 0].push({ preview, effects: glyphEffects[levelIndex][glyphIndex] });
+      };
       const group = groups.find((item) => item.text.includes(glyph.letter));
       const config = toGlyphRenderConfig(createStyleConfig(group, scale));
       const image = imageGlyphs.get(glyph.letter);
@@ -278,15 +216,7 @@ export async function buildCompositAtlases(
         imagePreviews[levelIndex].set(glyph.letter, preview.binary);
         const x = preview.padding + Math.round((glyph.width - preview.canvas.width) / 2);
         const y = preview.padding + Math.round((glyph.height - preview.canvas.height) / 2);
-        if (baked) retained[levelIndex].set(glyph.letter, { binary: preview.binary, x, y });
-        else
-          appendCommands(
-            await getCompositeGlyphDrawLayers(preview.binary, 0),
-            glyphEffects[levelIndex][glyphIndex],
-            page,
-            x,
-            y
-          );
+        storePreview({ binary: preview.binary, x, y });
         continue;
       }
       const groupKey = group?.name ?? '';
@@ -323,15 +253,7 @@ export async function buildCompositAtlases(
         : undefined;
       const binary = await buildTextStack(glyph.letter, fill.canvas, config, textStroke);
       textPreviews[levelIndex].set(glyph.letter, binary);
-      if (baked) retained[levelIndex].set(glyph.letter, { binary, x: fillX, y: fillY });
-      else
-        appendCommands(
-          await getCompositeGlyphDrawLayers(binary, 0),
-          glyphEffects[levelIndex][glyphIndex],
-          page,
-          fillX,
-          fillY
-        );
+      storePreview({ binary, x: fillX, y: fillY });
     }
   }
   if (baked) {
@@ -339,24 +261,44 @@ export async function buildCompositAtlases(
     return { ...atlas, tints, imagePreviews, textPreviews };
   }
 
-  const rectangles: Rect[] = sprites.map((sprite, index) => ({
-    sprite: index,
-    page: sprite.page,
-    x: 0,
-    y: 0,
-    width: sprite.layer.width + ATLAS_PADDING * 2,
-    height: sprite.layer.height + ATLAS_PADDING * 2,
-    source: { pixels: sprite.pixels, width: sprite.layer.width, height: sprite.layer.height },
-    sourceX: 0,
-    sourceY: 0,
-    pixelWidth: sprite.layer.width,
-    pixelHeight: sprite.layer.height
-  }));
-  const { atlases, atlasPixels, placed, largest } = await packGlyphRectangles(rectangles, atlasNames);
-  placed.forEach((rect) => {
-    sprites[rect.sprite].layer.x = rect.x + ATLAS_PADDING;
-    sprites[rect.sprite].layer.y = rect.y + ATLAS_PADDING;
-  });
+  const atlases: CanvasSource[] = [];
+  const atlasPixels: Uint8Array[] = [];
+  let nextSprite = 0;
+  for (const page of pages) {
+    const packed = await packCompositePage(
+      page.map((entry) => entry.preview),
+      nextSprite
+    );
+    nextSprite = packed.nextSprite;
+    const canvas = new OffscreenCanvas(packed.width, packed.height);
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('Could not display composite atlas');
+    const image = context.createImageData(packed.width, packed.height);
+    image.data.set(packed.pixels);
+    context.putImageData(image, 0, 0);
+    atlases.push(canvas);
+    atlasPixels.push(packed.pixels);
+    packed.glyphs.forEach((quads, index) => {
+      const { effects } = page[index];
+      for (const { layer, effect, tint } of quads) {
+        let layers = effects.get(effect);
+        if (!layers) {
+          layers = [];
+          effects.set(effect, layers);
+        }
+        layers.push(new CompositeGlyphLayer(layer));
+        if (tint !== undefined) {
+          let colors = tints.get(effect);
+          if (!colors) {
+            colors = new Map();
+            tints.set(effect, colors);
+          }
+          colors.set(layer.sprite, tint);
+        }
+      }
+    });
+  }
+  const largest = Math.max(...atlases.map((canvas) => canvas.width));
   return {
     atlasPixels,
     atlas: atlases[0],

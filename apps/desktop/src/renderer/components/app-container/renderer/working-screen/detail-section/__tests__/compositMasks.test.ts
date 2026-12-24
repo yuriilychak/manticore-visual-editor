@@ -3,11 +3,7 @@ import { createCanvas } from '@napi-rs/canvas';
 import { CompositeGlyphEffect, type ExportGlyphData, type ExportProjectData } from '@snowb/export-core';
 import {
   encodeTextOutlineAutoRequest,
-  getCompositeGlyphDrawLayers,
-  getCompositeGlyphFillLayers,
-  getCompositeGlyphGradientLayer,
-  getCompositeGlyphGradientLayers,
-  gradientGlyphPixels,
+  packCompositePage,
   rasterizeTextOutlineAuto
 } from '@snowb/export-core/compositor-wasm';
 import { createCompositeGlyphFromSettings } from '@snowb/export-core/glyph-build-request';
@@ -38,41 +34,23 @@ jest.mock('../BitmapFontDetails/editor/store/legend/actions/packingActions', () 
 }));
 jest.mock('@snowb/font-renderer', () => ({ getFontGlyphs: jest.fn(), resolveGlyphFont: jest.fn() }));
 jest.mock('@snowb/export-core/compositor-wasm', () => {
-  const unpackGlyphPixels = (packed: Uint8Array) => ({
-    width: packed[0] | (packed[1] << 8),
-    height: packed[2] | (packed[3] << 8),
-    pixels: packed.subarray(4)
-  });
-  const packGlyphPixels = (source: { pixels: Uint8Array; width: number; height: number }) => {
-    const packed = new Uint8Array(source.pixels.length + 4);
-    packed.set([source.width & 255, source.width >> 8, source.height & 255, source.height >> 8]);
-    packed.set(source.pixels, 4);
-    return packed;
-  };
+  const bridge = jest.requireActual<typeof import('@snowb/export-core/compositor-wasm')>(
+    '@snowb/export-core/compositor-wasm'
+  );
   return {
-    packBakedGlyphLevels: jest.requireActual<typeof import('@snowb/export-core/compositor-wasm')>(
-      '@snowb/export-core/compositor-wasm'
-    ).packBakedGlyphLevels,
-    buildGlyphBinary: jest.requireActual<typeof import('@snowb/export-core/compositor-wasm')>(
-      '@snowb/export-core/compositor-wasm'
-    ).buildGlyphBinary,
+    ...bridge,
+    packCompositePage: jest.fn(bridge.packCompositePage),
     encodeTextOutlineAutoRequest: jest.fn(() => new Uint8Array([71, 80, 84, 72])),
-    rasterizeTextOutlineAuto: jest.fn(),
-    getCompositeGlyphGradientLayer: jest.fn(),
-    getCompositeGlyphGradientLayers: jest.fn(),
-    getCompositeGlyphDrawLayers: jest.fn(),
-    getCompositeGlyphFillLayers: jest.fn(),
-    gradientGlyphPixels: jest.fn(async (packed: Uint8Array) => {
-      const source = unpackGlyphPixels(packed);
-      const pixels = new Uint8Array(source.pixels.length);
-      for (let offset = 0; offset < pixels.length; offset += 4) {
-        pixels.set([255, 255, 255, source.pixels[offset + 3]], offset);
-      }
-      return packGlyphPixels({ pixels, width: source.width, height: source.height });
-    })
+    rasterizeTextOutlineAuto: jest.fn()
   };
 });
-jest.mock('@snowb/export-core/glyph-build-request', () => ({ createCompositeGlyphFromSettings: jest.fn() }));
+jest.mock('@snowb/export-core/glyph-build-request', () => ({
+  createCompositeGlyphFromSettings: jest.fn(
+    jest.requireActual<typeof import('@snowb/export-core/glyph-build-request')>(
+      '@snowb/export-core/glyph-build-request'
+    ).createCompositeGlyphFromSettings
+  )
+}));
 jest.mock('src/store/legend/glyphStore', () => ({ getGlyphList: jest.fn(() => []) }));
 jest.mock('src/store/legend/imageGlyphEffects', () => ({
   IMAGE_FILL: 1,
@@ -85,89 +63,8 @@ jest.mock('src/store/legend/imageGlyphCache', () => ({ getImageGlyphPreview: jes
 jest.mock('src/store/legend/projectStore', () => ({ projectStore$: { current: { text: { get: () => '' } } } }));
 jest.mock('src/store/legend/stores/styleStore', () => ({ styleStore$: { style: { get: () => ({}) } } }));
 jest.mock('src/store/legend/stores/styleSetterFactory', () => ({ getPatternImage: jest.fn() }));
-jest.mock('../BitmapFontDetails/editor/utils/canvasComposition', () => ({
-  packAtlasPage: async (
-    items: Array<{
-      source: { pixels: Uint8Array; width: number; height: number };
-      width: number;
-      height: number;
-    }>
-  ) => {
-    const size = Math.max(
-      1,
-      items.reduce((sum, item) => sum + item.width + 4, 0),
-      ...items.map((item) => item.height + 4)
-    );
-    const atlas = createCanvas(size, size);
-    const context = atlas.getContext('2d');
-    let x = 2;
-    const positions = items.map((item, index) => {
-      const image = context.createImageData(item.width, item.height);
-      image.data.set(item.source.pixels);
-      context.putImageData(image, x, 2);
-      const position = { index, x: x - 2, y: 0 };
-      x += item.width + 4;
-      return position;
-    });
-    return { atlas, size, positions, pixels: new Uint8Array(context.getImageData(0, 0, size, size).data) };
-  },
-  composeCanvas: async (
-    width: number,
-    height: number,
-    sources: Array<ReturnType<typeof createCanvas> | { pixels: Uint8Array; width: number; height: number }>,
-    commands: Array<{
-      source: number;
-      sx: number;
-      sy: number;
-      sw: number;
-      sh: number;
-      dx: number;
-      dy: number;
-      dw: number;
-      dh: number;
-    }>
-  ) => {
-    const canvas = createCanvas(width, height);
-    const context = canvas.getContext('2d');
-    for (const command of commands) {
-      const source = sources[command.source];
-      if ('pixels' in source) {
-        const image = context.createImageData(source.width, source.height);
-        image.data.set(source.pixels);
-        context.putImageData(image, command.dx, command.dy);
-      } else {
-        context.drawImage(
-          source,
-          command.sx,
-          command.sy,
-          command.sw,
-          command.sh,
-          command.dx,
-          command.dy,
-          command.dw,
-          command.dh
-        );
-      }
-    }
-    return canvas;
-  }
-}));
-
 beforeEach(() => {
-  jest.mocked(getCompositeGlyphDrawLayers).mockReset();
-  jest
-    .mocked(getImageGlyphPreview)
-    .mockReset()
-    .mockResolvedValue({ binary: undefined } as never);
-  jest.mocked(getCompositeGlyphGradientLayers).mockReset();
-  jest.mocked(getCompositeGlyphFillLayers).mockReset();
-  jest.mocked(getCompositeGlyphFillLayers).mockImplementation(
-    async (binary, level) =>
-      (await getCompositeGlyphGradientLayers(binary, level))?.map((layer) => ({
-        ...layer,
-        kind: layer.intrinsicColor ? 'imageOverlay' : 'gradient'
-      })) as never
-  );
+  jest.mocked(getImageGlyphPreview).mockReset();
 });
 
 function whiteMask(size: number) {
@@ -178,49 +75,8 @@ function whiteMask(size: number) {
   return canvas;
 }
 
-const gradientDescriptor = (
-  index: number,
-  tint: number,
-  pixels: Uint8Array,
-  xOffset = 0,
-  yOffset = 0,
-  intrinsicColor = false
-) => ({
-  index,
-  tint,
-  xOffset,
-  yOffset,
-  blend: 'source-over' as const,
-  intrinsicColor,
-  pixels
-});
-
-function mockGeneratedGradients(): void {
-  jest.mocked(createCompositeGlyphFromSettings).mockImplementation(async (_glyphId, levels) => levels[0].basic);
-  jest.mocked(getCompositeGlyphGradientLayer).mockImplementation(async (binary) => binary);
-  jest.mocked(getCompositeGlyphGradientLayers).mockImplementation(async (binary) => {
-    const calls = jest.mocked(createCompositeGlyphFromSettings).mock.calls;
-    const stops = calls[calls.length - 1][1][0].gradient!.stops;
-    const count = stops.length;
-    const base = Math.floor((count - 1) / 2);
-    const order = [
-      base,
-      ...Array.from({ length: count - base - 1 }, (_, index) => base + index + 1),
-      ...Array.from({ length: base }, (_, index) => base - index - 1)
-    ];
-    return order.map((index) =>
-      gradientDescriptor(
-        index,
-        new DataView(stops[index].color.buffer, stops[index].color.byteOffset, 4).getUint32(0, false),
-        binary
-      )
-    );
-  });
-}
-
 test.each([3, 9, 17])('retains %i gradient masks in the text atlas', async (count) => {
   const { buildCompositAtlases } = await import('../BitmapFontDetails/editor/file/export/buildCompositAtlases');
-  enableTextCompositor();
   jest.mocked(getGlyphList).mockReturnValue([]);
   const palette = Array.from({ length: count }, (_, i) => ({
     offset: i / (count - 1),
@@ -243,9 +99,6 @@ test('composite pattern fill sends its basic mask to Rust', async () => {
   const { buildCompositAtlases } = await import('../BitmapFontDetails/editor/file/export/buildCompositAtlases');
   jest.mocked(getGlyphList).mockReturnValue([]);
   jest.mocked(createStyleConfig).mockReturnValue({} as never);
-  jest.mocked(toGlyphRenderConfig).mockReturnValue({
-    fill: { type: 2, patternTexture: { repetition: 'repeat', scale: 1 } }
-  } as never);
   jest.mocked(getFontGlyphs).mockImplementation(
     () =>
       ({
@@ -266,20 +119,12 @@ test('composite pattern fill sends its basic mask to Rust', async () => {
         ])
       }) as never
   );
-  const pixels = new Uint8Array(4 * 4 * 4);
-  pixels.set([255, 0, 0, 255]);
-  jest.mocked(createCompositeGlyphFromSettings).mockResolvedValue(new Uint8Array([91]));
-  jest.mocked(getCompositeGlyphDrawLayers).mockResolvedValueOnce([
-    {
-      kind: 'pattern',
-      index: 0,
-      xOffset: 0,
-      yOffset: 0,
-      tint: 0,
-      intrinsicColor: true,
-      pixels: new Uint8Array([4, 0, 4, 0, ...pixels])
-    }
-  ]);
+  const tile = createCanvas(1, 1);
+  tile.getContext('2d').fillStyle = '#f00';
+  tile.getContext('2d').fillRect(0, 0, 1, 1);
+  jest.mocked(toGlyphRenderConfig).mockReturnValue({
+    fill: { type: 2, patternImage: tile, patternTexture: { repetition: 'repeat', scale: 1 } }
+  } as never);
   const level = {
     outputFont: { size: 72, lineHeight: 90 },
     style: { font: { size: 72 } },
@@ -298,7 +143,6 @@ test('composite pattern fill sends its basic mask to Rust', async () => {
     ],
     'textMask'
   );
-  expect(getCompositeGlyphDrawLayers).toHaveBeenCalledWith(new Uint8Array([91]), 0);
   const fillLayer = glyphLayers(result.levels[0].glyphList[0]).find(
     (layer) => layer.effect === CompositeGlyphEffect.Fill
   )!;
@@ -313,21 +157,17 @@ async function queueImage(
   source: ReturnType<typeof whiteMask>,
   settings: Omit<import('@snowb/export-core/glyph-build-request').GlyphLevelBuildSettings, 'basic'> = {}
 ) {
-  const bridge = jest.requireActual<typeof import('@snowb/export-core/compositor-wasm')>(
-    '@snowb/export-core/compositor-wasm'
-  );
   const builder = jest.requireActual<typeof import('@snowb/export-core/glyph-build-request')>(
     '@snowb/export-core/glyph-build-request'
   );
   const { width, height } = source;
   const pixels = new Uint8Array(source.getContext('2d').getImageData(0, 0, width, height).data);
-  const binary = await builder.createCompositeGlyphFromSettings(
-    0,
-    [{ basic: packGlyphPixels({ width, height, pixels }), ...settings }],
-    'image'
-  );
+  const basic = packGlyphPixels({ width, height, pixels });
+  const binary = settings.gradient?.imageOverlay
+    ? await builder.createGlyphFromSettings({ glyphId: 0, basic, gradient: settings.gradient })
+    : await builder.createCompositeGlyphFromSettings(0, [{ basic, ...settings }], 'image');
   jest.mocked(getImageGlyphPreview).mockResolvedValueOnce({ canvas: source as never, padding: 0, binary });
-  jest.mocked(getCompositeGlyphDrawLayers).mockImplementationOnce(bridge.getCompositeGlyphDrawLayers);
+  return binary;
 }
 
 test('flood fill repairs weak outline interiors while preserving counters', async () => {
@@ -463,41 +303,9 @@ test('a transparent image tint uses normal layer composition', async () => {
       { type: 'image', letter: '★', selected: true, rawSource: source, scale: 1, effectFlags: 1 }
     ] as never);
   jest.mocked(scaleImageEffectStyle).mockReturnValue({ fill: { type: 0, color: 'rgba(255,0,0,0.5)' } } as never);
-  const previewBinary = new Uint8Array([77]);
-  jest.mocked(getImageGlyphPreview).mockResolvedValue({ canvas: source as never, padding: 0, binary: previewBinary });
-  jest.mocked(getCompositeGlyphDrawLayers).mockResolvedValueOnce([
-    {
-      ...gradientDescriptor(
-        0,
-        0,
-        packGlyphPixels({ width: 1, height: 1, pixels: new Uint8Array([0, 0, 255, 255]) }),
-        0,
-        0,
-        true
-      ),
-      kind: 'basic'
-    },
-    {
-      ...gradientDescriptor(
-        0,
-        0,
-        packGlyphPixels({ width: 1, height: 1, pixels: new Uint8Array([255, 0, 0, 128]) }),
-        0,
-        0,
-        true
-      ),
-      kind: 'imageOverlay'
-    }
-  ]);
-  jest
-    .mocked(getCompositeGlyphGradientLayers)
-    .mockResolvedValue([
-      gradientDescriptor(
-        0,
-        0xff000080,
-        packGlyphPixels({ width: 1, height: 1, pixels: new Uint8Array([255, 255, 255, 255]) })
-      )
-    ]);
+  const previewBinary = await queueImage(source, {
+    gradient: { kind: 0, angle: 0, imageOverlay: true, stops: [{ offset: 0, color: new Uint8Array([255, 0, 0, 128]) }] }
+  });
   const level = {
     outputFont: { size: 72, lineHeight: 90 },
     style: { font: { size: 72 } },
@@ -511,7 +319,7 @@ test('a transparent image tint uses normal layer composition', async () => {
   expect(layers.every((layer) => !('blend' in layer))).toBe(true);
   expect(getImageGlyphPreview).toHaveBeenCalledWith(source as never, 1, expect.anything(), 1);
   expect(createCompositeGlyphFromSettings).not.toHaveBeenCalled();
-  expect(getCompositeGlyphDrawLayers).toHaveBeenCalledWith(previewBinary, 0);
+  expect(result.imagePreviews[0].get('★')).toBe(previewBinary);
   expect(result.tints.get(CompositeGlyphEffect.Fill)?.get(layers[1].sprite)).toBeUndefined();
   const display = createCanvas(1, 1).getContext('2d');
   for (const layer of layers) display.drawImage(result.atlas as never, layer.x, layer.y, 1, 1, 0, 0, 1, 1);
@@ -542,27 +350,17 @@ test('an image gradient reuses the preview binary as one colored overlay', async
       }
     }
   } as never);
-  const binary = new Uint8Array([79]);
-  jest.mocked(getImageGlyphPreview).mockResolvedValue({ canvas: source as never, padding: 0, binary });
-  const mask = packGlyphPixels({ width: 1, height: 1, pixels: new Uint8Array([255, 255, 255, 255]) });
-  jest.mocked(getCompositeGlyphDrawLayers).mockResolvedValueOnce([
-    {
-      ...gradientDescriptor(
-        0,
-        0,
-        packGlyphPixels({ width: 1, height: 1, pixels: new Uint8Array([255, 255, 255, 255]) }),
-        0,
-        0,
-        true
-      ),
-      kind: 'basic'
-    },
-    { ...gradientDescriptor(0, 0, mask, 0, 0, true), kind: 'imageOverlay' }
-  ]);
-  jest
-    .mocked(getCompositeGlyphGradientLayers)
-    .mockResolvedValue([gradientDescriptor(0, 0xff0000ff, mask), gradientDescriptor(1, 0x0000ffff, mask)]);
-  jest.mocked(createCompositeGlyphFromSettings).mockClear();
+  const binary = await queueImage(source, {
+    gradient: {
+      kind: 0,
+      angle: 0,
+      imageOverlay: true,
+      stops: [
+        { offset: 0, color: new Uint8Array([255, 0, 0, 255]) },
+        { offset: 1, color: new Uint8Array([0, 0, 255, 255]) }
+      ]
+    }
+  });
   const level = {
     outputFont: { size: 72, lineHeight: 90 },
     style: { font: { size: 72 } },
@@ -573,7 +371,7 @@ test('an image gradient reuses the preview binary as one colored overlay', async
 
   const result = await buildCompositAtlases([level], [createGlyphGroup('Latin', '★')], 72);
 
-  expect(getCompositeGlyphDrawLayers).toHaveBeenCalledWith(binary, 0);
+  expect(result.imagePreviews[0].get('★')).toBe(binary);
   expect(createCompositeGlyphFromSettings).not.toHaveBeenCalled();
   const layers = glyphLayers(result.levels[0].glyphList[0]);
   expect(layers.map((layer) => layer.effect)).toEqual([CompositeGlyphEffect.Image, CompositeGlyphEffect.Fill]);
@@ -612,19 +410,6 @@ test('each font size receives its own image sprite', async () => {
 });
 
 test('a three-stop text fill uses Rust mask order and tint values', async () => {
-  mockGeneratedGradients();
-  jest
-    .mocked(getCompositeGlyphDrawLayers)
-    .mockImplementation(async (binary, level) =>
-      (await getCompositeGlyphGradientLayers(binary, level)).map((layer) => ({ ...layer, kind: 'gradient' as const }))
-    );
-  jest
-    .mocked(getCompositeGlyphGradientLayers)
-    .mockImplementation(async (binary) => [
-      gradientDescriptor(1, 0x12345678, binary, 1, 2),
-      gradientDescriptor(2, 0x90abcdef, binary),
-      gradientDescriptor(0, 0x11223344, binary)
-    ]);
   const { buildCompositAtlases } = await import('../BitmapFontDetails/editor/file/export/buildCompositAtlases');
   jest.mocked(getGlyphList).mockReturnValue([]);
   jest.mocked(createStyleConfig).mockReturnValue({} as never);
@@ -664,23 +449,14 @@ test('a three-stop text fill uses Rust mask order and tint values', async () => 
   const layers = glyphLayers(result.levels[0].glyphList[0]);
   expect(layers).toHaveLength(3);
   expect(layers.map((layer) => result.tints.get(layer.effect)?.get(layer.sprite))).toEqual([
-    0x12345678, 0x90abcdef, 0x11223344
+    0x00ff00ff, 0x0000ffff, 0xff0000ff
   ]);
   expect(layers.every((layer) => layer.effect === CompositeGlyphEffect.Fill)).toBe(true);
-  expect([layers[0].xOffset, layers[0].yOffset]).toEqual([1, 2]);
+  expect([layers[0].xOffset, layers[0].yOffset]).toEqual([0, 0]);
   expect(new Set(layers.map((layer) => layer.sprite)).size).toBe(3);
-  expect(getCompositeGlyphGradientLayers).toHaveBeenCalledTimes(1);
-  expect(getCompositeGlyphGradientLayer).not.toHaveBeenCalled();
-  expect(gradientGlyphPixels).not.toHaveBeenCalled();
 });
 
 test('a larger gradient family waits for mask rendering before packing', async () => {
-  mockGeneratedGradients();
-  jest
-    .mocked(getCompositeGlyphDrawLayers)
-    .mockImplementation(async (binary, level) =>
-      (await getCompositeGlyphGradientLayers(binary, level)).map((layer) => ({ ...layer, kind: 'gradient' as const }))
-    );
   const { buildCompositAtlases } = await import('../BitmapFontDetails/editor/file/export/buildCompositAtlases');
   const letters = Array.from('ABCDEFGHIJKLMNOP');
   jest.mocked(getGlyphList).mockReturnValue([]);
@@ -747,12 +523,6 @@ test('an unblurred shadow uses the retained mask, tint, and offset', async () =>
         ])
       }) as never
   );
-  jest.mocked(createCompositeGlyphFromSettings).mockResolvedValue(new Uint8Array([90]));
-  const basic = packGlyphPixels({ width: 4, height: 4, pixels: new Uint8Array(64).fill(255) });
-  jest.mocked(getCompositeGlyphDrawLayers).mockResolvedValueOnce([
-    { ...gradientDescriptor(0, 0x00000080, basic, 2, 3), kind: 'shadow' },
-    { ...gradientDescriptor(0, 0x12345678, basic), kind: 'gradient' }
-  ]);
   const level = {
     outputFont: { size: 72, lineHeight: 90 },
     style: { font: { size: 72 } },
@@ -761,7 +531,7 @@ test('an unblurred shadow uses the retained mask, tint, and offset', async () =>
     packCanvases: []
   } as unknown as ExportProjectData;
   const result = await buildCompositAtlases([level], [createGlyphGroup('Latin', 'A')], 72);
-  expect(result.textPreviews[0].get('A')).toEqual(new Uint8Array([90]));
+  expect(result.textPreviews[0].has('A')).toBe(true);
   const layers = glyphLayers(result.levels[0].glyphList[0]);
   expect(layers.map((layer) => layer.effect)).toEqual([CompositeGlyphEffect.Shadow, CompositeGlyphEffect.Fill]);
   expect([...result.levels[0].glyphList[0].effects!.keys()]).toEqual([
@@ -781,8 +551,7 @@ test('an unblurred shadow uses the retained mask, tint, and offset', async () =>
     ],
     'textMask'
   );
-  expect(getCompositeGlyphDrawLayers).toHaveBeenCalledWith(new Uint8Array([90]), 0);
-  expect(result.tints.get(CompositeGlyphEffect.Fill)?.get(layers[1].sprite)).toBe(0x12345678);
+  expect(result.tints.get(CompositeGlyphEffect.Fill)?.get(layers[1].sprite)).toBe(0xff0000ff);
 });
 
 test('text shadow blur uses a Rust-generated white mask', async () => {
@@ -813,17 +582,6 @@ test('text shadow blur uses a Rust-generated white mask', async () => {
         ])
       }) as never
   );
-  const pixels = new Uint8Array(10 * 10 * 4);
-  pixels.set([255, 255, 255, 128], (5 * 10 + 5) * 4);
-  jest.mocked(createCompositeGlyphFromSettings).mockResolvedValue(new Uint8Array([93]));
-  const basic = packGlyphPixels({ width: 4, height: 4, pixels: new Uint8Array(64).fill(255) });
-  jest.mocked(getCompositeGlyphDrawLayers).mockResolvedValueOnce([
-    {
-      ...gradientDescriptor(0, 0x000000ff, packGlyphPixels({ width: 10, height: 10, pixels }), -3, -3),
-      kind: 'shadow'
-    },
-    { ...gradientDescriptor(0, 0x12345678, basic), kind: 'gradient' }
-  ]);
   const level = {
     outputFont: { size: 72, lineHeight: 90 },
     style: { font: { size: 72 } },
@@ -837,7 +595,6 @@ test('text shadow blur uses a Rust-generated white mask', async () => {
     [expect.objectContaining({ shadow: { blur: 1, offsetX: 0, offsetY: 0, color: new Uint8Array([0, 0, 0, 255]) } })],
     'textMask'
   );
-  expect(getCompositeGlyphDrawLayers).toHaveBeenCalledWith(new Uint8Array([93]), 0);
   const shadow = glyphLayers(result.levels[0].glyphList[0]).find(
     (layer) => layer.effect === CompositeGlyphEffect.Shadow
   )!;
@@ -910,17 +667,8 @@ test('image shadow blur uses the Rust mask path during composite export', async 
 });
 
 function enableTextCompositor() {
-  const bridge = jest.requireActual<typeof import('@snowb/export-core/compositor-wasm')>(
-    '@snowb/export-core/compositor-wasm'
-  );
-  const builder = jest.requireActual<typeof import('@snowb/export-core/glyph-build-request')>(
-    '@snowb/export-core/glyph-build-request'
-  );
-  jest.mocked(createCompositeGlyphFromSettings).mockImplementationOnce(builder.createCompositeGlyphFromSettings);
-  jest.mocked(getCompositeGlyphDrawLayers).mockImplementationOnce(bridge.getCompositeGlyphDrawLayers);
-  return bridge;
+  return jest.requireActual<typeof import('@snowb/export-core/compositor-wasm')>('@snowb/export-core/compositor-wasm');
 }
-
 test('text outline keeps a filled interior and draws before the fill', async () => {
   const { buildCompositAtlases } = await import('../BitmapFontDetails/editor/file/export/buildCompositAtlases');
   jest.mocked(getGlyphList).mockReturnValue([]);
@@ -1026,7 +774,6 @@ test('adapted text outline uses Rust cropped bounds without a Canvas stroke rend
   const result = await buildCompositAtlases([level], [createGlyphGroup('Latin', 'A')], 72);
   const retained = result.textPreviews[0].get('A')!;
   expect(await bridge.isValidGlyphBinary(retained, 'A', 1)).toBe(true);
-  expect(getCompositeGlyphDrawLayers).toHaveBeenCalledWith(retained, 0);
   expect(await bridge.getCompositeGlyphOutlineDescriptor(retained, 0)).toMatchObject({
     xOffset: -5,
     yOffset: -5,
@@ -1083,8 +830,6 @@ test('baked pages pack retained text and shared image previews at both sizes wit
       }) as unknown as ExportProjectData
   );
   for (const red of [48, 112]) {
-    enableTextCompositor();
-    jest.mocked(getCompositeGlyphDrawLayers).mockImplementationOnce(bridge.getCompositeGlyphDrawLayers);
     const binary = await bridge.createBasicGlyphBinary(
       0,
       packGlyphPixels({
@@ -1096,9 +841,9 @@ test('baked pages pack retained text and shared image previews at both sizes wit
     jest.mocked(getImageGlyphPreview).mockResolvedValueOnce({ canvas: source as never, padding: 0, binary });
   }
   const groups = [createGlyphGroup('Latin', 'A '), { ...createGlyphGroup('Cyrillic', 'Б'), useOwnAtlas: true }];
-  jest.mocked(getCompositeGlyphDrawLayers).mockClear();
+  jest.mocked(packCompositePage).mockClear();
   const result = await buildCompositAtlases(levels, groups, 16, true);
-  expect(getCompositeGlyphDrawLayers).not.toHaveBeenCalled();
+  expect(packCompositePage).not.toHaveBeenCalled();
   expect(result.atlasNames).toEqual(['Latin', 'Cyrillic']);
   for (const [level, data] of result.levels.entries()) {
     for (const [page, glyph] of data.glyphList.slice(0, 2).entries()) {

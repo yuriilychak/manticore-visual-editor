@@ -1,8 +1,7 @@
 import { expect, jest, test } from '@jest/globals';
 import { createCanvas } from '@napi-rs/canvas';
 import type { ExportProjectData } from '@snowb/export-core';
-import { layoutGlyphPreview, packAndComposePixels } from '@snowb/export-core/compositor-wasm';
-import { packGlyphPixels, unpackGlyphPixels } from '@snowb/export-core/packed-glyph-pixels';
+import { layoutGlyphPreview, packBakedGlyphLevels,packCompositePage } from '@snowb/export-core/compositor-wasm';
 import { getFontGlyphs } from '@snowb/font-renderer';
 import { createHash } from 'node:crypto';
 import { getExportProjectData } from 'src/store/legend';
@@ -13,14 +12,22 @@ import { projectStore$ } from 'src/store/legend/projectStore';
 import { getPatternImage } from 'src/store/legend/stores/styleSetterFactory';
 import { styleStore$ } from 'src/store/legend/stores/styleStore';
 
-import { packAtlasPage } from '../../../utils/canvasComposition';
-
 import { decodeProject, encodeProject } from '../../conversion/fileTypes/mbfp/codec';
 
 import { generateRuntimeFont } from '../generateRuntimeFont';
 import { captureGlyphLayerCache, capturePackedAtlasCache } from '../glyphLayerCache';
 import { clearSharedFontFamily, getSharedFontFamily, restoreFontSnapshot } from '../sharedFontFamily';
 
+jest.mock('@snowb/export-core/compositor-wasm', () => {
+  const bridge = jest.requireActual<typeof import('@snowb/export-core/compositor-wasm')>(
+    '@snowb/export-core/compositor-wasm'
+  );
+  return {
+    ...bridge,
+    packCompositePage: jest.fn(bridge.packCompositePage),
+    packBakedGlyphLevels: jest.fn(bridge.packBakedGlyphLevels)
+  };
+});
 jest.mock('src/store/legend', () => ({ getExportProjectData: jest.fn() }));
 jest.mock('src/store/legend/actions/packingActions', () => ({
   renderGlyphGroups: jest.fn(),
@@ -37,7 +44,6 @@ jest.mock('src/store/legend/stores/styleStore', () => ({
 }));
 jest.mock('src/store/legend/stores/styleSetterFactory', () => ({ getPatternImage: jest.fn() }));
 jest.mock('@snowb/font-renderer', () => ({ getFontGlyphs: jest.fn(), resolveGlyphFont: () => null }));
-jest.mock('../../../utils/canvasComposition', () => ({ packAtlasPage: jest.fn() }));
 jest.mock(
   'texture-atlas-clusterizer',
   () => ({ createTextureAtlasClusterizer: async () => ({ applyColorMargins: async () => {}, terminate: () => {} }) }),
@@ -60,17 +66,6 @@ test.each([true, false])(
   async (baked) => {
     clearSharedFontFamily();
     jest.clearAllMocks();
-    // Run the actual worker operation in process. The compressor double returns its input for byte comparisons.
-    jest.mocked(packAtlasPage).mockImplementation(async (items) => {
-      const sources = items.map(({ source }) => {
-        if (!('pixels' in source)) throw new Error('Expected retained pixels');
-        return packGlyphPixels(source);
-      });
-      const packed = await packAndComposePixels(sources);
-      if (!packed) throw new Error('Could not pack test glyphs');
-      const { width, pixels } = unpackGlyphPixels(packed.atlas);
-      return { atlas: createCanvas(width, width) as never, size: width, pixels, positions: packed.positions };
-    });
     const sizes = [8, 16];
     const groups = [createGlyphGroup('Latin', ' A'), { ...createGlyphGroup('Symbols', '★'), useOwnAtlas: true }];
     const source = createCanvas(4, 4);
@@ -156,6 +151,7 @@ test.each([true, false])(
       Promise.all(data.levels.map((level) => layoutGlyphPreview(level, 'A★ A', 1.25, 20, 10)));
     const positions = await display(family);
     expect(positions[0].list[1].x).toBe((4 - 0.25 - 5) * 1.25);
+    expect(baked ? packBakedGlyphLevels : packCompositePage).toHaveBeenCalledTimes(2);
     const before = await generateRuntimeFont(jest.fn());
     expect(before).toHaveLength(8);
     // Freeze the binary records and raw page bytes independently of the PNG codec.
@@ -198,6 +194,7 @@ test.each([true, false])(
     expect(reopenedFont).not.toHaveBeenCalled();
     expect(getFontGlyphs).not.toHaveBeenCalled();
     expect(renderGlyphGroups).not.toHaveBeenCalled();
-    expect(packAtlasPage).not.toHaveBeenCalled();
+    expect(packCompositePage).not.toHaveBeenCalled();
+    expect(packBakedGlyphLevels).not.toHaveBeenCalled();
   }
 );
