@@ -6,7 +6,7 @@ import { packGlyphPixels } from '@snowb/export-core/packed-glyph-pixels';
 
 import { createShadowMask, scaleImageEffectStyle } from '../../../store/legend/imageGlyphEffects';
 
-import { buildCompositAtlases, innerShadowMask } from '../buildCompositAtlases';
+import { blurMask, buildCompositAtlases, innerShadowMask } from '../buildCompositAtlases';
 import { packGlyphRectangles } from '../packGlyphRectangles';
 
 jest.mock('src/store/legend/actions/packingActions', () => ({
@@ -124,4 +124,30 @@ test('inner shadow uses the generated composite glyph mask', async () => {
   );
   expect(getCompositeGlyphLayer).toHaveBeenCalledWith(new Uint8Array([42]), 0, 'innerShadow');
   expect(result.getContext('2d')?.getImageData(0, 0, 1, 1).data).toEqual(new Uint8ClampedArray([255, 255, 255, 64]));
+});
+
+test('blurred shadow uses the generated untinted composite mask', async () => {
+  Object.defineProperty(globalThis, 'OffscreenCanvas', { configurable: true, value: FakeCanvas });
+  const mask = new FakeCanvas(1, 1, [255, 255, 255, 128]);
+  jest.mocked(createCompositeGlyphFromSettings).mockResolvedValue(new Uint8Array([43]));
+  const shadowPixels = new Uint8Array(7 * 7 * 4);
+  shadowPixels.set([255, 255, 255, 128], (3 * 7 + 3) * 4);
+  jest.mocked(getCompositeGlyphLayer).mockResolvedValue(packGlyphPixels({ width: 7, height: 7, pixels: shadowPixels }));
+
+  const result = await blurMask(mask as unknown as OffscreenCanvas, 1);
+
+  expect(createCompositeGlyphFromSettings).toHaveBeenCalledWith(
+    0,
+    [
+      {
+        basic: packGlyphPixels({ width: 1, height: 1, pixels: new Uint8Array(mask.pixels) }),
+        shadow: { blur: 1, offsetX: 0, offsetY: 0, color: new Uint8Array([0, 0, 0, 255]) }
+      }
+    ],
+    'text'
+  );
+  expect(getCompositeGlyphLayer).toHaveBeenCalledWith(new Uint8Array([43]), 0, 'shadow');
+  expect(result.width).toBe(7);
+  expect(result.height).toBe(7);
+  expect(result.getContext('2d')?.getImageData(0, 0, 7, 7).data).toEqual(new Uint8ClampedArray(shadowPixels));
 });

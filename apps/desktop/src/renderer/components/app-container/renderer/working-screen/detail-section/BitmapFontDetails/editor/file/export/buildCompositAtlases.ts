@@ -1,9 +1,5 @@
 import { CompositeGlyphEffect, CompositeGlyphLayer, type ExportProjectData } from '@snowb/export-core';
-import {
-  blurCompositeMaskPixels,
-  getCompositeGlyphLayer,
-  gradientGlyphPixels
-} from '@snowb/export-core/compositor-wasm';
+import { getCompositeGlyphLayer, gradientGlyphPixels } from '@snowb/export-core/compositor-wasm';
 import { createCompositeGlyphFromSettings } from '@snowb/export-core/glyph-build-request';
 import { packGlyphPixels, unpackGlyphPixels } from '@snowb/export-core/packed-glyph-pixels';
 import { type FillRenderConfig, getFontGlyphs } from '@snowb/font-renderer';
@@ -168,20 +164,25 @@ function queuePatternLayer(
   return canvas;
 }
 
-async function blurMask(mask: CanvasSource, blur: number): Promise<OffscreenCanvas> {
+export async function blurMask(mask: CanvasSource, blur: number): Promise<OffscreenCanvas> {
   const source = mask.getContext('2d', { willReadFrequently: true }) as
     CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
   if (!source) throw new Error('Could not read blur-mask source');
-  const result = unpackGlyphPixels(
-    await blurCompositeMaskPixels(
-      packGlyphPixels({
-        width: mask.width,
-        height: mask.height,
-        pixels: new Uint8Array(source.getImageData(0, 0, mask.width, mask.height).data)
-      }),
-      blur
-    )
+  const binary = await createCompositeGlyphFromSettings(
+    0,
+    [
+      {
+        basic: packGlyphPixels({
+          width: mask.width,
+          height: mask.height,
+          pixels: new Uint8Array(source.getImageData(0, 0, mask.width, mask.height).data)
+        }),
+        shadow: { blur, offsetX: 0, offsetY: 0, color: new Uint8Array([0, 0, 0, 255]) }
+      }
+    ],
+    'text'
   );
+  const result = unpackGlyphPixels(await getCompositeGlyphLayer(binary, 0, 'shadow'));
   const canvas = new OffscreenCanvas(result.width, result.height);
   const ctx = canvas.getContext('2d')!;
   const image = ctx.createImageData(result.width, result.height);

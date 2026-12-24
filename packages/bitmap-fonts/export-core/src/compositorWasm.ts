@@ -506,14 +506,15 @@ export async function getBakedGlyphPreview(
   }
 }
 
-/** Reads a generated composite pattern or inner-shadow layer from an opaque MGLY. */
+/** Reads an untinted shadow, pattern, or inner-shadow layer from an opaque MGLY. */
 export async function getCompositeGlyphLayer(
   binary: Uint8Array,
   level: number,
-  kind: 'pattern' | 'innerShadow'
+  kind: 'shadow' | 'pattern' | 'innerShadow'
 ): Promise<PackedGlyphPixels> {
   if (!Number.isInteger(level) || level < 0 || level > 0xffff) throw new RangeError('Invalid glyph level');
-  if (kind !== 'pattern' && kind !== 'innerShadow') throw new RangeError('Invalid composite effect layer kind');
+  if (kind !== 'shadow' && kind !== 'pattern' && kind !== 'innerShadow')
+    throw new RangeError('Invalid composite effect layer kind');
   const wasm = await getWasm();
   const inputPointer = wasm.alloc(binary.length);
   const resultPointer = wasm.alloc(8);
@@ -521,7 +522,7 @@ export async function getCompositeGlyphLayer(
   let outputLength = 0;
   try {
     new Uint8Array(wasm.memory.buffer).set(binary, inputPointer);
-    const sectionKind = kind === 'pattern' ? 12 : 13;
+    const sectionKind = kind === 'shadow' ? 4 : kind === 'pattern' ? 12 : 13;
     if (wasm.extract_composite_layer_packed(inputPointer, binary.length, level, sectionKind, resultPointer, 8) !== 0)
       throw new RangeError('Glyph has no requested composite effect layer');
     const result = new DataView(wasm.memory.buffer);

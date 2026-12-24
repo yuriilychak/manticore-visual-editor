@@ -564,7 +564,7 @@ pub unsafe extern "C" fn extract_baked_glyph_packed(
     0
 }
 
-/// Extracts one packed, straight-alpha composite effect layer (kind 12 or 13).
+/// Extracts one packed, straight-alpha composite effect layer (kind 4, 12, or 13).
 /// Result header: output pointer and length (u32 LE). Returns 0 or 2.
 /// # Safety
 /// Input and result pointers address their declared lengths and do not overlap.

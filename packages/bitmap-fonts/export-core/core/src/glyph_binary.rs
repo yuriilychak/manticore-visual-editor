@@ -457,16 +457,27 @@ pub fn extract_composite_layer(
     level: u16,
     kind: u16,
 ) -> Result<Vec<u8>, &'static str> {
-    if kind != PATTERN_LAYER && kind != INNER_SHADOW_LAYER {
+    if kind != SHADOW_LAYER && kind != PATTERN_LAYER && kind != INNER_SHADOW_LAYER {
         return Err("unsupported composite effect layer kind");
     }
     let glyph = GlyphBinary::decode(binary)?;
-    glyph
+    let payload = glyph
         .sections
         .iter()
         .find(|section| section.level == level && section.kind == kind)
-        .map(|section| section.payload.to_vec())
-        .ok_or("glyph has no requested composite effect layer")
+        .map(|section| section.payload)
+        .ok_or("glyph has no requested composite effect layer")?;
+    if kind == SHADOW_LAYER {
+        let mut packed = payload[20..].to_vec();
+        for pixel in packed[4..].chunks_exact_mut(4) {
+            if pixel[3] > 0 {
+                pixel[..3].fill(255);
+            }
+        }
+        Ok(packed)
+    } else {
+        Ok(payload.to_vec())
+    }
 }
 
 /// Rebuilds the base-level outline and baked preview from the stored basic raster.

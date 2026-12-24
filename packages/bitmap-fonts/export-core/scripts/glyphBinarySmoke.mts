@@ -296,6 +296,10 @@ const textInnerMask = await createCompositeGlyphFromSettings(65, [
   { basic: raster, innerShadow: { blur: 0, offsetX: 1, offsetY: 0, color: new Uint8Array([0, 0, 0, 255]) } }
 ], 'text');
 assert.deepEqual(await getCompositeGlyphLayer(textInnerMask, 0, 'innerShadow'), await innerShadowGlyphPixels(raster, 0, 1, 0));
+const textShadowMask = await createCompositeGlyphFromSettings(65, [
+  { basic: raster, shadow: { blur: 1, offsetX: 0, offsetY: 0, color: new Uint8Array([0, 0, 0, 255]) } }
+], 'text');
+assert.deepEqual(await getCompositeGlyphLayer(textShadowMask, 0, 'shadow'), await blurCompositeMaskPixels(raster, 1));
 await assert.rejects(getCompositeGlyphLayer(compositePattern, 0, 'pattern'), RangeError);
 const invalidComposite = encodeCompositeGlyphBuildRequest(65, [compositeSettings], 'image');
 new DataView(invalidComposite.buffer).setUint16(18, 2, true);
