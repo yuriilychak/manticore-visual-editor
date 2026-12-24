@@ -4,6 +4,7 @@
   "private": true,
   "workspaces": [
     "apps/*",
+    "packages/texture/atlas-output-pipeline",
     "packages/texture/atlas-packer",
     "packages/project",
     "packages/texture/*/adapter",

@@ -238,6 +238,8 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 
 ### 4. Export and persistence
 
+- [x] Add the atlas-output-pipeline workspace with checked straight RGBA inputs, margin preparation and PNG, DXT5 and ETC2 page encoding. Support optional compressed previews.
+
 - [x] MBWR v2 accepts raw atlas placements, level padding and separate glyph and layer offsets. Rust includes the transparent edge and combines fractional offsets without changing MBF1.
 
 - [x] Store the Rust advance and offset batch as MMET and reuse it across restored preview and generation.
@@ -271,6 +273,8 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 - [ ] Verify live preview, packing, save/reopen, and generation against the same binary glyph and atlas snapshots for text, image, empty glyphs, all effect types, fractional offsets, patterns, multiple mip sizes, and side pages. Compare alpha and premultiplied color with existing characterization fixtures, then remove the old implementations and their mocks. Check both composite and baked runtime outputs.
 
 ## Resume here
+
+The shared page functions accept encoder kernels and return binary output. Next connect the font and sprite callers. Main-process worker scheduling and storage remain separate steps.
 
 Zoom selection now shares the same WASM instance as the mip sequence. Live editor profiling remains unverified.
 
@@ -319,6 +323,8 @@ Save now joins complete text mask levels in optional `glyphLayerCache.textBinari
 - `encode_atlas_png_packed` takes packed RGBA dimensions and bytes and returns a PNG. Runtime MBF1 bytes and the MBFP container version are unchanged.
 
 ### Verification log
+
+- 2026-12-24 — Four atlas-output-pipeline tests, TypeScript and ESLint passed. Lockfile generation warned that two existing Electron dependencies require Node 22.12+ on this Node 20.20.2 host.
 
 - 2026-12-24 — 3,846 zoom comparisons passed across six base sizes. 85 Rust tests, release smoke, runtime parity, desktop TypeScript, targeted lint and five focused tests with two snapshots passed.
 
