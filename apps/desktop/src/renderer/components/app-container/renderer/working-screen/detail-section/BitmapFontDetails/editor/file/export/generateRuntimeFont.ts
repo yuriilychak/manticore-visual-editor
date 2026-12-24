@@ -1,9 +1,5 @@
 import { CompositeGlyphEffect, getMipSizes, type RuntimeGlyph, type RuntimeLayer } from '@snowb/export-core';
-import {
-  calculateRuntimeGlyphMetrics,
-  encodeAtlasPng,
-  writeRuntimeFontWithRust
-} from '@snowb/export-core/compositor-wasm';
+import { encodeAtlasPng, writeRuntimeFontWithRust } from '@snowb/export-core/compositor-wasm';
 import { packGlyphPixels } from '@snowb/export-core/packed-glyph-pixels';
 import { getExportProjectData } from 'src/store/legend';
 import { getAtlasPageByLetter } from 'src/store/legend/glyphGroups';
@@ -43,9 +39,6 @@ export async function generateRuntimeFont(
   const glyphCount = levels[0].glyphList.length;
   if (levels.some((level) => level.glyphList.length !== glyphCount))
     throw new Error('Glyph count changed between size levels.');
-  const metrics = await calculateRuntimeGlyphMetrics(
-    levels.flatMap((level) => level.glyphList.map((glyph) => ({ level, glyph })))
-  );
   const glyphs: RuntimeGlyph[] = levels[0].glyphList.map((first, index) => {
     const characters = Array.from(first.letter);
     if (characters.length !== 1)
@@ -54,10 +47,12 @@ export async function generateRuntimeFont(
     return {
       codePoint: first.letter.codePointAt(0)!,
       binaryId,
-      levels: levels.map((level, levelIndex) => {
+      levels: levels.map((level) => {
         const glyph = level.glyphList[index];
         if (!glyph || glyph.letter !== first.letter) throw new Error('Glyph order changed between size levels.');
-        const { advance, xOffset, yOffset } = metrics[levelIndex * glyphCount + index];
+        const metric = level.runtimeMetrics?.get(glyph.letter);
+        if (!metric) throw new Error('Missing runtime glyph metrics');
+        const { advance, xOffset, yOffset } = metric;
         const layers: RuntimeLayer[] =
           (glyph.effects
             ? Array.from(glyph.effects, ([effect, effectLayers]) =>

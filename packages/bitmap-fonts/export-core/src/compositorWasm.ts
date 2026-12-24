@@ -360,8 +360,11 @@ export async function layoutGlyphPreview(
   );
   if (entries.length > 1_000_000) throw new RangeError('Preview text is too long');
   const glyphs = [...new Set(entries.map((entry) => entry.glyph))];
-  const metrics = await calculateRuntimeGlyphMetrics(glyphs.map((glyph) => ({ level, glyph })));
-  const byGlyph = new Map(glyphs.map((glyph, index) => [glyph, metrics[index]]));
+  let byLetterMetrics = level.runtimeMetrics;
+  if (!byLetterMetrics) {
+    const metrics = await calculateRuntimeGlyphMetrics(glyphs.map((glyph) => ({ level, glyph })));
+    byLetterMetrics = new Map(glyphs.map((glyph, index) => [glyph.letter, metrics[index]]));
+  }
   const wasm = await getWasm();
   const inputLength = 40 + 56 * entries.length;
   const outputLength = 32 + 32 * entries.length;
@@ -386,7 +389,9 @@ export async function layoutGlyphPreview(
     entries.forEach(({ row, glyph, next }, index) => {
       const pos = input + 40 + index * 56;
       view.setUint32(pos, row, true);
-      const { advance, xOffset, yOffset } = byGlyph.get(glyph)!;
+      const metric = byLetterMetrics.get(glyph.letter);
+      if (!metric) throw new Error('Missing preview glyph metrics');
+      const { advance, xOffset, yOffset } = metric;
       const spacing = kerning
         ? kerning.pairs.get(glyph.letter.codePointAt(0)!)?.get(next.codePointAt(0)!) ?? 0
         : glyph.kerning?.[next] ?? 0;

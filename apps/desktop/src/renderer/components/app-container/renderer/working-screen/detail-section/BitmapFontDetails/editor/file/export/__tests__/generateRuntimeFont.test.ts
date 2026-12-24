@@ -137,8 +137,10 @@ test('exports main and side binaries and three textures per page across two size
     groups as ReturnType<typeof projectStore$.glyphGroups.get>
   );
   expect(combineRuntimeKerning).toHaveBeenCalledTimes(1);
+  expect(calculateRuntimeGlyphMetrics).toHaveBeenCalledTimes(1);
   const files = await generateRuntimeFont(jest.fn());
   expect(combineRuntimeKerning).toHaveBeenCalledTimes(1);
+  expect(calculateRuntimeGlyphMetrics).toHaveBeenCalledTimes(1);
 
   expect(preview.atlases).toHaveLength(2);
   expect(buildFontFamily).toHaveBeenCalledTimes(1);

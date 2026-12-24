@@ -1,7 +1,7 @@
 import { expect, jest, test } from '@jest/globals';
 import { createCanvas } from '@napi-rs/canvas';
 import type { ExportProjectData } from '@snowb/export-core';
-import { packAndComposePixels } from '@snowb/export-core/compositor-wasm';
+import { layoutGlyphPreview, packAndComposePixels } from '@snowb/export-core/compositor-wasm';
 import { packGlyphPixels, unpackGlyphPixels } from '@snowb/export-core/packed-glyph-pixels';
 import { getFontGlyphs } from '@snowb/font-renderer';
 import { createHash } from 'node:crypto';
@@ -152,6 +152,10 @@ test.each([true, false])(
       glyphs: new Map([['A', { width: 4, height: 4, canvasX: 0, canvasY: 0, trimOffsetLeft: 0, trimOffsetTop: 0 }]])
     } as never);
     const family = await getSharedFontFamily(project, sizes, groups);
+    const display = async (data: typeof family) =>
+      Promise.all(data.levels.map((level) => layoutGlyphPreview(level, 'A★ A', 1.25, 20, 10)));
+    const positions = await display(family);
+    expect(positions[0].list[1].x).toBe((4 - 0.25 - 5) * 1.25);
     const before = await generateRuntimeFont(jest.fn());
     expect(before).toHaveLength(8);
     // Freeze the binary records and raw page bytes independently of the PNG codec.
@@ -180,6 +184,7 @@ test.each([true, false])(
     jest.clearAllMocks();
     await restoreFontSnapshot(restored, project, sizes, groups, baked);
     const reopened = await getSharedFontFamily(project, sizes, groups);
+    expect(await display(reopened)).toEqual(positions);
     expect(reopened.tints).toEqual(family.tints);
     expect(reopened.atlasPixels).toEqual(family.atlasPixels);
     const after = await generateRuntimeFont(jest.fn());

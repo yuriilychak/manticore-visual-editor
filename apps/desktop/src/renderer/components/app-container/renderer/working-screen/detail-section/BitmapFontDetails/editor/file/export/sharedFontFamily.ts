@@ -1,4 +1,5 @@
 import { type ExportProjectData, getRuntimeKerningWithRust } from '@snowb/export-core';
+import { calculateRuntimeGlyphMetrics } from '@snowb/export-core/compositor-wasm';
 import type { GlyphGroup } from 'src/store/legend/glyphGroups';
 import { getAtlasPageByLetter } from 'src/store/legend/glyphGroups';
 import { projectStore$ } from 'src/store/legend/projectStore';
@@ -12,7 +13,7 @@ import { restoreGenerationFamily, type StoredGlyphLayerCache } from './glyphLaye
 type Build = Awaited<ReturnType<typeof buildFontFamily>>;
 type FontFamily = Build & { kerningByFirst: Awaited<ReturnType<typeof getRuntimeKerningWithRust>> };
 
-async function withKerning(family: Build, project: ExportProjectData): Promise<FontFamily> {
+async function withRuntimeMetrics(family: Build, project: ExportProjectData): Promise<FontFamily> {
   const baseSize = project.outputFont?.size ?? project.style.font.size;
   const base = family.levels.find((level) => level.outputFont?.size === baseSize);
   if (!base) throw new Error('Missing base font size');
@@ -25,7 +26,19 @@ async function withKerning(family: Build, project: ExportProjectData): Promise<F
     ])
   );
   const runtimeKerning = { baseSize, pairs };
-  return { ...family, kerningByFirst, levels: family.levels.map((level) => ({ ...level, runtimeKerning })) };
+  const records = family.levels.flatMap((level) => level.glyphList.map((glyph) => ({ level, glyph })));
+  const metrics: Awaited<ReturnType<typeof calculateRuntimeGlyphMetrics>> = [];
+  // The metrics ABI accepts up to 65535 glyphs per call across all sizes.
+  for (let start = 0; start < records.length; start += 65535) {
+    const batch = await calculateRuntimeGlyphMetrics(records.slice(start, start + 65535));
+    for (const metric of batch) metrics.push(metric);
+  }
+  let cursor = 0;
+  const levels = family.levels.map((level) => {
+    const runtimeMetrics = new Map(level.glyphList.map((glyph) => [glyph.letter, metrics[cursor++]]));
+    return { ...level, runtimeKerning, runtimeMetrics };
+  });
+  return { ...family, kerningByFirst, levels };
 }
 type Reuse = { atlases: CanvasSource[]; pages: ReadonlySet<number> };
 
@@ -126,7 +139,7 @@ export async function restoreFontSnapshot(
   baked: boolean
 ): Promise<void> {
   const result = restoreGenerationFamily(cache, project, sizes, groups, baked).then((family) =>
-    withKerning(family, project)
+    withRuntimeMetrics(family, project)
   );
   const next = { key: snapshotKey(project, sizes, groups), sources: [...(project.packCanvases ?? [])], result };
   snapshot = next;
@@ -165,7 +178,7 @@ export function getSharedFontFamily(
 
   const result = buildFontFamily(project, sizes, groups, reuse)
     .then((family) => finishAtlasPages(family, groups))
-    .then((family) => withKerning(family, project));
+    .then((family) => withRuntimeMetrics(family, project));
   const next = { key, sources: [...sources], result };
   snapshot = next;
   void result.catch(() => {

@@ -193,6 +193,8 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 
 ### 3. Font and atlas pipeline
 
+- [x] Compute shared Rust glyph advances and offsets once per snapshot, in batches up to 65535 records, for preview and generation.
+
 - [x] Share combined manual and source-font kerning between preview and generation. PLY2 applies the runtime rounding and level ratio in Rust.
 
 - [x] Define MATL v1 and validate the page directory, ordered quads, padded bounds and level identities in Rust/WASM.
@@ -211,7 +213,7 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 - [ ] Build composite and baked atlas pages from glyph binaries in Rust when preview data changes, including multi-level placements and dirty-page updates. Publish one immutable result for both preview and generation.
 - [x] Define and validate versioned MATL for atlas page IDs, dimensions, RGBA lengths, padding, interior coordinates, origins and composite layer quads. The editor base packer still uses separate transient geometry.
 - [ ] Render the editor preview from the shared atlas pages and placements. Cover each output size, charset page, and baked or composite mode so the visible atlas pixels and exported atlas pixels agree.
-- [ ] Return draw commands for canvas text layout with float scale and spacing, referring to the stored atlas placements rather than packing glyphs again.
+- [x] Return draw commands for canvas text layout with float scale and spacing, referring to the stored atlas placements rather than packing glyphs again.
 - [ ] Move preview layout and metrics into Rust; runtime export glyph metrics and kerning aggregation now use Rust. Remove TypeScript packing bounds, crop, offset, size-level, and placement calculations once their Rust results drive the UI.
 
 ### 4. Export and persistence
@@ -246,7 +248,9 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 
 ## Resume here
 
-MKRN now supplies saved kerning on reopen and generation. Fresh snapshots still query the source font. Share runtime metrics next.
+Preview and generation now use the same per-size metric records. Freeze a checked metric directory in the project alongside MKRN.
+
+MKRN now supplies saved kerning on reopen and generation. Fresh snapshots still query the source font.
 
 The shared snapshot now collects kerning once per build or restore.
 
@@ -297,6 +301,8 @@ Save now joins complete text mask levels in optional `glyphLayerCache.textBinari
 - `encode_atlas_png_packed` takes packed RGBA dimensions and bytes and returns a PNG. Runtime MBF1 bytes and the MBFP container version are unchanged.
 
 ### Verification log
+
+- 2026-12-24 — All 80 native tests and WASM smoke passed. Four generation and cache tests passed, including both pre-existing snapshots, identical floating-point layout on reopen and one metrics batch across preview and generation. Desktop TypeScript and scoped desktop ESLint passed.
 
 - 2026-12-24 — 80 native tests and the WASM smoke passed, including truncated, duplicate or out-of-order and wrong-size kerning data checks. Four desktop tests and both snapshots passed with the source font set to throw if consulted on reopen. Desktop TypeScript and scoped desktop ESLint passed.
 

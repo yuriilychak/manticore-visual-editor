@@ -146,6 +146,7 @@ export class CompositeGlyphLayer {
  * Rendered project data used by the runtime font generator and preview
  */
 export interface ExportProjectData {
+  runtimeMetrics?: ReadonlyMap<string, { advance: number; xOffset: number; yOffset: number }>
   /** The shared base-size pairs include manual and source-font contributions. */
   runtimeKerning?: {
     baseSize: number
