@@ -915,9 +915,35 @@ fn rebuild_level(
     } else {
         source
     };
-    let outline_layer = outline
-        .map(|settings| outline_layer(source, width, height, settings, filled_outline))
-        .transpose()?;
+    let has = |kind| {
+        glyph
+            .sections
+            .iter()
+            .any(|s| s.level == level && s.kind == kind)
+    };
+    let text_mask = has(TEXT_MASK);
+    let cropped = text_mask && has(FILLED_OUTLINE);
+    let filled_outline = filled_outline || cropped;
+    let outline_layer = if cropped {
+        let payload = glyph
+            .sections
+            .iter()
+            .find(|s| s.level == level && s.kind == OUTLINE_LAYER)
+            .ok_or("missing cropped text stroke")?
+            .payload;
+        Some(MaskLayer {
+            x: read_u16(payload, 8) as i16 as i32,
+            y: read_u16(payload, 10) as i16 as i32,
+            width: read_u16(payload, 12),
+            height: read_u16(payload, 14),
+            pixels: payload[16..].to_vec(),
+            color: payload[4..8].try_into().unwrap(),
+        })
+    } else {
+        outline
+            .map(|settings| outline_layer(source, width, height, settings, filled_outline))
+            .transpose()?
+    };
     let separate_shadows = filled_outline
         && outline_layer.is_some()
         && shadow.is_some_and(|settings| !settings.base_only);
@@ -976,10 +1002,6 @@ fn rebuild_level(
     {
         return Err("baked preview exceeds bounds");
     }
-    let text_mask = glyph
-        .sections
-        .iter()
-        .any(|s| s.level == level && s.kind == TEXT_MASK);
     let mut baked_pixels = if text_mask {
         // Text uses its ordered composite commands directly once all masks are available.
         vec![0; baked_width * baked_height * 4]
@@ -1249,7 +1271,7 @@ fn replacing_outline(binary: &[u8], level: u16) -> Result<GlyphBinary<'_>, &'sta
     let mut glyph = GlyphBinary::decode(binary)?;
     glyph
         .sections
-        .retain(|s| s.level != level || s.kind != OUTLINE_PAINT);
+        .retain(|s| s.level != level || !matches!(s.kind, OUTLINE_PAINT | FILLED_OUTLINE));
     Ok(glyph)
 }
 
@@ -1423,12 +1445,17 @@ pub fn replace_basic_raster(binary: &[u8], raster: &[u8]) -> Result<Vec<u8>, &'s
     let outline = outline_from(&old);
     let shadow = shadow_from(&old);
     let gradient = gradient_from(&old);
+    let text = old
+        .sections
+        .iter()
+        .any(|s| s.level == 0 && s.kind == TEXT_MASK);
     let basic = create_basic_glyph(old.glyph_id, raster)?;
     let mut replacement = GlyphBinary::decode(&basic)?;
     replacement
         .sections
         .extend(old.sections.into_iter().filter(|section| {
             section.level != 0
+                || (text && matches!(section.kind, OUTLINE_LAYER | FILLED_OUTLINE))
                 || matches!(
                     section.kind,
                     INNER_SHADOW | PATTERN_FILL | OUTLINE_PAINT | TEXT_MASK
@@ -1541,6 +1568,7 @@ pub fn build_glyph_level(
     filled_outline: bool,
     outline_paint: Option<&[u8]>,
     text_mask: bool,
+    text_stroke: Option<&[u8]>,
 ) -> Result<Vec<u8>, &'static str> {
     validate_raster(raster)?;
     if let Some(payload) = pattern_payload {
@@ -1559,6 +1587,37 @@ pub fn build_glyph_level(
         level,
         payload: raster,
     });
+    // A cropped path stroke has its own origin and need not contain the fill bounds.
+    let mut stroke_payload = Vec::new();
+    if let Some(stroke) = text_stroke {
+        let (width, color) = outline.ok_or("text stroke needs outline settings")?;
+        let pixels = stroke.get(8..).ok_or("truncated text stroke")?;
+        validate_raster(pixels)?;
+        if !text_mask || width <= 0.0 || pixels.len() == 4 {
+            return Err("invalid text stroke");
+        }
+        stroke_payload.extend_from_slice(&width.to_le_bytes());
+        stroke_payload.extend_from_slice(&color);
+        for axis in [0, 2] {
+            let fill_trim = read_u16(stroke, axis) as i16;
+            let stroke_trim = read_u16(stroke, axis + 4) as i16;
+            let offset = fill_trim
+                .checked_sub(stroke_trim)
+                .ok_or("invalid text stroke origin")?;
+            stroke_payload.extend_from_slice(&offset.to_le_bytes());
+        }
+        stroke_payload.extend_from_slice(pixels);
+        glyph.sections.push(Section {
+            kind: OUTLINE_LAYER,
+            level,
+            payload: &stroke_payload,
+        });
+        glyph.sections.push(Section {
+            kind: FILLED_OUTLINE,
+            level,
+            payload: &FILLED_OUTLINE_SCOPE,
+        });
+    }
     if text_mask {
         glyph.sections.push(Section {
             kind: TEXT_MASK,

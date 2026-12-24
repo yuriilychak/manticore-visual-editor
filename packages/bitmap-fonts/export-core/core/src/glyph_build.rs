@@ -20,6 +20,7 @@ const GRADIENT: u16 = 4;
 const INNER_SHADOW: u16 = 5;
 const PATTERN: u16 = 6;
 const IMAGE_GRADIENT: u16 = 7;
+const TEXT_STROKE: u16 = 8;
 
 pub fn build_glyph(request: &[u8]) -> Result<Vec<u8>, &'static str> {
     if request.len() < HEADER_SIZE || request.get(..4) != Some(MAGIC) {
@@ -175,7 +176,8 @@ fn build_multi_level_glyph(request: &[u8]) -> Result<Vec<u8>, &'static str> {
         let level = read_u16(entry + 2);
         let length = read_u32(entry + 4) as usize;
         if kind == 0
-            || kind > IMAGE_GRADIENT
+            || kind > TEXT_STROKE
+            || (kind == TEXT_STROKE && source_kind != 2)
             || level >= 64
             || previous.is_some_and(|key| (level, kind) <= key)
         {
@@ -207,6 +209,7 @@ fn build_multi_level_glyph(request: &[u8]) -> Result<Vec<u8>, &'static str> {
         index += 1;
         let mut outline = None;
         let mut outline_paint = None;
+        let mut text_stroke = None;
         let mut shadow = None;
         let mut gradient: Option<GradientSettings> = None;
         let mut inner_shadow = None;
@@ -251,6 +254,7 @@ fn build_multi_level_glyph(request: &[u8]) -> Result<Vec<u8>, &'static str> {
                 }
                 INNER_SHADOW => inner_shadow = Some(payload),
                 PATTERN => pattern = Some(payload),
+                TEXT_STROKE => text_stroke = Some(payload),
                 _ => return Err("invalid multi-level glyph record"),
             }
             index += 1;
@@ -284,6 +288,7 @@ fn build_multi_level_glyph(request: &[u8]) -> Result<Vec<u8>, &'static str> {
             mode == 1 && source_kind == 1,
             outline_paint,
             source_kind == 2,
+            text_stroke,
         )?);
         expected_level += 1;
     }

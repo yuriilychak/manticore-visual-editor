@@ -159,10 +159,23 @@ export function createGlyphFromSettings(settings: GlyphBuildSettings): Promise<U
   return buildGlyphBinary(encodeGlyphBuildRequest(settings));
 }
 
-export type GlyphLevelBuildSettings = Omit<GlyphBuildSettings, 'glyphId'>;
+export type GlyphLevelBuildSettings = Omit<GlyphBuildSettings, 'glyphId'> & {
+  textStroke?: {
+    fillTrimLeft: number;
+    fillTrimTop: number;
+    trimOffsetLeft: number;
+    trimOffsetTop: number;
+    pixels: PackedGlyphPixels;
+  };
+};
 
 /** Combines full-state level requests into one version 2 glyph build request. */
 export function encodeMultiLevelGlyphBuildRequest(glyphId: number, levels: GlyphLevelBuildSettings[]): Uint8Array {
+  if (levels.some((level) => level.textStroke)) throw new RangeError('Cropped strokes require text mask mode');
+  return encodeLevels(glyphId, levels);
+}
+
+function encodeLevels(glyphId: number, levels: GlyphLevelBuildSettings[]): Uint8Array {
   if (levels.length < 1 || levels.length > 64) throw new RangeError('Invalid glyph build level count');
   const encodedLevels = levels.map((level) => encodeGlyphBuildRequest({ ...level, glyphId }));
   const records: Array<{ level: number; kind: number; payload: Uint8Array }> = [];
@@ -175,6 +188,20 @@ export function encodeMultiLevelGlyphBuildRequest(glyphId: number, levels: Glyph
       const length = view.getUint32(entry + 4, true);
       records.push({ level, kind: view.getUint16(entry, true), payload: encoded.subarray(offset, offset + length) });
       offset += length;
+    }
+    const stroke = levels[level].textStroke;
+    if (stroke) {
+      if (!levels[level].outline) throw new RangeError('Cropped stroke needs outline settings');
+      unpackGlyphPixels(stroke.pixels);
+      const payload = new Uint8Array(8 + stroke.pixels.length);
+      const trims = [stroke.fillTrimLeft, stroke.fillTrimTop, stroke.trimOffsetLeft, stroke.trimOffsetTop];
+      const header = new DataView(payload.buffer);
+      trims.forEach((trim, index) => {
+        if (!Number.isInteger(trim) || trim < -32768 || trim > 32767) throw new RangeError('Invalid stroke trim');
+        header.setInt16(index * 2, trim, true);
+      });
+      payload.set(stroke.pixels, 8);
+      records.push({ level, kind: 8, payload });
     }
   });
   if (records.length > 448) throw new RangeError('Too many glyph build records');
@@ -218,7 +245,9 @@ export function encodeCompositeGlyphBuildRequest(
     throw new RangeError('Invalid composite glyph source kind');
   if (levels.some((level) => level.gradient?.imageOverlay))
     throw new RangeError('Image gradient overlay is not supported in composite requests');
-  const bytes = encodeMultiLevelGlyphBuildRequest(glyphId, levels);
+  if (sourceKind !== 'textMask' && levels.some((level) => level.textStroke))
+    throw new RangeError('Cropped strokes require text mask mode');
+  const bytes = encodeLevels(glyphId, levels);
   const view = new DataView(bytes.buffer);
   view.setUint16(4, 3, true);
   view.setUint16(6, 1, true);

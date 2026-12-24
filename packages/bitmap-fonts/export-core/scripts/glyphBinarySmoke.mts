@@ -491,6 +491,68 @@ await assert.rejects(createCompositeGlyphFromSettings(65, [{basic: raster}], 'te
 const replacedText = (await applyGlyphChanges([textStack], oneChange(65, 1, raster)))[0].binary!;
 assert.deepEqual((await getCompositeGlyphDrawLayers(replacedText, 0)).map(layer => layer.kind), ['gradient']);
 assert.deepEqual(await getBakedGlyphPreview(replacedText, 1), await getBakedGlyphPreview(textStack, 1));
+const croppedStroke = {
+  ...translucentText,
+  outline: { width: 4.5, color: new Uint8Array([0, 0, 255, 200]) },
+  textStroke: {
+    fillTrimLeft: -7,
+    fillTrimTop: -8,
+    trimOffsetLeft: -5,
+    trimOffsetTop: -9,
+    pixels: packGlyphPixels({ width: 2, height: 1, pixels: new Uint8Array([255, 255, 255, 77, 255, 255, 255, 255]) })
+  },
+  shadow: { blur: 1, offsetX: -0.5, offsetY: 0.25, color: new Uint8Array([1, 2, 3, 128]) }
+};
+const strokedText = await createCompositeGlyphFromSettings(
+  65,
+  [
+    croppedStroke,
+    {
+      ...croppedStroke,
+      outline: { ...croppedStroke.outline, pattern: { scale: 1, repetition: 0, raster: patternRaster } }
+    }
+  ],
+  'textMask'
+);
+for (const level of [0, 1]) {
+  const commands = await getCompositeGlyphDrawLayers(strokedText, level);
+  assert.deepEqual(
+    commands.map(({ kind }) => kind),
+    ['outlineShadow', 'shadow', 'outline', 'gradient']
+  );
+  const stroke = commands[2];
+  assert.deepEqual([stroke.xOffset, stroke.yOffset, stroke.intrinsicColor], [-2, 1, level === 1]);
+  if (!level) assert.deepEqual(stroke.pixels, croppedStroke.textStroke.pixels);
+  const preview = await getBakedGlyphPreview(strokedText, level);
+  const { width, height, pixels } = unpackGlyphPixels(preview.pixels);
+  const [atlas] = await bakeCompositeGlyphs([
+    {
+      width,
+      height,
+      layers: commands.reverse().map((layer) => ({
+        ...unpackGlyphPixels(layer.pixels),
+        xOffset: layer.xOffset - preview.xOffset,
+        yOffset: layer.yOffset - preview.yOffset,
+        tint: layer.intrinsicColor ? undefined : layer.tint,
+        sampleShadow: layer.kind === 'shadow' || layer.kind === 'outlineShadow'
+      }))
+    }
+  ]);
+  assert.deepEqual(atlas, pixels);
+}
+const rebuiltStroke = (await applyGlyphChanges([strokedText], oneChange(65, 1, raster)))[0].binary!;
+assert.deepEqual(
+  await getCompositeGlyphOutlineDescriptor(rebuiltStroke, 0),
+  await getCompositeGlyphOutlineDescriptor(strokedText, 0)
+);
+const wrongSource = encodeCompositeGlyphBuildRequest(65, [croppedStroke], 'textMask');
+new DataView(wrongSource.buffer).setUint16(18, 1, true);
+await assert.rejects(buildGlyphBinary(wrongSource), RangeError);
+const overflowStroke = { ...croppedStroke.textStroke, fillTrimLeft: 32767, trimOffsetLeft: -1 };
+await assert.rejects(
+  createCompositeGlyphFromSettings(65, [{ ...croppedStroke, textStroke: overflowStroke }], 'textMask'),
+  RangeError
+);
 const invalidComposite = encodeCompositeGlyphBuildRequest(65, [compositeSettings], 'image');
 new DataView(invalidComposite.buffer).setUint16(18, 3, true);
 await assert.rejects(buildGlyphBinary(invalidComposite), RangeError);
