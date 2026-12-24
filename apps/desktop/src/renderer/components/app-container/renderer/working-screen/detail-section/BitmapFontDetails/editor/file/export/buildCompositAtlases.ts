@@ -684,7 +684,7 @@ export async function buildCompositAtlases(
       if (imageLayer) appendEffectLayers(effects, CompositeGlyphEffect.Image, [imageLayer]);
       if (!image || image.effectFlags & IMAGE_FILL) {
         let retainedFillBinary: Uint8Array | undefined;
-        if (image?.rawSource && fill.type === 0) {
+        if (image?.rawSource && (fill.type === 0 || fill.type === 1)) {
           try {
             retainedFillBinary = (
               await renderImageGlyphEffectsAsync(image.rawSource, image.effectFlags, imageStyle, image.scale * scale)

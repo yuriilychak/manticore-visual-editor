@@ -505,6 +505,59 @@ test('a transparent image tint uses normal layer composition', async () => {
   );
 });
 
+test('an image gradient reuses the preview binary for ordered masks and tints', async () => {
+  const { buildCompositAtlases } = await import('../BitmapFontDetails/editor/file/export/buildCompositAtlases');
+  const source = whiteMask(1);
+  jest
+    .mocked(getGlyphList)
+    .mockReturnValue([
+      { type: 'image', letter: '★', selected: true, rawSource: source, scale: 1, effectFlags: 1 }
+    ] as never);
+  jest.mocked(scaleImageBicubic).mockImplementation(async (canvas) => canvas);
+  jest.mocked(scaleImageEffectStyle).mockReturnValue({
+    fill: {
+      type: 1,
+      gradient: {
+        type: 0,
+        angle: 0,
+        palette: [
+          { offset: 0, color: '#ff0000' },
+          { offset: 1, color: '#0000ff' }
+        ]
+      }
+    }
+  } as never);
+  const binary = new Uint8Array([79]);
+  jest.mocked(renderImageGlyphEffectsAsync).mockResolvedValue({ canvas: source as never, padding: 0, binary });
+  const mask = packGlyphPixels({ width: 1, height: 1, pixels: new Uint8Array([255, 255, 255, 255]) });
+  jest.mocked(getCompositeGlyphGradientLayers).mockResolvedValue([
+    { index: 0, tint: 0xff0000ff, pixels: mask },
+    { index: 1, tint: 0x0000ffff, pixels: mask }
+  ]);
+  jest.mocked(createCompositeGlyphFromSettings).mockClear();
+  const level = {
+    outputFont: { size: 72, lineHeight: 90 },
+    style: { font: { size: 72 } },
+    layout: { page: 1, padding: 0, spacing: 1 },
+    glyphList: [{ letter: '★', width: 1, height: 1 }],
+    packCanvases: []
+  } as unknown as ExportProjectData;
+
+  const result = await buildCompositAtlases([level], [createGlyphGroup('Latin', '★')], 72);
+
+  expect(getCompositeGlyphGradientLayers).toHaveBeenCalledWith(binary, 0);
+  expect(createCompositeGlyphFromSettings).not.toHaveBeenCalled();
+  const layers = glyphLayers(result.levels[0].glyphList[0]);
+  expect(layers.map((layer) => layer.effect)).toEqual([
+    CompositeGlyphEffect.Image,
+    CompositeGlyphEffect.Fill,
+    CompositeGlyphEffect.Fill
+  ]);
+  expect(layers.slice(1).map((layer) => result.tints.get(CompositeGlyphEffect.Fill)?.get(layer.sprite))).toEqual([
+    0xff0000ff, 0x0000ffff
+  ]);
+});
+
 test('each font size receives its own image sprite', async () => {
   const { buildCompositAtlases } = await import('../BitmapFontDetails/editor/file/export/buildCompositAtlases');
   const source = whiteMask(2);
