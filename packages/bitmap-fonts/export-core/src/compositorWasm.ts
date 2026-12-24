@@ -937,7 +937,7 @@ export async function setImageGlyphGradient(
     !Number.isFinite(gradient.angle) ||
     ![0, 1].includes(gradient.kind) ||
     gradient.stops.length < 1 ||
-    gradient.stops.length > 7 ||
+    gradient.stops.length > 16 ||
     gradient.stops.some(
       (stop, index) =>
         !Number.isFinite(stop.offset) ||
@@ -1001,7 +1001,7 @@ export async function setImageGlyphOutlineShadowGradient(
     !Number.isFinite(gradient.angle) ||
     ![0, 1].includes(gradient.kind) ||
     gradient.stops.length < 1 ||
-    gradient.stops.length > 7 ||
+    gradient.stops.length > 16 ||
     gradient.stops.some(
       (stop, index) =>
         !Number.isFinite(stop.offset) ||
@@ -1074,7 +1074,7 @@ export async function setImageGlyphGradientEffects(
     !Number.isFinite(gradient.angle) ||
     ![0, 1].includes(gradient.kind) ||
     gradient.stops.length < 1 ||
-    gradient.stops.length > 7 ||
+    gradient.stops.length > 16 ||
     gradient.stops.some(
       (stop, index) =>
         !Number.isFinite(stop.offset) ||
@@ -1162,7 +1162,7 @@ export async function setMipImageGlyphEffects(
       (!Number.isFinite(gradient.angle) ||
         ![0, 1].includes(gradient.kind) ||
         gradient.stops.length < 1 ||
-        gradient.stops.length > 7 ||
+        gradient.stops.length > 16 ||
         gradient.stops.some(
           (stop, index) =>
             !Number.isFinite(stop.offset) ||

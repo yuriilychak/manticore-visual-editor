@@ -72,7 +72,7 @@ export function encodeGlyphBuildRequest(settings: GlyphBuildSettings): Uint8Arra
       (gradient.kind !== 0 && gradient.kind !== 1) ||
       !Number.isFinite(gradient.angle) ||
       gradient.stops.length < 1 ||
-      gradient.stops.length > 7 ||
+      gradient.stops.length > 16 ||
       gradient.stops.some(
         (stop, index) =>
           !Number.isFinite(stop.offset) ||

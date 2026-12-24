@@ -97,7 +97,7 @@ export async function bakeImageMipWithRust(input: ImageMipInput): Promise<BakedI
       (fill.gradient.type === 0 || fill.gradient.type === 1) &&
       Number.isFinite(fill.gradient.angle) &&
       fill.gradient.palette.length >= 1 &&
-      fill.gradient.palette.length <= 7 &&
+      fill.gradient.palette.length <= 16 &&
       fill.gradient.palette.every(
         (stop, index) =>
           Number.isFinite(stop.offset) &&

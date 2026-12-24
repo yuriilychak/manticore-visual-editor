@@ -214,6 +214,33 @@ test('three gradient levels send geometry and stop indices to Rust', async () =>
   }
 });
 
+test('nine-stop gradients use one retained full-state mask request', async () => {
+  mockGeneratedGradients();
+  const { gradientLayer } = await import('../BitmapFontDetails/editor/file/export/buildCompositAtlases');
+  const fill = {
+    type: 1,
+    gradient: {
+      type: 0,
+      angle: 0,
+      palette: Array.from({ length: 9 }, (_, index) => ({ offset: index / 8, color: '#fff' }))
+    }
+  } as never;
+
+  await gradientLayer(whiteMask(4) as unknown as HTMLCanvasElement, fill, 8);
+
+  expect(createCompositeGlyphFromSettings).toHaveBeenCalledWith(
+    0,
+    [
+      expect.objectContaining({
+        gradient: expect.objectContaining({ stops: expect.arrayContaining([expect.objectContaining({ offset: 1 })]) })
+      })
+    ],
+    'text'
+  );
+  expect(getCompositeGlyphGradientLayer).toHaveBeenCalledWith(expect.any(Uint8Array), 0, 8);
+  expect(gradientGlyphPixels).not.toHaveBeenCalled();
+});
+
 test('gradients beyond the full-state stop limit keep the transient mask path', async () => {
   const { gradientLayer } = await import('../BitmapFontDetails/editor/file/export/buildCompositAtlases');
   const fill = {
@@ -221,7 +248,7 @@ test('gradients beyond the full-state stop limit keep the transient mask path', 
     gradient: {
       type: 0,
       angle: 0,
-      palette: Array.from({ length: 8 }, (_, index) => ({ offset: index / 7, color: '#fff' }))
+      palette: Array.from({ length: 17 }, (_, index) => ({ offset: index / 16, color: '#fff' }))
     }
   } as never;
 
@@ -232,7 +259,7 @@ test('gradients beyond the full-state stop limit keep the transient mask path', 
     expect.any(Uint8Array),
     0,
     0,
-    Array.from({ length: 8 }, (_, index) => index / 7),
+    Array.from({ length: 17 }, (_, index) => index / 16),
     0
   );
 });

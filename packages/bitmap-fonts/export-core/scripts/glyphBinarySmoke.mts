@@ -267,6 +267,22 @@ for (const index of [0, 1]) {
   );
 }
 await assert.rejects(getCompositeGlyphGradientLayer(gradientComposite, 1, 2), RangeError);
+const nineOffsets = Array.from({ length: 9 }, (_, index) => index / 8);
+const nineStopGradient = await createCompositeGlyphFromSettings(65, [{
+  basic: raster,
+  gradient: {
+    kind: 0,
+    angle: 0,
+    stops: nineOffsets.map((offset, index) => ({ offset, color: new Uint8Array([index * 20, 0, 255, 255]) }))
+  }
+}], 'text');
+assert.equal(await isValidGlyphBinary(nineStopGradient), true);
+for (const index of nineOffsets.keys()) {
+  assert.deepEqual(
+    await getCompositeGlyphGradientLayer(nineStopGradient, 0, index),
+    await gradientGlyphPixels(raster, 0, 0, nineOffsets, index)
+  );
+}
 const thirdLevelComposite = await createCompositeGlyphFromSettings(
   65,
   [{ basic: raster }, { basic: raster }, { basic: raster, outline: compositeSettings.outline,

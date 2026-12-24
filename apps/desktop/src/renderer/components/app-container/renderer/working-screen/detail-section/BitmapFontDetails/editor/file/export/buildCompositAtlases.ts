@@ -135,7 +135,7 @@ async function createGradientBinary(mask: CanvasSource, fill: FillRenderConfig):
     (type !== 0 && type !== 1) ||
     !Number.isFinite(angle) ||
     palette.length < 1 ||
-    palette.length > 7 ||
+    palette.length > 16 ||
     palette.some(
       (stop, index) =>
         !Number.isFinite(stop.offset) ||

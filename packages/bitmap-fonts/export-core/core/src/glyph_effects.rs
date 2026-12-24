@@ -62,7 +62,7 @@ pub fn parse_gradient_command(payload: &[u8]) -> Result<Option<GradientSettings>
     let count = read_u16(payload, 12);
     if kind > 1
         || !angle.is_finite()
-        || !(1..=7).contains(&count)
+        || !(1..=16).contains(&count)
         || read_u16(payload, 14) != 0
         || payload.len() != 16 + count * 8
     {
