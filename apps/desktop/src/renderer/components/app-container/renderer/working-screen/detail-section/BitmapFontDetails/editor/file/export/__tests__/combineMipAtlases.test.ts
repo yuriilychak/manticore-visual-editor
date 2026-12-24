@@ -1,11 +1,7 @@
 import { afterEach, expect, jest, test } from '@jest/globals';
 import type { ExportProjectData } from '@snowb/export-core';
-import {
-  createBasicGlyphBinaries,
-  packBakedGlyphLevels,
-  packBakedGlyphs,
-  setMipImageGlyphEffects
-} from '@snowb/export-core/compositor-wasm';
+import { createBasicGlyphBinaries, packBakedGlyphLevels, packBakedGlyphs } from '@snowb/export-core/compositor-wasm';
+import { createMultiLevelGlyphFromSettings } from '@snowb/export-core/glyph-build-request';
 import { packGlyphPixels } from '@snowb/export-core/packed-glyph-pixels';
 
 import { createGlyphGroup } from '../../../store/legend/glyphGroups';
@@ -16,9 +12,9 @@ import { packGlyphRectangles } from '../packGlyphRectangles';
 jest.mock('@snowb/export-core/compositor-wasm', () => ({
   createBasicGlyphBinaries: jest.fn(),
   packBakedGlyphLevels: jest.fn(),
-  packBakedGlyphs: jest.fn(),
-  setMipImageGlyphEffects: jest.fn()
+  packBakedGlyphs: jest.fn()
 }));
+jest.mock('@snowb/export-core/glyph-build-request', () => ({ createMultiLevelGlyphFromSettings: jest.fn() }));
 jest.mock('../packGlyphRectangles', () => ({ packGlyphRectangles: jest.fn() }));
 
 const originalOffscreenCanvas = Object.getOwnPropertyDescriptor(globalThis, 'OffscreenCanvas');
@@ -51,8 +47,7 @@ test('multi-size baked font packs level previews from one glyph binary', async (
       ui: { width: source.width, height: source.height },
       packCanvases: []
     }) as unknown as ExportProjectData;
-  jest.mocked(createBasicGlyphBinaries).mockResolvedValue([new Uint8Array([65])]);
-  jest.mocked(setMipImageGlyphEffects).mockResolvedValue(new Uint8Array([66]));
+  jest.mocked(createMultiLevelGlyphFromSettings).mockResolvedValue(new Uint8Array([66]));
   jest.mocked(packBakedGlyphLevels).mockResolvedValue({
     atlas: packGlyphPixels({ width: 16, height: 16, pixels: new Uint8Array(16 * 16 * 4) }),
     placements: [
@@ -64,8 +59,10 @@ test('multi-size baked font packs level previews from one glyph binary', async (
     new Map([['A', first]]),
     new Map([['A', second]])
   ]);
-  expect(createBasicGlyphBinaries).toHaveBeenCalledWith([{ glyphId: 65, raster: packGlyphPixels(first) }]);
-  expect(setMipImageGlyphEffects).toHaveBeenCalledWith(new Uint8Array([65]), 65, 1, packGlyphPixels(second), {});
+  expect(createMultiLevelGlyphFromSettings).toHaveBeenCalledWith(65, [
+    { basic: packGlyphPixels(first) },
+    { basic: packGlyphPixels(second) }
+  ]);
   expect(packBakedGlyphLevels).toHaveBeenCalledWith([
     { binary: new Uint8Array([66]), level: 0 },
     { binary: new Uint8Array([66]), level: 1 }
@@ -98,7 +95,7 @@ test('packs a matched raw image mip binary clipped to glyph bounds', async () =>
       packCanvases: []
     }) as unknown as ExportProjectData;
   const raw = { pixels: mip.pixels, binary: new Uint8Array([99]), cropX: -3, cropY: 2 };
-  jest.mocked(createBasicGlyphBinaries).mockResolvedValue([new Uint8Array([65])]);
+  jest.mocked(createMultiLevelGlyphFromSettings).mockResolvedValue(new Uint8Array([65]));
   jest.mocked(packBakedGlyphLevels).mockResolvedValue({
     atlas: packGlyphPixels({ width: 16, height: 16, pixels: new Uint8Array(16 * 16 * 4) }),
     placements: [
@@ -113,7 +110,10 @@ test('packs a matched raw image mip binary clipped to glyph bounds', async () =>
     [new Map([['A', base]]), new Map([['A', mip]])],
     [new Map(), new Map([['A', raw]])]
   );
-  expect(setMipImageGlyphEffects).not.toHaveBeenCalled();
+  expect(createMultiLevelGlyphFromSettings).toHaveBeenCalledWith(65, [
+    { basic: packGlyphPixels(base) },
+    { basic: packGlyphPixels(mip) }
+  ]);
   expect(packBakedGlyphLevels).toHaveBeenCalledWith([
     { binary: new Uint8Array([65]), level: 0, crop: { x: 0, y: 0, width: 1, height: 1 } },
     { binary: new Uint8Array([99]), level: 1, crop: { x: -3, y: 2, width: 2, height: 1 } }
@@ -151,10 +151,9 @@ test('packs multiple glyphs and size levels on their charset atlas pages', async
     }) as unknown as ExportProjectData;
   const groups = [createGlyphGroup('Latin', 'A'), { ...createGlyphGroup('Cyrillic', 'Б'), useOwnAtlas: true }];
   jest
-    .mocked(createBasicGlyphBinaries)
-    .mockResolvedValueOnce([new Uint8Array([65])])
-    .mockResolvedValueOnce([new Uint8Array([104])]);
-  jest.mocked(setMipImageGlyphEffects).mockResolvedValueOnce(new Uint8Array([66]));
+    .mocked(createMultiLevelGlyphFromSettings)
+    .mockResolvedValueOnce(new Uint8Array([66]))
+    .mockResolvedValueOnce(new Uint8Array([104]));
   const atlas = (glyphId: number, x: number) => ({
     atlas: packGlyphPixels({ width: 16, height: 16, pixels: new Uint8Array(16 * 16 * 4) }),
     placements: [0, 1].map((level) => ({
@@ -192,7 +191,7 @@ test('packs multiple glyphs and size levels on their charset atlas pages', async
     ]
   ]);
   expect(packBakedGlyphLevels).toHaveBeenCalledTimes(2);
-  expect(setMipImageGlyphEffects).toHaveBeenCalledTimes(1);
+  expect(createMultiLevelGlyphFromSettings).toHaveBeenCalledTimes(2);
   expect(jest.mocked(packBakedGlyphLevels).mock.calls.map(([entries]) => entries)).toContainEqual([
     { binary: new Uint8Array([104]), level: 0, crop: { x: 0, y: 0, width: 1, height: 1 } },
     { binary: new Uint8Array([99]), level: 1, crop: { x: -1, y: 0, width: 1, height: 1 } }

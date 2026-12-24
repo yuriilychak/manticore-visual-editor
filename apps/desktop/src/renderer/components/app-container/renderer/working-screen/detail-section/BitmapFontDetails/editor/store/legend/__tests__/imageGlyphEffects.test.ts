@@ -1,17 +1,10 @@
 import { afterEach, expect, jest, test } from '@jest/globals';
 import {
   blurGlyphPixels,
-  createBasicGlyphBinary,
   getBakedGlyphPreview,
-  getGlyphPreviewDrawList,
-  setGlyphInnerShadow,
-  setGlyphOutline,
-  setGlyphShadow,
-  setImageGlyphGradient,
-  setImageGlyphGradientEffects,
-  setImageGlyphOutlineShadow,
-  setImageGlyphOutlineShadowGradient
+  getGlyphPreviewDrawList
 } from '@snowb/export-core/compositor-wasm';
+import { createGlyphFromSettings } from '@snowb/export-core/glyph-build-request';
 import { packGlyphPixels } from '@snowb/export-core/packed-glyph-pixels';
 
 import { renderPatternMask } from '../../../utils/patternRaster';
@@ -27,18 +20,11 @@ import type { StyleData } from '../stores/styleStore';
 
 jest.mock('@snowb/export-core/compositor-wasm', () => ({
   blurGlyphPixels: jest.fn(),
-  createBasicGlyphBinary: jest.fn(),
   getBakedGlyphPreview: jest.fn(),
   getGlyphPreviewDrawList: jest.fn(),
-  outlineGlyphPixels: jest.fn(),
-  setGlyphOutline: jest.fn(),
-  setGlyphInnerShadow: jest.fn(),
-  setGlyphShadow: jest.fn(),
-  setImageGlyphGradient: jest.fn(),
-  setImageGlyphGradientEffects: jest.fn(),
-  setImageGlyphOutlineShadow: jest.fn(),
-  setImageGlyphOutlineShadowGradient: jest.fn()
+  outlineGlyphPixels: jest.fn()
 }));
+jest.mock('@snowb/export-core/glyph-build-request', () => ({ createGlyphFromSettings: jest.fn() }));
 jest.mock('../../../utils/patternRaster', () => ({ renderPatternMask: jest.fn() }));
 
 test('image pattern fill sends the basic raster and selected pattern to Rust', async () => {
@@ -79,8 +65,7 @@ test('image inner shadow stores settings in a binary and displays its baked prev
     }
   }
   Object.defineProperty(globalThis, 'OffscreenCanvas', { configurable: true, value: FakeCanvas });
-  jest.mocked(createBasicGlyphBinary).mockResolvedValue(new Uint8Array([1]));
-  jest.mocked(setGlyphInnerShadow).mockResolvedValue(new Uint8Array([2]));
+  jest.mocked(createGlyphFromSettings).mockResolvedValue(new Uint8Array([2]));
   jest.mocked(getBakedGlyphPreview).mockResolvedValue({
     xOffset: 0,
     yOffset: 0,
@@ -92,12 +77,10 @@ test('image inner shadow stores settings in a binary and displays its baked prev
   });
   const style = { innerShadow: { blur: 0, offsetX: 1, offsetY: 0, color: '#000000ff' } } as StyleData;
   await renderImageGlyphEffects(new FakeCanvas() as unknown as OffscreenCanvas, IMAGE_INNER_SHADOW, style);
-  expect(createBasicGlyphBinary).toHaveBeenCalledWith(0, expect.any(Uint8Array));
-  expect(setGlyphInnerShadow).toHaveBeenCalledWith(new Uint8Array([1]), 0, {
-    blur: 0,
-    offsetX: 1,
-    offsetY: 0,
-    color: new Uint8Array([0, 0, 0, 255])
+  expect(createGlyphFromSettings).toHaveBeenCalledWith({
+    glyphId: 0,
+    basic: packGlyphPixels({ width: 1, height: 1, pixels: new Uint8Array([255, 255, 255, 255]) }),
+    innerShadow: { blur: 0, offsetX: 1, offsetY: 0, color: new Uint8Array([0, 0, 0, 255]) }
   });
   expect(getBakedGlyphPreview).toHaveBeenCalledWith(new Uint8Array([2]));
   expect(putImageData).toHaveBeenCalled();
@@ -142,8 +125,7 @@ test.each([
     }
   }
   Object.defineProperty(globalThis, 'OffscreenCanvas', { configurable: true, value: FakeCanvas });
-  jest.mocked(createBasicGlyphBinary).mockResolvedValue(new Uint8Array([1]));
-  jest.mocked(setImageGlyphGradientEffects).mockResolvedValue(new Uint8Array([2]));
+  jest.mocked(createGlyphFromSettings).mockResolvedValue(new Uint8Array([2]));
   jest.mocked(getBakedGlyphPreview).mockResolvedValue({
     xOffset: -padding,
     yOffset: -padding,
@@ -169,13 +151,18 @@ test.each([
     shadow: { blur: 1, offsetX: 1, offsetY: 1, color: '#091e50c8' }
   } as StyleData;
   await renderImageGlyphEffects(new FakeCanvas(1, 1) as unknown as OffscreenCanvas, flags, style);
-  expect(setImageGlyphGradientEffects).toHaveBeenCalledWith(new Uint8Array([1]), 0, effect, {
-    kind: 0,
-    angle: 0,
-    stops: [
-      { offset: 0, color: new Uint8Array([255, 0, 0, 255]) },
-      { offset: 1, color: new Uint8Array([0, 0, 255, 255]) }
-    ]
+  expect(createGlyphFromSettings).toHaveBeenCalledWith({
+    glyphId: 0,
+    basic: packGlyphPixels({ width: 1, height: 1, pixels: new Uint8Array([220, 30, 10, 255]) }),
+    outline: effect.outline,
+    shadow: effect.shadow ? { ...effect.shadow, baseOnly: true } : undefined,
+    gradient: {
+      kind: 0, angle: 0, imageOverlay: true,
+      stops: [
+        { offset: 0, color: new Uint8Array([255, 0, 0, 255]) },
+        { offset: 1, color: new Uint8Array([0, 0, 255, 255]) }
+      ]
+    }
   });
   expect(putImageData).toHaveBeenCalled();
 });
@@ -203,8 +190,7 @@ test.each([
     }
     Object.defineProperty(globalThis, 'OffscreenCanvas', { configurable: true, value: FakeCanvas });
     const bakedPixels = packGlyphPixels({ width: 3, height: 1, pixels: new Uint8Array(12).fill(90) });
-    jest.mocked(createBasicGlyphBinary).mockResolvedValue(new Uint8Array([1]));
-    jest.mocked(setGlyphShadow).mockResolvedValue(new Uint8Array([2]));
+    jest.mocked(createGlyphFromSettings).mockResolvedValue(new Uint8Array([2]));
     jest.mocked(getBakedGlyphPreview).mockResolvedValue({ xOffset: -1, yOffset: 0, pixels: bakedPixels });
     const style = { shadow: { blur, offsetX: -1, offsetY: 0, color: '#091e50c8' } } as StyleData;
 
@@ -214,15 +200,11 @@ test.each([
       style
     );
 
-    expect(createBasicGlyphBinary).toHaveBeenCalledWith(
-      0,
-      packGlyphPixels({ width: 2, height: 1, pixels: new Uint8Array(sourcePixels) })
-    );
-    expect(setGlyphShadow).toHaveBeenCalledWith(new Uint8Array([1]), 0, {
-      blur,
-      offsetX: -1,
-      offsetY: 0,
-      color: new Uint8Array([9, 30, 80, 200])
+    expect(createGlyphFromSettings).toHaveBeenCalledWith({
+      glyphId: 0,
+      basic: packGlyphPixels({ width: 2, height: 1, pixels: new Uint8Array(sourcePixels) }),
+      outline: undefined,
+      shadow: { blur, offsetX: -1, offsetY: 0, color: new Uint8Array([9, 30, 80, 200]), baseOnly: false }
     });
     expect(getBakedGlyphPreview).toHaveBeenCalledWith(new Uint8Array([2]));
     expect(result).toMatchObject({ padding, canvas: { width: 2 + padding * 2, height: 1 + padding * 2 } });
@@ -251,8 +233,7 @@ test('solid image outline uses the Rust baked preview', async () => {
     }
   }
   Object.defineProperty(globalThis, 'OffscreenCanvas', { configurable: true, value: FakeCanvas });
-  jest.mocked(createBasicGlyphBinary).mockResolvedValue(new Uint8Array([1]));
-  jest.mocked(setGlyphOutline).mockResolvedValue(new Uint8Array([2]));
+  jest.mocked(createGlyphFromSettings).mockResolvedValue(new Uint8Array([2]));
   jest.mocked(getBakedGlyphPreview).mockResolvedValue({
     xOffset: -2,
     yOffset: -2,
@@ -262,11 +243,12 @@ test('solid image outline uses the Rust baked preview', async () => {
 
   const result = await renderImageGlyphEffects(new FakeCanvas(1, 1) as unknown as OffscreenCanvas, IMAGE_STROKE, style);
 
-  expect(setGlyphOutline).toHaveBeenCalledWith(new Uint8Array([1]), 0, {
-    width: 1.5,
-    color: new Uint8Array([9, 30, 80, 200])
+  expect(createGlyphFromSettings).toHaveBeenCalledWith({
+    glyphId: 0,
+    basic: packGlyphPixels({ width: 1, height: 1, pixels: new Uint8Array(pixels) }),
+    outline: { width: 1.5, color: new Uint8Array([9, 30, 80, 200]) },
+    shadow: undefined
   });
-  expect(setGlyphShadow).not.toHaveBeenCalled();
   expect(result).toMatchObject({ padding: 2, canvas: { width: 5, height: 5 } });
   expect(putImageData).toHaveBeenCalledWith(expect.anything(), 0, 0);
 });
@@ -288,8 +270,7 @@ test('solid outline and blurred shadow use one Rust change batch', async () => {
     }
   }
   Object.defineProperty(globalThis, 'OffscreenCanvas', { configurable: true, value: FakeCanvas });
-  jest.mocked(createBasicGlyphBinary).mockResolvedValue(new Uint8Array([1]));
-  jest.mocked(setImageGlyphOutlineShadow).mockResolvedValue(new Uint8Array([2]));
+  jest.mocked(createGlyphFromSettings).mockResolvedValue(new Uint8Array([2]));
   jest.mocked(getBakedGlyphPreview).mockResolvedValue({
     xOffset: -3,
     yOffset: -3,
@@ -306,14 +287,12 @@ test('solid outline and blurred shadow use one Rust change batch', async () => {
     style
   );
 
-  expect(setImageGlyphOutlineShadow).toHaveBeenCalledWith(
-    new Uint8Array([1]),
-    0,
-    { width: 1, color: new Uint8Array([200, 10, 20, 255]) },
-    { blur: 1, offsetX: 1, offsetY: 1, color: new Uint8Array([9, 30, 80, 200]) }
-  );
-  expect(setGlyphOutline).not.toHaveBeenCalled();
-  expect(setGlyphShadow).not.toHaveBeenCalled();
+  expect(createGlyphFromSettings).toHaveBeenCalledWith({
+    glyphId: 0,
+    basic: packGlyphPixels({ width: 1, height: 1, pixels: new Uint8Array(pixels) }),
+    outline: { width: 1, color: new Uint8Array([200, 10, 20, 255]) },
+    shadow: { blur: 1, offsetX: 1, offsetY: 1, color: new Uint8Array([9, 30, 80, 200]), baseOnly: true }
+  });
   expect(result).toMatchObject({ padding: 4, canvas: { width: 9, height: 9 } });
   expect(putImageData).toHaveBeenCalledWith(expect.anything(), 1, 1);
 });
@@ -337,8 +316,7 @@ test('fractional shadow offset uses Rust draw commands at float positions', asyn
     }
   }
   Object.defineProperty(globalThis, 'OffscreenCanvas', { configurable: true, value: FakeCanvas });
-  jest.mocked(createBasicGlyphBinary).mockResolvedValue(new Uint8Array([1]));
-  jest.mocked(setGlyphShadow).mockResolvedValue(new Uint8Array([2]));
+  jest.mocked(createGlyphFromSettings).mockResolvedValue(new Uint8Array([2]));
   const packed = packGlyphPixels({ width: 1, height: 1, pixels: new Uint8Array(pixels) });
   jest.mocked(getGlyphPreviewDrawList).mockResolvedValue([
     { kind: 'shadow', x: 0.5, y: 0, color: new Uint8Array([9, 30, 80, 200]), pixels: packed },
@@ -348,11 +326,11 @@ test('fractional shadow offset uses Rust draw commands at float positions', asyn
 
   const result = await renderImageGlyphEffects(new FakeCanvas(1, 1) as unknown as OffscreenCanvas, IMAGE_SHADOW, style);
 
-  expect(setGlyphShadow).toHaveBeenCalledWith(new Uint8Array([1]), 0, {
-    blur: 0,
-    offsetX: 0.5,
-    offsetY: 0,
-    color: new Uint8Array([9, 30, 80, 200])
+  expect(createGlyphFromSettings).toHaveBeenCalledWith({
+    glyphId: 0,
+    basic: packGlyphPixels({ width: 1, height: 1, pixels: new Uint8Array(pixels) }),
+    outline: undefined,
+    shadow: { blur: 0, offsetX: 0.5, offsetY: 0, color: new Uint8Array([9, 30, 80, 200]), baseOnly: false }
   });
   expect(getGlyphPreviewDrawList).toHaveBeenCalledWith(new Uint8Array([2]));
   expect(blurGlyphPixels).not.toHaveBeenCalled();
@@ -377,8 +355,7 @@ test('two-stop opaque linear image gradient uses Rust baked preview', async () =
     }
   }
   Object.defineProperty(globalThis, 'OffscreenCanvas', { configurable: true, value: FakeCanvas });
-  jest.mocked(createBasicGlyphBinary).mockResolvedValue(new Uint8Array([1]));
-  jest.mocked(setImageGlyphGradient).mockResolvedValue(new Uint8Array([2]));
+  jest.mocked(createGlyphFromSettings).mockResolvedValue(new Uint8Array([2]));
   jest.mocked(getBakedGlyphPreview).mockResolvedValue({
     xOffset: 0,
     yOffset: 0,
@@ -406,17 +383,18 @@ test('two-stop opaque linear image gradient uses Rust baked preview', async () =
     { fill: {} as ImageBitmap, stroke: null }
   );
 
-  expect(createBasicGlyphBinary).toHaveBeenCalledWith(
-    0,
-    packGlyphPixels({ width: 2, height: 2, pixels: new Uint8Array(pixels) })
-  );
-  expect(setImageGlyphGradient).toHaveBeenCalledWith(new Uint8Array([1]), 0, {
-    kind: 0,
-    angle: 0,
-    stops: [
-      { offset: 0, color: new Uint8Array([255, 0, 0, 255]) },
-      { offset: 1, color: new Uint8Array([0, 0, 255, 255]) }
-    ]
+  expect(createGlyphFromSettings).toHaveBeenCalledWith({
+    glyphId: 0,
+    basic: packGlyphPixels({ width: 2, height: 2, pixels: new Uint8Array(pixels) }),
+    gradient: {
+      kind: 0,
+      angle: 0,
+      imageOverlay: true,
+      stops: [
+        { offset: 0, color: new Uint8Array([255, 0, 0, 255]) },
+        { offset: 1, color: new Uint8Array([0, 0, 255, 255]) }
+      ]
+    }
   });
   expect(putImageData).toHaveBeenCalledWith(expect.anything(), 0, 0);
   expect(result).toMatchObject({ padding: 0, canvas: { width: 2, height: 2 } });
@@ -438,8 +416,7 @@ test('three-stop opaque radial image gradient uses Rust with its stop offsets', 
     }
   }
   Object.defineProperty(globalThis, 'OffscreenCanvas', { configurable: true, value: FakeCanvas });
-  jest.mocked(createBasicGlyphBinary).mockResolvedValue(new Uint8Array([1]));
-  jest.mocked(setImageGlyphGradient).mockResolvedValue(new Uint8Array([2]));
+  jest.mocked(createGlyphFromSettings).mockResolvedValue(new Uint8Array([2]));
   jest.mocked(getBakedGlyphPreview).mockResolvedValue({
     xOffset: 0,
     yOffset: 0,
@@ -462,14 +439,19 @@ test('three-stop opaque radial image gradient uses Rust with its stop offsets', 
 
   await renderImageGlyphEffects(new FakeCanvas(5, 5) as unknown as OffscreenCanvas, IMAGE_FILL, style);
 
-  expect(setImageGlyphGradient).toHaveBeenCalledWith(new Uint8Array([1]), 0, {
-    kind: 1,
-    angle: 23,
-    stops: [
-      { offset: 0, color: new Uint8Array([255, 0, 0, 255]) },
-      { offset: 0.35, color: new Uint8Array([0, 255, 0, 255]) },
-      { offset: 1, color: new Uint8Array([0, 0, 255, 255]) }
-    ]
+  expect(createGlyphFromSettings).toHaveBeenCalledWith({
+    glyphId: 0,
+    basic: packGlyphPixels({ width: 5, height: 5, pixels: new Uint8Array(pixels) }),
+    gradient: {
+      kind: 1,
+      angle: 23,
+      imageOverlay: true,
+      stops: [
+        { offset: 0, color: new Uint8Array([255, 0, 0, 255]) },
+        { offset: 0.35, color: new Uint8Array([0, 255, 0, 255]) },
+        { offset: 1, color: new Uint8Array([0, 0, 255, 255]) }
+      ]
+    }
   });
 });
 
@@ -511,7 +493,7 @@ test('duplicate gradient offsets stay on the canvas path', async () => {
     stroke: null
   });
 
-  expect(createBasicGlyphBinary).not.toHaveBeenCalled();
+  expect(createGlyphFromSettings).not.toHaveBeenCalled();
   expect(addColorStop).toHaveBeenCalledTimes(2);
   expect(drawImage).toHaveBeenCalled();
 });
@@ -531,8 +513,7 @@ test('translucent gradient stops use Rust', async () => {
     }
   }
   Object.defineProperty(globalThis, 'OffscreenCanvas', { configurable: true, value: FakeCanvas });
-  jest.mocked(createBasicGlyphBinary).mockResolvedValue(new Uint8Array([1]));
-  jest.mocked(setImageGlyphGradient).mockResolvedValue(new Uint8Array([2]));
+  jest.mocked(createGlyphFromSettings).mockResolvedValue(new Uint8Array([2]));
   jest.mocked(getBakedGlyphPreview).mockResolvedValue({
     xOffset: 0,
     yOffset: 0,
@@ -554,13 +535,18 @@ test('translucent gradient stops use Rust', async () => {
 
   await renderImageGlyphEffects(new FakeCanvas(2, 2) as unknown as OffscreenCanvas, IMAGE_FILL, style);
 
-  expect(setImageGlyphGradient).toHaveBeenCalledWith(new Uint8Array([1]), 0, {
-    kind: 0,
-    angle: 0,
-    stops: [
-      { offset: 0, color: new Uint8Array([255, 0, 0, 128]) },
-      { offset: 1, color: new Uint8Array([0, 0, 255, 255]) }
-    ]
+  expect(createGlyphFromSettings).toHaveBeenCalledWith({
+    glyphId: 0,
+    basic: packGlyphPixels({ width: 2, height: 2, pixels: new Uint8Array(16).fill(128) }),
+    gradient: {
+      kind: 0,
+      angle: 0,
+      imageOverlay: true,
+      stops: [
+        { offset: 0, color: new Uint8Array([255, 0, 0, 128]) },
+        { offset: 1, color: new Uint8Array([0, 0, 255, 255]) }
+      ]
+    }
   });
 });
 
@@ -581,8 +567,7 @@ test('image gradient, solid outline, and shadow use one Rust batch', async () =>
     }
   }
   Object.defineProperty(globalThis, 'OffscreenCanvas', { configurable: true, value: FakeCanvas });
-  jest.mocked(createBasicGlyphBinary).mockResolvedValue(new Uint8Array([1]));
-  jest.mocked(setImageGlyphOutlineShadowGradient).mockResolvedValue(new Uint8Array([2]));
+  jest.mocked(createGlyphFromSettings).mockResolvedValue(new Uint8Array([2]));
   jest.mocked(getBakedGlyphPreview).mockResolvedValue({
     xOffset: -3,
     yOffset: -3,
@@ -610,22 +595,21 @@ test('image gradient, solid outline, and shadow use one Rust batch', async () =>
     style
   );
 
-  expect(setImageGlyphOutlineShadowGradient).toHaveBeenCalledWith(
-    new Uint8Array([1]),
-    0,
-    { width: 1, color: new Uint8Array([200, 10, 20, 255]) },
-    { blur: 1, offsetX: 1, offsetY: 1, color: new Uint8Array([9, 30, 80, 200]) },
-    {
+  expect(createGlyphFromSettings).toHaveBeenCalledWith({
+    glyphId: 0,
+    basic: packGlyphPixels({ width: 1, height: 1, pixels: new Uint8Array(pixels) }),
+    outline: { width: 1, color: new Uint8Array([200, 10, 20, 255]) },
+    shadow: { blur: 1, offsetX: 1, offsetY: 1, color: new Uint8Array([9, 30, 80, 200]), baseOnly: true },
+    gradient: {
       kind: 0,
       angle: 0,
+      imageOverlay: true,
       stops: [
         { offset: 0, color: new Uint8Array([255, 0, 0, 255]) },
         { offset: 1, color: new Uint8Array([0, 0, 255, 255]) }
       ]
     }
-  );
-  expect(setImageGlyphGradient).not.toHaveBeenCalled();
-  expect(setImageGlyphOutlineShadow).not.toHaveBeenCalled();
+  });
   expect(result).toMatchObject({ padding: 4, canvas: { width: 9, height: 9 } });
   expect(putImageData).toHaveBeenCalledWith(expect.anything(), 1, 1);
 });

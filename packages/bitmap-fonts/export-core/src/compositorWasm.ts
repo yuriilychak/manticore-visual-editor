@@ -80,6 +80,14 @@ interface CompositorExports extends WebAssembly.Exports {
     resultPointer: number,
     resultLength: number
   ) => number;
+  extract_composite_layer_packed: (
+    inputPointer: number,
+    inputLength: number,
+    level: number,
+    kind: number,
+    resultPointer: number,
+    resultLength: number
+  ) => number;
   extract_preview_draw_list_packed: (
     inputPointer: number,
     inputLength: number,
@@ -491,6 +499,39 @@ export async function getBakedGlyphPreview(
     const pixels = output.subarray(4);
     unpackGlyphPixels(pixels);
     return { xOffset: view.getInt16(0, true), yOffset: view.getInt16(2, true), pixels };
+  } finally {
+    if (outputPointer) wasm.dealloc(outputPointer, outputLength);
+    wasm.dealloc(resultPointer, 8);
+    wasm.dealloc(inputPointer, binary.length);
+  }
+}
+
+/** Reads a generated composite pattern or inner-shadow layer from an opaque MGLY. */
+export async function getCompositeGlyphLayer(
+  binary: Uint8Array,
+  level: number,
+  kind: 'pattern' | 'innerShadow'
+): Promise<PackedGlyphPixels> {
+  if (!Number.isInteger(level) || level < 0 || level > 0xffff) throw new RangeError('Invalid glyph level');
+  if (kind !== 'pattern' && kind !== 'innerShadow') throw new RangeError('Invalid composite effect layer kind');
+  const wasm = await getWasm();
+  const inputPointer = wasm.alloc(binary.length);
+  const resultPointer = wasm.alloc(8);
+  let outputPointer = 0;
+  let outputLength = 0;
+  try {
+    new Uint8Array(wasm.memory.buffer).set(binary, inputPointer);
+    const sectionKind = kind === 'pattern' ? 12 : 13;
+    if (wasm.extract_composite_layer_packed(inputPointer, binary.length, level, sectionKind, resultPointer, 8) !== 0)
+      throw new RangeError('Glyph has no requested composite effect layer');
+    const result = new DataView(wasm.memory.buffer);
+    outputPointer = result.getUint32(resultPointer, true);
+    outputLength = result.getUint32(resultPointer + 4, true);
+    if (outputLength < 4 || outputPointer + outputLength > wasm.memory.buffer.byteLength)
+      throw new Error('Invalid composite effect layer result');
+    const output = new Uint8Array(wasm.memory.buffer, outputPointer, outputLength).slice();
+    unpackGlyphPixels(output);
+    return output;
   } finally {
     if (outputPointer) wasm.dealloc(outputPointer, outputLength);
     wasm.dealloc(resultPointer, 8);

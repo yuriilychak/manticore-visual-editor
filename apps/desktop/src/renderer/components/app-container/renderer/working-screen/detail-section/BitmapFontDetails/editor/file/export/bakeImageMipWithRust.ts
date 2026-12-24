@@ -1,8 +1,5 @@
-import {
-  createBasicGlyphBinary,
-  getBakedGlyphPreview,
-  setMipImageGlyphEffects
-} from '@snowb/export-core/compositor-wasm';
+import { getBakedGlyphPreview } from '@snowb/export-core/compositor-wasm';
+import { createCompositeGlyphFromSettings, type GlyphLevelBuildSettings } from '@snowb/export-core/glyph-build-request';
 import { packGlyphPixels, unpackGlyphPixels } from '@snowb/export-core/packed-glyph-pixels';
 
 import { IMAGE_FILL, IMAGE_SHADOW, IMAGE_STROKE } from '../../store/legend/imageGlyphEffects';
@@ -39,7 +36,9 @@ function colorBytes(value: string): Uint8Array {
 export async function bakeImageMipWithRust(input: ImageMipInput): Promise<BakedImageMip | null> {
   const { glyphId, level, source, width, height, x, y, flags, style, reference } = input;
   if (
+    !Number.isInteger(level) ||
     level < 1 ||
+    level >= 64 ||
     !Number.isInteger(glyphId) ||
     glyphId < 0 ||
     glyphId > 0x10ffff ||
@@ -122,13 +121,9 @@ export async function bakeImageMipWithRust(input: ImageMipInput): Promise<BakedI
   )
     return null;
   const raster = packGlyphPixels(source);
-  const basic = await createBasicGlyphBinary(glyphId, raster);
-  const effected = await setMipImageGlyphEffects(basic, glyphId, level, raster, {
-    outline,
-    shadow,
-    gradient,
-    composite: true
-  });
+  const levels: GlyphLevelBuildSettings[] = Array.from({ length: level + 1 }, () => ({ basic: raster }));
+  levels[level] = { basic: raster, outline, shadow, gradient };
+  const effected = await createCompositeGlyphFromSettings(glyphId, levels, 'image');
   const preview = await getBakedGlyphPreview(effected, level);
   const baked = unpackGlyphPixels(preview.pixels);
   const output = new Uint8Array(reference.length);

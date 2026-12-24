@@ -17,6 +17,8 @@ pub const FILLED_OUTLINE: u16 = 8;
 pub const OUTLINE_SHADOW_LAYER: u16 = 9;
 pub const INNER_SHADOW: u16 = 10;
 pub const PATTERN_FILL: u16 = 11;
+pub const PATTERN_LAYER: u16 = 12;
+pub const INNER_SHADOW_LAYER: u16 = 13;
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct Section<'a> {
@@ -200,6 +202,8 @@ fn validate_sections(sections: &[Section<'_>]) -> Result<(), &'static str> {
             }
         } else if section.kind == PATTERN_FILL {
             validate_pattern(section.payload)?;
+        } else if section.kind == PATTERN_LAYER || section.kind == INNER_SHADOW_LAYER {
+            validate_raster(section.payload)?;
         }
     }
     if !has_source || !has_baked {
@@ -256,16 +260,36 @@ fn validate_sections(sections: &[Section<'_>]) -> Result<(), &'static str> {
     }
     for section in sections
         .iter()
+        .filter(|section| section.kind == PATTERN_LAYER || section.kind == INNER_SHADOW_LAYER)
+    {
+        let source = sections
+            .iter()
+            .find(|other| other.level == section.level && other.kind == BASIC_RASTER)
+            .ok_or("composite effect layer has no basic raster")?;
+        let settings_kind = if section.kind == PATTERN_LAYER {
+            PATTERN_FILL
+        } else {
+            INNER_SHADOW
+        };
+        if !sections
+            .iter()
+            .any(|other| other.level == section.level && other.kind == settings_kind)
+            || section.payload[..4] != source.payload[..4]
+        {
+            return Err("composite effect layer has no matching settings or dimensions");
+        }
+    }
+    for section in sections
+        .iter()
         .filter(|section| section.kind == OUTLINE_SHADOW_LAYER)
     {
         let shadow = sections
             .iter()
             .find(|other| other.level == section.level && other.kind == SHADOW_LAYER)
             .ok_or("outline shadow has no base shadow")?;
-        if section.level == 0
-            || !sections
-                .iter()
-                .any(|other| other.level == section.level && other.kind == FILLED_OUTLINE)
+        if !sections
+            .iter()
+            .any(|other| other.level == section.level && other.kind == FILLED_OUTLINE)
             || section.payload[..16] != shadow.payload[..16]
         {
             return Err("invalid outline shadow layer");
@@ -427,6 +451,24 @@ pub fn extract_baked_preview(binary: &[u8], level: u16) -> Result<Vec<u8>, &'sta
         .ok_or("glyph has no baked preview at requested level")
 }
 
+/// Returns a packed, straight-alpha composite effect layer for one level.
+pub fn extract_composite_layer(
+    binary: &[u8],
+    level: u16,
+    kind: u16,
+) -> Result<Vec<u8>, &'static str> {
+    if kind != PATTERN_LAYER && kind != INNER_SHADOW_LAYER {
+        return Err("unsupported composite effect layer kind");
+    }
+    let glyph = GlyphBinary::decode(binary)?;
+    glyph
+        .sections
+        .iter()
+        .find(|section| section.level == level && section.kind == kind)
+        .map(|section| section.payload.to_vec())
+        .ok_or("glyph has no requested composite effect layer")
+}
+
 /// Rebuilds the base-level outline and baked preview from the stored basic raster.
 pub fn set_outline_glyph(
     binary: &[u8],
@@ -580,5 +622,43 @@ mod tests {
             [1, 3]
         );
         assert_eq!(&decoded.sections[1].payload[4..], source);
+    }
+
+    #[test]
+    fn composite_layers_require_settings_and_matching_basic_dimensions() {
+        let source = [1, 0, 1, 0, 255, 255, 255, 255];
+        let baked = [0, 0, 0, 0, 1, 0, 1, 0, 255, 255, 255, 255];
+        let wrong_size = [2, 0, 1, 0, 255, 255, 255, 255, 255, 255, 255, 255];
+        let missing_settings = GlyphBinary {
+            glyph_id: 65,
+            sections: vec![
+                Section {
+                    kind: BASIC_RASTER,
+                    level: 0,
+                    payload: &source,
+                },
+                Section {
+                    kind: BAKED_RASTER,
+                    level: 0,
+                    payload: &baked,
+                },
+                Section {
+                    kind: PATTERN_LAYER,
+                    level: 0,
+                    payload: &source,
+                },
+            ],
+        };
+        assert!(missing_settings.encode().is_err());
+        let mut with_inner_settings = missing_settings;
+        with_inner_settings.sections[2].kind = INNER_SHADOW;
+        with_inner_settings.sections[2].payload = &[0; 16];
+        with_inner_settings.sections.push(Section {
+            kind: INNER_SHADOW_LAYER,
+            level: 0,
+            payload: &wrong_size,
+        });
+        assert!(with_inner_settings.encode().is_err());
+        assert!(extract_composite_layer(&create_basic_glyph(65, &source).unwrap(), 0, 1).is_err());
     }
 }

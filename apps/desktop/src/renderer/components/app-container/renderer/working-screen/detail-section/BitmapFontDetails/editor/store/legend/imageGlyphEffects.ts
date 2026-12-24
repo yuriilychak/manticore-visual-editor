@@ -1,4 +1,5 @@
-import { applyInnerShadowGlyphPixels, blurGlyphPixels, createBasicGlyphBinary, getBakedGlyphPreview, getGlyphPreviewDrawList, outlineGlyphPixels, scaleImageRaster, setGlyphInnerShadow, setGlyphOutline, setGlyphShadow, setImageGlyphGradient, setImageGlyphGradientEffects, setImageGlyphOutlineShadow, setImageGlyphOutlineShadowGradient } from '@snowb/export-core/compositor-wasm'
+import { applyInnerShadowGlyphPixels, blurGlyphPixels, getBakedGlyphPreview, getGlyphPreviewDrawList, outlineGlyphPixels, scaleImageRaster } from '@snowb/export-core/compositor-wasm'
+import { createGlyphFromSettings } from '@snowb/export-core/glyph-build-request'
 import { packGlyphPixels, unpackGlyphPixels } from '@snowb/export-core/packed-glyph-pixels'
 import { getCanvasStyle } from '@snowb/font-core'
 import { packTint } from 'src/file/export/packedTint'
@@ -105,13 +106,16 @@ export async function renderImageGlyphEffects(raw: CanvasSource, flags: number, 
     const source = image.getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null
     if (source) {
       const pixels = new Uint8Array(source.getImageData(0, 0, image.width, image.height).data)
-      const basic = await createBasicGlyphBinary(0, packGlyphPixels({ pixels, width: image.width, height: image.height }))
       const color = packTint(style.innerShadow.color)
-      const effected = await setGlyphInnerShadow(basic, 0, {
-        blur: style.innerShadow.blur,
-        offsetX: style.innerShadow.offsetX,
-        offsetY: style.innerShadow.offsetY,
-        color: new Uint8Array([color >>> 24, (color >>> 16) & 255, (color >>> 8) & 255, color & 255]),
+      const effected = await createGlyphFromSettings({
+        glyphId: 0,
+        basic: packGlyphPixels({ pixels, width: image.width, height: image.height }),
+        innerShadow: {
+          blur: style.innerShadow.blur,
+          offsetX: style.innerShadow.offsetX,
+          offsetY: style.innerShadow.offsetY,
+          color: new Uint8Array([color >>> 24, (color >>> 16) & 255, (color >>> 8) & 255, color & 255]),
+        }
       })
       const baked = unpackGlyphPixels((await getBakedGlyphPreview(effected)).pixels)
       const result = createImageCanvas(baked.width, baked.height)
@@ -157,19 +161,19 @@ export async function renderImageGlyphEffects(raw: CanvasSource, flags: number, 
     if (colors && source && (!(outlineFill || combinedFill) || outlineColor !== null) &&
         (!(shadowFill || combinedFill) || shadowColor !== null)) {
       const pixels = new Uint8Array(source.getImageData(0, 0, image.width, image.height).data)
-      const basic = await createBasicGlyphBinary(0, packGlyphPixels({ pixels, width: image.width, height: image.height }))
       const gradient = { kind: fillGradient.type, angle: fillGradient.angle,
         stops: colors.map((color, index) => ({ offset: fillGradient.palette[index].offset, color })) }
       const colorBytes = (color: number): Uint8Array => new Uint8Array([color >>> 24, (color >>> 16) & 255, (color >>> 8) & 255, color & 255])
       const outline = outlineColor !== null ? { width: strokeWidth, color: colorBytes(outlineColor) } : undefined
       const shadowEffect = shadow && shadowColor !== null
         ? { blur: shadow.blur, offsetX: shadow.offsetX, offsetY: shadow.offsetY, color: colorBytes(shadowColor) } : undefined
-      const effected = combinedFill && outline && shadowEffect
-        ? await setImageGlyphOutlineShadowGradient(basic, 0,
-          outline, shadowEffect, gradient)
-        : effectFill
-          ? await setImageGlyphGradientEffects(basic, 0, { outline, shadow: shadowEffect }, gradient)
-        : await setImageGlyphGradient(basic, 0, gradient)
+      const effected = await createGlyphFromSettings({
+        glyphId: 0,
+        basic: packGlyphPixels({ pixels, width: image.width, height: image.height }),
+        outline,
+        shadow: shadowEffect ? { ...shadowEffect, baseOnly: true } : undefined,
+        gradient: { ...gradient, imageOverlay: true }
+      })
       const preview = await getBakedGlyphPreview(effected)
       const baked = unpackGlyphPixels(preview.pixels)
       const result = createImageCanvas(image.width + padding * 2, image.height + padding * 2)
@@ -203,7 +207,6 @@ export async function renderImageGlyphEffects(raw: CanvasSource, flags: number, 
     const source = image.getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null
     if (source && (!(flags & IMAGE_SHADOW) || shadowColor !== null) && (!(flags & IMAGE_STROKE) || outlineColor !== null)) {
       const pixels = new Uint8Array(source.getImageData(0, 0, image.width, image.height).data)
-      const basic = await createBasicGlyphBinary(0, packGlyphPixels({ pixels, width: image.width, height: image.height }))
       const colorBytes = (color: number): Uint8Array => new Uint8Array([color >>> 24, (color >>> 16) & 255, (color >>> 8) & 255, color & 255])
       const shadowEffect = binaryShadow && shadowColor !== null
         ? { blur: shadow.blur, offsetX: shadow.offsetX, offsetY: shadow.offsetY, color: colorBytes(shadowColor) }
@@ -211,11 +214,12 @@ export async function renderImageGlyphEffects(raw: CanvasSource, flags: number, 
       const outlineEffect = binaryOutline && outlineColor !== null
         ? { width: strokeWidth, color: colorBytes(outlineColor) }
         : null
-      const effected = shadowEffect && outlineEffect
-        ? await setImageGlyphOutlineShadow(basic, 0, outlineEffect, shadowEffect)
-        : shadowEffect
-          ? await setGlyphShadow(basic, 0, shadowEffect)
-          : await setGlyphOutline(basic, 0, outlineEffect!)
+      const effected = await createGlyphFromSettings({
+        glyphId: 0,
+        basic: packGlyphPixels({ pixels, width: image.width, height: image.height }),
+        outline: outlineEffect ?? undefined,
+        shadow: shadowEffect ? { ...shadowEffect, baseOnly: Boolean(outlineEffect) } : undefined
+      })
       if (shadowEffect && (!Number.isInteger(shadowEffect.offsetX) || !Number.isInteger(shadowEffect.offsetY))) {
         const canvas = await drawGlyphPreviewLayers(effected, image.width + padding * 2, image.height + padding * 2, padding)
         return { canvas, padding }

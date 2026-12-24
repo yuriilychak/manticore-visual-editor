@@ -2,13 +2,13 @@
 
 use crate::glyph_binary::{
     create_basic_glyph, validate_raster, GlyphBinary, Section, BAKED_RASTER, BASIC_RASTER,
-    FILLED_OUTLINE, GRADIENT_FILL, IMAGE_GRADIENT_OVERLAY, INNER_SHADOW, OUTLINE_LAYER,
-    OUTLINE_SHADOW_LAYER, PATTERN_FILL, SHADOW_LAYER, SHADOW_SCOPE,
+    FILLED_OUTLINE, GRADIENT_FILL, IMAGE_GRADIENT_OVERLAY, INNER_SHADOW, INNER_SHADOW_LAYER,
+    OUTLINE_LAYER, OUTLINE_SHADOW_LAYER, PATTERN_FILL, PATTERN_LAYER, SHADOW_LAYER, SHADOW_SCOPE,
 };
 use crate::gradient::gradient_rgba;
 use crate::outline::outline_rgba;
 use crate::pattern;
-use crate::shadow::{apply_inner_shadow_rgba, blur_rgba};
+use crate::shadow::{apply_inner_shadow_rgba, blur_rgba, inner_shadow_rgba};
 
 const BASE_ONLY_SCOPE: [u8; 4] = 1u32.to_le_bytes();
 const IMAGE_GRADIENT_SCOPE: [u8; 4] = 1u32.to_le_bytes();
@@ -182,11 +182,9 @@ fn gradient_from(glyph: &GlyphBinary<'_>) -> Option<GradientSettings> {
 /// GLDR v1: ordered preview layers with floating-point positions and packed pixels.
 pub fn extract_preview_draw_list(binary: &[u8]) -> Result<Vec<u8>, &'static str> {
     let glyph = GlyphBinary::decode(binary)?;
-    if glyph
-        .sections
-        .iter()
-        .any(|s| s.level == 0 && matches!(s.kind, INNER_SHADOW | PATTERN_FILL))
-    {
+    if glyph.sections.iter().any(|s| {
+        s.level == 0 && matches!(s.kind, INNER_SHADOW | PATTERN_FILL | OUTLINE_SHADOW_LAYER)
+    }) {
         return Err("pattern or inner shadow preview draw list is not supported");
     }
     if gradient_from(&glyph).is_some() {
@@ -728,6 +726,8 @@ fn rebuild_level(
                     | OUTLINE_SHADOW_LAYER
                     | INNER_SHADOW
                     | PATTERN_FILL
+                    | PATTERN_LAYER
+                    | INNER_SHADOW_LAYER
             )
     }) {
         return Err("unsupported glyph effect section");
@@ -769,6 +769,27 @@ fn rebuild_level(
     } else {
         source
     };
+    let inner_shadow_layer = glyph
+        .sections
+        .iter()
+        .find(|section| section.level == level && section.kind == INNER_SHADOW)
+        .map(|settings| {
+            let pixels = if width == 0 {
+                Vec::new()
+            } else {
+                inner_shadow_rgba(
+                    &source[4..],
+                    width,
+                    height,
+                    read_f32(settings.payload, 0),
+                    read_f32(settings.payload, 4),
+                    read_f32(settings.payload, 8),
+                )
+                .ok_or("could not build inner shadow layer")?
+            };
+            Ok::<_, &'static str>(packed(width, height, &pixels))
+        })
+        .transpose()?;
     let outline_layer = outline
         .map(|settings| outline_layer(source, width, height, settings, filled_outline))
         .transpose()?;
@@ -926,6 +947,8 @@ fn rebuild_level(
                         | IMAGE_GRADIENT_OVERLAY
                         | FILLED_OUTLINE
                         | OUTLINE_SHADOW_LAYER
+                        | PATTERN_LAYER
+                        | INNER_SHADOW_LAYER
                 )
         })
         .collect();
@@ -972,6 +995,20 @@ fn rebuild_level(
     if let Some(payload) = &gradient_payload {
         sections.push(Section {
             kind: GRADIENT_FILL,
+            level,
+            payload,
+        });
+    }
+    if patterned.is_some() {
+        sections.push(Section {
+            kind: PATTERN_LAYER,
+            level,
+            payload: &patterned_raster,
+        });
+    }
+    if let Some(payload) = &inner_shadow_layer {
+        sections.push(Section {
+            kind: INNER_SHADOW_LAYER,
             level,
             payload,
         });
@@ -1276,6 +1313,7 @@ pub fn build_glyph_level(
     gradient: Option<GradientSettings>,
     inner_shadow: Option<&[u8]>,
     pattern_payload: Option<&[u8]>,
+    filled_outline: bool,
 ) -> Result<Vec<u8>, &'static str> {
     validate_raster(raster)?;
     if let Some(payload) = pattern_payload {
@@ -1316,14 +1354,14 @@ pub fn build_glyph_level(
         outline.map(|(width, color)| OutlineSettings { width, color }),
         shadow,
         gradient,
-        false,
+        filled_outline,
     )
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::glyph_binary::create_basic_glyph;
+    use crate::glyph_binary::{create_basic_glyph, extract_composite_layer};
 
     #[test]
     fn pattern_fill_is_retained_rebaked_and_cleared() {
@@ -1344,8 +1382,16 @@ mod tests {
             pattern
         );
         assert_eq!(&extract_preview(&filled)[8..], &[20, 40, 60, 64]);
+        assert_eq!(
+            extract_composite_layer(&filled, 0, PATTERN_LAYER).unwrap(),
+            [1, 0, 1, 0, 20, 40, 60, 64]
+        );
         let replaced = replace_basic_raster(&filled, &[1, 0, 1, 0, 255, 255, 255, 255]).unwrap();
         assert_eq!(&extract_preview(&replaced)[8..], &[20, 40, 60, 128]);
+        assert_eq!(
+            &extract_composite_layer(&replaced, 0, PATTERN_LAYER).unwrap()[4..],
+            &[20, 40, 60, 128]
+        );
         let cleared = set_pattern_fill_glyph(&replaced, None).unwrap();
         assert!(!GlyphBinary::decode(&cleared)
             .unwrap()
@@ -1353,6 +1399,7 @@ mod tests {
             .iter()
             .any(|s| s.kind == PATTERN_FILL));
         assert_eq!(&extract_preview(&cleared)[8..], &[255, 255, 255, 255]);
+        assert!(extract_composite_layer(&cleared, 0, PATTERN_LAYER).is_err());
         pattern[..4].copy_from_slice(&f32::NAN.to_le_bytes());
         assert!(set_pattern_fill_glyph(&basic, Some(&pattern)).is_err());
     }
@@ -1377,8 +1424,13 @@ mod tests {
         let expected =
             apply_inner_shadow_rgba(&source[4..], 2, 1, 0.0, 1.0, 0.0, [0, 0, 0, 255]).unwrap();
         assert_eq!(&baked.payload[8..], expected);
+        let mask = inner_shadow_rgba(&source[4..], 2, 1, 0.0, 1.0, 0.0).unwrap();
+        assert_eq!(
+            &extract_composite_layer(&shadowed, 0, INNER_SHADOW_LAYER).unwrap()[4..],
+            mask
+        );
 
-        let replacement = [2, 0, 1, 0, 20, 40, 60, 255, 20, 40, 60, 255];
+        let replacement = [2, 0, 1, 0, 20, 40, 60, 255, 20, 40, 60, 128];
         let updated = replace_basic_raster(&shadowed, &replacement).unwrap();
         let glyph = GlyphBinary::decode(&updated).unwrap();
         let baked = glyph
@@ -1390,10 +1442,16 @@ mod tests {
             apply_inner_shadow_rgba(&replacement[4..], 2, 1, 0.0, 1.0, 0.0, [0, 0, 0, 255])
                 .unwrap();
         assert_eq!(&baked.payload[8..], expected);
+        let updated_mask = inner_shadow_rgba(&replacement[4..], 2, 1, 0.0, 1.0, 0.0).unwrap();
+        assert_eq!(
+            &extract_composite_layer(&updated, 0, INNER_SHADOW_LAYER).unwrap()[4..],
+            updated_mask
+        );
 
         let cleared = set_inner_shadow_glyph(&updated, None).unwrap();
         let glyph = GlyphBinary::decode(&cleared).unwrap();
         assert!(!glyph.sections.iter().any(|s| s.kind == INNER_SHADOW));
+        assert!(extract_composite_layer(&cleared, 0, INNER_SHADOW_LAYER).is_err());
         let baked = glyph
             .sections
             .iter()

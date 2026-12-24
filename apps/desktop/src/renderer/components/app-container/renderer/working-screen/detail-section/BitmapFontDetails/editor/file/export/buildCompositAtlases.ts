@@ -1,9 +1,10 @@
 import { CompositeGlyphEffect, CompositeGlyphLayer, type ExportProjectData } from '@snowb/export-core';
 import {
   blurCompositeMaskPixels,
-  gradientGlyphPixels,
-  innerShadowGlyphPixels
+  getCompositeGlyphLayer,
+  gradientGlyphPixels
 } from '@snowb/export-core/compositor-wasm';
+import { createCompositeGlyphFromSettings } from '@snowb/export-core/glyph-build-request';
 import { packGlyphPixels, unpackGlyphPixels } from '@snowb/export-core/packed-glyph-pixels';
 import { type FillRenderConfig, getFontGlyphs } from '@snowb/font-renderer';
 import { createStyleConfig, toGlyphRenderConfig } from 'src/store/legend/actions/packingActions';
@@ -209,18 +210,21 @@ export async function innerShadowMask(
   const source = mask.getContext('2d', { willReadFrequently: true }) as
     CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
   if (!source) throw new Error('Could not read inner-shadow source');
-  const result = unpackGlyphPixels(
-    await innerShadowGlyphPixels(
-      packGlyphPixels({
-        width: mask.width,
-        height: mask.height,
-        pixels: new Uint8Array(source.getImageData(0, 0, mask.width, mask.height).data)
-      }),
-      blur,
-      offsetX,
-      offsetY
-    )
+  const binary = await createCompositeGlyphFromSettings(
+    0,
+    [
+      {
+        basic: packGlyphPixels({
+          width: mask.width,
+          height: mask.height,
+          pixels: new Uint8Array(source.getImageData(0, 0, mask.width, mask.height).data)
+        }),
+        innerShadow: { blur, offsetX, offsetY, color: new Uint8Array([0, 0, 0, 255]) }
+      }
+    ],
+    'text'
   );
+  const result = unpackGlyphPixels(await getCompositeGlyphLayer(binary, 0, 'innerShadow'));
   const canvas = new OffscreenCanvas(mask.width, mask.height);
   const ctx = canvas.getContext('2d')!;
   const image = ctx.createImageData(result.width, result.height);

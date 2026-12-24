@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./compositor-wasm": "./src/compositorWasm.ts",
+    "./glyph-build-request": "./src/glyphBuildRequest.ts",
     "./packed-glyph-pixels": "./src/packedGlyphPixels.ts"
   },
   "scripts": {

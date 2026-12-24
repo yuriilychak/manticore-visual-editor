@@ -27,7 +27,7 @@ pub fn build_glyph(request: &[u8]) -> Result<Vec<u8>, &'static str> {
     }
     let read_u16 = |offset| u16::from_le_bytes(request[offset..offset + 2].try_into().unwrap());
     let read_u32 = |offset| u32::from_le_bytes(request[offset..offset + 4].try_into().unwrap());
-    if read_u16(4) == 2 {
+    if read_u16(4) == 2 || read_u16(4) == 3 {
         return build_multi_level_glyph(request);
     }
     if read_u16(4) != VERSION {
@@ -150,11 +150,16 @@ pub fn build_glyph(request: &[u8]) -> Result<Vec<u8>, &'static str> {
     Ok(binary)
 }
 
-/// Version 2 keeps the header and record layout but orders records by (level, kind).
+/// Versions 2 and 3 order full-state records by (level, kind).
 fn build_multi_level_glyph(request: &[u8]) -> Result<Vec<u8>, &'static str> {
     let read_u16 = |offset| u16::from_le_bytes(request[offset..offset + 2].try_into().unwrap());
     let read_u32 = |offset| u32::from_le_bytes(request[offset..offset + 4].try_into().unwrap());
-    if read_u16(6) != 0 || read_u16(18) != 0 {
+    let version = read_u16(4);
+    let mode = read_u16(6);
+    let source_kind = read_u16(18);
+    if (version == 2 && (mode != 0 || source_kind != 0))
+        || (version == 3 && (mode > 1 || source_kind > 1))
+    {
         return Err("unsupported multi-level glyph build flags");
     }
     let glyph_id = read_u32(8);
@@ -259,6 +264,13 @@ fn build_multi_level_glyph(request: &[u8]) -> Result<Vec<u8>, &'static str> {
         if pattern.is_some() && gradient.is_some() {
             return Err("pattern and gradient cannot share a glyph level");
         }
+        if mode == 1
+            && gradient
+                .as_ref()
+                .is_some_and(|settings| settings.image_overlay)
+        {
+            return Err("unsupported composite glyph effect request");
+        }
         let base = if let Some(binary) = &binary {
             binary.as_slice()
         } else {
@@ -275,6 +287,7 @@ fn build_multi_level_glyph(request: &[u8]) -> Result<Vec<u8>, &'static str> {
             gradient,
             inner_shadow,
             pattern,
+            mode == 1 && source_kind == 1,
         )?);
         expected_level += 1;
     }
@@ -284,7 +297,9 @@ fn build_multi_level_glyph(request: &[u8]) -> Result<Vec<u8>, &'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::glyph_binary::{extract_baked_preview, GlyphBinary, PATTERN_FILL};
+    use crate::glyph_binary::{
+        extract_baked_preview, GlyphBinary, FILLED_OUTLINE, OUTLINE_SHADOW_LAYER, PATTERN_FILL,
+    };
 
     fn request(glyph_id: u32, records: &[(u16, &[u8])]) -> Vec<u8> {
         let length = HEADER_SIZE
@@ -379,6 +394,52 @@ mod tests {
             &[(0, BASIC, &red), (1, PATTERN, &pattern)]
         ))
         .is_err());
+    }
+
+    #[test]
+    fn composite_image_request_keeps_filled_outline_and_separate_shadow_at_level_zero() {
+        let basic = [1, 0, 1, 0, 80, 100, 120, 128];
+        let mut outline = Vec::from(1.0f32.to_le_bytes());
+        outline.extend_from_slice(&[255, 0, 0, 255]);
+        let mut shadow = Vec::new();
+        shadow.extend_from_slice(&0.0f32.to_le_bytes());
+        shadow.extend_from_slice(&1.0f32.to_le_bytes());
+        shadow.extend_from_slice(&0.0f32.to_le_bytes());
+        shadow.extend_from_slice(&[0, 0, 0, 255]);
+        shadow.extend_from_slice(&0u32.to_le_bytes());
+        let records = [
+            (0, BASIC, basic.as_slice()),
+            (0, OUTLINE, outline.as_slice()),
+            (0, SHADOW, shadow.as_slice()),
+            (1, BASIC, basic.as_slice()),
+            (1, OUTLINE, outline.as_slice()),
+            (1, SHADOW, shadow.as_slice()),
+        ];
+        let mut request = multi_request('I' as u32, &records);
+        request[4] = 3;
+        request[6] = 1;
+        request[18] = 1;
+        let binary = build_glyph(&request).unwrap();
+        let glyph = GlyphBinary::decode(&binary).unwrap();
+        for level in [0, 1] {
+            assert!(glyph
+                .sections
+                .iter()
+                .any(|s| s.level == level && s.kind == FILLED_OUTLINE));
+            assert!(glyph
+                .sections
+                .iter()
+                .any(|s| s.level == level && s.kind == OUTLINE_SHADOW_LAYER));
+            assert!(!extract_baked_preview(&binary, level).unwrap().is_empty());
+        }
+        assert!(crate::glyph_effects::extract_preview_draw_list(&binary).is_err());
+        request[18] = 0;
+        let text_binary = build_glyph(&request).unwrap();
+        let text = GlyphBinary::decode(&text_binary).unwrap();
+        assert!(!text
+            .sections
+            .iter()
+            .any(|s| s.kind == FILLED_OUTLINE || s.kind == OUTLINE_SHADOW_LAYER));
     }
 
     #[test]

@@ -1,10 +1,6 @@
 import type { ExportProjectData } from '@snowb/export-core';
-import {
-  createBasicGlyphBinaries,
-  packBakedGlyphLevels,
-  packBakedGlyphs,
-  setMipImageGlyphEffects
-} from '@snowb/export-core/compositor-wasm';
+import { createBasicGlyphBinaries, packBakedGlyphLevels, packBakedGlyphs } from '@snowb/export-core/compositor-wasm';
+import { createMultiLevelGlyphFromSettings } from '@snowb/export-core/glyph-build-request';
 import { packGlyphPixels, unpackGlyphPixels } from '@snowb/export-core/packed-glyph-pixels';
 
 import { ATLAS_PADDING } from '../../store/legend/atlasLimits';
@@ -82,7 +78,7 @@ async function packMultiBakedAtlas(
   if (
     rectangles.length === 0 ||
     rectangles.length > 32768 ||
-    rectangles.some((rectangle) => rectangle.page !== page || rectangle.level > 0xffff)
+    rectangles.some((rectangle) => rectangle.page !== page || rectangle.level >= 64)
   )
     return null;
   const items = rectangles.map((rectangle) => {
@@ -106,22 +102,17 @@ async function packMultiBakedAtlas(
     entries.push(item);
     byId.set(item.glyphId, entries);
   }
-  const heads = [...byId].map(([glyphId, entries]) => ({
-    glyphId,
-    source: entries.find((entry) => entry.rectangle.level === 0)?.source ?? entries[0].source
-  }));
-  const basics = await createBasicGlyphBinaries(
-    heads.map(({ glyphId, source }) => ({ glyphId, raster: packGlyphPixels(source) }))
+  const binaries = new Map(
+    await Promise.all(
+      [...byId].map(async ([glyphId, entries]) => {
+        const sources = new Map(entries.map((entry) => [entry.rectangle.level, packGlyphPixels(entry.source)]));
+        const base = sources.get(0) ?? sources.values().next().value!;
+        const lastLevel = Math.max(...sources.keys());
+        const levels = Array.from({ length: lastLevel + 1 }, (_, index) => ({ basic: sources.get(index) ?? base }));
+        return [glyphId, await createMultiLevelGlyphFromSettings(glyphId, levels)] as const;
+      })
+    )
   );
-  const binaries = new Map(heads.map((head, index) => [head.glyphId, basics[index]]));
-  for (const [glyphId, entries] of byId) {
-    let binary = binaries.get(glyphId)!;
-    for (const entry of entries) {
-      if (entry.rectangle.level === 0 || entry.raw) continue;
-      binary = await setMipImageGlyphEffects(binary, glyphId, entry.rectangle.level, packGlyphPixels(entry.source), {});
-    }
-    binaries.set(glyphId, binary);
-  }
   const hasRaw = valid.some((item) => item.raw !== undefined);
   const packed = await packBakedGlyphLevels(
     valid.map(({ glyphId, rectangle, raw }) => ({

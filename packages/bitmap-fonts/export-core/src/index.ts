@@ -2,7 +2,9 @@ export * from './type.js';
 export { getGlyphBaseAdvance } from './getGlyphBaseAdvance.js';
 export {
   createGlyphFromSettings,
+  createCompositeGlyphFromSettings,
   createMultiLevelGlyphFromSettings,
+  encodeCompositeGlyphBuildRequest,
   encodeGlyphBuildRequest,
   encodeMultiLevelGlyphBuildRequest
 } from './glyphBuildRequest.js';

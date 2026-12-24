@@ -4,8 +4,10 @@ import { readFile } from 'node:fs/promises';
 import { createCanvas } from '@napi-rs/canvas';
 
 import {
+  createCompositeGlyphFromSettings,
   createGlyphFromSettings,
   createMultiLevelGlyphFromSettings,
+  encodeCompositeGlyphBuildRequest,
   encodeGlyphBuildRequest,
   encodeMultiLevelGlyphBuildRequest
 } from '../src/glyphBuildRequest.ts';
@@ -32,6 +34,7 @@ const {
   createBasicGlyphBinaries,
   createBasicGlyphBinary,
   getBakedGlyphPreview,
+  getCompositeGlyphLayer,
   getGlyphPreviewDrawList,
   fillPatternGlyphPixels,
   gradientGlyphPixels,
@@ -144,6 +147,11 @@ const innerBinary = await setGlyphInnerShadow(glyph, 65, {
   offsetY: 0,
   color: new Uint8Array([0, 0, 0, 255])
 });
+assert.deepEqual(await createGlyphFromSettings({
+  glyphId: 65,
+  basic: raster,
+  innerShadow: { blur: 0, offsetX: 1, offsetY: 0, color: new Uint8Array([0, 0, 0, 255]) }
+}), innerBinary);
 assert.equal(section(innerBinary, 10)?.length, 16);
 assert.deepEqual(
   (await getBakedGlyphPreview(innerBinary)).pixels,
@@ -190,7 +198,7 @@ const builtGradient = await createGlyphFromSettings({
 assert.equal(await isValidGlyphBinary(builtGradient), true);
 assert.ok(section(builtGradient, 2) && section(builtGradient, 4) && section(builtGradient, 5));
 const malformedBuild = encodeGlyphBuildRequest({ glyphId: 65, basic: raster });
-malformedBuild[4] = 3;
+malformedBuild[4] = 4;
 await assert.rejects(buildGlyphBinary(malformedBuild), RangeError);
 const multiLevelGlyph = await createMultiLevelGlyphFromSettings(65, [
   { basic: raster },
@@ -203,9 +211,95 @@ const multiLevelGlyph = await createMultiLevelGlyphFromSettings(65, [
 assert.deepEqual((await getBakedGlyphPreview(multiLevelGlyph, 0)).pixels, raster);
 assert.deepEqual((await getBakedGlyphPreview(multiLevelGlyph, 1)).pixels.subarray(4), new Uint8Array([20, 40, 60, 64]));
 assert.ok((await getBakedGlyphPreview(multiLevelGlyph, 2)).pixels.length > raster.length);
+const alternateBasic = packGlyphPixels({ width: 1, height: 1, pixels: new Uint8Array([30, 50, 70, 192]) });
+const bakedLevels = await createMultiLevelGlyphFromSettings(65, [{ basic: raster }, { basic: alternateBasic }]);
+const previousBakedLevels = await setMipImageGlyphEffects(glyph, 65, 1, alternateBasic, {});
+assert.deepEqual(await getBakedGlyphPreview(bakedLevels, 0), await getBakedGlyphPreview(previousBakedLevels, 0));
+assert.deepEqual(await getBakedGlyphPreview(bakedLevels, 1), await getBakedGlyphPreview(previousBakedLevels, 1));
 const malformedMultiLevel = encodeMultiLevelGlyphBuildRequest(65, [{ basic: raster }, { basic: raster }]);
 new DataView(malformedMultiLevel.buffer).setUint16(30, 2, true);
 await assert.rejects(buildGlyphBinary(malformedMultiLevel), RangeError);
+const compositeSettings = {
+  basic: raster,
+  outline: { width: 1, color: new Uint8Array([255, 0, 0, 255]) },
+  shadow: { blur: 0, offsetX: 1, offsetY: 0, color: new Uint8Array([0, 0, 0, 255]) }
+};
+const compositeBuilt = await createCompositeGlyphFromSettings(65, [compositeSettings, compositeSettings], 'image');
+assert.ok(section(compositeBuilt, 8) && section(compositeBuilt, 9));
+await assert.rejects(getGlyphPreviewDrawList(compositeBuilt), RangeError);
+const previousCompositeMip = await setMipImageGlyphEffects(glyph, 65, 1, raster, {
+  composite: true,
+  outline: compositeSettings.outline,
+  shadow: compositeSettings.shadow
+});
+assert.deepEqual(await getBakedGlyphPreview(compositeBuilt, 1), await getBakedGlyphPreview(previousCompositeMip, 1));
+const compositeGradient = {
+  kind: 0 as const,
+  angle: 0,
+  stops: [
+    { offset: 0, color: new Uint8Array([0, 0, 255, 255]) },
+    { offset: 1, color: new Uint8Array([255, 255, 0, 255]) }
+  ]
+};
+const gradientComposite = await createCompositeGlyphFromSettings(
+  65,
+  [
+    compositeSettings,
+    {
+      ...compositeSettings,
+      gradient: compositeGradient
+    }
+  ],
+  'image'
+);
+const previousGradientMip = await setMipImageGlyphEffects(glyph, 65, 1, raster, {
+  composite: true,
+  outline: compositeSettings.outline,
+  shadow: compositeSettings.shadow,
+  gradient: compositeGradient
+});
+assert.deepEqual(await getBakedGlyphPreview(gradientComposite, 1), await getBakedGlyphPreview(previousGradientMip, 1));
+const thirdLevelComposite = await createCompositeGlyphFromSettings(
+  65,
+  [{ basic: raster }, { basic: raster }, { basic: raster, outline: compositeSettings.outline,
+    shadow: compositeSettings.shadow, gradient: compositeGradient }],
+  'image'
+);
+const previousThirdLevelMip = await setMipImageGlyphEffects(glyph, 65, 2, raster, {
+  composite: true,
+  outline: compositeSettings.outline,
+  shadow: compositeSettings.shadow,
+  gradient: compositeGradient
+});
+assert.deepEqual(await getBakedGlyphPreview(thirdLevelComposite, 2), await getBakedGlyphPreview(previousThirdLevelMip, 2));
+const compositePattern = await createCompositeGlyphFromSettings(
+  65,
+  [
+    { basic: raster },
+    {
+      basic: raster,
+      pattern: { scale: 1, repetition: 0, raster: patternRaster },
+      innerShadow: { blur: 0, offsetX: 1, offsetY: 0, color: new Uint8Array([0, 0, 0, 255]) }
+    }
+  ],
+  'image'
+);
+assert.deepEqual(
+  await getCompositeGlyphLayer(compositePattern, 1, 'pattern'),
+  await fillPatternGlyphPixels(raster, patternRaster, 1, 'repeat')
+);
+assert.deepEqual(
+  await getCompositeGlyphLayer(compositePattern, 1, 'innerShadow'),
+  await innerShadowGlyphPixels(raster, 0, 1, 0)
+);
+const textInnerMask = await createCompositeGlyphFromSettings(65, [
+  { basic: raster, innerShadow: { blur: 0, offsetX: 1, offsetY: 0, color: new Uint8Array([0, 0, 0, 255]) } }
+], 'text');
+assert.deepEqual(await getCompositeGlyphLayer(textInnerMask, 0, 'innerShadow'), await innerShadowGlyphPixels(raster, 0, 1, 0));
+await assert.rejects(getCompositeGlyphLayer(compositePattern, 0, 'pattern'), RangeError);
+const invalidComposite = encodeCompositeGlyphBuildRequest(65, [compositeSettings], 'image');
+new DataView(invalidComposite.buffer).setUint16(18, 2, true);
+await assert.rejects(buildGlyphBinary(invalidComposite), RangeError);
 await assert.rejects(getBakedGlyphPreview(glyph, 1), RangeError);
 await assert.rejects(getBakedGlyphPreview(glyph, -1), RangeError);
 
@@ -742,6 +836,19 @@ const imageOverlayGlyph = await setImageGlyphGradient(imageBasic, 73, {
     { offset: 1, color: new Uint8Array([0, 0, 255, 255]) }
   ]
 });
+assert.deepEqual(await createGlyphFromSettings({
+  glyphId: 73,
+  basic: imageRaster,
+  gradient: {
+    kind: 0,
+    angle: 0,
+    imageOverlay: true,
+    stops: [
+      { offset: 0, color: new Uint8Array([255, 0, 0, 255]) },
+      { offset: 1, color: new Uint8Array([0, 0, 255, 255]) }
+    ]
+  }
+}), imageOverlayGlyph);
 assert.deepEqual(section(imageOverlayGlyph, 7), new Uint8Array([1, 0, 0, 0]));
 const imageOverlayPreview = unpackGlyphPixels((await getBakedGlyphPreview(imageOverlayGlyph)).pixels);
 for (let index = 0; index < gradientCanvasPixels.length; index += 4) {
@@ -914,12 +1021,24 @@ const combinedGlyph = await setImageGlyphOutlineShadow(
     color: new Uint8Array([9, 30, 80, 200])
   }
 );
+assert.deepEqual(await createGlyphFromSettings({
+  glyphId: 73,
+  basic: imageRaster,
+  outline: { width: 1, color: new Uint8Array([200, 10, 20, 255]) },
+  shadow: { blur: 1, offsetX: 1, offsetY: 1, color: new Uint8Array([9, 30, 80, 200]), baseOnly: true }
+}), combinedGlyph);
 const combinedFractionalGlyph = await setImageGlyphOutlineShadow(
   imageBasic,
   73,
   { width: 1, color: new Uint8Array([200, 10, 20, 255]) },
   { blur: 1, offsetX: 0.5, offsetY: 0.5, color: new Uint8Array([9, 30, 80, 200]) }
 );
+assert.deepEqual(await createGlyphFromSettings({
+  glyphId: 73,
+  basic: imageRaster,
+  outline: { width: 1, color: new Uint8Array([200, 10, 20, 255]) },
+  shadow: { blur: 1, offsetX: 0.5, offsetY: 0.5, color: new Uint8Array([9, 30, 80, 200]), baseOnly: true }
+}), combinedFractionalGlyph);
 const combinedFractionalDrawList = await getGlyphPreviewDrawList(combinedFractionalGlyph);
 assert.deepEqual(
   combinedFractionalDrawList.map((command) => command.kind),
@@ -1007,6 +1126,21 @@ const combinedOneBatch = await setImageGlyphOutlineShadowGradient(
   }
 );
 assert.deepEqual(combinedOneBatch, combinedGradientGlyph);
+assert.deepEqual(await createGlyphFromSettings({
+  glyphId: 73,
+  basic: imageRaster,
+  outline: { width: 1, color: new Uint8Array([200, 10, 20, 255]) },
+  shadow: { blur: 1, offsetX: 1, offsetY: 1, color: new Uint8Array([9, 30, 80, 200]), baseOnly: true },
+  gradient: {
+    kind: 0,
+    angle: 0,
+    imageOverlay: true,
+    stops: [
+      { offset: 0, color: new Uint8Array([255, 0, 0, 255]) },
+      { offset: 1, color: new Uint8Array([0, 0, 255, 255]) }
+    ]
+  }
+}), combinedOneBatch);
 await assert.rejects(applyGlyphChanges([imageBasic], oneChange(73, 9, new Uint8Array(39))), RangeError);
 const combinedGradientPreview = await getBakedGlyphPreview(combinedGradientGlyph);
 const combinedGradientPixels = unpackGlyphPixels(combinedGradientPreview.pixels);

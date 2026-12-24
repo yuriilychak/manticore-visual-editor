@@ -1,4 +1,5 @@
-import { fillPatternGlyphPixels } from '@snowb/export-core/compositor-wasm';
+import { getCompositeGlyphLayer } from '@snowb/export-core/compositor-wasm';
+import { createCompositeGlyphFromSettings } from '@snowb/export-core/glyph-build-request';
 import { type PackedGlyphPixels, packGlyphPixels, unpackGlyphPixels } from '@snowb/export-core/packed-glyph-pixels';
 
 import type { CanvasSource } from '../store/legend/types';
@@ -37,18 +38,23 @@ export async function renderPatternMask(
   const source = mask.getContext('2d', { willReadFrequently: true }) as
     CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
   if (!source) throw new Error('Could not read pattern mask');
-  const result = unpackGlyphPixels(
-    await fillPatternGlyphPixels(
-      packGlyphPixels({
-        width: mask.width,
-        height: mask.height,
-        pixels: new Uint8Array(source.getImageData(0, 0, mask.width, mask.height).data)
-      }),
-      rasterizePatternImage(pattern),
-      scale,
-      repetition
-    )
+  const modes = { repeat: 0, 'repeat-x': 1, 'repeat-y': 2, 'no-repeat': 3 } as const;
+  if (!Object.hasOwn(modes, repetition)) throw new RangeError('Invalid pattern repetition');
+  const binary = await createCompositeGlyphFromSettings(
+    0,
+    [
+      {
+        basic: packGlyphPixels({
+          width: mask.width,
+          height: mask.height,
+          pixels: new Uint8Array(source.getImageData(0, 0, mask.width, mask.height).data)
+        }),
+        pattern: { scale, repetition: modes[repetition as keyof typeof modes], raster: rasterizePatternImage(pattern) }
+      }
+    ],
+    'text'
   );
+  const result = unpackGlyphPixels(await getCompositeGlyphLayer(binary, 0, 'pattern'));
   const canvas = new OffscreenCanvas(result.width, result.height);
   const context = canvas.getContext('2d');
   if (!context) throw new Error('Could not draw pattern mask');
