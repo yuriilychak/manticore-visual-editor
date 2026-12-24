@@ -2,7 +2,7 @@ import { useSelector } from '@legendapp/state/react'
 import { useRef } from 'react'
 import type { GradientPreset } from 'src/types/gradientPreset'
 
-import { getPackCanvases, getSourceCanvas, glyphStore$ } from './glyphStore'
+import { getPackCanvases, glyphStore$ } from './glyphStore'
 import type { CanvasSource } from './types'
 import { projectStore$ } from './projectStore'
 import type { GlyphGroup } from './glyphGroups'
@@ -193,13 +193,6 @@ export function usePreviewRevision(): number {
 export function usePackCanvases(): CanvasSource[] {
   useSelector(() => glyphStore$.packing.packCanvasesVersion.get())
   return getPackCanvases()
-}
-
-export function useSourceCanvas(): CanvasSource | null {
-  // Observe sourceCanvasVersion to trigger re-renders,
-  // then return the module-level canvas reference
-  useSelector(() => glyphStore$.packing.sourceCanvasVersion.get())
-  return getSourceCanvas()
 }
 
 // Project State Hooks

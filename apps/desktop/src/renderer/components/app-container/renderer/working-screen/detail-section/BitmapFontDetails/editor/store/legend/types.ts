@@ -114,7 +114,7 @@ export interface PackingState {
   isPacking: boolean
   isRenderingGlyphs: boolean
   packCanvases: CanvasSource[]
-  sourceCanvasVersion: number
+  previewRevision: number
 }
 
 /**

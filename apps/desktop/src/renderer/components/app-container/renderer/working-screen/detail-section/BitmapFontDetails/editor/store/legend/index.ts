@@ -230,9 +230,7 @@ export {
   // Packing state
   setPackingState,
   setRenderingState,
-  getSourceCanvas,
   getPackCanvases,
-  setSourceCanvas,
   setPackCanvases,
   // Selectors
   getGlyphLetters,
@@ -286,7 +284,6 @@ export {
   useIsRenderingGlyphs,
   usePreviewRevision,
   usePackCanvases,
-  useSourceCanvas,
   // Project state hooks
   useCurrentProject,
   useProjectName,

@@ -28,15 +28,7 @@ import type {
 // The observable uses a version counter to trigger reactivity.
 // ============================================================================
 
-let _sourceCanvas: CanvasSource | null = null
 let _packCanvases: CanvasSource[] = []
-
-/**
- * Get the source canvas (stored outside observable).
- */
-export function getSourceCanvas(): CanvasSource | null {
-  return _sourceCanvas
-}
 
 export function getPackCanvases(): CanvasSource[] {
   return _packCanvases
@@ -60,7 +52,6 @@ export const glyphStore$ = observable({
   packing: {
     isPacking: false,
     isRenderingGlyphs: false,
-    sourceCanvasVersion: 0,
     packCanvasesVersion: 0,
     previewRevision: 0,
   },
@@ -407,19 +398,6 @@ export function setRenderingState(isRendering: boolean): void {
 }
 
 /**
- * Set source canvas (stored in module-level variable, not in observable)
- */
-export function setSourceCanvas(canvas: CanvasSource | null): void {
-  if (_sourceCanvas && _sourceCanvas !== canvas) {
-    releaseCanvas(_sourceCanvas)
-  }
-  _sourceCanvas = canvas
-  glyphStore$.packing.sourceCanvasVersion.set(
-    glyphStore$.packing.sourceCanvasVersion.get() + 1,
-  )
-}
-
-/**
  * Set pack canvases
  */
 export function setPackCanvases(canvases: CanvasSource[]): void {
@@ -554,8 +532,6 @@ export function observePackingState(
  */
 export function resetGlyphStore(): void {
   // Release GPU memory before clearing references
-  releaseCanvas(_sourceCanvas)
-  _sourceCanvas = null
   _packCanvases.forEach(releaseCanvas)
   _packCanvases = []
 
@@ -565,9 +541,6 @@ export function resetGlyphStore(): void {
     glyphStore$.packing.previewRevision.set(0)
     glyphStore$.packing.isPacking.set(false)
     glyphStore$.packing.isRenderingGlyphs.set(false)
-    glyphStore$.packing.sourceCanvasVersion.set(
-      glyphStore$.packing.sourceCanvasVersion.get() + 1,
-    )
     glyphStore$.packing.packCanvasesVersion.set(
       glyphStore$.packing.packCanvasesVersion.get() + 1,
     )

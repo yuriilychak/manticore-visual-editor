@@ -9,7 +9,6 @@ import {
   glyphStore$,
   incrementGlyphDataVersion,
   setPackCanvases,
-  setSourceCanvas,
 } from '../glyphStore'
 import { getProjectText, projectStore$, setGlyphGroups, setProjectText } from '../projectStore'
 import type { FontGlyphData, ImageGlyphData } from '../types'
@@ -538,7 +537,7 @@ export function clearAllImageGlyphs(): void {
 export function resetAllGlyphs(): void {
   clearAllImageGlyphs()
   batch(() => {
-    setSourceCanvas(null)
+    glyphStore$.packing.previewRevision.set(0)
     setPackCanvases([])
     glyphStore$.glyphs.set({})
   })

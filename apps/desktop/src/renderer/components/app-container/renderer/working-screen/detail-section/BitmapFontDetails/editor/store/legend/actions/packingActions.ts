@@ -14,7 +14,6 @@ import {
   incrementGlyphDataVersion,
   setPackingState,
   setRenderingState,
-  setSourceCanvas,
 } from '../glyphStore'
 import { getImageGlyphPreview } from '../imageGlyphCache'
 import {
@@ -41,7 +40,7 @@ import { setPackFailed } from '../stores/uiStore'
 import type { GlyphInfoUpdate } from '../types'
 
 let glyphRenderingAbortController: AbortController | null = null
-type GroupRender = ReturnType<typeof getFontGlyphs>
+type GroupRender = ReturnType<typeof getFontGlyphs>['glyphs']
 let baseGroupRenders = new Map<string, { letters: string; render: GroupRender }>()
 const pendingRenderGroups = new Set<string>()
 let fullRenderRequired = true
@@ -97,10 +96,6 @@ export function clearPackingCache(): void {
   pendingGroupChanges = null
   packIsScheduled = false
   regeneratingAtlasNames = null
-  for (const { render } of baseGroupRenders.values()) {
-    render.canvas.width = 0
-    render.canvas.height = 0
-  }
   baseGroupRenders.clear()
   imageRenderTasks.clear()
   if (glyphRenderingAbortController) {
@@ -220,45 +215,15 @@ export function toGlyphRenderConfig(config: StyleConfig): GlyphRenderConfig {
   }
 }
 
-function toGlyphInfoUpdates(
-  glyphs: Map<
-    string,
-    {
-      letter: string
-      width: number
-      height: number
-      fontWidth: number
-      fontHeight: number
-      trimOffsetTop: number
-      trimOffsetLeft: number
-      canvasX: number
-      canvasY: number
-    }
-  >,
-): GlyphInfoUpdate[] {
-  return Array.from(glyphs.values()).map((glyph) => ({
-    letter: glyph.letter,
-    width: glyph.width,
-    height: glyph.height,
-    fontWidth: glyph.fontWidth,
-    fontHeight: glyph.fontHeight,
-    trimOffsetTop: glyph.trimOffsetTop,
-    trimOffsetLeft: glyph.trimOffsetLeft,
-    canvasX: glyph.canvasX,
-    canvasY: glyph.canvasY,
-  }))
-}
-
 export async function renderGlyphGroups(scale = 1, signal?: AbortSignal, changedGroups?: ReadonlySet<string>): Promise<{
-  canvas: OffscreenCanvas
-  glyphs: Map<string, ReturnType<typeof toGlyphInfoUpdates>[number]>
+  glyphs: Map<string, GlyphInfoUpdate>
 }> {
   const groups = projectStore$.glyphGroups.get()
   const spaceIsAssigned = groups.some((group) => group.text.includes(' '))
   const plans = groups.length > 0
     ? groups.map((group, index) => ({ group, letters: Array.from(new Set(`${index === 0 && !spaceIsAssigned ? ' ' : ''}${group.text}`)) }))
     : [{ group: undefined, letters: Array.from(new Set(` ${getProjectText()}`)) }]
-  const results: ReturnType<typeof getFontGlyphs>[] = []
+  const glyphs = new Map<string, GlyphInfoUpdate>()
   const nextGroupRenders = new Map<string, { letters: string; render: GroupRender }>()
 
   for (const { group, letters } of plans) {
@@ -271,42 +236,21 @@ export async function renderGlyphGroups(scale = 1, signal?: AbortSignal, changed
     let result = cached?.letters === letterKey ? cached.render : undefined
     if (!result) {
       const styleOptions = toGlyphRenderConfig(createStyleConfig(group, scale))
-      result = letters.length > PERFORMANCE_THRESHOLDS.PROGRESSIVE_THRESHOLD
+      const rendered = letters.length > PERFORMANCE_THRESHOLDS.PROGRESSIVE_THRESHOLD
         ? await getFontGlyphsProgressive(letters, styleOptions, {
             batchSize: PERFORMANCE_THRESHOLDS.BATCH_SIZE,
             signal,
           })
         : getFontGlyphs(letters, styleOptions)
+      result = rendered.glyphs
     }
     if (signal?.aborted) throw new DOMException('Rendering cancelled', 'AbortError')
-    results.push(result)
+    for (const [letter, glyph] of result) glyphs.set(letter, glyph)
     if (scale === 1) nextGroupRenders.set(key, { letters: letterKey, render: result })
   }
 
-  const canvas = new OffscreenCanvas(
-    Math.max(1, ...results.map((result) => result.canvas.width)),
-    Math.max(1, results.reduce((height, result) => height + result.canvas.height, 0)),
-  )
-  const ctx = canvas.getContext('2d')
-  const glyphs = new Map<string, ReturnType<typeof toGlyphInfoUpdates>[number]>()
-  let offsetY = 0
-  for (const result of results) {
-    ctx?.drawImage(result.canvas, 0, offsetY)
-    for (const [letter, glyph] of result.glyphs) {
-      glyphs.set(letter, { ...glyph, canvasY: glyph.canvasY + offsetY })
-    }
-    offsetY += result.canvas.height
-  }
-  if (scale === 1 && !signal?.aborted) {
-    for (const [key, previous] of baseGroupRenders) {
-      if (nextGroupRenders.get(key)?.render !== previous.render) {
-        previous.render.canvas.width = 0
-        previous.render.canvas.height = 0
-      }
-    }
-    baseGroupRenders = nextGroupRenders
-  }
-  return { canvas, glyphs }
+  if (scale === 1 && !signal?.aborted) baseGroupRenders = nextGroupRenders
+  return { glyphs }
 }
 
 export async function packStyle(changedGroupName?: string): Promise<void> {
@@ -338,10 +282,9 @@ export async function packStyle(changedGroupName?: string): Promise<void> {
       await refreshImageGlyphEffects(undefined, signal)
       if (signal.aborted) return
     }
-    const { canvas, glyphs } = await renderGlyphGroups(1, signal, changedGroups)
+    const { glyphs } = await renderGlyphGroups(1, signal, changedGroups)
     if (signal.aborted) return
-    batchUpdateGlyphInfo(toGlyphInfoUpdates(glyphs))
-    setSourceCanvas(canvas)
+    batchUpdateGlyphInfo(Array.from(glyphs.values()))
     pendingRenderGroups.clear()
     fullRenderRequired = false
     throttlePack(changedGroups)

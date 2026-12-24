@@ -201,6 +201,8 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 
 ### 3. Font and atlas pipeline
 
+- [x] Remove the obsolete packing engine, worker pool, intermediate canvas composition and placement helpers. Keep group measurements without stacking temporary source canvases.
+
 - [x] Replace the preliminary base packing pass with a revision signal. Publish shared preview pages and dimensions, ignore stale results and reuse verified pages.
 
 - [x] Scale mip image trims, line heights, font sizes, baselines, adjustment values and manual pairs in one Rust batch per size. Use measured text metrics where available.
@@ -242,7 +244,7 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 - [x] Define and validate versioned MATL for atlas page IDs, dimensions, RGBA lengths, padding, interior coordinates, origins and composite layer quads.
 - [x] Render the editor preview from the shared atlas pages and placements. Cover each output size, charset page, and baked or composite mode so the visible atlas pixels and exported atlas pixels agree.
 - [x] Return draw commands for canvas text layout with float scale and spacing, referring to the stored atlas placements rather than packing glyphs again.
-- [ ] Move preview layout and metrics into Rust; runtime export glyph metrics and kerning aggregation now use Rust. Remove TypeScript packing bounds, crop, offset, size-level, and placement calculations once their Rust results drive the UI.
+- [x] Move preview layout and metrics into Rust; runtime export glyph metrics and kerning aggregation now use Rust. Remove TypeScript packing bounds, crop, offset, size-level, and placement calculations once their Rust results drive the UI.
 
 ### 4. Export and persistence
 
@@ -286,7 +288,9 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 
 ## Resume here
 
-The active editor no longer calls PackingEngine or requires an initial atlas. Remove the retired worker files and intermediate source canvas next.
+Base groups cache measurements only. Next remove the unused raw rectangle WASM adapter and confirm parity.
+
+The active editor no longer calls PackingEngine or requires an initial atlas.
 
 Rust scales mip metrics. The editor still supplies effect scaling settings.
 
@@ -304,7 +308,7 @@ The editor builds retained text and image glyphs for each size. Baked pages use 
 
 Cache version 2 stores validated MATL placements, MKRN base kerning and MMET metrics beside MFNT, MGLY and straight RGBA pages. Composite layers and tints are restored from MATL. New snapshots omit separate sprite rasters. Version 1 and snapshots missing the optional metric or kerning directories still have compatibility paths. The parity tests own the old pixel model and bake adapter.
 
-Continue removing obsolete source canvas and worker paths. Inspect responsiveness with large image sets after removing the image worker. Run the real editor and game renderer checks before closing the visual parity tasks.
+Inspect responsiveness with large image sets after removing the image worker. Run the real editor and game renderer checks before closing the visual parity tasks.
 
 GBRQ and MGLY accept 1–256 sorted stops. Earlier readers reject extended counts. Rust bounds total retained mask pixels at the previous maximum of 16 full 4096 × 4096 masks. MBF1 still permits 255 total layers per level, so use baked output for larger stacks.
 
@@ -335,6 +339,8 @@ Save now joins complete text mask levels in optional `glyphLayerCache.textBinari
 - `encode_atlas_png_packed` takes packed RGBA dimensions and bytes and returns a PNG. Runtime MBF1 bytes and the MBFP container version are unchanged.
 
 ### Verification log
+
+- 2026-12-24 — Desktop TypeScript and all 98 focused tests passed across 20 suites with two frozen snapshots. ESLint passed on glyph actions, packing actions, glyph store and types. Removed the retired worker and source adapter tests.
 
 - 2026-12-24 — The cancellation and recovery hook test, generation and snapshot round trips passed (four tests, two snapshots), including source revision and layout invalidation checks. Desktop TypeScript passed. Legend hooks and index retained their existing 5 and 14 ESLint errors. Other checked files passed.
 
