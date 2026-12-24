@@ -92,7 +92,7 @@ The multi-level baked atlas request contains `entryCount:u16, flags:u16`, then `
 
 `GBRQ` version 2 keeps the same header, record kinds, and payloads, but orders entries by `(level, kind)` and permits consecutive levels starting at zero, up to 64 levels and 448 records. Every level starts with kind 1. Each level has independent basic pixels, settings, masks, and baked preview sections in one `MGLY`. Pattern and gradient remain mutually exclusive within a level; different levels may use different effects. Version 2 still accepts only output mode 0 (baked). The TypeScript encoder takes one full-state settings object per level, serializes the same values as version 1, and combines them without calculating effect pixels or bounds.
 
-`GBRQ` version 3 keeps the version 2 record layout and uses `outputMode=1` for composite effect-mask semantics. The former reserved header field at offset 18 becomes `sourceKind:u16`: 0 text or 1 image. For image sources, Rust builds a filled outline mask (MGLY kind 8) and, when the shadow includes that outline, stores the base and outline shadow masks separately (kinds 4 and 9) at every level, including level zero. Text sources keep the ring outline. Version 3 also accepts mode 0. Composite mode supports kind 5 inner shadow and kind 6 pattern through generated MGLY kinds 13 and 12. It rejects kind 7 image-gradient overlay; a regular kind 4 gradient is supported. The request returns a baked preview alongside its effect-mask sections; atlas placement and runtime layer selection remain separate work.
+`GBRQ` version 3 keeps the version 2 record layout and uses `outputMode=1` for composite effect-mask semantics. The former reserved header field at offset 18 becomes `sourceKind:u16`: 0 legacy text, 1 image, or 2 text coverage mask. Mode 2 requires composite output and one gradient or pattern fill. MGLY kind 15 contains a little-endian u32 of 1 for this level. The ordered draw result sets the second header word to 1 and omits the visible basic raster. Rust bakes that same command stream into kind 3, with inner shadows clipped to source coverage. Legacy commands keep header word 0 and one visible basic raster. For image sources, Rust builds a filled outline mask (MGLY kind 8) and, when the shadow includes that outline, stores the base and outline shadow masks separately (kinds 4 and 9) at every level, including level zero. Text sources keep the ring outline. Version 3 also accepts mode 0. Composite mode supports kind 5 inner shadow and kind 6 pattern through generated MGLY kinds 13 and 12. It rejects kind 7 image-gradient overlay; a regular kind 4 gradient is supported. The request returns a baked preview alongside its effect-mask sections; atlas placement and runtime layer selection remain separate work.
 
 - `create_glyph(base_raster, glyph_metadata, effect_config) -> glyph_binary`
 - `apply_glyph_changes(glyph_binaries, change_batch, font_config) -> replacement_glyph_binaries`
@@ -126,6 +126,8 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 - [x] Define the font binary and versioned change batch schema (`core/src/font_binary.rs`, `core/src/change_batch.rs`).
 
 ### 2. Glyph updates and baking
+
+- [x] Bake retained text masks from the same ordered Rust commands returned to composite export.
 
 - [x] Share cached image renders for plain and effected glyphs across refresh, mip generation and both output modes.
 - [x] Bake fractional outer shadows in both retained previews and the batched atlas baker. Combine them with composed inner shadows.
@@ -193,7 +195,7 @@ Supported image glyphs supply one ordered Rust draw result per size, including f
 
 The shared snapshot keeps straight RGBA bytes alongside the display canvases so transparent margin colors survive Save and Generate. The generation-only editor loads saved pages, checks sizes, names, glyph order and quad bounds and skips source packing. Rust encodes PNG from the same bytes used for DXT5 and ETC2. Preview builds can regenerate missing or stale legacy caches. Keep the generated-directory version check and atomic replacement.
 
-Next complete the shared layer stack for text and remove the remaining fallback for unsupported styles and bounds. The image cache is shared by refresh, packing and export, including plain images. Image pattern fills now preserve the source underneath. Inner shadows use the composed alpha for supported combinations. The baked preview now samples fractional outer shadows before deriving the inner mask. Keep the worker until all combinations are covered. Move the remaining sprite selection, placement and packing out of TypeScript. Persist a checked binary placement table and all editable glyphs, then retire the separate base packer and legacy sprite cache. Finish the shared texture output worker package and verify the running editor across effects, sizes, groups, both output modes and save/reopen.
+Next route desktop text masks through the shared Rust layer stack and remove the remaining fallback for unsupported styles and bounds. The image cache is shared by refresh, packing and export, including plain images. Image pattern fills now preserve the source underneath. Inner shadows use the composed alpha for supported combinations. The baked preview now samples fractional outer shadows before deriving the inner mask. Keep the worker until all combinations are covered. Move the remaining sprite selection, placement and packing out of TypeScript. Persist a checked binary placement table and all editable glyphs, then retire the separate base packer and legacy sprite cache. Finish the shared texture output worker package and verify the running editor across effects, sizes, groups, both output modes and save/reopen.
 
 ### Additional transient contracts
 
@@ -205,6 +207,8 @@ Next complete the shared layer stack for text and remove the remaining fallback 
 - `encode_atlas_png_packed` takes packed RGBA dimensions and bytes and returns a PNG. Runtime MBF1 bytes and the MBFP container version are unchanged.
 
 ### Verification log
+
+- 2026-12-24 — Text mask mode passed 74 native tests and the release WASM suite. A 50% red fill on 50% coverage produces alpha 64. Comparing the commands with baked output matched at both levels, including pattern and inner and fractional outer shadows. Replacing the basic mask preserved the other level.
 
 - 2026-12-24 — Desktop pretest builds the release compositor. Jest loads those bytes from disk while the application fetches the Vite asset. Removed the image test’s mock effect algorithms. Tests now exercise real scaling, fill, outline, fractional shadows, combined layers and display alpha. Rust tests, WASM bridge smoke, runtime parity, live export, desktop type checking and targeted ESLint passed. The full desktop run passed 52 suites and failed seven. DetailSection and glyphsCustomCharset hit other Vite import.meta expressions under CommonJS Jest. ImageDetails had an incomplete test fixture. AppContainer, ProjectSection, ConfigSection and RightBarSection failed UI assertions.
 

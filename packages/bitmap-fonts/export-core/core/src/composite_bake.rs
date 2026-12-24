@@ -105,6 +105,71 @@ fn draw(
     }
 }
 
+/// Bake the very same back-to-front command stream that composite export consumes.
+pub(crate) fn draw_text_layers(
+    commands: &[u8],
+    output: &mut [u8],
+    width: usize,
+    height: usize,
+    origin_x: i32,
+    origin_y: i32,
+) -> Result<(), ()> {
+    let mut reader = Reader {
+        bytes: commands,
+        pos: 0,
+    };
+    let count = reader.u16()?;
+    if reader.u16()? != 1 || pixels_len(width, height)? != output.len() {
+        return Err(());
+    }
+    let mut layers = Vec::with_capacity(count as usize);
+    for _ in 0..count {
+        let _index = reader.u16()?;
+        let kind = reader.u16()?;
+        let tint = u32::from_be_bytes(reader.take(4)?.try_into().map_err(|_| ())?);
+        let x = f32::from_bits(reader.u32()?) as f64 - origin_x as f64;
+        let y = f32::from_bits(reader.u32()?) as f64 - origin_y as f64;
+        let intrinsic = reader.u32()?;
+        let length = reader.u32()? as usize;
+        let w = reader.u16()? as usize;
+        let h = reader.u16()? as usize;
+        if !x.is_finite()
+            || !y.is_finite()
+            || intrinsic > 1
+            || length.checked_sub(4) != Some(pixels_len(w, h)?)
+        {
+            return Err(());
+        }
+        let pixels = reader.take(length - 4)?;
+        let rx = (x + 0.5).floor();
+        let ry = (y + 0.5).floor();
+        let shift = if matches!(
+            kind,
+            crate::glyph_binary::SHADOW_LAYER | crate::glyph_binary::OUTLINE_SHADOW_LAYER
+        ) {
+            ((rx - x) as f32, (ry - y) as f32)
+        } else {
+            (0.0, 0.0)
+        };
+        layers.push((
+            pixels,
+            w,
+            h,
+            rx as i64,
+            ry as i64,
+            (intrinsic == 0).then_some(tint),
+            shift,
+        ));
+    }
+    if reader.pos != commands.len() {
+        return Err(());
+    }
+    for (pixels, w, h, x, y, tint, shift) in layers.into_iter().rev() {
+        draw(output, width, height, pixels, w, h, x, y, tint, shift);
+    }
+    Ok(())
+}
+
 pub fn bake(input: &[u8], output: &mut [u8]) -> Result<(), ()> {
     let mut reader = Reader {
         bytes: input,
@@ -178,6 +243,13 @@ pub fn bake(input: &[u8], output: &mut [u8]) -> Result<(), ()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn text_draw_rejects_truncated_records_and_wrong_mode() {
+        for bytes in [&[1, 0, 1, 0][..], &[0, 0, 0, 0], &[0, 0, 1, 0, 42]] {
+            assert!(draw_text_layers(bytes, &mut [0; 4], 1, 1, 0, 0).is_err());
+        }
+    }
+
     #[test]
     fn bakes_ordered_tinted_and_untinted_layers() {
         let mut input = b"CBK1".to_vec();

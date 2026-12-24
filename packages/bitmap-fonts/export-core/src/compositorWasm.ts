@@ -1048,7 +1048,8 @@ export async function getCompositeGlyphDrawLayers(
     const output = new Uint8Array(wasm.memory.buffer, outputPointer, outputLength).slice();
     const view = new DataView(output.buffer);
     const count = view.getUint16(0, true);
-    if (count < 1 || count > 21 || view.getUint16(2, true) !== 0) throw new Error('Invalid composite draw layer count');
+    const maskMode = view.getUint16(2, true);
+    if (count < 1 || count > 21 || maskMode > 1) throw new Error('Invalid composite draw layer count');
     const kinds = new Map<number, CompositeGlyphDrawLayer['kind']>([
       [9, 'outlineShadow'],
       [4, 'shadow'],
@@ -1115,7 +1116,8 @@ export async function getCompositeGlyphDrawLayers(
       layers.push({ kind, index, tint, xOffset, yOffset, intrinsicColor: mode === 1, pixels });
       offset += length;
     }
-    if (basicCount !== 1 || offset !== output.length) throw new Error('Invalid composite draw layer list');
+    if (basicCount !== 1 - maskMode || (maskMode === 1 && fillKind !== 5 && fillKind !== 12) || offset !== output.length)
+      throw new Error('Invalid composite draw layer list');
     return layers;
   } finally {
     if (outputPointer) wasm.dealloc(outputPointer, outputLength);

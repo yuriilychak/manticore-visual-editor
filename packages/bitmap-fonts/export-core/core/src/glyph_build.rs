@@ -150,7 +150,7 @@ fn build_multi_level_glyph(request: &[u8]) -> Result<Vec<u8>, &'static str> {
     let mode = read_u16(6);
     let source_kind = read_u16(18);
     if (version == 2 && (mode != 0 || source_kind != 0))
-        || (version == 3 && (mode > 1 || source_kind > 1))
+        || (version == 3 && (mode > 1 || source_kind > 2 || (source_kind == 2 && mode != 1)))
     {
         return Err("unsupported multi-level glyph build flags");
     }
@@ -283,6 +283,7 @@ fn build_multi_level_glyph(request: &[u8]) -> Result<Vec<u8>, &'static str> {
             pattern,
             mode == 1 && source_kind == 1,
             outline_paint,
+            source_kind == 2,
         )?);
         expected_level += 1;
     }

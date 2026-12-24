@@ -21,6 +21,7 @@ pub const PATTERN_IMAGE_OVERLAY: u32 = 1 << 8;
 pub const PATTERN_LAYER: u16 = 12;
 pub const INNER_SHADOW_LAYER: u16 = 13;
 pub const OUTLINE_PAINT: u16 = 14;
+pub const TEXT_MASK: u16 = 15;
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct Section<'a> {
@@ -186,6 +187,22 @@ fn validate_sections(sections: &[Section<'_>]) -> Result<(), &'static str> {
             }
         } else if section.kind == FILLED_OUTLINE && section.payload != 1u32.to_le_bytes() {
             return Err("invalid filled outline marker");
+        } else if section.kind == TEXT_MASK {
+            let at_level = |kind| {
+                sections
+                    .iter()
+                    .find(|s| s.level == section.level && s.kind == kind)
+            };
+            if section.payload != 1u32.to_le_bytes()
+                || at_level(BASIC_RASTER).is_none()
+                || at_level(BAKED_RASTER).is_none()
+                || at_level(GRADIENT_FILL).is_some() == at_level(PATTERN_LAYER).is_some()
+                || at_level(IMAGE_GRADIENT_OVERLAY).is_some()
+                || at_level(PATTERN_FILL).is_some_and(|s| s.payload.get(5) != Some(&0))
+                || at_level(INNER_SHADOW).is_some_and(|s| s.payload.len() != 16)
+            {
+                return Err("invalid text mask settings");
+            }
         } else if section.kind == OUTLINE_PAINT {
             crate::glyph_effects::validate_outline_paint(section.payload)?;
             if !sections
@@ -794,6 +811,19 @@ pub fn extract_composite_fill_layers(binary: &[u8], level: u16) -> Result<Vec<u8
     Ok(output)
 }
 
+/// Fill the reserved raster of a newly encoded level without copying the other levels.
+pub(crate) fn baked_pixels_mut(bytes: &mut [u8], level: u16) -> Result<&mut [u8], &'static str> {
+    let index = GlyphBinary::decode(bytes)?
+        .sections
+        .iter()
+        .position(|section| section.level == level && section.kind == BAKED_RASTER)
+        .ok_or("missing baked raster")?;
+    let entry = HEADER_SIZE + index * ENTRY_SIZE;
+    let start = read_u32(bytes, entry + 4)? as usize;
+    let len = read_u32(bytes, entry + 8)? as usize;
+    Ok(&mut bytes[start + 8..start + len])
+}
+
 /// Returns the retained layers in bake draw order using the tagged 24-byte record layout.
 /// Index is zero for non-fill effects; fill records retain their gradient stop indices.
 pub fn extract_composite_draw_layers(binary: &[u8], level: u16) -> Result<Vec<u8>, &'static str> {
@@ -814,15 +844,17 @@ pub fn extract_composite_draw_layers(binary: &[u8], level: u16) -> Result<Vec<u8
             append_composite_draw_record(&mut records, kind, 0, &descriptor)?;
         }
     }
-    let basic = glyph
-        .sections
-        .iter()
-        .find(|section| section.level == level && section.kind == BASIC_RASTER)
-        .unwrap();
-    let mut basic_descriptor = vec![0u8; 16];
-    basic_descriptor[12..16].copy_from_slice(&1u32.to_le_bytes());
-    basic_descriptor.extend_from_slice(basic.payload);
-    append_composite_draw_record(&mut records, BASIC_RASTER, 0, &basic_descriptor)?;
+    if !has(TEXT_MASK) {
+        let basic = glyph
+            .sections
+            .iter()
+            .find(|section| section.level == level && section.kind == BASIC_RASTER)
+            .unwrap();
+        let mut basic_descriptor = vec![0u8; 16];
+        basic_descriptor[12..16].copy_from_slice(&1u32.to_le_bytes());
+        basic_descriptor.extend_from_slice(basic.payload);
+        append_composite_draw_record(&mut records, BASIC_RASTER, 0, &basic_descriptor)?;
+    }
     if has(GRADIENT_FILL) || has(PATTERN_LAYER) {
         let fill = extract_composite_fill_layers(binary, level)?;
         records.extend_from_slice(&fill[4..]);
@@ -845,7 +877,7 @@ pub fn extract_composite_draw_layers(binary: &[u8], level: u16) -> Result<Vec<u8
     }
     let mut output = Vec::with_capacity(4 + records.len());
     output.extend_from_slice(&count.to_le_bytes());
-    output.extend_from_slice(&0u16.to_le_bytes());
+    output.extend_from_slice(&u16::from(has(TEXT_MASK)).to_le_bytes());
     output.extend_from_slice(&records);
     Ok(output)
 }
@@ -886,6 +918,38 @@ mod tests {
         set_gradient_glyph, set_image_gradient_glyph, set_inner_shadow_glyph,
         set_pattern_fill_glyph, set_shadow_glyph, GradientSettings, GradientStop, ShadowSettings,
     };
+
+    #[test]
+    fn rejects_text_mask_without_fill_or_with_invalid_marker() {
+        let basic = create_basic_glyph(65, &[1, 0, 1, 0, 255, 255, 255, 128]).unwrap();
+        let mut glyph = GlyphBinary::decode(&basic).unwrap();
+        glyph.sections.push(Section {
+            kind: TEXT_MASK,
+            level: 0,
+            payload: &[1, 0, 0, 0],
+        });
+        assert_eq!(glyph.encode().unwrap_err(), "invalid text mask settings");
+        let filled = set_gradient_glyph(
+            &basic,
+            Some(GradientSettings {
+                kind: 0,
+                angle: 0.0,
+                image_overlay: false,
+                stops: vec![GradientStop {
+                    offset: 0.0,
+                    color: [255, 0, 0, 128],
+                }],
+            }),
+        )
+        .unwrap();
+        let mut glyph = GlyphBinary::decode(&filled).unwrap();
+        glyph.sections.push(Section {
+            kind: TEXT_MASK,
+            level: 0,
+            payload: &[2, 0, 0, 0],
+        });
+        assert_eq!(glyph.encode().unwrap_err(), "invalid text mask settings");
+    }
 
     #[test]
     fn composite_draw_layers_keep_effect_order_and_pixels() {

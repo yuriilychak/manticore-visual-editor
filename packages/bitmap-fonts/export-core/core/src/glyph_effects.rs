@@ -4,7 +4,7 @@ use crate::glyph_binary::{
     create_basic_glyph, validate_raster, GlyphBinary, Section, BAKED_RASTER, BASIC_RASTER,
     FILLED_OUTLINE, GRADIENT_FILL, IMAGE_GRADIENT_OVERLAY, INNER_SHADOW, INNER_SHADOW_LAYER,
     OUTLINE_LAYER, OUTLINE_PAINT, OUTLINE_SHADOW_LAYER, PATTERN_FILL, PATTERN_IMAGE_OVERLAY,
-    PATTERN_LAYER, SHADOW_LAYER, SHADOW_SCOPE,
+    PATTERN_LAYER, SHADOW_LAYER, SHADOW_SCOPE, TEXT_MASK,
 };
 use crate::gradient::gradient_rgba;
 use crate::outline::outline_rgba;
@@ -187,7 +187,7 @@ pub fn extract_preview_draw_list(binary: &[u8]) -> Result<Vec<u8>, &'static str>
         s.level == 0
             && matches!(
                 s.kind,
-                INNER_SHADOW | PATTERN_FILL | OUTLINE_SHADOW_LAYER | OUTLINE_PAINT
+                INNER_SHADOW | PATTERN_FILL | OUTLINE_SHADOW_LAYER | OUTLINE_PAINT | TEXT_MASK
             )
     }) {
         return Err("pattern or inner shadow preview draw list is not supported");
@@ -868,6 +868,7 @@ fn rebuild_level(
                     | PATTERN_LAYER
                     | INNER_SHADOW_LAYER
                     | OUTLINE_PAINT
+                    | TEXT_MASK
             )
     }) {
         return Err("unsupported glyph effect section");
@@ -975,10 +976,14 @@ fn rebuild_level(
     {
         return Err("baked preview exceeds bounds");
     }
-    let mut baked_pixels = if outline_layer.is_none()
-        && shadow_layer.is_none()
-        && gradient_layers.is_none()
-    {
+    let text_mask = glyph
+        .sections
+        .iter()
+        .any(|s| s.level == level && s.kind == TEXT_MASK);
+    let mut baked_pixels = if text_mask {
+        // Text uses its ordered composite commands directly once all masks are available.
+        vec![0; baked_width * baked_height * 4]
+    } else if outline_layer.is_none() && shadow_layer.is_none() && gradient_layers.is_none() {
         display_source[4..].to_vec()
     } else {
         let mut pixels = vec![0u8; baked_width * baked_height * 4];
@@ -1073,20 +1078,24 @@ fn rebuild_level(
             )
             .ok_or("could not build inner shadow layer")
         };
-        let composed = mask(&baked_pixels, baked_width, baked_height)?;
-        let layer = if settings.payload.len() == 20
-            || baked_pixels == source[4..] && width == baked_width && height == baked_height
-        {
-            packed(baked_width, baked_height, &composed)
+        if text_mask {
+            Some(packed(width, height, &mask(&source[4..], width, height)?))
         } else {
-            packed(width, height, &mask(&source[4..], width, height)?)
-        };
-        blend_inner_shadow(
-            &mut baked_pixels,
-            &composed,
-            settings.payload[12..16].try_into().unwrap(),
-        );
-        Some(layer)
+            let composed = mask(&baked_pixels, baked_width, baked_height)?;
+            let layer = if settings.payload.len() == 20
+                || baked_pixels == source[4..] && width == baked_width && height == baked_height
+            {
+                packed(baked_width, baked_height, &composed)
+            } else {
+                packed(width, height, &mask(&source[4..], width, height)?)
+            };
+            blend_inner_shadow(
+                &mut baked_pixels,
+                &composed,
+                settings.payload[12..16].try_into().unwrap(),
+            );
+            Some(layer)
+        }
     } else {
         None
     };
@@ -1199,11 +1208,24 @@ fn rebuild_level(
         });
     }
     sections.sort_by_key(|section| (section.level, section.kind));
-    GlyphBinary {
+    let mut binary = GlyphBinary {
         glyph_id: glyph.glyph_id,
         sections,
     }
-    .encode()
+    .encode()?;
+    if text_mask {
+        let commands = crate::glyph_binary::extract_composite_draw_layers(&binary, level)?;
+        crate::composite_bake::draw_text_layers(
+            &commands,
+            crate::glyph_binary::baked_pixels_mut(&mut binary, level)?,
+            baked_width,
+            baked_height,
+            min_x,
+            min_y,
+        )
+        .map_err(|_| "invalid text draw layers")?;
+    }
+    Ok(binary)
 }
 
 fn rebuild(
@@ -1407,7 +1429,10 @@ pub fn replace_basic_raster(binary: &[u8], raster: &[u8]) -> Result<Vec<u8>, &'s
         .sections
         .extend(old.sections.into_iter().filter(|section| {
             section.level != 0
-                || matches!(section.kind, INNER_SHADOW | PATTERN_FILL | OUTLINE_PAINT)
+                || matches!(
+                    section.kind,
+                    INNER_SHADOW | PATTERN_FILL | OUTLINE_PAINT | TEXT_MASK
+                )
         }));
     replacement
         .sections
@@ -1515,6 +1540,7 @@ pub fn build_glyph_level(
     pattern_payload: Option<&[u8]>,
     filled_outline: bool,
     outline_paint: Option<&[u8]>,
+    text_mask: bool,
 ) -> Result<Vec<u8>, &'static str> {
     validate_raster(raster)?;
     if let Some(payload) = pattern_payload {
@@ -1533,6 +1559,13 @@ pub fn build_glyph_level(
         level,
         payload: raster,
     });
+    if text_mask {
+        glyph.sections.push(Section {
+            kind: TEXT_MASK,
+            level,
+            payload: &[1, 0, 0, 0],
+        });
+    }
     if let Some(payload) = outline_paint {
         glyph.sections.push(Section {
             kind: OUTLINE_PAINT,

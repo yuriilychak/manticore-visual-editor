@@ -465,8 +465,34 @@ assert.equal(outlineDescriptor.blend, 'source-over');
 assert.deepEqual([extractedOutline.width, extractedOutline.height], [3, 3]);
 assert.deepEqual(extractedOutline.pixels.subarray(4 * 4, 4 * 5), new Uint8Array([255, 255, 255, 255]));
 await assert.rejects(getCompositeGlyphLayer(compositePattern, 0, 'pattern'), RangeError);
+const translucentText = {
+  basic: packGlyphPixels({ width: 1, height: 1, pixels: new Uint8Array([255, 255, 255, 128]) }),
+  gradient: { kind: 0 as const, angle: 0, stops: [{ offset: 0, color: new Uint8Array([255, 0, 0, 128]) }] }
+};
+const textStack = await createCompositeGlyphFromSettings(65, [
+  translucentText,
+  { basic: raster, pattern: { scale: 1, repetition: 0, raster: patternRaster },
+    shadow: { blur: 1, offsetX: -0.5, offsetY: 0.25, color: new Uint8Array([1, 2, 3, 128]) },
+    innerShadow: { blur: 0, offsetX: 1, offsetY: 0, color: new Uint8Array([10, 20, 30, 200]) } }
+], 'textMask');
+assert.deepEqual([...unpackGlyphPixels((await getBakedGlyphPreview(textStack)).pixels).pixels], [255, 0, 0, 64]);
+for (const level of [0, 1]) {
+  const commands = await getCompositeGlyphDrawLayers(textStack, level);
+  assert.deepEqual(commands.map(({kind}) => kind), level === 0 ? ['gradient'] : ['shadow', 'pattern', 'innerShadow']);
+  const preview = await getBakedGlyphPreview(textStack, level);
+  const { width, height, pixels } = unpackGlyphPixels(preview.pixels);
+  const [atlas] = await bakeCompositeGlyphs([{width, height, layers: commands.reverse().map(layer => ({
+    ...unpackGlyphPixels(layer.pixels), xOffset: layer.xOffset - preview.xOffset,
+    yOffset: layer.yOffset - preview.yOffset, tint: layer.intrinsicColor ? undefined : layer.tint, sampleShadow: layer.kind === 'shadow'
+  }))}]);
+  assert.deepEqual(atlas, pixels);
+}
+await assert.rejects(createCompositeGlyphFromSettings(65, [{basic: raster}], 'textMask'), RangeError);
+const replacedText = (await applyGlyphChanges([textStack], oneChange(65, 1, raster)))[0].binary!;
+assert.deepEqual((await getCompositeGlyphDrawLayers(replacedText, 0)).map(layer => layer.kind), ['gradient']);
+assert.deepEqual(await getBakedGlyphPreview(replacedText, 1), await getBakedGlyphPreview(textStack, 1));
 const invalidComposite = encodeCompositeGlyphBuildRequest(65, [compositeSettings], 'image');
-new DataView(invalidComposite.buffer).setUint16(18, 2, true);
+new DataView(invalidComposite.buffer).setUint16(18, 3, true);
 await assert.rejects(buildGlyphBinary(invalidComposite), RangeError);
 await assert.rejects(getBakedGlyphPreview(glyph, 1), RangeError);
 await assert.rejects(getBakedGlyphPreview(glyph, -1), RangeError);

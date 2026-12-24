@@ -206,27 +206,30 @@ export function createMultiLevelGlyphFromSettings(
   return buildGlyphBinary(encodeMultiLevelGlyphBuildRequest(glyphId, levels));
 }
 
-/** Selects composite masks and filled image outlines for supported effect records. */
+type CompositeSourceKind = 'text' | 'image' | 'textMask';
+
+/** textMask uses basic coverage only. Legacy text requests keep the visible basic layer. */
 export function encodeCompositeGlyphBuildRequest(
   glyphId: number,
   levels: GlyphLevelBuildSettings[],
-  sourceKind: 'text' | 'image'
+  sourceKind: CompositeSourceKind
 ): Uint8Array {
-  if (sourceKind !== 'text' && sourceKind !== 'image') throw new RangeError('Invalid composite glyph source kind');
+  if (sourceKind !== 'text' && sourceKind !== 'image' && sourceKind !== 'textMask')
+    throw new RangeError('Invalid composite glyph source kind');
   if (levels.some((level) => level.gradient?.imageOverlay))
     throw new RangeError('Image gradient overlay is not supported in composite requests');
   const bytes = encodeMultiLevelGlyphBuildRequest(glyphId, levels);
   const view = new DataView(bytes.buffer);
   view.setUint16(4, 3, true);
   view.setUint16(6, 1, true);
-  view.setUint16(18, sourceKind === 'image' ? 1 : 0, true);
+  view.setUint16(18, sourceKind === 'textMask' ? 2 : sourceKind === 'image' ? 1 : 0, true);
   return bytes;
 }
 
 export function createCompositeGlyphFromSettings(
   glyphId: number,
   levels: GlyphLevelBuildSettings[],
-  sourceKind: 'text' | 'image'
+  sourceKind: CompositeSourceKind
 ): Promise<Uint8Array> {
   return buildGlyphBinary(encodeCompositeGlyphBuildRequest(glyphId, levels, sourceKind));
 }
