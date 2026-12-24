@@ -284,6 +284,7 @@ export {
   // Packing state hooks
   useIsPacking,
   useIsRenderingGlyphs,
+  usePreviewRevision,
   usePackCanvases,
   useSourceCanvas,
   // Project state hooks
@@ -369,8 +370,6 @@ export type { GradientPreset } from 'src/types/gradientPreset'
 
 // Packing Actions
 export {
-  initPackingEngine,
-  destroyPackingEngine,
   pack,
   packStyle,
   throttlePack,

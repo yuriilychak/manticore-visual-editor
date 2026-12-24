@@ -3,7 +3,7 @@ import type { ExportGlyphData, ExportProjectData } from '@snowb/export-core'
 import { MAX_ATLAS_SIZE } from '../atlasLimits'
 import { DEBUG_CONFIG } from '../config'
 import { CHARSET_PRESETS, createGlyphGroup } from '../glyphGroups'
-import { getGlyphList, getPackCanvases, glyphStore$, resetGlyphStore } from '../glyphStore'
+import { getGlyphList, glyphStore$, resetGlyphStore } from '../glyphStore'
 import {
   clearPackTimer,
   DEFAULT_PROJECT_TEXT,
@@ -13,9 +13,9 @@ import {
   setInitializing,
   setProjectName as setProjectStoreName,
 } from '../projectStore'
-import { layoutStore$, resetLayoutStore } from '../stores/layoutStore'
 import { resetEffectDraft } from '../stores/effectDraftStore'
 import { resetFontDraft } from '../stores/fontDraftStore'
+import { layoutStore$, resetLayoutStore } from '../stores/layoutStore'
 import {
   getMainFamily,
   getOpentype,
@@ -36,10 +36,9 @@ import {
 } from './glyphActions'
 import {
   cancelAllOperations,
-  destroyPackingEngine,
-  initPackingEngine,
-  packStyle,
+  clearPackingCache,
   isApplyingPackingBatch,
+  packStyle,
 } from './packingActions'
 
 export interface ProjectInitData {
@@ -61,9 +60,6 @@ export async function initializeProject(
   try {
     // Cancel any pending operations
     cancelAllOperations()
-
-    // Initialize packing engine
-    initPackingEngine()
 
     // Set project info
     const id = projectData.id || Date.now()
@@ -124,9 +120,6 @@ export async function initializeProjectFromData(data: {
   try {
     // Cancel any pending operations
     cancelAllOperations()
-
-    // Initialize packing engine
-    initPackingEngine()
 
     // Set project info
     setCurrentProject({
@@ -309,7 +302,7 @@ export function destroyProject(): void {
   cancelAllOperations()
   clearPackTimer()
   cleanupListeners()
-  destroyPackingEngine()
+  clearPackingCache()
   clearAllImageGlyphs()
   resetGlyphStore()
   resetStyleStore()
@@ -377,7 +370,6 @@ export function getExportProjectData(): ExportProjectData {
   const text = projectStore$.current.text.get()
   const name = projectStore$.current.name.get()
   const ui = uiStore$.ui.get()
-  const packCanvases = getPackCanvases()
 
   const glyphListRaw = getGlyphList(text)
   const groups = projectStore$.glyphGroups.get()
@@ -433,6 +425,7 @@ export function getExportProjectData(): ExportProjectData {
       width: ui.width,
       height: ui.height,
     },
-    packCanvases,
+    packCanvases: null,
+    sourceRevision: glyphStore$.glyphDataVersion.get(),
   }
 }

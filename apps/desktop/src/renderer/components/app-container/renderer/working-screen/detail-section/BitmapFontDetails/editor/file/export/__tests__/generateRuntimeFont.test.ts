@@ -183,4 +183,15 @@ test('exports main and side binaries and three textures per page across two size
     groups as ReturnType<typeof projectStore$.glyphGroups.get>
   );
   expect(buildFontFamily).toHaveBeenCalledTimes(2);
+  const published = { ...levels[1], sourceRevision: 2, packCanvases: null };
+  const previewGroups = groups as ReturnType<typeof projectStore$.glyphGroups.get>;
+  await getSharedFontFamily(published, [4, 8], previewGroups);
+  await getSharedFontFamily(
+    { ...published, layout: { ...published.layout, packWidth: 256, packHeight: 256, page: 2 } },
+    [4, 8],
+    previewGroups
+  );
+  expect(buildFontFamily).toHaveBeenCalledTimes(3);
+  await getSharedFontFamily({ ...published, sourceRevision: 3 }, [4, 8], previewGroups);
+  expect(buildFontFamily).toHaveBeenCalledTimes(4);
 });

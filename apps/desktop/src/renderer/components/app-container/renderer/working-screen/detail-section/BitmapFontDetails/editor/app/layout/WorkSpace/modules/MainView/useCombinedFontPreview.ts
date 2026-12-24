@@ -4,14 +4,17 @@ import { useEffect, useRef, useState } from 'react';
 import { getSharedFontFamily } from 'src/file/export/sharedFontFamily';
 import {
   getExportProjectData,
+  layoutStore$,
+  setPackCanvases,
+  setPackFailed,
+  setPackingState,
+  setPackSize,
   useCurrentProject,
   useGlyphDataVersion,
   useGlyphGroups,
-  useIsPacking,
   useIsRenderingGlyphs,
   useOutputFont,
-  usePackCanvases,
-  usePackFailed
+  usePreviewRevision
 } from 'src/store/legend';
 import { getAtlasNames } from 'src/store/legend/glyphGroups';
 import type { CanvasSource } from 'src/store/legend/types';
@@ -29,10 +32,8 @@ export interface CombinedFontPreview {
 export function useCombinedFontPreview(): { font: CombinedFontPreview | null; error: string | null } {
   const { size, sizeRange, composit } = useOutputFont();
   const [minSize, maxSize] = sizeRange;
-  const packCanvases = usePackCanvases();
-  const isPacking = useIsPacking();
+  const revision = usePreviewRevision();
   const isRenderingGlyphs = useIsRenderingGlyphs();
-  const packFailed = usePackFailed();
   const groups = useGlyphGroups();
   const glyphDataVersion = useGlyphDataVersion();
   const projectId = useCurrentProject().id;
@@ -42,7 +43,6 @@ export function useCombinedFontPreview(): { font: CombinedFontPreview | null; er
     projectId: number;
     composit: boolean;
     font: CombinedFontPreview;
-    baseCanvases: CanvasSource[];
     sizes: number[];
   } | null>(null);
 
@@ -52,13 +52,13 @@ export function useCombinedFontPreview(): { font: CombinedFontPreview | null; er
       queueMicrotask(() => {
         if (!cancelled) apply();
       });
-    if (isPacking || isRenderingGlyphs) {
+    if (isRenderingGlyphs) {
       if (previousBuild.current?.projectId !== projectId) update(() => setFont(null));
       return () => {
         cancelled = true;
       };
     }
-    if (packFailed || packCanvases.length === 0) {
+    if (!revision) {
       update(() => {
         setFont(null);
         setError(null);
@@ -68,6 +68,8 @@ export function useCombinedFontPreview(): { font: CombinedFontPreview | null; er
         cancelled = true;
       };
     }
+    setPackingState(true);
+    setPackFailed(false);
     update(() => setError(null));
     const build = async () => {
       const { sizes, selectIndex } = await getFontMipPlan(size, minSize, maxSize);
@@ -77,51 +79,42 @@ export function useCombinedFontPreview(): { font: CombinedFontPreview | null; er
       const canReuse =
         previous?.projectId === projectId &&
         previous.composit === composit &&
-        previous.baseCanvases.length === names.length &&
-        packCanvases.length === names.length &&
         previous.font.atlasNames.length === names.length &&
         names.every((name, index) => name === previous.font.atlasNames[index]) &&
         sizes.length === previous.sizes.length &&
         sizes.every((value, index) => value === previous.sizes[index]);
-      const unchangedPages = new Set<number>();
-      if (canReuse) {
-        packCanvases.forEach((canvas, index) => {
-          if (canvas === previous.baseCanvases[index]) unchangedPages.add(index);
-        });
-      } else {
-        update(() => setFont(null));
-      }
+      if (!canReuse) update(() => setFont(null));
+      // The page cache checks every retained record, crop and sprite ID before reuse.
       const project = getExportProjectData();
       const result = await getSharedFontFamily(
         project,
         sizes,
         groups,
-        canReuse ? { atlases: previous.font.atlases, pages: unchangedPages } : undefined
+        canReuse ? { atlases: previous.font.atlases, pages: new Set(names.keys()) } : undefined
       );
       if (cancelled) return;
       const nextFont = { ...result, sizes, selectIndex };
-      previousBuild.current = { projectId, composit, font: nextFont, baseCanvases: packCanvases, sizes };
+      previousBuild.current = { projectId, composit, font: nextFont, sizes };
+      const largest = Math.max(...result.atlases.map((page) => page.width));
+      layoutStore$.layout.page.set(result.atlases.length);
+      setPackSize(largest, largest);
+      setPackCanvases(result.atlases);
       setFont(nextFont);
     };
-    void build().catch((reason: unknown) => {
-      if (!cancelled) setError(reason instanceof Error ? reason.message : String(reason));
-    });
+    void build()
+      .catch((reason: unknown) => {
+        if (cancelled) return;
+        setPackFailed(true);
+        setError(reason instanceof Error ? reason.message : String(reason));
+      })
+      .finally(() => {
+        if (!cancelled) setPackingState(false);
+      });
     return () => {
       cancelled = true;
+      setPackingState(false);
     };
-  }, [
-    isPacking,
-    isRenderingGlyphs,
-    packFailed,
-    packCanvases,
-    groups,
-    glyphDataVersion,
-    projectId,
-    composit,
-    size,
-    minSize,
-    maxSize
-  ]);
+  }, [revision, isRenderingGlyphs, groups, glyphDataVersion, projectId, composit, size, minSize, maxSize]);
 
   return { font, error };
 }

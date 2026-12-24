@@ -125,7 +125,7 @@ For each level in MFNT order, each glyph record contains a u32 Unicode scalar, f
 
 The atlas result needs one versioned binary contract shared by the preview worker, project persistence, and export. Each page records its stable page ID, dimensions, and straight-alpha RGBA pixels (or a lossless persisted encoding that decodes to the same pixels). Each placement records glyph ID, size level, page ID, interior `x/y`, `width/height`, origin offsets, and, for composite output, the ordered layer kind and quad. Specify padding once and distinguish padded packing rectangles from interior pixel bounds. Empty glyphs have zero bounds and no sampled quad. Apply color margins before storing the completed page so preview and PNG encoding read the same pixels. Use the same placements for canvas preview, runtime `.mbf` records, margins, and texture encoding. Preview may scale or position the page for display, but must not repack or recompose it.
 
-`AutoPacker.worker.ts` and `previewAtlas.ts` currently exchange JavaScript rectangles, draw descriptors, and `ImageBitmap` sources. Replace that message path with versioned binary requests and results, using transferable buffers and checked decoding at the worker boundary. Convert UI glyph sources to binary once at the input edge; keep JavaScript view models only for drawing controls. The worker should return the same atlas page and placement format as the Rust packer, including multi-level and composite pages. Do not persist `ImageBitmap`, `OffscreenCanvas`, or object graphs as the authoritative result.
+The shared editor build sends retained records to the Rust page packers. A source revision invalidates same-size edits. Only completed shared pages are published, and cancelled builds cannot replace the current preview.
 - `write_runtime_font(font_binary, atlas_results) -> main/side .mbf binaries` using the existing runtime contract.
 
 Commands and results will also be versioned and length checked. Batch glyph changes to avoid one WASM call per layer. Return errors with a glyph ID and field when a value is invalid. The font binary should hold size levels, line heights, charset groups, shared configuration, and a glyph directory. Stable glyph IDs identify changes; atlas coordinates remain in the atlas result.
@@ -201,6 +201,8 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 
 ### 3. Font and atlas pipeline
 
+- [x] Replace the preliminary base packing pass with a revision signal. Publish shared preview pages and dimensions, ignore stale results and reuse verified pages.
+
 - [x] Scale mip image trims, line heights, font sizes, baselines, adjustment values and manual pairs in one Rust batch per size. Use measured text metrics where available.
 
 - [x] Supply raw trim data and image dimensions once per size. Both desktop page builders now consume Rust origins directly.
@@ -213,7 +215,7 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 
 - [x] Reuse exact page inputs and finalized pixels, including placements and composite sprite numbering. Publish the same page canvases on every level after build and restore.
 
-- [x] Remove unused rectangle and canvas packing adapters. Keep one binary response format for the remaining base preview worker.
+- [x] Remove unused rectangle and canvas packing adapters.
 
 - [x] Route composite editor pages through CPK1 and display returned RGBA. Remove JS layer unpacking and sprite placement from the builder.
 
@@ -237,7 +239,7 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 - [x] Route runtime glyph advances and offsets through one Rust/WASM batch, and combine manual and source-font kerning in Rust.
 - [x] Pack complete retained text and image previews directly in baked mode across sizes and charset pages.
 - [x] Build composite and baked atlas pages from glyph binaries in Rust when preview data changes, including multi-level placements and dirty-page updates. Publish one immutable result for both preview and generation.
-- [x] Define and validate versioned MATL for atlas page IDs, dimensions, RGBA lengths, padding, interior coordinates, origins and composite layer quads. The editor base packer still uses separate transient geometry.
+- [x] Define and validate versioned MATL for atlas page IDs, dimensions, RGBA lengths, padding, interior coordinates, origins and composite layer quads.
 - [x] Render the editor preview from the shared atlas pages and placements. Cover each output size, charset page, and baked or composite mode so the visible atlas pixels and exported atlas pixels agree.
 - [x] Return draw commands for canvas text layout with float scale and spacing, referring to the stored atlas placements rather than packing glyphs again.
 - [ ] Move preview layout and metrics into Rust; runtime export glyph metrics and kerning aggregation now use Rust. Remove TypeScript packing bounds, crop, offset, size-level, and placement calculations once their Rust results drive the UI.
@@ -284,7 +286,9 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 
 ## Resume here
 
-Rust scales mip metrics. The editor still supplies effect scaling settings and derives the base preview through the original packing workflow.
+The active editor no longer calls PackingEngine or requires an initial atlas. Remove the retired worker files and intermediate source canvas next.
+
+Rust scales mip metrics. The editor still supplies effect scaling settings.
 
 Canvas stroke extraction and full live renderer parity are still open.
 
@@ -294,13 +298,13 @@ Rust owns the raster origin calculation.
 
 Both font and sprite exports use atlas-output-pipeline for margin preparation and binary encoding. The renderer still invokes existing WASM adapters and delivers files to project storage. The main-process pool and worker-owned storage in the texture proposal remain open. Font generation retains its version check and atomic generated-directory replacement.
 
-The preview uses Rust mip sizes, zoom selection and layout. MBWR v2 handles runtime edge expansion and offset composition. Only the base editor packer uses CanvasComposition.worker. Unchanged final pages reuse pixels and placements after comparing retained bytes, origins, crops and sprite numbering.
+The preview uses Rust mip sizes, zoom selection and layout. MBWR v2 handles runtime edge expansion and offset composition. Unchanged final pages reuse pixels and placements after comparing retained bytes, origins, crops and sprite numbering.
 
 The editor builds retained text and image glyphs for each size. Baked pages use retained preview sections directly. Composite pages use CPK1. Rust assigns sprite IDs, translates layer origins and packs each page. Both modes pass the two-page, two-level project round trip in `fontSnapshotRoundTrip.test.ts`.
 
 Cache version 2 stores validated MATL placements, MKRN base kerning and MMET metrics beside MFNT, MGLY and straight RGBA pages. Composite layers and tints are restored from MATL. New snapshots omit separate sprite rasters. Version 1 and snapshots missing the optional metric or kerning directories still have compatibility paths. The parity tests own the old pixel model and bake adapter.
 
-Continue retiring the base packer and TypeScript geometry calculations. Inspect responsiveness with large image sets after removing the image worker. Run the real editor and game renderer checks before closing the visual parity tasks.
+Continue removing obsolete source canvas and worker paths. Inspect responsiveness with large image sets after removing the image worker. Run the real editor and game renderer checks before closing the visual parity tasks.
 
 GBRQ and MGLY accept 1–256 sorted stops. Earlier readers reject extended counts. Rust bounds total retained mask pixels at the previous maximum of 16 full 4096 × 4096 masks. MBF1 still permits 255 total layers per level, so use baked output for larger stacks.
 
@@ -331,6 +335,8 @@ Save now joins complete text mask levels in optional `glyphLayerCache.textBinari
 - `encode_atlas_png_packed` takes packed RGBA dimensions and bytes and returns a PNG. Runtime MBF1 bytes and the MBFP container version are unchanged.
 
 ### Verification log
+
+- 2026-12-24 — The cancellation and recovery hook test, generation and snapshot round trips passed (four tests, two snapshots), including source revision and layout invalidation checks. Desktop TypeScript passed. Legend hooks and index retained their existing 5 and 14 ESLint errors. Other checked files passed.
 
 - 2026-12-24 — 87 native tests, release smoke, runtime parity including negative ties and fallback image trims, 98 focused desktop tests, both snapshots, scoped ESLint and desktop TypeScript passed. Clippy retained 24 warnings. The broader desktop run after raster origins had 181 passes and the same 27 failures in seven suites as before, with identical failing test names.
 

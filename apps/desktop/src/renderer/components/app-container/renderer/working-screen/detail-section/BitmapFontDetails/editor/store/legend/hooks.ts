@@ -186,6 +186,10 @@ export function useIsRenderingGlyphs(): boolean {
   return useSelector(() => glyphStore$.packing.isRenderingGlyphs.get())
 }
 
+export function usePreviewRevision(): number {
+  return useSelector(() => glyphStore$.packing.previewRevision.get())
+}
+
 export function usePackCanvases(): CanvasSource[] {
   useSelector(() => glyphStore$.packing.packCanvasesVersion.get())
   return getPackCanvases()

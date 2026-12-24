@@ -13,12 +13,12 @@ import { batch, observable, observe } from '@legendapp/state'
 
 import { DEBUG_CONFIG, PERFORMANCE_THRESHOLDS } from './config'
 import type {
+  CanvasSource,
   FontGlyphData,
   GlyphInfoUpdate,
   GlyphPositionUpdate,
   GlyphType,
   ImageGlyphData,
-  CanvasSource,
 } from './types'
 
 // ============================================================================
@@ -62,6 +62,7 @@ export const glyphStore$ = observable({
     isRenderingGlyphs: false,
     sourceCanvasVersion: 0,
     packCanvasesVersion: 0,
+    previewRevision: 0,
   },
 
   // Version counter: increments on glyph data changes (dimensions/style),
@@ -561,6 +562,7 @@ export function resetGlyphStore(): void {
   batch(() => {
     glyphStore$.glyphs.set({})
     glyphStore$.imageGlyphs.set([])
+    glyphStore$.packing.previewRevision.set(0)
     glyphStore$.packing.isPacking.set(false)
     glyphStore$.packing.isRenderingGlyphs.set(false)
     glyphStore$.packing.sourceCanvasVersion.set(
