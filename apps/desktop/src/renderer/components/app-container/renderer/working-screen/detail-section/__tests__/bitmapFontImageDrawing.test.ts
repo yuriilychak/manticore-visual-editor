@@ -45,7 +45,7 @@ test('crops each size from its own retained source and reuses the unchanged char
   inputs[1].set('★', await preview(90));
   const second = await combineRetainedAtlases([level, level], groups, inputs, {
     atlases: first.atlases,
-    pages: new Set([0])
+    pages: new Set([0, 1])
   });
   expect(second.atlases[0]).toBe(first.atlases[0]);
   expect(second.atlases[1]).not.toBe(first.atlases[1]);

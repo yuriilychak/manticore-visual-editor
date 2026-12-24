@@ -7,6 +7,7 @@ import { styleStore$ } from 'src/store/legend/stores/styleStore';
 import type { CanvasSource } from 'src/store/legend/types';
 import { createTextureAtlasClusterizer, type TextureAtlasSprite } from 'texture-atlas-clusterizer';
 
+import { hasFinishedPage, rememberFinishedPage } from './atlasPageCache';
 import { buildFontFamily } from './buildFontFamily';
 import { restoreGenerationFamily, type StoredGlyphLayerCache } from './glyphLayerCache';
 
@@ -60,6 +61,7 @@ async function finishAtlasPages(family: Build, groups: GlyphGroup[]): Promise<Bu
   try {
     const pages = await Promise.all(
       family.atlases.map(async (atlas, page) => {
+        if (hasFinishedPage(atlas)) return { canvas: atlas, pixels: family.atlasPixels[page] };
         const canvas = new OffscreenCanvas(Math.max(4, atlas.width), Math.max(4, atlas.height));
         const context = canvas.getContext('2d');
         if (!context) throw new Error('Could not prepare the font atlas preview.');
@@ -100,11 +102,19 @@ async function finishAtlasPages(family: Build, groups: GlyphGroup[]): Promise<Bu
           await clusterizer.applyColorMargins(pixels.data, canvas.width, [...sprites.values()]);
         }
         context.putImageData(pixels, 0, 0);
-        return { canvas, pixels: new Uint8Array(pixels.data.buffer, pixels.data.byteOffset, pixels.data.length) };
+        const bytes = new Uint8Array(pixels.data.buffer, pixels.data.byteOffset, pixels.data.length);
+        rememberFinishedPage(atlas, canvas, bytes);
+        return { canvas, pixels: bytes };
       })
     );
     const atlases = pages.map(({ canvas }) => canvas);
-    return { ...family, atlas: atlases[0], atlases, atlasPixels: pages.map(({ pixels }) => pixels) };
+    return {
+      ...family,
+      levels: family.levels.map((level) => ({ ...level, packCanvases: atlases })),
+      atlas: atlases[0],
+      atlases,
+      atlasPixels: pages.map(({ pixels }) => pixels)
+    };
   } finally {
     clusterizer.terminate();
   }

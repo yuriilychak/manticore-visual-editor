@@ -1,9 +1,5 @@
 import { CompositeGlyphEffect, CompositeGlyphLayer, type ExportProjectData } from '@snowb/export-core';
-import {
-  encodeTextOutlineAutoRequest,
-  packCompositePage,
-  rasterizeTextOutlineAuto
-} from '@snowb/export-core/compositor-wasm';
+import { encodeTextOutlineAutoRequest, rasterizeTextOutlineAuto } from '@snowb/export-core/compositor-wasm';
 import { createCompositeGlyphFromSettings, type GlyphLevelBuildSettings } from '@snowb/export-core/glyph-build-request';
 import { MAX_GRADIENT_STOPS, packGlyphPixels } from '@snowb/export-core/packed-glyph-pixels';
 import { pathDoSharp } from '@snowb/font-core';
@@ -20,6 +16,7 @@ import type { CanvasSource, ImageGlyphData } from 'src/store/legend/types';
 
 import { patternSettings } from '../../utils/patternRaster';
 
+import { compositePage } from './atlasPageCache';
 import { combineRetainedAtlases, type RetainedPreview } from './combineMipAtlases';
 import { packTint } from './packedTint';
 const WHITE = 'rgba(255,255,255,1)';
@@ -264,19 +261,14 @@ export async function buildCompositAtlases(
   const atlases: CanvasSource[] = [];
   const atlasPixels: Uint8Array[] = [];
   let nextSprite = 0;
-  for (const page of pages) {
-    const packed = await packCompositePage(
+  for (const [pageIndex, page] of pages.entries()) {
+    const packed = await compositePage(
       page.map((entry) => entry.preview),
-      nextSprite
+      nextSprite,
+      reuse?.pages.has(pageIndex) ? reuse.atlases[pageIndex] : undefined
     );
     nextSprite = packed.nextSprite;
-    const canvas = new OffscreenCanvas(packed.width, packed.height);
-    const context = canvas.getContext('2d');
-    if (!context) throw new Error('Could not display composite atlas');
-    const image = context.createImageData(packed.width, packed.height);
-    image.data.set(packed.pixels);
-    context.putImageData(image, 0, 0);
-    atlases.push(canvas);
+    atlases.push(packed.canvas);
     atlasPixels.push(packed.pixels);
     packed.glyphs.forEach((quads, index) => {
       const { effects } = page[index];

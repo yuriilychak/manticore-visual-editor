@@ -201,6 +201,8 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 
 ### 3. Font and atlas pipeline
 
+- [x] Reuse exact page inputs and finalized pixels, including placements and composite sprite numbering. Publish the same page canvases on every level after build and restore.
+
 - [x] Remove unused rectangle and canvas packing adapters. Keep one binary response format for the remaining base preview worker.
 
 - [x] Route composite editor pages through CPK1 and display returned RGBA. Remove JS layer unpacking and sprite placement from the builder.
@@ -224,7 +226,7 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 - [x] Exercise real font rasterization, Rust atlas packing, color margins, PNG, DXT5, ETC2, and main/side runtime binary writing in a repeatable smoke test. The smoke also runs the real color-margin and compressor worker modules and compares their output with direct WASM calls.
 - [x] Route runtime glyph advances and offsets through one Rust/WASM batch, and combine manual and source-font kerning in Rust.
 - [x] Pack complete retained text and image previews directly in baked mode across sizes and charset pages.
-- [ ] Build composite and baked atlas pages from glyph binaries in Rust when preview data changes, including multi-level placements and dirty-page updates. Publish one immutable result for both preview and generation.
+- [x] Build composite and baked atlas pages from glyph binaries in Rust when preview data changes, including multi-level placements and dirty-page updates. Publish one immutable result for both preview and generation.
 - [x] Define and validate versioned MATL for atlas page IDs, dimensions, RGBA lengths, padding, interior coordinates, origins and composite layer quads. The editor base packer still uses separate transient geometry.
 - [ ] Render the editor preview from the shared atlas pages and placements. Cover each output size, charset page, and baked or composite mode so the visible atlas pixels and exported atlas pixels agree.
 - [x] Return draw commands for canvas text layout with float scale and spacing, referring to the stored atlas placements rather than packing glyphs again.
@@ -264,7 +266,9 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 
 ## Resume here
 
-Only the base editor packer uses CanvasComposition.worker. Next reuse unchanged pages with their placements.
+Dirty page reuse is active for both modes. Next move runtime quad expansion and offset composition into Rust.
+
+Only the base editor packer uses CanvasComposition.worker.
 
 The editor now uses Rust packing for both modes.
 
@@ -276,7 +280,7 @@ The editor builds retained text and image glyphs for each size. Baked pages use 
 
 Cache version 2 stores validated MATL placements, MKRN base kerning and MMET metrics beside MFNT, MGLY and straight RGBA pages. Composite layers and tints are restored from MATL. New snapshots omit separate sprite rasters. Version 1 and snapshots missing the optional metric or kerning directories still have compatibility paths. The parity tests own the old pixel model and bake adapter.
 
-Next reuse unchanged pages with their placements. Continue retiring the base packer and finish the shared texture output pipeline. Inspect responsiveness with large image sets after removing the image worker. Run the real editor and game renderer checks before closing the visual parity tasks.
+Continue retiring the base packer and finish the shared texture output pipeline. Inspect responsiveness with large image sets after removing the image worker. Run the real editor and game renderer checks before closing the visual parity tasks.
 
 GBRQ and MGLY accept 1–256 sorted stops. Earlier readers reject extended counts. Rust bounds total retained mask pixels at the previous maximum of 16 full 4096 × 4096 masks. MBF1 still permits 255 total layers per level, so use baked output for larger stacks.
 
@@ -303,6 +307,8 @@ Save now joins complete text mask levels in optional `glyphLayerCache.textBinari
 - `encode_atlas_png_packed` takes packed RGBA dimensions and bytes and returns a PNG. Runtime MBF1 bytes and the MBFP container version are unchanged.
 
 ### Verification log
+
+- 2026-12-24 — Dirty-page checks passed in both modes, including changed bytes under a stale reuse hint. Desktop TypeScript, scoped ESLint and 91 tests across 18 suites passed with two unchanged snapshots.
 
 - 2026-12-24 — Worker and snapshot tests passed (four tests, two frozen snapshots), desktop TypeScript, targeted ESLint and whitespace passed.
 

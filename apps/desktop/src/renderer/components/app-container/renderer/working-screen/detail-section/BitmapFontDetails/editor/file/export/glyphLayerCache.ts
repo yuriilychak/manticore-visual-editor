@@ -355,6 +355,15 @@ export async function buildCachedFontFamily(
       throw new Error('Invalid saved atlas placement directory');
   }
   const tints = new Map(cache.tints.map(([effect, colors]) => [effect, new Map(colors)]));
+  const atlases = packed.pages.map((page) => {
+    const canvas = new OffscreenCanvas(page.width, page.height);
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('Could not restore the saved font atlas preview.');
+    const image = context.createImageData(page.width, page.height);
+    image.data.set(page.pixels);
+    context.putImageData(image, 0, 0);
+    return canvas;
+  });
   const levels: ExportProjectData[] = cache.levels.map((level) => ({
     ...base,
     outputFont: { size: level.size, lineHeight: level.lineHeight },
@@ -368,17 +377,8 @@ export async function buildCachedFontFamily(
         ? undefined
         : new Map(effects.map(([effect, layers]) => [effect, layers.map((layer) => new CompositeGlyphLayer(layer))]))
     })),
-    packCanvases: []
+    packCanvases: atlases
   }));
-  const atlases = packed.pages.map((page) => {
-    const canvas = new OffscreenCanvas(page.width, page.height);
-    const context = canvas.getContext('2d');
-    if (!context) throw new Error('Could not restore the saved font atlas preview.');
-    const image = context.createImageData(page.width, page.height);
-    image.data.set(page.pixels);
-    context.putImageData(image, 0, 0);
-    return canvas;
-  });
   return {
     atlas: atlases[0],
     atlases,

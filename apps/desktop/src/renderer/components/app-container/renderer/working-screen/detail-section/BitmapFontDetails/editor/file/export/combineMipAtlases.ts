@@ -1,10 +1,10 @@
 import type { ExportProjectData } from '@snowb/export-core';
-import { packBakedGlyphLevels } from '@snowb/export-core/compositor-wasm';
-import { unpackGlyphPixels } from '@snowb/export-core/packed-glyph-pixels';
 
 import { ATLAS_PADDING } from '../../store/legend/atlasLimits';
 import { getAtlasNames, getAtlasPageByLetter, type GlyphGroup } from '../../store/legend/glyphGroups';
 import type { CanvasSource } from '../../store/legend/types';
+
+import { bakedPage } from './atlasPageCache';
 
 interface Placement {
   level: number;
@@ -15,21 +15,9 @@ interface Placement {
 }
 type Reuse = { atlases: CanvasSource[]; pages: ReadonlySet<number> };
 
-function finishBakedPage(
-  packed: Awaited<ReturnType<typeof packBakedGlyphLevels>>,
-  keyed: Map<string, Placement>,
-  page: number,
-  reuse?: Reuse
-) {
-  if (!packed) throw new Error('Font glyphs cannot fit in one 4096 × 4096 px atlas.');
-  const { width, height, pixels } = unpackGlyphPixels(packed.atlas);
-  if (width !== height) throw new Error('Expected a square baked atlas');
-  const canvas = new OffscreenCanvas(width, width);
-  const context = canvas.getContext('2d');
-  if (!context) throw new Error('Could not create baked atlas canvas');
-  const image = context.createImageData(width, width);
-  image.data.set(pixels);
-  context.putImageData(image, 0, 0);
+function finishBakedPage(packed: Awaited<ReturnType<typeof bakedPage>>, keyed: Map<string, Placement>) {
+  const { canvas, pixels } = packed;
+  const width = canvas.width;
   if (packed.placements.length !== keyed.size) throw new Error('Incomplete baked glyph level atlas');
   const placed = packed.placements.map((placement) => {
     const key = `${placement.level}:${placement.glyphId}`;
@@ -47,13 +35,7 @@ function finishBakedPage(
     keyed.delete(key);
     return { ...rectangle, x: placement.x - ATLAS_PADDING, y: placement.y - ATLAS_PADDING };
   });
-  const previous = reuse?.pages.has(page) ? reuse.atlases[page] : undefined;
-  return {
-    atlas: previous && previous.width === width && previous.height === width ? previous : canvas,
-    placed,
-    pixels,
-    largest: width
-  };
+  return { atlas: canvas, placed, pixels, largest: width };
 }
 
 export interface RetainedPreview {
@@ -72,7 +54,7 @@ export async function combineRetainedAtlases(
   const atlasNames = getAtlasNames(groups);
   const pageByLetter = getAtlasPageByLetter(groups);
   const pages = atlasNames.map(() => ({
-    entries: [] as Parameters<typeof packBakedGlyphLevels>[0],
+    entries: [] as Parameters<typeof bakedPage>[0],
     keyed: new Map<string, Placement>()
   }));
   for (const [level, data] of levels.entries()) {
@@ -93,7 +75,7 @@ export async function combineRetainedAtlases(
   }
   const packed = await Promise.all(
     pages.map(async ({ entries, keyed }, page) =>
-      finishBakedPage(await packBakedGlyphLevels(entries), keyed, page, reuse)
+      finishBakedPage(await bakedPage(entries, reuse?.pages.has(page) ? reuse.atlases[page] : undefined), keyed)
     )
   );
   return assembleLevels(

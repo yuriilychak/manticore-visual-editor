@@ -1,7 +1,7 @@
 import { expect, jest, test } from '@jest/globals';
 import { createCanvas } from '@napi-rs/canvas';
 import type { ExportProjectData } from '@snowb/export-core';
-import { layoutGlyphPreview, packBakedGlyphLevels,packCompositePage } from '@snowb/export-core/compositor-wasm';
+import { layoutGlyphPreview, packBakedGlyphLevels, packCompositePage } from '@snowb/export-core/compositor-wasm';
 import { getFontGlyphs } from '@snowb/font-renderer';
 import { createHash } from 'node:crypto';
 import { getExportProjectData } from 'src/store/legend';
@@ -162,6 +162,22 @@ test.each([true, false])(
     }).toMatchSnapshot();
     const cache = captureGlyphLayerCache(family, sizes);
     await capturePackedAtlasCache(cache, family, project, groups, baked);
+    const partial = await getSharedFontFamily({ ...project, name: 'Partial' }, sizes, groups, {
+      atlases: family.atlases,
+      pages: new Set([0])
+    });
+    expect(partial.atlases[0]).toBe(family.atlases[0]);
+    expect(partial.atlasPixels[0]).toBe(family.atlasPixels[0]);
+    expect(partial.atlases[1]).not.toBe(family.atlases[1]);
+    expect(partial.levels[0].packCanvases).toBe(partial.atlases);
+    expect(baked ? packBakedGlyphLevels : packCompositePage).toHaveBeenCalledTimes(3);
+    ctx.clearRect(0, 0, 2, 2);
+    const edited = await getSharedFontFamily({ ...project, name: 'Edited' }, sizes, groups, {
+      atlases: partial.atlases,
+      pages: new Set([0, 1])
+    });
+    expect(edited.atlases[0]).not.toBe(partial.atlases[0]);
+    expect(edited.atlasPixels[0]).not.toEqual(partial.atlasPixels[0]);
     const restored = decodeProject(encodeProject({ extensions: { glyphLayerCache: cache } }).buffer as ArrayBuffer)
       .extensions!.glyphLayerCache!;
     expect(restored.imageBinaries?.map(([letter]) => letter)).toEqual(['★']);
@@ -187,6 +203,7 @@ test.each([true, false])(
     await restoreFontSnapshot(restored, project, sizes, groups, baked);
     const reopened = await getSharedFontFamily(project, sizes, groups);
     expect(await display(reopened)).toEqual(positions);
+    expect(reopened.levels[0].packCanvases).toBe(reopened.atlases);
     expect(reopened.tints).toEqual(family.tints);
     expect(reopened.atlasPixels).toEqual(family.atlasPixels);
     const after = await generateRuntimeFont(jest.fn());
