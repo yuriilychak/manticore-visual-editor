@@ -188,7 +188,8 @@ test.each([true, false])(
       .extensions!.glyphLayerCache!;
     expect(restored.imageBinaries?.map(([letter]) => letter)).toEqual(['★']);
     expect(restored.textBinaries?.map(([letter]) => letter)).toEqual([' ', 'A']);
-    expect(restored.sprites).toBeUndefined();
+    expect(restored).not.toHaveProperty('sprites');
+    expect(restored.version).toBe(3);
     expect(restored.kerningBinary?.slice(0, 4)).toEqual(new Uint8Array([77, 75, 82, 78]));
     expect(restored.metricBinary?.slice(0, 4)).toEqual(new Uint8Array([77, 77, 69, 84]));
     const badMetrics = restored.metricBinary!.slice();

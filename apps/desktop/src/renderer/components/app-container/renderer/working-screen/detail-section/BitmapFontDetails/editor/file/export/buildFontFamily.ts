@@ -76,7 +76,7 @@ export async function buildFontFamily(
     onProgress?.('Restoring saved font atlas', 0, 1);
     return buildCachedFontFamily(restored, projectData, groups, baked);
   }
-  // Older projects can rebuild missing or stale snapshots in the editor.
+  // Rebuild a missing or stale snapshot from editable sources.
   const renderedLevels: ExportProjectData[] = [];
   const images = getGlyphList(projectStore$.current.text.get()).filter((glyph) => glyph.type === 'image');
   const style = styleStore$.style.get();

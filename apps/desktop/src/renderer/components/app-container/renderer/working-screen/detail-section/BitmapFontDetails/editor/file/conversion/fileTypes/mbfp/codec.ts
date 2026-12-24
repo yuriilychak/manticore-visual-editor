@@ -2,7 +2,7 @@ import type { IProject } from '../../projectData';
 
 // Magic, format version, JSON byte length, then JSON and raw binary sections.
 const MAGIC = new Uint8Array([0x4d, 0x42, 0x46, 0x50]); // MBFP
-const VERSION = 1;
+export const VERSION = 3;
 const HEADER_LENGTH = 9;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder('utf-8', { fatal: true });
@@ -13,7 +13,13 @@ export function getVersion(input: unknown): number {
   return MAGIC.every((byte, index) => bytes[index] === byte) ? bytes[4] : 0;
 }
 
+function checkCacheVersion(project: IProject) {
+  const cache = project.extensions?.glyphLayerCache;
+  if (cache != null && cache.version !== VERSION) throw new Error('Unsupported bitmap font cache format');
+}
+
 export function encodeProject(project: IProject): Uint8Array {
+  checkCacheVersion(project);
   const binaries: Uint8Array[] = [];
   let binaryLength = 0;
   const json = JSON.stringify(project, (_key, value: unknown) => {
@@ -67,5 +73,6 @@ export function decodeProject(buffer: ArrayBuffer): IProject {
     return bytes.slice(binaryStart + offset, binaryStart + offset + length);
   }) as IProject;
   if (!project || typeof project !== 'object' || Array.isArray(project)) throw new Error('Invalid bitmap font project');
+  checkCacheVersion(project);
   return project;
 }

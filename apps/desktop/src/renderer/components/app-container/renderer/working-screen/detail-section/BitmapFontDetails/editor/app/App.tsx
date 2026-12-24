@@ -183,11 +183,11 @@ const App = forwardRef<BitmapFontAppHandle, AppProps>(function App(
       } catch (error) {
         if (cancelled) return;
         console.error('[App] Failed to initialize store:', error);
-        if (strictFonts) {
+        if (strictFonts || embeddedProject.data) {
           onError?.(error instanceof Error ? error : new Error(String(error)));
           return;
         }
-        // Even if loading fails, create a new project
+        // Only an unsaved project may start from a blank editor.
         try {
           await initializeProject();
           if (!cancelled) onReady?.();

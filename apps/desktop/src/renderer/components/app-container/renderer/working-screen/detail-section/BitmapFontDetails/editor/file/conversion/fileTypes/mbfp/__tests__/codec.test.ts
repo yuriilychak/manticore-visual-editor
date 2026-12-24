@@ -22,7 +22,7 @@ test('project file preserves metadata and raw binary assets', () => {
   const restored = decode(buffer);
 
   expect(isBitmapFontProjectFile(buffer)).toBe(true);
-  expect(getVersion(buffer)).toBe(1);
+  expect(getVersion(buffer)).toBe(3);
   expect(restored.id).toBe(id);
   expect(restored.name).toBe('Test');
   expect(restored.glyphs?.A.kerning?.V).toBe(-2);
@@ -34,8 +34,17 @@ test('project file preserves metadata and raw binary assets', () => {
 test('project file rejects truncated or unsupported data', () => {
   const data = encode({ id: 1 });
   expect(() => decode(data.slice(0, 8).buffer)).toThrow();
-  const unsupported = data.slice();
-  unsupported[4] = 2;
-  expect(() => decode(unsupported.buffer)).toThrow('Unsupported');
+  for (const version of [1, 2, 4]) {
+    const unsupported = data.slice();
+    unsupported[4] = version;
+    expect(isBitmapFontProjectFile(unsupported.buffer)).toBe(false);
+    expect(() => decode(unsupported.buffer)).toThrow('Unsupported');
+    const metadata = new TextEncoder().encode(JSON.stringify({ extensions: { glyphLayerCache: { version } } }));
+    const mixed = new Uint8Array(9 + metadata.length);
+    mixed.set(data.slice(0, 5));
+    new DataView(mixed.buffer).setUint32(5, metadata.length, true);
+    mixed.set(metadata, 9);
+    expect(() => decode(mixed.buffer)).toThrow('Unsupported bitmap font cache');
+  }
   expect(isBitmapFontProjectFile(new TextEncoder().encode('SnowBambooBMF').buffer)).toBe(false);
 });

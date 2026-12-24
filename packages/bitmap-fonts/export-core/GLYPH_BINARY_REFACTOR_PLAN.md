@@ -264,6 +264,8 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 
 ### 4. Export and persistence
 
+- [x] Require MBFP v3 and glyphLayerCache v3. Migrate Test (00267) and MyFont (00270) by rebuilding from their original fonts and image sources. Prevent rejected projects from opening as blank documents.
+
 - [x] Move TypeScript runtime serialization, mip selection and metric calculations to scripts/fixtures. Reject malformed MBWR requests directly.
 
 - [x] Align text raster cells to integer pixels without rounding effect offsets. Exercise scaled translucent images, patterns, linear and radial stroke gradients, outer and inner shadows and fractional offsets in the Electron round trip.
@@ -280,7 +282,7 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 
 - [x] Store the Rust advance and offset batch as MMET and reuse it across restored preview and generation.
 
-- [x] Save and validate the combined kerning table as MKRN. Older projects can still derive pairs from their fonts.
+- [x] Save and validate the combined kerning table as MKRN. Missing pairs can be derived from source fonts.
 
 - [x] Freeze main and side runtime records and raw atlas bytes for a mixed two-level project in baked and composite mode.
 
@@ -302,19 +304,21 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 - [x] Update the shared atlas output proposal so font generation encodes stored, already margin-expanded pages and does not change their pixels. Margin expansion belongs to the atlas rebuild that creates the preview snapshot.
 - [x] Save and restore complete per-size text mask binaries alongside image binaries.
 - [x] Validate text mask versus image identity for every cached MGLY level during restore.
-- [x] Save new glyph/font binaries in `project.mbfp` and load or regenerate older `glyphLayerCache` data.
-- [x] Save the atlas pages and MATL placement binary with the glyph and font data. Restore verifies the placement table against its project records and validates the retained binaries. Older snapshots remain readable.
+- [x] Save glyph and font binaries in MBFP v3 and reject older glyph caches.
+- [x] Save the atlas pages and MATL placement binary with the glyph and font data. Restore verifies the placement table against its project records and validates the retained binaries. The cache version must be 3.
 - [x] Generate `.mbf`, PNG, DXT5, and ETC2 from the validated stored atlas snapshot without calling `buildFontFamily`, an atlas packer, or color-margin processing. The generation-only editor restores and validates the saved pages without invoking packStyle. Missing snapshots require opening and saving the project.
 - [x] Remove obsolete TypeScript layer, bake, atlas, and export logic after migration tests pass.
 - [x] Verify live preview, packing, save/reopen, and generation against the same binary glyph and atlas snapshots for text, image, empty glyphs, all effect types, fractional offsets, patterns, multiple mip sizes, and side pages. Compare alpha and premultiplied color with existing characterization fixtures, then remove the old implementations and their mocks. Check both composite and baked runtime outputs.
 
 ## Resume here
 
+Project revision counters now read 6 and 3. The archive .mbfp-v1-backup-20261224 in Test Project 4 preserves both former projects and their version files. Existing generated assets were left untouched.
+
 The base and mip measurements share the same scale and padding rules.
 
 The editor emits GBRQ v3. Rust builds the layers and previews, scales effects, calculates image trims and text bounds, packs the pages and writes runtime fonts. Save reuses the shared snapshot. Generation restores validated straight RGBA pages from the saved project.
 
-The next step is to migrate the two Test Project 4 assets and retire the old project, cache and request versions. The game renderer and large font memory usage remain unverified. Raster and vector strokes can differ from platform Canvas joins.
+The two external Test Project 4 assets now use MBFP and glyph cache v3. Retire the old GBRQ readers next. The game renderer and large font memory usage remain unverified. Raster and vector strokes can differ from platform Canvas joins.
 
 Run `npm run test:bitmap-font-editor -w @manticore/desktop` with desktop and texture WASM artifacts available for the isolated save, reopen and generation test.
 
@@ -335,6 +339,8 @@ Run `npm run test:bitmap-font-editor -w @manticore/desktop` with desktop and tex
 - `encode_atlas_png_packed` takes packed RGBA dimensions and bytes and returns a PNG. Runtime MBF1 bytes and the MBFP container version are unchanged.
 
 ### Verification log
+
+- 2026-12-24 — Both migrated files retain all non-cache data byte-for-byte after decoding. Each has 95 glyphs at 12 and 24 px. Both generated identical MBF1, PNG, DXT5 and ETC2 files on strict reopen. Chromium reported overlapping source font tables. Four suites passed (10 tests, 2 snapshots), desktop check and Electron smoke passed including v1/v2 rejection. BitmapFontDetails.tsx has the same 3 lint errors as HEAD. ESLint skips the JSX harness.
 
 - 2026-12-24 — Base trims passed runtime parity with negative fractional offsets, desktop typecheck, scoped lint and both Electron modes. Full desktop Jest passed 179 tests and two snapshots, with the same 27 failures in seven suites as before.
 

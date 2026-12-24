@@ -5,17 +5,17 @@ This is editor project data. Runtime bitmap font exports use a separate format.
 | Offset     | Size     | Value                                        |
 | ---------- | -------- | -------------------------------------------- |
 | 0          | 4        | ASCII `MBFP`                                 |
-| 4          | 1        | Format version (`1`)                         |
+| 4          | 1        | Format version (`3`)                         |
 | 5          | 4        | JSON metadata length, unsigned little endian |
 | 9          | Variable | UTF-8 JSON metadata                          |
 | After JSON | Variable | Concatenated raw binary fields               |
 
 Each `Uint8Array` or `ArrayBuffer` in the project data becomes a JSON object of the form `{ "$binary": [offset, length] }`. The offset is relative to the beginning of the binary section. Decoding restores these fields as `Uint8Array` values.
 
-The optional `extensions.glyphLayerCache` stores rendered effect layers for every generated size. Sprite pixel buffers are stored once and referenced by sprite ID from each glyph. Older projects without this cache render glyphs normally when opened.
+The editor accepts only version 3 projects and version 3 glyph caches. Unsupported versions fail before the editor can save an empty replacement. The project revision in `version.json` tracks saves independently of the MBFP format.
 
-The codec is in [codec.ts](codec.ts). Change the version byte when changing this layout.
+The optional `extensions.glyphLayerCache` contains MFNT metadata, multi-level MGLY binaries for text and image glyphs, MMET metrics, MKRN kerning and packed pages. MATL stores placements and tints. There are no separate sprite rasters. These nested binaries and the runtime MBF1 file have independent format versions.
 
-The optional `glyphLayerCache.fontBinary` contains MFNT metadata for sizes, charset groups and glyph references. The optional `imageBinaries` array pairs a letter with its multi-level MGLY when every size supplied a retained preview. These values use the existing binary section references. The editor validates the directory and image identities on restore.
+Packed pages contain straight RGBA bytes after color margin expansion. Save and Generate use those bytes directly because canvas readback can discard transparent RGB. Generation requires a matching snapshot.
 
-Packed pages contain straight RGBA bytes after color margin expansion. Save and Generate use the bytes directly because reading pixels back through a canvas can discard transparent RGB. Generation requires matching packed pages. Open and save older projects in the editor to build missing pages.
+The codec is in [codec.ts](codec.ts).

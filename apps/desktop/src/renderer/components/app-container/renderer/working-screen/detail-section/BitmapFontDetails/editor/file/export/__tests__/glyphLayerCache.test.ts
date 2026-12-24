@@ -54,8 +54,8 @@ test('saved layer bytes and effect order survive a project file round trip', asy
     },
     [72]
   );
-  expect(cache.version).toBe(2);
-  expect(cache.sprites).toBeUndefined();
+  expect(cache.version).toBe(3);
+  expect(cache).not.toHaveProperty('sprites');
   expect(cache.levels[0].glyphs[0].effects[0][1][0].x).toBe(2);
   expect(hasInvalidSavedCompositePlacements(cache)).toBe(false);
   const decoded = decodeProject(encodeProject({ extensions: { glyphLayerCache: cache } }).buffer as ArrayBuffer);
@@ -125,21 +125,12 @@ test('saved layer bytes and effect order survive a project file round trip', asy
     await expect(
       buildCachedFontFamily({ ...saved, packed: { ...packed, directory: damaged } }, level, groups, false)
     ).rejects.toThrow('placement directory');
-    await expect(
-      buildCachedFontFamily(
-        {
-          ...saved,
-          version: 1,
-          levels: restored.levels,
-          tints: restored.tints,
-          sprites: [{ id: 7, width: 1, height: 1, pixels }],
-          packed: { ...packed, directory: undefined }
-        },
-        level,
-        groups,
-        false
-      )
-    ).resolves.toHaveProperty('levels');
+    for (const version of [1, 2]) {
+      const legacy = { ...saved, version } as typeof saved;
+      expect(isUsableGlyphLayerCache(legacy, [72], level)).toBe(false);
+      await expect(buildCachedFontFamily(legacy, level, groups, false)).rejects.toThrow('Unsupported');
+      expect(() => encodeProject({ extensions: { glyphLayerCache: legacy } })).toThrow('Unsupported');
+    }
     expect(saved.fontBinary?.slice(0, 4)).toEqual(new Uint8Array([77, 70, 78, 84]));
     await expect(
       buildCachedFontFamily({ ...saved, fontBinary: new Uint8Array(4) }, level, groups, false)

@@ -93,7 +93,7 @@ const BitmapFontDetails: FC<{ item: ProjectContent }> = ({ item }) => {
               }))
             )
           : Promise.resolve([]),
-        window.manticore?.loadBitmapFontData?.(projectPath, item.id).catch(() => null) ?? Promise.resolve(null)
+        window.manticore?.loadBitmapFontData?.(projectPath, item.id) ?? Promise.resolve(null)
       ]);
       if (
         generationOpen &&
@@ -128,6 +128,7 @@ const BitmapFontDetails: FC<{ item: ProjectContent }> = ({ item }) => {
     [item.id, projectPath]
   );
 
+  const reportEditorError = useCallback((error: Error) => setSaveError(error.message), []);
   const markEditorReady = useCallback(() => setEditorReady(true), []);
 
   const startGeneration = () => {
@@ -297,6 +298,7 @@ const BitmapFontDetails: FC<{ item: ProjectContent }> = ({ item }) => {
               embeddedProject={editorProject}
               isLoading={!editorReady}
               loadingLabel={t('bitmapFont.editorLoading')}
+              onError={reportEditorError}
               onReady={markEditorReady}
               onSave={saveEditor}
               ref={appRef}

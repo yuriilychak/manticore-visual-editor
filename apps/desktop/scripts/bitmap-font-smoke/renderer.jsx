@@ -160,6 +160,17 @@ async function run() {
     }
     console.log(composit ? 'Composite passed' : 'Baked passed');
   }
+  for (const version of [1, 2]) {
+    const legacy = saved.slice(0);
+    new Uint8Array(legacy)[4] = version;
+    try {
+      await open(legacy, false, 'unsupported' + version);
+      throw new Error('Editor opened a legacy project');
+    } catch (error) {
+      if (!error.message.includes('Expected MBFP version 3')) throw error;
+    }
+  }
+  console.log('Legacy projects rejected');
   root.unmount();
 }
 run().then(

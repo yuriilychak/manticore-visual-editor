@@ -36,7 +36,7 @@ interface StoredLevel {
 }
 
 export interface StoredGlyphLayerCache {
-  version: 1 | 2;
+  version: 3;
   fontBinary?: Uint8Array;
   kerningBinary?: Uint8Array;
   metricBinary?: Uint8Array;
@@ -44,7 +44,6 @@ export interface StoredGlyphLayerCache {
   textBinaries?: Array<[string, Uint8Array]>;
   sizes: number[];
   levels: StoredLevel[];
-  sprites?: Array<{ id: number; width: number; height: number; pixels: Uint8Array }>;
   tints: Array<[CompositeGlyphEffect, Array<[number, number]>]>;
   packed?: {
     directory?: Uint8Array;
@@ -113,10 +112,8 @@ export async function capturePackedAtlasCache(
     })
   };
   cache.packed.directory = await atlasDirectory(cache, groups, baked);
-  if (cache.version === 2) {
-    cache.tints = [];
-    for (const level of cache.levels) for (const glyph of level.glyphs) glyph.effects = [];
-  }
+  cache.tints = [];
+  for (const level of cache.levels) for (const glyph of level.glyphs) glyph.effects = [];
 }
 
 interface PackedFamily {
@@ -124,7 +121,7 @@ interface PackedFamily {
   tints: Map<CompositeGlyphEffect, Map<number, number>>;
 }
 
-/** Version 2 keeps the completed pages and editable glyphs without duplicating sprite rasters. */
+/** Version 3 keeps the completed pages and editable glyphs without duplicating sprite rasters. */
 export function captureGlyphLayerCache(family: PackedFamily, sizes: number[]): StoredGlyphLayerCache {
   const levels = family.levels.map((level, levelIndex): StoredLevel => ({
     size: level.outputFont?.size ?? sizes[levelIndex],
@@ -145,7 +142,7 @@ export function captureGlyphLayerCache(family: PackedFamily, sizes: number[]): S
     }))
   }));
   return {
-    version: 2,
+    version: 3,
     sizes: [...sizes],
     levels,
     tints: Array.from(family.tints, ([effect, colors]) => [effect, [...colors]])
@@ -174,7 +171,7 @@ export function isUsableGlyphLayerCache(
   base: ExportProjectData
 ): cache is StoredGlyphLayerCache {
   return (
-    (cache?.version === 1 || cache?.version === 2) &&
+    cache?.version === 3 &&
     Array.isArray(cache.sizes) &&
     Array.isArray(cache.levels) &&
     Array.isArray(cache.tints) &&
@@ -186,12 +183,7 @@ export function isUsableGlyphLayerCache(
         Array.isArray(level.glyphs) &&
         level.glyphs.length === base.glyphList.length &&
         level.glyphs.every((glyph, index) => glyph.letter === base.glyphList[index].letter)
-    ) &&
-    (cache.version === 2 ||
-      (Array.isArray(cache.sprites) &&
-        cache.sprites.every(
-          (sprite) => sprite.pixels instanceof Uint8Array && sprite.pixels.length === sprite.width * sprite.height * 4
-        )))
+    )
   );
 }
 
@@ -273,6 +265,7 @@ export async function buildCachedFontFamily(
   groups: GlyphGroup[],
   baked: boolean
 ) {
+  if (cache.version !== 3) throw new Error('Unsupported bitmap font cache format');
   if (!baked && hasInvalidSavedCompositePlacements(cache))
     throw new Error('The saved bitmap font has unpositioned composite layers. Rebuild and save the atlas.');
   if (cache.fontBinary !== undefined) {
@@ -318,23 +311,10 @@ export async function buildCachedFontFamily(
     )
   )
     throw new Error('The saved bitmap font atlas is missing or does not match the project.');
-  if (cache.version === 2 && packed.directory === undefined) throw new Error('Missing saved atlas placement directory');
-  if (
-    cache.version === 2 &&
-    cache.tints.length === 0 &&
-    cache.levels.every((level) => level.glyphs.every((glyph) => glyph.effects.length === 0))
-  ) {
-    cache = await restoreAtlasDirectory(cache, groups, baked);
-  } else if (packed.directory !== undefined) {
-    const stored = packed.directory;
-    const expected = await atlasDirectory(cache, groups, baked);
-    if (
-      !(stored instanceof Uint8Array) ||
-      stored.length !== expected.length ||
-      expected.some((byte, index) => stored[index] !== byte)
-    )
-      throw new Error('Invalid saved atlas placement directory');
-  }
+  if (!(packed.directory instanceof Uint8Array)) throw new Error('Missing saved atlas placement directory');
+  if (cache.tints.length || cache.levels.some((level) => level.glyphs.some((glyph) => glyph.effects.length)))
+    throw new Error('Unexpected duplicate saved atlas placements');
+  cache = await restoreAtlasDirectory(cache, groups, baked);
   const tints = new Map(cache.tints.map(([effect, colors]) => [effect, new Map(colors)]));
   const atlases = packed.pages.map((page) => {
     const canvas = new OffscreenCanvas(page.width, page.height);
