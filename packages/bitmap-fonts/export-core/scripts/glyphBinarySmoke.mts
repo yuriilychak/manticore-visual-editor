@@ -914,6 +914,16 @@ const solidOverlayGlyph = await createGlyphFromSettings({
   basic: imageRaster,
   gradient: { kind: 0, angle: 0, imageOverlay: true, stops: [{ offset: 0, color: solidColor }] }
 });
+const retainedSolidLayers = await getCompositeGlyphGradientLayers(solidOverlayGlyph, 0);
+assert.equal(retainedSolidLayers.length, 1);
+assert.equal(retainedSolidLayers[0].tint, 0x64321980);
+const retainedSolidMask = unpackGlyphPixels(retainedSolidLayers[0].pixels);
+const basicSolidPixels = unpackGlyphPixels(imageRaster).pixels;
+for (let index = 0; index < retainedSolidMask.pixels.length; index += 4) {
+  if (basicSolidPixels[index + 3] > 0)
+    assert.deepEqual(Array.from(retainedSolidMask.pixels.subarray(index, index + 3)), [255, 255, 255]);
+  assert.equal(retainedSolidMask.pixels[index + 3], basicSolidPixels[index + 3]);
+}
 const solidOverlayPreview = unpackGlyphPixels((await getBakedGlyphPreview(solidOverlayGlyph)).pixels);
 const canvasSolidLayer = createCanvas(2, 2);
 const canvasSolidLayerContext = canvasSolidLayer.getContext('2d');

@@ -876,16 +876,24 @@ fn rebuild_level(
             );
             if let Some(settings) = &gradient {
                 if settings.image_overlay {
-                    draw_image_gradient(
-                        &mut pixels,
-                        baked_width,
-                        min_x,
-                        min_y,
-                        source,
-                        width,
-                        height,
-                        settings,
-                    );
+                    if settings.stops.len() == 1 {
+                        let layer = gradient_layers
+                            .as_ref()
+                            .and_then(|layers| layers.first())
+                            .ok_or("missing image overlay mask")?;
+                        draw_mask(&mut pixels, baked_width, min_x, min_y, layer);
+                    } else {
+                        draw_image_gradient(
+                            &mut pixels,
+                            baked_width,
+                            min_x,
+                            min_y,
+                            source,
+                            width,
+                            height,
+                            settings,
+                        );
+                    }
                 } else if let Some(layers) = &gradient_layers {
                     let base = (layers.len() - 1) / 2;
                     draw_mask(&mut pixels, baked_width, min_x, min_y, &layers[base]);
