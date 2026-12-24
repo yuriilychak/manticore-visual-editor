@@ -125,6 +125,8 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 
 ### 2. Glyph updates and baking
 
+- [x] Use the ordered composite draw commands for fractional image shadows with and without fills.
+
 - [x] Consume the Rust draw list directly for retained image previews, including nonzero sizes.
 
 - [ ] Move layer construction, tint data, offsets, and baking from `buildCompositAtlases.ts` and `GlyphComposite.ts` into Rust. Store one ordered layer stack per glyph level and derive both the baked preview and composite export from it. Production baked pixels now use a checked, batched Rust layer baker for both fresh and cached atlases; effect-specific layer construction and sprite selection still live in TypeScript.
@@ -186,7 +188,7 @@ Supported image glyphs supply one ordered Rust draw result per size, including f
 
 The shared snapshot keeps straight RGBA bytes alongside the display canvases so transparent margin colors survive Save and Generate. The generation-only editor loads saved pages, checks sizes, names, glyph order and quad bounds and skips source packing. Rust encodes PNG from the same bytes used for DXT5 and ETC2. Preview builds can regenerate missing or stale legacy caches. Keep the generated-directory version check and atomic replacement.
 
-Next complete the shared layer stack for text, patterned and gradient strokes, and combinations still handled by the image worker. Image pattern fills now preserve the source underneath. Characterize inner shadows against the already composed alpha and test fractional shadow offsets combined with fills before switching those paths. Keep the worker until all combinations are covered. Move the remaining sprite selection, placement and packing out of TypeScript. Persist a checked binary placement table and all editable glyphs, then retire the separate base packer and legacy sprite cache. Finish the shared texture output worker package and verify the running editor across effects, sizes, groups, both output modes and save/reopen.
+Next complete the shared layer stack for text, patterned and gradient strokes, and combinations still handled by the image worker. Image pattern fills now preserve the source underneath. Characterize inner shadows against the already composed alpha before switching those paths. Keep the worker until all combinations are covered. Move the remaining sprite selection, placement and packing out of TypeScript. Persist a checked binary placement table and all editable glyphs, then retire the separate base packer and legacy sprite cache. Finish the shared texture output worker package and verify the running editor across effects, sizes, groups, both output modes and save/reopen.
 
 ### Additional transient contracts
 
@@ -196,6 +198,8 @@ Next complete the shared layer stack for text, patterned and gradient strokes, a
 - `encode_atlas_png_packed` takes packed RGBA dimensions and bytes and returns a PNG. Runtime MBF1 bytes and the MBFP container version are unchanged.
 
 ### Verification log
+
+- 2026-12-24 — Fractional image previews use the composite commands, including intrinsic pattern and gradient colors. The WASM smoke compared shadow alpha, tint, offsets, basic pixels and pattern pixels. All 17 image effect tests, desktop type checking and targeted lint passed. The baked raster still rounds shadow placement.
 
 - 2026-12-24 — Image pattern overlays passed 69 Rust tests and the release WASM smoke suite. Canvas comparisons covered translucent patterns in all four repetition modes at two levels and a combined outline and blurred shadow. Checked full builds against change batches and tested rebuilding after basic raster replacement. Desktop type checking, 44 focused Jest tests and targeted ESLint passed. Repository lint still reported 6,733 desktop errors and 10 warnings. Running-editor verification remains open.
 

@@ -1,5 +1,5 @@
 import { afterEach, expect, jest, test } from '@jest/globals';
-import { blurGlyphPixels, getBakedGlyphPreview, getGlyphPreviewDrawList } from '@snowb/export-core/compositor-wasm';
+import { blurGlyphPixels, getBakedGlyphPreview, getCompositeGlyphDrawLayers } from '@snowb/export-core/compositor-wasm';
 import { createGlyphFromSettings } from '@snowb/export-core/glyph-build-request';
 import { packGlyphPixels } from '@snowb/export-core/packed-glyph-pixels';
 
@@ -17,7 +17,7 @@ import type { StyleData } from '../stores/styleStore';
 jest.mock('@snowb/export-core/compositor-wasm', () => ({
   blurGlyphPixels: jest.fn(),
   getBakedGlyphPreview: jest.fn(),
-  getGlyphPreviewDrawList: jest.fn(),
+  getCompositeGlyphDrawLayers: jest.fn(),
   outlineGlyphPixels: jest.fn()
 }));
 jest.mock('@snowb/export-core/glyph-build-request', () => ({ createGlyphFromSettings: jest.fn() }));
@@ -363,7 +363,7 @@ test('solid outline and blurred shadow use one Rust change batch', async () => {
   expect(putImageData).toHaveBeenCalledWith(expect.anything(), 1, 1);
 });
 
-test('fractional shadow offset uses Rust draw commands at float positions', async () => {
+test.each([false, true])('fractional shadow retains float positions with fill %s', async (withFill) => {
   const pixels = new Uint8ClampedArray([220, 30, 10, 255]);
   const drawImage = jest.fn();
   class FakeCanvas {
@@ -384,21 +384,49 @@ test('fractional shadow offset uses Rust draw commands at float positions', asyn
   Object.defineProperty(globalThis, 'OffscreenCanvas', { configurable: true, value: FakeCanvas });
   jest.mocked(createGlyphFromSettings).mockResolvedValue(new Uint8Array([2]));
   const packed = packGlyphPixels({ width: 1, height: 1, pixels: new Uint8Array(pixels) });
-  jest.mocked(getGlyphPreviewDrawList).mockResolvedValue([
-    { kind: 'shadow', x: 0.5, y: 0, color: new Uint8Array([9, 30, 80, 200]), pixels: packed },
-    { kind: 'basic', x: 0, y: 0, color: new Uint8Array(4), pixels: packed }
-  ]);
-  const style = { shadow: { blur: 0, offsetX: 0.5, offsetY: 0, color: '#091e50c8' } } as StyleData;
+  jest
+    .mocked(getCompositeGlyphDrawLayers)
+    .mockResolvedValue([
+      { kind: 'shadow', xOffset: 0.5, yOffset: 0, tint: 0x091e50c8, intrinsicColor: false, index: 0, pixels: packed },
+      { kind: 'basic', xOffset: 0, yOffset: 0, tint: 0, intrinsicColor: true, index: 0, pixels: packed },
+      ...(withFill
+        ? [
+            {
+              kind: 'pattern' as const,
+              xOffset: 0,
+              yOffset: 0,
+              tint: 0,
+              intrinsicColor: true,
+              index: 0,
+              pixels: packed
+            }
+          ]
+        : [])
+    ]);
+  const pattern = { scale: 1, repetition: 0 as const, raster: packed };
+  jest.mocked(patternSettings).mockReturnValue(pattern);
+  const style = {
+    fill: { type: 2, patternTexture: { scale: 1, repetition: 'repeat' } },
+    shadow: { blur: 0, offsetX: 0.5, offsetY: 0, color: '#091e50c8' }
+  } as StyleData;
 
-  const result = await renderImageGlyphEffects(new FakeCanvas(1, 1) as unknown as OffscreenCanvas, IMAGE_SHADOW, style);
+  const result = await renderImageGlyphEffects(
+    new FakeCanvas(1, 1) as unknown as OffscreenCanvas,
+    IMAGE_SHADOW | (withFill ? IMAGE_FILL : 0),
+    style,
+    1,
+    { fill: {} as ImageBitmap, stroke: null }
+  );
 
   expect(createGlyphFromSettings).toHaveBeenCalledWith({
     glyphId: 0,
     basic: packGlyphPixels({ width: 1, height: 1, pixels: new Uint8Array(pixels) }),
+    ...(withFill ? { pattern: { ...pattern, imageOverlay: true } } : {}),
     outline: undefined,
-    shadow: { blur: 0, offsetX: 0.5, offsetY: 0, color: new Uint8Array([9, 30, 80, 200]), baseOnly: false }
+    shadow: { blur: 0, offsetX: 0.5, offsetY: 0, color: new Uint8Array([9, 30, 80, 200]), baseOnly: withFill }
   });
-  expect(getGlyphPreviewDrawList).toHaveBeenCalledWith(new Uint8Array([2]));
+  expect(getCompositeGlyphDrawLayers).toHaveBeenCalledWith(new Uint8Array([2]), 0);
+  expect(drawImage).toHaveBeenCalledTimes(withFill ? 3 : 2);
   expect(blurGlyphPixels).not.toHaveBeenCalled();
   expect(drawImage).toHaveBeenCalledWith(expect.anything(), 1.5, 1);
   expect(result).toMatchObject({ padding: 1, canvas: { width: 3, height: 3 } });

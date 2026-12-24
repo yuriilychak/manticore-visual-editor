@@ -1454,6 +1454,23 @@ for (let i = 0; i < expectedPattern.length; i += 4) {
   for (let c = i; c < i + 3; c++)
     assert.ok(Math.abs(expectedPattern[c] * expectedPattern[i + 3] - actual[c] * actual[i + 3]) <= 2 * 255);
 }
+const fractionalPattern = await createGlyphFromSettings({
+  glyphId: 73,
+  basic: imageRaster,
+  shadow: { blur: 1, offsetX: 0.5, offsetY: 0.5, color: new Uint8Array([9, 30, 80, 200]), baseOnly: true },
+  pattern: { scale: 1, repetition: 0, raster: patternRaster, imageOverlay: true }
+});
+const fractionalLayers = await getCompositeGlyphDrawLayers(fractionalPattern, 0);
+assert.deepEqual(
+  fractionalLayers.map(({ kind, xOffset, yOffset, intrinsicColor }) => [kind, xOffset, yOffset, intrinsicColor]),
+  [['shadow', -2.5, -2.5, false], ['basic', 0, 0, true], ['pattern', 0, 0, true]]
+);
+assert.equal(fractionalLayers[0].tint, 0x091e50c8);
+// The composite mask is white and the preview mask black before tinting.
+const maskAlpha = (bytes: Uint8Array) => bytes.filter((_, index) => index < 4 || index % 4 === 3);
+assert.deepEqual(maskAlpha(fractionalLayers[0].pixels), maskAlpha(fractionalDrawList[0].pixels));
+assert.deepEqual(fractionalLayers[1].pixels, imageRaster);
+assert.deepEqual(fractionalLayers[2].pixels, await fillPatternGlyphPixels(imageRaster, patternRaster, 1, 'repeat'));
 const combinedGradientGlyph = await setImageGlyphGradient(combinedGlyph, 73, {
   kind: 0,
   angle: 0,
