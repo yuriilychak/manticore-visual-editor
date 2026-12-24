@@ -389,6 +389,51 @@ pub unsafe extern "C" fn scale_image_raster_packed(
     0
 }
 
+/// Scale stroke width and two shadow triples (blur, x, y) for a font level.
+/// # Safety
+/// The pointer must address a uniquely borrowed buffer of the given length.
+#[no_mangle]
+pub unsafe extern "C" fn scale_effects_packed(
+    pointer: *mut u8,
+    length: usize,
+    ratio: f64,
+    flags: u32,
+) -> i32 {
+    if pointer.is_null() || length != 56 || !ratio.is_finite() || ratio <= 0.0 || flags > 7 {
+        return 2;
+    }
+    let fields = std::slice::from_raw_parts_mut(pointer, length);
+    for (index, field) in fields.as_chunks_mut::<8>().0.iter_mut().enumerate() {
+        let flag = match index {
+            0 => 1,
+            1..=3 => 2,
+            _ => 4,
+        };
+        let mut value = f64::from_le_bytes(*field);
+        if flags & flag != 0 {
+            value *= ratio;
+        }
+        if !value.is_finite() || (matches!(index, 0 | 1 | 4) && value < 0.0) {
+            return 2;
+        }
+        field.copy_from_slice(&value.to_le_bytes());
+    }
+    0
+}
+
+#[test]
+fn scales_only_selected_effects() {
+    let mut fields = [1.5f64, 2.0, -1.0, 0.5, 3.0, -0.5, 1.0];
+    let pointer = fields.as_mut_ptr().cast();
+    unsafe {
+        assert_eq!(scale_effects_packed(pointer, 55, 0.5, 5), 2);
+        assert_eq!(scale_effects_packed(pointer, 56, f64::NAN, 5), 2);
+        assert_eq!(scale_effects_packed(pointer, 56, 0.5, 8), 2);
+        assert_eq!(scale_effects_packed(pointer, 56, 0.5, 5), 0);
+    }
+    assert_eq!(fields, [0.75, 2.0, -1.0, 0.5, 1.5, -0.25, 0.5]);
+}
+
 /// Scale image trims, line height and font metrics for one mip level.
 /// # Safety
 /// The pointer must address a uniquely borrowed buffer of the given length.
@@ -927,9 +972,11 @@ pub unsafe extern "C" fn text_glyph_bounds(
     let width = u16::from_le_bytes([bytes[4], bytes[5]]);
     let height = u16::from_le_bytes([bytes[6], bytes[7]]);
     let out = std::slice::from_raw_parts_mut(output, 16);
-    for (slot, value) in out
-        .chunks_exact_mut(4)
-        .zip([left, top, width.into(), height.into()])
+    for (slot, value) in
+        out.as_chunks_mut::<4>()
+            .0
+            .iter_mut()
+            .zip([left, top, width.into(), height.into()])
     {
         slot.copy_from_slice(&value.to_le_bytes());
     }

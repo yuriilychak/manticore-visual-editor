@@ -18,7 +18,7 @@ import {
 import { createGlyphGroup } from '../BitmapFontDetails/editor/store/legend/glyphGroups';
 import { getGlyphList } from '../BitmapFontDetails/editor/store/legend/glyphStore';
 import { getImageGlyphPreview } from '../BitmapFontDetails/editor/store/legend/imageGlyphCache';
-import { scaleImageEffectStyle } from '../BitmapFontDetails/editor/store/legend/imageGlyphEffects';
+import { scaleGlyphEffectStyle } from '../BitmapFontDetails/editor/store/legend/imageGlyphEffects';
 
 Object.defineProperty(globalThis, 'OffscreenCanvas', { value: createCanvas, configurable: true });
 Object.defineProperty(globalThis, 'TextEncoder', { value: TextEncoder, configurable: true });
@@ -57,7 +57,7 @@ jest.mock('src/store/legend/imageGlyphEffects', () => ({
   IMAGE_STROKE: 2,
   IMAGE_SHADOW: 4,
   IMAGE_INNER_SHADOW: 8,
-  scaleImageEffectStyle: jest.fn()
+  scaleGlyphEffectStyle: jest.fn()
 }));
 jest.mock('src/store/legend/imageGlyphCache', () => ({ getImageGlyphPreview: jest.fn(async () => ({})) }));
 jest.mock('src/store/legend/projectStore', () => ({ projectStore$: { current: { text: { get: () => '' } } } }));
@@ -239,7 +239,7 @@ test('an image glyph without effects has one original image sprite', async () =>
       { type: 'image', letter: '★', selected: true, rawSource: source, scale: 1, effectFlags: 0 }
     ] as never);
   await queueImage(source);
-  jest.mocked(scaleImageEffectStyle).mockReturnValue({} as never);
+  jest.mocked(scaleGlyphEffectStyle).mockReturnValue({} as never);
   const level = {
     outputFont: { size: 72, lineHeight: 90 },
     style: { font: { size: 72 } },
@@ -275,7 +275,7 @@ test('baked atlas uses the same image glyph layers', async () => {
       { type: 'image', letter: '★', selected: true, rawSource: source, scale: 1, effectFlags: 0 }
     ] as never);
   await queueImage(source);
-  jest.mocked(scaleImageEffectStyle).mockReturnValue({} as never);
+  jest.mocked(scaleGlyphEffectStyle).mockReturnValue({} as never);
   const level = {
     outputFont: { size: 72, lineHeight: 90 },
     style: { font: { size: 72 } },
@@ -302,7 +302,7 @@ test('a transparent image tint uses normal layer composition', async () => {
     .mockReturnValue([
       { type: 'image', letter: '★', selected: true, rawSource: source, scale: 1, effectFlags: 1 }
     ] as never);
-  jest.mocked(scaleImageEffectStyle).mockReturnValue({ fill: { type: 0, color: 'rgba(255,0,0,0.5)' } } as never);
+  jest.mocked(scaleGlyphEffectStyle).mockReturnValue({ fill: { type: 0, color: 'rgba(255,0,0,0.5)' } } as never);
   const previewBinary = await queueImage(source, {
     gradient: { kind: 0, angle: 0, imageOverlay: true, stops: [{ offset: 0, color: new Uint8Array([255, 0, 0, 128]) }] }
   });
@@ -337,7 +337,7 @@ test('an image gradient reuses the preview binary as one colored overlay', async
     .mockReturnValue([
       { type: 'image', letter: '★', selected: true, rawSource: source, scale: 1, effectFlags: 1 }
     ] as never);
-  jest.mocked(scaleImageEffectStyle).mockReturnValue({
+  jest.mocked(scaleGlyphEffectStyle).mockReturnValue({
     fill: {
       type: 1,
       gradient: {
@@ -392,7 +392,7 @@ test('each font size receives its own image sprite', async () => {
     ] as never);
   await queueImage(source);
   await queueImage(whiteMask(4));
-  jest.mocked(scaleImageEffectStyle).mockReturnValue({} as never);
+  jest.mocked(scaleGlyphEffectStyle).mockReturnValue({} as never);
   const level = (size: number) =>
     ({
       outputFont: { size, lineHeight: size },
@@ -613,7 +613,7 @@ test('image outline and its shadow contain an opaque white glyph interior', asyn
     outline: { width: 1, color: new Uint8Array([0, 0, 255, 255]) },
     shadow: { blur: 0, offsetX: 0, offsetY: 0, color: new Uint8Array([0, 0, 0, 255]) }
   });
-  jest.mocked(scaleImageEffectStyle).mockReturnValue({
+  jest.mocked(scaleGlyphEffectStyle).mockReturnValue({
     stroke: { type: 0, color: '#00f', width: 1, strokeType: 0 },
     shadow: { color: '#000', blur: 0, offsetX: 0, offsetY: 0 }
   } as never);
@@ -648,7 +648,7 @@ test('image shadow blur uses the Rust mask path during composite export', async 
       { type: 'image', letter: '★', selected: true, rawSource: source, scale: 1, effectFlags: 4 }
     ] as never);
   await queueImage(source, { shadow: { blur: 1, offsetX: 2, offsetY: 0, color: new Uint8Array([0, 0, 0, 255]) } });
-  jest.mocked(scaleImageEffectStyle).mockReturnValue({
+  jest.mocked(scaleGlyphEffectStyle).mockReturnValue({
     shadow: { color: '#000', blur: 1, offsetX: 2, offsetY: 0 }
   } as never);
   const level = {

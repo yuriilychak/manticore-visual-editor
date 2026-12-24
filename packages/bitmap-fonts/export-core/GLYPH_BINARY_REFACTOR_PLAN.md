@@ -151,6 +151,8 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 
 ### 2. Glyph updates and baking
 
+- [x] Scale enabled stroke widths and outer and inner shadow distances in Rust once per level for text and image builds.
+
 - [x] Measure and render only basic text coverage on Canvas. Read full stroke and shadow dimensions and corrected trims from the retained Rust preview.
 
 - [x] Build outside strokes from basic coverage in Rust when no adapted font path exists. Keep vector strokes for adapted fonts.
@@ -304,6 +306,8 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 
 ## Resume here
 
+scale_effects_packed accepts seven f64 values and three independent scale flags. Fixed-size effects keep their original values.
+
 text_glyph_bounds returns four little-endian i32 values for left trim, top trim, width and height. Next consolidate the image and text build request version.
 
 Both stroke paths use Rust. The measurement pass now draws only coverage.
@@ -323,7 +327,7 @@ Base groups cache measurements only.
 
 The active editor no longer calls PackingEngine or requires an initial atlas.
 
-Rust scales mip metrics. The editor still supplies effect scaling settings.
+Rust scales mip metrics. Rust also scales stroke widths and both shadow triples per level.
 
 Check fallback outline appearance with platform fonts.
 
@@ -370,6 +374,8 @@ The shared build joins complete text mask levels in optional `glyphLayerCache.te
 - `encode_atlas_png_packed` takes packed RGBA dimensions and bytes and returns a PNG. Runtime MBF1 bytes and the MBFP container version are unchanged.
 
 ### Verification log
+
+- 2026-12-24 — Effect scaling passed 88 native tests, the release WASM smoke, desktop typecheck, scoped ESLint and 98 desktop tests with both snapshots. WASM Clippy reports the same 24 existing warnings.
 
 - 2026-12-24 — Retained bounds passed 87 native tests, release WASM smoke, desktop check and both Electron modes. Of 98 focused tests only the baked snapshot changed. Verified 10×10 shadow bounds with trims (1,3) instead of mocked 14×14, updated the 64→32 atlas snapshot and reran both round trips successfully.
 

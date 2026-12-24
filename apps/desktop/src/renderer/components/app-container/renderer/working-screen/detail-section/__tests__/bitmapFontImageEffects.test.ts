@@ -12,7 +12,7 @@ import {
   IMAGE_INNER_SHADOW,
   IMAGE_SHADOW,
   IMAGE_STROKE,
-  scaleImageEffectStyle
+  scaleGlyphEffectStyle
 } from '../BitmapFontDetails/editor/store/legend/imageGlyphEffects';
 import type { StyleData } from '../BitmapFontDetails/editor/store/legend/stores/styleStore';
 
@@ -182,13 +182,13 @@ test('image fill overlays its colors and stroke expands the drawable source', as
     const fixed = await buildImageGlyphPreview(
       raw as unknown as HTMLCanvasElement,
       IMAGE_STROKE,
-      scaleImageEffectStyle(fixedStroke, 0.5),
+      await scaleGlyphEffectStyle(fixedStroke, 0.5),
       0.5
     );
     const proportional = await buildImageGlyphPreview(
       raw as unknown as HTMLCanvasElement,
       IMAGE_STROKE,
-      scaleImageEffectStyle(proportionalStroke, 0.5),
+      await scaleGlyphEffectStyle(proportionalStroke, 0.5),
       0.5
     );
     expect(fixed.canvas.width).toBe(10);
@@ -199,17 +199,26 @@ test('image fill overlays its colors and stroke expands the drawable source', as
   }
 });
 
-test('stroke width follows the scale-with-font setting at smaller sizes', () => {
+test('stroke width follows the scale-with-font setting at smaller sizes', async () => {
   const style = {
     stroke: { width: 6, scaleWithFont: false },
     shadow: { blur: 4, offsetX: 2, offsetY: 2, scaleWithFont: false },
     innerShadow: { blur: 4, offsetX: 2, offsetY: 2, scaleWithFont: false }
   } as StyleData;
-  expect(scaleImageEffectStyle(style, 0.5).stroke.width).toBe(6);
-  expect(scaleImageEffectStyle({ ...style, stroke: { ...style.stroke, scaleWithFont: true } }, 0.5).stroke.width).toBe(
-    3
+  expect((await scaleGlyphEffectStyle(style, 0.5)).stroke.width).toBe(6);
+  expect(
+    (await scaleGlyphEffectStyle({ ...style, stroke: { ...style.stroke, scaleWithFont: true } }, 0.5)).stroke.width
+  ).toBe(3);
+  expect(
+    (await scaleGlyphEffectStyle({ ...style, shadow: { ...style.shadow, scaleWithFont: true } }, 0.5)).shadow.blur
+  ).toBe(2);
+  const scaled = await scaleGlyphEffectStyle(
+    {
+      ...style,
+      innerShadow: { ...style.innerShadow, scaleWithFont: true, offsetY: -1.5 }
+    },
+    0.5
   );
-  expect(scaleImageEffectStyle({ ...style, shadow: { ...style.shadow, scaleWithFont: true } }, 0.5).shadow.blur).toBe(
-    2
-  );
+  expect(scaled.innerShadow).toMatchObject({ blur: 2, offsetX: 1, offsetY: -0.75 });
+  await expect(scaleGlyphEffectStyle(style, 0)).rejects.toThrow(RangeError);
 });

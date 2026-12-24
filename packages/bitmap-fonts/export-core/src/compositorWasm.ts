@@ -38,6 +38,7 @@ interface CompositorExports extends WebAssembly.Exports {
   dealloc: (pointer: number, length: number) => void;
   select_font_mip: (packed: bigint, requested: number) => number;
   font_mip_sizes: (base: number, min: number, max: number) => bigint;
+  scale_effects_packed: (pointer: number, length: number, ratio: number, flags: number) => number;
   scale_mip_packed: (pointer: number, length: number, base: number, size: number, images: number) => number;
   raster_origins_packed: (pointer: number, length: number, baked: number) => number;
   calculate_runtime_metrics_packed: (
@@ -1067,6 +1068,34 @@ export async function isValidGlyphBinary(
     );
   } finally {
     wasm.dealloc(pointer, binary.length);
+  }
+}
+
+type ScalableShadow = { blur: number; offsetX: number; offsetY: number; scaleWithFont?: boolean };
+
+export async function scaleGlyphEffects(
+  ratio: number,
+  stroke: { width: number; scaleWithFont?: boolean },
+  shadow: ScalableShadow,
+  inner: ScalableShadow
+) {
+  const flags = (stroke.scaleWithFont ? 1 : 0) | (shadow.scaleWithFont ? 2 : 0) | (inner.scaleWithFont ? 4 : 0);
+  const values = [stroke.width, shadow.blur, shadow.offsetX, shadow.offsetY, inner.blur, inner.offsetX, inner.offsetY];
+  const wasm = await getWasm();
+  const pointer = wasm.alloc(56);
+  try {
+    const data = new DataView(wasm.memory.buffer, pointer, 56);
+    values.forEach((value, index) => data.setFloat64(index * 8, value, true));
+    if (wasm.scale_effects_packed(pointer, 56, ratio, flags) !== 0)
+      throw new RangeError('Invalid glyph effect dimensions');
+    const readShadow = (at: number) => ({
+      blur: data.getFloat64(at, true),
+      offsetX: data.getFloat64(at + 8, true),
+      offsetY: data.getFloat64(at + 16, true)
+    });
+    return { width: data.getFloat64(0, true), shadow: readShadow(8), innerShadow: readShadow(32) };
+  } finally {
+    wasm.dealloc(pointer, 56);
   }
 }
 

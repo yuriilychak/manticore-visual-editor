@@ -1,4 +1,9 @@
-import { getBakedGlyphPreview, getImageGlyphBounds, scaleImageRaster } from '@snowb/export-core/compositor-wasm';
+import {
+  getBakedGlyphPreview,
+  getImageGlyphBounds,
+  scaleGlyphEffects,
+  scaleImageRaster
+} from '@snowb/export-core/compositor-wasm';
 import { createGlyphFromSettings, type GlyphBuildSettings } from '@snowb/export-core/glyph-build-request';
 import { packGlyphPixels, unpackGlyphPixels } from '@snowb/export-core/packed-glyph-pixels';
 import { packTint } from 'src/file/export/packedTint';
@@ -14,16 +19,15 @@ export const IMAGE_STROKE = 2;
 export const IMAGE_SHADOW = 4;
 export const IMAGE_INNER_SHADOW = 8;
 
-export function scaleImageEffectStyle(style: StyleData, ratio: number): StyleData {
-  const scaleShadow = <T extends typeof style.shadow>(shadow: T): T =>
-    shadow.scaleWithFont
-      ? { ...shadow, blur: shadow.blur * ratio, offsetX: shadow.offsetX * ratio, offsetY: shadow.offsetY * ratio }
-      : shadow;
+export async function scaleGlyphEffectStyle(style: StyleData, ratio: number): Promise<StyleData> {
+  if (ratio === 1) return style;
+  const { stroke, shadow, innerShadow } = style;
+  const scaled = await scaleGlyphEffects(ratio, stroke, shadow, innerShadow);
   return {
     ...style,
-    stroke: style.stroke.scaleWithFont ? { ...style.stroke, width: style.stroke.width * ratio } : style.stroke,
-    shadow: scaleShadow(style.shadow),
-    innerShadow: scaleShadow(style.innerShadow)
+    stroke: { ...stroke, width: scaled.width },
+    shadow: { ...shadow, ...scaled.shadow },
+    innerShadow: { ...innerShadow, ...scaled.innerShadow }
   };
 }
 

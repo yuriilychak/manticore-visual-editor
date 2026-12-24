@@ -4,7 +4,7 @@ import { createCompositeGlyphFromSettings } from '@snowb/export-core/glyph-build
 import type { GlyphGroup } from 'src/store/legend/glyphGroups';
 import { getGlyphList } from 'src/store/legend/glyphStore';
 import { getImageGlyphPreview } from 'src/store/legend/imageGlyphCache';
-import { scaleImageEffectStyle } from 'src/store/legend/imageGlyphEffects';
+import { scaleGlyphEffectStyle } from 'src/store/legend/imageGlyphEffects';
 import { projectStore$ } from 'src/store/legend/projectStore';
 import { styleStore$ } from 'src/store/legend/stores/styleStore';
 import type { CanvasSource } from 'src/store/legend/types';
@@ -87,7 +87,7 @@ export async function buildFontFamily(
       continue;
     }
     const ratio = size / baseSize;
-    const levelStyle = scaleImageEffectStyle(style, ratio);
+    const levelStyle = await scaleGlyphEffectStyle(style, ratio);
     const levelImages = new Map<string, ImageMipSource>();
     for (const glyph of images) {
       if (!glyph.rawSource) continue;

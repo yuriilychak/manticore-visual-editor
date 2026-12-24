@@ -131,8 +131,7 @@ interface StyleConfig {
   innerShadow: ShadowData | undefined
 }
 
-export function createStyleConfig(group?: GlyphGroup, scale = 1): StyleConfig {
-  const style = styleStore$.style.get()
+export function createStyleConfig(group?: GlyphGroup, scale = 1, style = styleStore$.style.get()): StyleConfig {
   const selected = group?.fontSourceIndex == null
     ? null
     : style.font.fonts.find((font) => font.sourceIndex === group.fontSourceIndex)
@@ -172,22 +171,9 @@ export function createStyleConfig(group?: GlyphGroup, scale = 1): StyleConfig {
   return {
     font: fontConfig,
     fill: style.fill,
-    stroke: style.useStroke ? {
-      ...style.stroke,
-      width: style.stroke.width * (style.stroke.scaleWithFont ? scale : 1),
-    } : undefined,
-    shadow: style.useShadow ? {
-      ...style.shadow,
-      blur: style.shadow.blur * (style.shadow.scaleWithFont ? scale : 1),
-      offsetX: style.shadow.offsetX * (style.shadow.scaleWithFont ? scale : 1),
-      offsetY: style.shadow.offsetY * (style.shadow.scaleWithFont ? scale : 1),
-    } : undefined,
-    innerShadow: style.useInnerShadow ? {
-      ...style.innerShadow,
-      blur: style.innerShadow.blur * (style.innerShadow.scaleWithFont ? scale : 1),
-      offsetX: style.innerShadow.offsetX * (style.innerShadow.scaleWithFont ? scale : 1),
-      offsetY: style.innerShadow.offsetY * (style.innerShadow.scaleWithFont ? scale : 1),
-    } : undefined,
+    stroke: style.useStroke ? style.stroke : undefined,
+    shadow: style.useShadow ? style.shadow : undefined,
+    innerShadow: style.useInnerShadow ? style.innerShadow : undefined,
   }
 }
 

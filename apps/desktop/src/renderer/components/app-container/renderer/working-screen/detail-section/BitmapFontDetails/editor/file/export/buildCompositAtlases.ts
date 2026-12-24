@@ -15,7 +15,7 @@ import { basicGlyphConfig } from 'src/store/legend/basicGlyphConfig';
 import { getAtlasNames, getAtlasPageByLetter, type GlyphGroup } from 'src/store/legend/glyphGroups';
 import { getGlyphList } from 'src/store/legend/glyphStore';
 import { getImageGlyphPreview } from 'src/store/legend/imageGlyphCache';
-import { scaleImageEffectStyle } from 'src/store/legend/imageGlyphEffects';
+import { scaleGlyphEffectStyle } from 'src/store/legend/imageGlyphEffects';
 import { projectStore$ } from 'src/store/legend/projectStore';
 import { getPatternImage } from 'src/store/legend/stores/styleSetterFactory';
 import { styleStore$ } from 'src/store/legend/stores/styleStore';
@@ -176,17 +176,17 @@ export async function buildCompositAtlases(
   for (const [levelIndex, level] of levels.entries()) {
     const size = level.outputFont?.size ?? level.style.font.size;
     const scale = size / baseSize;
-    const imageStyle = scaleImageEffectStyle(styleStore$.style.get(), scale);
+    const levelStyle = await scaleGlyphEffectStyle(styleStore$.style.get(), scale);
     const pending: Array<{ glyphIndex: number; binary: Uint8Array; origin: RasterOriginInput }> = [];
     const textRenders = new Map<string, ReturnType<typeof getFontGlyphs>>();
     for (const [glyphIndex, glyph] of level.glyphList.entries()) {
       if (!glyph.width || !glyph.height) continue;
       const group = groups.find((item) => item.text.includes(glyph.letter));
-      const config = toGlyphRenderConfig(createStyleConfig(group, scale));
+      const config = toGlyphRenderConfig(createStyleConfig(group, scale, levelStyle));
       const image = imageGlyphs.get(glyph.letter);
       if (image) {
         if (!image.rawSource) throw new Error('Missing image glyph source');
-        const preview = await getImageGlyphPreview(image.rawSource, image.effectFlags, imageStyle, image.scale * scale);
+        const preview = await getImageGlyphPreview(image.rawSource, image.effectFlags, levelStyle, image.scale * scale);
         if (!preview.binary) throw new Error('Missing image glyph binary');
         imagePreviews[levelIndex].set(glyph.letter, preview.binary);
         pending.push({
