@@ -3,8 +3,8 @@
 use crate::glyph_binary::{
     create_basic_glyph, validate_raster, GlyphBinary, Section, BAKED_RASTER, BASIC_RASTER,
     FILLED_OUTLINE, GRADIENT_FILL, IMAGE_GRADIENT_OVERLAY, INNER_SHADOW, INNER_SHADOW_LAYER,
-    OUTLINE_LAYER, OUTLINE_SHADOW_LAYER, PATTERN_FILL, PATTERN_IMAGE_OVERLAY, PATTERN_LAYER,
-    SHADOW_LAYER, SHADOW_SCOPE,
+    OUTLINE_LAYER, OUTLINE_PAINT, OUTLINE_SHADOW_LAYER, PATTERN_FILL, PATTERN_IMAGE_OVERLAY,
+    PATTERN_LAYER, SHADOW_LAYER, SHADOW_SCOPE,
 };
 use crate::gradient::gradient_rgba;
 use crate::outline::outline_rgba;
@@ -184,7 +184,11 @@ fn gradient_from(glyph: &GlyphBinary<'_>) -> Option<GradientSettings> {
 pub fn extract_preview_draw_list(binary: &[u8]) -> Result<Vec<u8>, &'static str> {
     let glyph = GlyphBinary::decode(binary)?;
     if glyph.sections.iter().any(|s| {
-        s.level == 0 && matches!(s.kind, INNER_SHADOW | PATTERN_FILL | OUTLINE_SHADOW_LAYER)
+        s.level == 0
+            && matches!(
+                s.kind,
+                INNER_SHADOW | PATTERN_FILL | OUTLINE_SHADOW_LAYER | OUTLINE_PAINT
+            )
     }) {
         return Err("pattern or inner shadow preview draw list is not supported");
     }
@@ -540,6 +544,62 @@ fn gradient_layers(
         .collect()
 }
 
+pub(crate) fn validate_outline_paint(paint: &[u8]) -> Result<(), &'static str> {
+    match paint.split_first() {
+        Some((1, payload)) => {
+            let gradient = parse_gradient_command(payload)?.ok_or("missing outline gradient")?;
+            if gradient
+                .stops
+                .windows(2)
+                .any(|pair| pair[0].offset >= pair[1].offset)
+            {
+                return Err("invalid outline gradient offsets");
+            }
+        }
+        Some((2, payload)) => {
+            crate::glyph_binary::validate_pattern(payload)?;
+            if payload[5] != 0 {
+                return Err("outline pattern cannot overlay an image");
+            }
+        }
+        _ => return Err("unknown outline paint"),
+    }
+    Ok(())
+}
+
+pub(crate) fn paint_outline(mask: &[u8], paint: &[u8]) -> Result<Vec<u8>, &'static str> {
+    validate_outline_paint(paint)?;
+    let (width, height) = (read_u16(mask, 0), read_u16(mask, 2));
+    if width == 0 {
+        return Ok(mask.to_vec());
+    }
+    let payload = &paint[1..];
+    let pixels = if paint[0] == 2 {
+        pattern::fill(
+            &mask[4..],
+            width,
+            height,
+            &payload[12..],
+            read_u16(payload, 8),
+            read_u16(payload, 10),
+            read_f32(payload, 0),
+            payload[4] as u32,
+        )
+        .ok_or("could not sample outline pattern")?
+    } else {
+        let gradient = parse_gradient_command(payload)?.ok_or("missing outline gradient")?;
+        let layers = gradient_layers(mask, width, height, &gradient)?;
+        let mut pixels = vec![0; width * height * 4];
+        if layers.len() == 1 {
+            draw_mask(&mut pixels, width, 0, 0, &layers[0]);
+        } else {
+            draw_image_gradient_from_masks(&mut pixels, width, 0, 0, &layers);
+        }
+        pixels
+    };
+    Ok(packed(width, height, &pixels))
+}
+
 fn gradient_payload(settings: &GradientSettings, layers: &[MaskLayer]) -> Vec<u8> {
     let mut bytes = Vec::new();
     bytes.extend_from_slice(&settings.kind.to_le_bytes());
@@ -795,6 +855,7 @@ fn rebuild_level(
                     | PATTERN_FILL
                     | PATTERN_LAYER
                     | INNER_SHADOW_LAYER
+                    | OUTLINE_PAINT
             )
     }) {
         return Err("unsupported glyph effect section");
@@ -916,7 +977,27 @@ fn rebuild_level(
             draw_mask(&mut pixels, baked_width, min_x, min_y, layer);
         }
         if let Some(layer) = &outline_layer {
-            draw_mask(&mut pixels, baked_width, min_x, min_y, layer);
+            if let Some(paint) = glyph
+                .sections
+                .iter()
+                .find(|s| s.level == level && s.kind == OUTLINE_PAINT)
+            {
+                let colored = paint_outline(
+                    &packed(layer.width, layer.height, &layer.pixels),
+                    paint.payload,
+                )?;
+                draw_basic(
+                    &mut pixels,
+                    baked_width,
+                    min_x - layer.x,
+                    min_y - layer.y,
+                    &colored,
+                    layer.width,
+                    layer.height,
+                );
+            } else {
+                draw_mask(&mut pixels, baked_width, min_x, min_y, layer);
+            }
         }
         draw_basic(
             &mut pixels,
@@ -1124,7 +1205,31 @@ pub fn set_outline_glyph(
     width: f32,
     color: [u8; 4],
 ) -> Result<Vec<u8>, &'static str> {
-    let glyph = GlyphBinary::decode(binary)?;
+    set_painted_outline(binary, width, color, None)
+}
+
+fn replacing_outline(binary: &[u8], level: u16) -> Result<GlyphBinary<'_>, &'static str> {
+    let mut glyph = GlyphBinary::decode(binary)?;
+    glyph
+        .sections
+        .retain(|s| s.level != level || s.kind != OUTLINE_PAINT);
+    Ok(glyph)
+}
+
+pub fn set_painted_outline(
+    binary: &[u8],
+    width: f32,
+    color: [u8; 4],
+    paint: Option<&[u8]>,
+) -> Result<Vec<u8>, &'static str> {
+    let mut glyph = replacing_outline(binary, 0)?;
+    if let Some(payload) = paint {
+        glyph.sections.push(Section {
+            kind: OUTLINE_PAINT,
+            level: 0,
+            payload,
+        });
+    }
     let shadow = shadow_from(&glyph);
     let gradient = gradient_from(&glyph);
     let outline = if width == 0.0 {
@@ -1151,7 +1256,7 @@ pub fn set_image_outline_shadow_glyph(
     outline_color: [u8; 4],
     mut shadow: ShadowSettings,
 ) -> Result<Vec<u8>, &'static str> {
-    let glyph = GlyphBinary::decode(binary)?;
+    let glyph = replacing_outline(binary, 0)?;
     let gradient = gradient_from(&glyph);
     if width <= 0.0 || !valid_outline(width) || !valid_shadow(shadow) {
         return Err("invalid combined image effects");
@@ -1199,7 +1304,7 @@ pub fn set_image_outline_shadow_gradient_glyph(
     shadow.base_only = true;
     gradient.image_overlay = true;
     rebuild(
-        GlyphBinary::decode(binary)?,
+        replacing_outline(binary, 0)?,
         Some(OutlineSettings {
             width: outline_width,
             color: outline_color,
@@ -1225,7 +1330,7 @@ pub fn set_image_gradient_effects_glyph(
     }
     gradient.image_overlay = true;
     rebuild(
-        GlyphBinary::decode(binary)?,
+        replacing_outline(binary, 0)?,
         outline.map(|(width, color)| OutlineSettings { width, color }),
         shadow,
         Some(gradient),
@@ -1256,7 +1361,7 @@ pub fn set_mip_image_effects_glyph<'a>(
     if let Some(settings) = &mut gradient {
         settings.image_overlay = !composite;
     }
-    let mut glyph = GlyphBinary::decode(binary)?;
+    let mut glyph = replacing_outline(binary, level)?;
     glyph
         .sections
         .retain(|section| section.level != level || section.kind != BASIC_RASTER);
@@ -1286,7 +1391,8 @@ pub fn replace_basic_raster(binary: &[u8], raster: &[u8]) -> Result<Vec<u8>, &'s
     replacement
         .sections
         .extend(old.sections.into_iter().filter(|section| {
-            section.level != 0 || matches!(section.kind, INNER_SHADOW | PATTERN_FILL)
+            section.level != 0
+                || matches!(section.kind, INNER_SHADOW | PATTERN_FILL | OUTLINE_PAINT)
         }));
     replacement
         .sections
@@ -1393,6 +1499,7 @@ pub fn build_glyph_level(
     inner_shadow: Option<&[u8]>,
     pattern_payload: Option<&[u8]>,
     filled_outline: bool,
+    outline_paint: Option<&[u8]>,
 ) -> Result<Vec<u8>, &'static str> {
     validate_raster(raster)?;
     if let Some(payload) = pattern_payload {
@@ -1411,6 +1518,13 @@ pub fn build_glyph_level(
         level,
         payload: raster,
     });
+    if let Some(payload) = outline_paint {
+        glyph.sections.push(Section {
+            kind: OUTLINE_PAINT,
+            level,
+            payload,
+        });
+    }
     if let Some(payload) = inner_shadow {
         glyph.sections.push(Section {
             kind: INNER_SHADOW,
@@ -1440,6 +1554,19 @@ mod tests {
     use super::*;
     use crate::glyph_binary::{create_basic_glyph, extract_composite_layer};
     use crate::shadow::apply_inner_shadow_rgba;
+
+    #[test]
+    fn rejects_invalid_outline_paints() {
+        assert!(validate_outline_paint(&[]).is_err());
+        assert!(validate_outline_paint(&[3]).is_err());
+        assert!(validate_outline_paint(&[1; 17]).is_err());
+        assert!(validate_outline_paint(&[2, 0]).is_err());
+        let mut paint = vec![2];
+        paint.extend_from_slice(&1f32.to_le_bytes());
+        paint.extend_from_slice(&PATTERN_IMAGE_OVERLAY.to_le_bytes());
+        paint.extend_from_slice(&[1, 0, 1, 0, 255, 0, 0, 255]);
+        assert!(validate_outline_paint(&paint).is_err());
+    }
 
     #[test]
     fn pattern_overlay_preserves_image_and_rebuilds_after_replacement() {

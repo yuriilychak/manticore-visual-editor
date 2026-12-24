@@ -3,6 +3,7 @@ import { unpackGlyphPixels, type PackedGlyphPixels } from './packedGlyphPixels';
 
 type Color = Uint8Array;
 type Shadow = { blur: number; offsetX: number; offsetY: number; color: Color };
+type Pattern = { scale: number; repetition: 0 | 1 | 2 | 3; raster: PackedGlyphPixels; imageOverlay?: boolean };
 type Gradient = {
   kind: 0 | 1;
   angle: number;
@@ -13,11 +14,16 @@ type Gradient = {
 export interface GlyphBuildSettings {
   glyphId: number;
   basic: PackedGlyphPixels;
-  outline?: { width: number; color: Color };
+  outline?: {
+    width: number;
+    color: Color;
+    gradient?: Omit<Gradient, 'imageOverlay'>;
+    pattern?: Omit<Pattern, 'imageOverlay'>;
+  };
   shadow?: Shadow & { baseOnly?: boolean };
   gradient?: Gradient;
   innerShadow?: Shadow & { composed?: boolean };
-  pattern?: { scale: number; repetition: 0 | 1 | 2 | 3; raster: PackedGlyphPixels; imageOverlay?: boolean };
+  pattern?: Pattern;
 }
 
 function validColor(color: Color): boolean {
@@ -46,6 +52,54 @@ function shadowPayload(shadow: Shadow, withScope: boolean): Uint8Array {
   return bytes;
 }
 
+function gradientPayload(gradient: Gradient): Uint8Array {
+  if (
+    (gradient.kind !== 0 && gradient.kind !== 1) ||
+    !Number.isFinite(gradient.angle) ||
+    gradient.stops.length < 1 ||
+    gradient.stops.length > 16 ||
+    gradient.stops.some(
+      (stop, index) =>
+        !Number.isFinite(stop.offset) ||
+        stop.offset < 0 ||
+        stop.offset > 1 ||
+        (index > 0 && stop.offset < gradient.stops[index - 1].offset) ||
+        !validColor(stop.color)
+    )
+  )
+    throw new RangeError('Invalid glyph build gradient');
+  const payload = new Uint8Array(16 + gradient.stops.length * 8);
+  const view = new DataView(payload.buffer);
+  view.setUint32(0, 1, true);
+  view.setUint32(4, gradient.kind, true);
+  view.setFloat32(8, gradient.angle, true);
+  view.setUint16(12, gradient.stops.length, true);
+  gradient.stops.forEach((stop, index) => {
+    view.setFloat32(16 + index * 8, stop.offset, true);
+    payload.set(stop.color, 20 + index * 8);
+  });
+  return payload;
+}
+
+function patternPayload(pattern: Pattern): Uint8Array {
+  unpackGlyphPixels(pattern.raster);
+  if (
+    !Number.isFinite(pattern.scale) ||
+    pattern.scale <= 0 ||
+    pattern.scale > 4096 ||
+    !Number.isInteger(pattern.repetition) ||
+    pattern.repetition < 0 ||
+    pattern.repetition > 3
+  )
+    throw new RangeError('Invalid glyph build pattern');
+  const payload = new Uint8Array(8 + pattern.raster.length);
+  const view = new DataView(payload.buffer);
+  view.setFloat32(0, pattern.scale, true);
+  view.setUint32(4, pattern.repetition | (pattern.imageOverlay ? 0x100 : 0), true);
+  payload.set(pattern.raster, 8);
+  return payload;
+}
+
 /** Serializes UI settings without deriving masks, bounds, or pixels. */
 export function encodeGlyphBuildRequest(settings: GlyphBuildSettings): Uint8Array {
   const { glyphId, basic, outline, shadow, gradient, innerShadow, pattern } = settings;
@@ -56,7 +110,17 @@ export function encodeGlyphBuildRequest(settings: GlyphBuildSettings): Uint8Arra
   if (outline) {
     if (!Number.isFinite(outline.width) || outline.width <= 0 || outline.width > 1024 || !validColor(outline.color))
       throw new RangeError('Invalid glyph build outline');
-    const payload = new Uint8Array(8);
+    if (outline.gradient && outline.pattern) throw new RangeError('Conflicting outline settings');
+    const paint = outline.gradient
+      ? gradientPayload(outline.gradient)
+      : outline.pattern
+        ? patternPayload(outline.pattern)
+        : null;
+    const payload = new Uint8Array(paint ? 9 + paint.length : 8);
+    if (paint) {
+      payload[8] = outline.gradient ? 1 : 2;
+      payload.set(paint, 9);
+    }
     new DataView(payload.buffer).setFloat32(0, outline.width, true);
     payload.set(outline.color, 4);
     records.push({ kind: 2, payload });
@@ -66,54 +130,10 @@ export function encodeGlyphBuildRequest(settings: GlyphBuildSettings): Uint8Arra
     if (!shadow.baseOnly) new DataView(payload.buffer).setUint32(16, 0, true);
     records.push({ kind: 3, payload });
   }
-  if (gradient) {
-    if (
-      pattern ||
-      (gradient.kind !== 0 && gradient.kind !== 1) ||
-      !Number.isFinite(gradient.angle) ||
-      gradient.stops.length < 1 ||
-      gradient.stops.length > 16 ||
-      gradient.stops.some(
-        (stop, index) =>
-          !Number.isFinite(stop.offset) ||
-          stop.offset < 0 ||
-          stop.offset > 1 ||
-          (index > 0 && stop.offset < gradient.stops[index - 1].offset) ||
-          !validColor(stop.color)
-      )
-    )
-      throw new RangeError('Invalid glyph build gradient');
-    const payload = new Uint8Array(16 + gradient.stops.length * 8);
-    const view = new DataView(payload.buffer);
-    view.setUint32(0, 1, true);
-    view.setUint32(4, gradient.kind, true);
-    view.setFloat32(8, gradient.angle, true);
-    view.setUint16(12, gradient.stops.length, true);
-    gradient.stops.forEach((stop, index) => {
-      view.setFloat32(16 + index * 8, stop.offset, true);
-      payload.set(stop.color, 20 + index * 8);
-    });
-    records.push({ kind: gradient.imageOverlay ? 7 : 4, payload });
-  }
+  if (gradient && pattern) throw new RangeError('Conflicting glyph fill settings');
+  if (gradient) records.push({ kind: gradient.imageOverlay ? 7 : 4, payload: gradientPayload(gradient) });
   if (innerShadow) records.push({ kind: 5, payload: shadowPayload(innerShadow, Boolean(innerShadow.composed)) });
-  if (pattern) {
-    unpackGlyphPixels(pattern.raster);
-    if (
-      !Number.isFinite(pattern.scale) ||
-      pattern.scale <= 0 ||
-      pattern.scale > 4096 ||
-      !Number.isInteger(pattern.repetition) ||
-      pattern.repetition < 0 ||
-      pattern.repetition > 3
-    )
-      throw new RangeError('Invalid glyph build pattern');
-    const payload = new Uint8Array(8 + pattern.raster.length);
-    const view = new DataView(payload.buffer);
-    view.setFloat32(0, pattern.scale, true);
-    view.setUint32(4, pattern.repetition | (pattern.imageOverlay ? 0x100 : 0), true);
-    payload.set(pattern.raster, 8);
-    records.push({ kind: 6, payload });
-  }
+  if (pattern) records.push({ kind: 6, payload: patternPayload(pattern) });
   records.sort((a, b) => a.kind - b.kind);
   const length = 20 + records.length * 8 + records.reduce((sum, record) => sum + record.payload.length, 0);
   if (length > 0xffffffff) throw new RangeError('Glyph build request is too large');

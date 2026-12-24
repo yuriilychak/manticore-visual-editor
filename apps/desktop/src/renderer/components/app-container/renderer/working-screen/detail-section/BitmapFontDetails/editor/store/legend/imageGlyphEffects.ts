@@ -103,10 +103,10 @@ function tintBytes(value: string): Uint8Array {
   return new Uint8Array([color >>> 24, (color >>> 16) & 255, (color >>> 8) & 255, color & 255])
 }
 
-function imageFillSettings(fill: StyleData['fill'], pattern?: ImageBitmap | null): Pick<GlyphBuildSettings, 'gradient' | 'pattern'> | null {
+function imageFillSettings(fill: StyleData['fill'] | StyleData['stroke'], pattern?: ImageBitmap | null, target: 'fill' | 'stroke' = 'fill'): Pick<GlyphBuildSettings, 'gradient' | 'pattern'> | null {
   if (fill.type === 2) {
     const { scale, repetition } = fill.patternTexture
-    return { pattern: { ...patternSettings(pattern ?? getPatternImage('fill'), scale, repetition), imageOverlay: true } }
+    return { pattern: { ...patternSettings(pattern ?? getPatternImage(target), scale, repetition), ...(target === 'fill' ? { imageOverlay: true } : {}) } }
   }
   const { type, angle, palette } = fill.type === 0
     ? { type: 0 as const, angle: 0, palette: [{ offset: 0, color: fill.color }] }
@@ -114,7 +114,7 @@ function imageFillSettings(fill: StyleData['fill'], pattern?: ImageBitmap | null
   if ((type !== 0 && type !== 1) || !Number.isFinite(angle) || !palette.length || palette.length > 16 ||
       palette.some((stop, index) => !Number.isFinite(stop.offset) || stop.offset < 0 || stop.offset > 1 ||
         (index > 0 && stop.offset <= palette[index - 1].offset))) return null
-  return { gradient: { kind: type, angle, imageOverlay: true,
+  return { gradient: { kind: type, angle, ...(target === 'fill' ? { imageOverlay: true } : {}),
     stops: palette.map(({ offset, color }) => ({ offset, color: tintBytes(color) })) } }
 }
 
@@ -127,7 +127,7 @@ export async function renderImageGlyphEffects(raw: CanvasSource, flags: number, 
   const binaryShadow = shadow && Number.isFinite(shadow.blur) && shadow.blur >= 0 && shadow.blur <= 1024 &&
     Number.isFinite(shadow.offsetX) && Math.abs(shadow.offsetX) <= 2048 &&
     Number.isFinite(shadow.offsetY) && Math.abs(shadow.offsetY) <= 2048
-  const binaryOutline = flags & IMAGE_STROKE && style.stroke.type === 0 &&
+  const binaryOutline = flags & IMAGE_STROKE && [0, 1, 2].includes(style.stroke.type) &&
     Number.isFinite(strokeWidth) && strokeWidth > 0 && strokeWidth <= 1024
   const inner = flags & IMAGE_INNER_SHADOW ? style.innerShadow : null
   const fractionalShadow = shadow && (!Number.isInteger(shadow.offsetX) || !Number.isInteger(shadow.offsetY))
@@ -143,9 +143,14 @@ export async function renderImageGlyphEffects(raw: CanvasSource, flags: number, 
     let settings: Partial<GlyphBuildSettings> | null = null
     try {
       const fill = flags & IMAGE_FILL ? imageFillSettings(style.fill, patterns?.fill) : {}
-      if (fill) settings = {
+      const stroke = binaryOutline && style.stroke.type !== 0 ? imageFillSettings(style.stroke, patterns?.stroke, 'stroke') : {}
+      if (fill && stroke) settings = {
         ...fill,
-        outline: binaryOutline ? { width: strokeWidth, color: tintBytes(style.stroke.color) } : undefined,
+        outline: binaryOutline ? {
+          width: strokeWidth,
+          color: style.stroke.type === 0 ? tintBytes(style.stroke.color) : new Uint8Array(4),
+          ...stroke
+        } : undefined,
         shadow: shadow ? {
           blur: shadow.blur, offsetX: shadow.offsetX, offsetY: shadow.offsetY, color: tintBytes(shadow.color),
           baseOnly: Boolean(binaryOutline || flags & IMAGE_FILL)

@@ -773,7 +773,7 @@ async function getCompositeGlyphEffectDescriptor(
     if (
       !Number.isFinite(xOffset) ||
       !Number.isFinite(yOffset) ||
-      mode !== (kind === 'pattern' || kind === 'imageOverlay' ? 1 : 0)
+      (kind === 'outline' ? mode > 1 || (mode === 1 && tint !== 0) : mode !== (kind === 'pattern' || kind === 'imageOverlay' ? 1 : 0))
     )
       throw new Error('Invalid composite effect draw metadata');
     const pixels = output.subarray(16);
@@ -1095,7 +1095,7 @@ export async function getCompositeGlyphDrawLayers(
         rank < lastRank ||
         !Number.isFinite(xOffset) ||
         !Number.isFinite(yOffset) ||
-        mode !== (sectionKind === 1 || sectionKind === 7 || sectionKind === 12 ? 1 : 0) ||
+        (sectionKind === 2 ? mode > 1 : mode !== (sectionKind === 1 || sectionKind === 7 || sectionKind === 12 ? 1 : 0)) ||
         (sectionKind !== 5 && index !== 0) ||
         (sectionKind === 5 && fillIndices.has(index)) ||
         (sectionKind !== 5 && seenKinds.has(sectionKind)) ||

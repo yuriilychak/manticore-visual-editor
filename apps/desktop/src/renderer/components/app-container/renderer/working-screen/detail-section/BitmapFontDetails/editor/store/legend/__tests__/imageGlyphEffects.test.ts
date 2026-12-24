@@ -288,7 +288,7 @@ test.each([
   }
 );
 
-test('solid image outline uses the Rust baked preview', async () => {
+test.each([0, 1, 2])('image outline type %i uses the Rust baked preview', async (type) => {
   const pixels = new Uint8ClampedArray([220, 30, 10, 255]);
   const putImageData = jest.fn();
   class FakeCanvas {
@@ -311,14 +311,41 @@ test('solid image outline uses the Rust baked preview', async () => {
     yOffset: -2,
     pixels: packGlyphPixels({ width: 5, height: 5, pixels: new Uint8Array(100).fill(90) })
   });
-  const style = { stroke: { type: 0, width: 1.5, color: '#091e50c8' } } as StyleData;
+  const tile = {
+    scale: 1,
+    repetition: 0 as const,
+    raster: packGlyphPixels({ width: 1, height: 1, pixels: new Uint8Array(pixels) })
+  };
+  jest.mocked(patternSettings).mockReturnValue(tile);
+  const style = {
+    stroke: {
+      type,
+      width: 1.5,
+      color: '#091e50c8',
+      patternTexture: { scale: 1, repetition: 'repeat' },
+      gradient: { type: 1, angle: 0, palette: [{ offset: 0, color: '#091e50c8' }] }
+    }
+  } as StyleData;
 
-  const result = await renderImageGlyphEffects(new FakeCanvas(1, 1) as unknown as OffscreenCanvas, IMAGE_STROKE, style);
+  const result = await renderImageGlyphEffects(
+    new FakeCanvas(1, 1) as unknown as OffscreenCanvas,
+    IMAGE_STROKE,
+    style,
+    1,
+    { fill: null, stroke: {} as ImageBitmap }
+  );
 
   expect(createGlyphFromSettings).toHaveBeenCalledWith({
     glyphId: 0,
     basic: packGlyphPixels({ width: 1, height: 1, pixels: new Uint8Array(pixels) }),
-    outline: { width: 1.5, color: new Uint8Array([9, 30, 80, 200]) },
+    outline: {
+      width: 1.5,
+      color: type === 0 ? new Uint8Array([9, 30, 80, 200]) : new Uint8Array(4),
+      ...(type === 1
+        ? { gradient: { kind: 1, angle: 0, stops: [{ offset: 0, color: new Uint8Array([9, 30, 80, 200]) }] } }
+        : {}),
+      ...(type === 2 ? { pattern: tile } : {})
+    },
     shadow: undefined
   });
   expect(result).toMatchObject({ padding: 2, canvas: { width: 5, height: 5 } });

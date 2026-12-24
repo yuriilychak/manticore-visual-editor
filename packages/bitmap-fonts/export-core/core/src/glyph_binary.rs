@@ -20,6 +20,7 @@ pub const PATTERN_FILL: u16 = 11;
 pub const PATTERN_IMAGE_OVERLAY: u32 = 1 << 8;
 pub const PATTERN_LAYER: u16 = 12;
 pub const INNER_SHADOW_LAYER: u16 = 13;
+pub const OUTLINE_PAINT: u16 = 14;
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct Section<'a> {
@@ -185,6 +186,14 @@ fn validate_sections(sections: &[Section<'_>]) -> Result<(), &'static str> {
             }
         } else if section.kind == FILLED_OUTLINE && section.payload != 1u32.to_le_bytes() {
             return Err("invalid filled outline marker");
+        } else if section.kind == OUTLINE_PAINT {
+            crate::glyph_effects::validate_outline_paint(section.payload)?;
+            if !sections
+                .iter()
+                .any(|other| other.level == section.level && other.kind == OUTLINE_LAYER)
+            {
+                return Err("outline paint needs an outline");
+            }
         } else if section.kind == INNER_SHADOW {
             validate_inner_shadow(section.payload)?;
         } else if section.kind == PATTERN_FILL {
@@ -562,16 +571,25 @@ pub fn extract_composite_effect_descriptor(
         .find(|section| section.level == level && section.kind == kind)
         .map(|section| section.payload)
         .ok_or("glyph has no requested composite effect")?;
+    let paint = glyph
+        .sections
+        .iter()
+        .find(|s| kind == OUTLINE_LAYER && s.kind == OUTLINE_PAINT && s.level == level);
     let (x, y, color, mut mask) = if kind == OUTLINE_LAYER {
         let x = i16::from_le_bytes(section[8..10].try_into().unwrap()) as f32;
         let y = i16::from_le_bytes(section[10..12].try_into().unwrap()) as f32;
-        let mut mask = section[12..].to_vec();
-        for pixel in mask[4..].chunks_exact_mut(4) {
-            if pixel[3] > 0 {
-                pixel[..3].fill(255);
+        if let Some(paint) = paint {
+            let pixels = crate::glyph_effects::paint_outline(&section[12..], paint.payload)?;
+            (x, y, &[0u8; 4][..], pixels)
+        } else {
+            let mut mask = section[12..].to_vec();
+            for pixel in mask[4..].chunks_exact_mut(4) {
+                if pixel[3] > 0 {
+                    pixel[..3].fill(255);
+                }
             }
+            (x, y, &section[4..8], mask)
         }
-        (x, y, &section[4..8], mask)
     } else if kind == SHADOW_LAYER || kind == OUTLINE_SHADOW_LAYER {
         let offset_x = f32::from_le_bytes(section[4..8].try_into().unwrap());
         let offset_y = f32::from_le_bytes(section[8..12].try_into().unwrap());
@@ -622,7 +640,8 @@ pub fn extract_composite_effect_descriptor(
     output.extend_from_slice(&y.to_le_bytes());
     output.extend_from_slice(color);
     output.extend_from_slice(
-        &u32::from(kind == PATTERN_LAYER || kind == IMAGE_GRADIENT_OVERLAY).to_le_bytes(),
+        &u32::from(paint.is_some() || kind == PATTERN_LAYER || kind == IMAGE_GRADIENT_OVERLAY)
+            .to_le_bytes(),
     );
     output.append(&mut mask);
     Ok(output)

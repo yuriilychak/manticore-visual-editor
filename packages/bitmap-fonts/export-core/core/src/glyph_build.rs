@@ -1,7 +1,7 @@
 //! Versioned full-state request for one level-zero editor glyph.
 
-use crate::glyph_binary::set_outline_glyph;
 use crate::glyph_binary::{create_basic_glyph, validate_pattern, validate_raster};
+use crate::glyph_effects::set_painted_outline;
 use crate::glyph_effects::{
     build_glyph_level, parse_gradient_command, set_gradient_glyph, set_image_gradient_glyph,
     set_inner_shadow_payload, set_pattern_fill_glyph, set_shadow_glyph, GradientSettings,
@@ -89,14 +89,19 @@ pub fn build_glyph(request: &[u8]) -> Result<Vec<u8>, &'static str> {
     for (kind, payload) in records.into_iter().skip(1) {
         binary = match kind {
             OUTLINE => {
-                if payload.len() != 8 {
+                if payload.len() < 8 {
                     return Err("invalid glyph build outline length");
                 }
                 let width = f32::from_le_bytes(payload[..4].try_into().unwrap());
                 if !width.is_finite() || width <= 0.0 || width > 1024.0 {
                     return Err("invalid glyph build outline width");
                 }
-                set_outline_glyph(&binary, width, payload[4..8].try_into().unwrap())?
+                set_painted_outline(
+                    &binary,
+                    width,
+                    payload[4..8].try_into().unwrap(),
+                    (payload.len() > 8).then_some(&payload[8..]),
+                )?
             }
             SHADOW => {
                 if payload.len() != 20 {
@@ -201,6 +206,7 @@ fn build_multi_level_glyph(request: &[u8]) -> Result<Vec<u8>, &'static str> {
         validate_raster(raster)?;
         index += 1;
         let mut outline = None;
+        let mut outline_paint = None;
         let mut shadow = None;
         let mut gradient: Option<GradientSettings> = None;
         let mut inner_shadow = None;
@@ -209,9 +215,10 @@ fn build_multi_level_glyph(request: &[u8]) -> Result<Vec<u8>, &'static str> {
             let (_, kind, payload) = records[index];
             match kind {
                 OUTLINE => {
-                    if payload.len() != 8 {
+                    if payload.len() < 8 {
                         return Err("invalid multi-level outline length");
                     }
+                    outline_paint = (payload.len() > 8).then_some(&payload[8..]);
                     outline = Some((
                         f32::from_le_bytes(payload[..4].try_into().unwrap()),
                         payload[4..8].try_into().unwrap(),
@@ -275,6 +282,7 @@ fn build_multi_level_glyph(request: &[u8]) -> Result<Vec<u8>, &'static str> {
             inner_shadow,
             pattern,
             mode == 1 && source_kind == 1,
+            outline_paint,
         )?);
         expected_level += 1;
     }

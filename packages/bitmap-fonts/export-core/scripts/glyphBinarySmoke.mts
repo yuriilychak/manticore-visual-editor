@@ -1294,6 +1294,57 @@ const outlinePreview = await getBakedGlyphPreview(imageOutline);
 const outlinePixels = unpackGlyphPixels(outlinePreview.pixels);
 const outlineMask = await outlineGlyphPixels(imageRaster, 1);
 const outlineMaskPixels = unpackGlyphPixels(outlineMask);
+for (const type of ['pattern', 'linear', 'radial'] as const) {
+  const outline = {
+    width: 1,
+    color: new Uint8Array(4),
+    ...(type === 'pattern'
+      ? { pattern: { scale: 1, repetition: 0 as const, raster: patternRaster } }
+      : { gradient: {
+          kind: type === 'linear' ? 0 as const : 1 as const, angle: 0,
+          stops: [{ offset: 0, color: new Uint8Array([255, 0, 0, 128]) }, { offset: 1, color: new Uint8Array([0, 0, 255, 255]) }]
+        } })
+  };
+  const painted = await createGlyphFromSettings({ glyphId: 73, basic: imageRaster, outline });
+  const mip = await createMultiLevelGlyphFromSettings(73, [{ basic: raster }, { basic: imageRaster, outline }]);
+  const commands = await getCompositeGlyphDrawLayers(painted, 0);
+  assert.deepEqual(await getCompositeGlyphDrawLayers(mip, 1), commands);
+  assert.deepEqual(commands.map(({kind, intrinsicColor}) => [kind, intrinsicColor]), [['outline', true], ['basic', true]]);
+  assert.equal(commands[0].tint, 0);
+  assert.equal(commands[0].xOffset, -1);
+  assert.equal(commands[0].yOffset, -1);
+  assert.deepEqual((await getCompositeGlyphOutlineDescriptor(painted, 0)).pixels, commands[0].pixels);
+  const reference = createCanvas(4, 4).getContext('2d');
+  const data = reference.createImageData(4, 4);
+  data.data.set(outlineMaskPixels.pixels);
+  reference.putImageData(data, 0, 0);
+  reference.globalCompositeOperation = 'source-in';
+  if (type === 'pattern') reference.fillStyle = '#14283c80';
+  else {
+    const gradient = type === 'linear' ? reference.createLinearGradient(0, 2, 4, 2) : reference.createRadialGradient(2, 2, 0, 2, 2, 2);
+    gradient.addColorStop(0, '#ff000080');
+    gradient.addColorStop(1, '#0000ffff');
+    reference.fillStyle = gradient;
+  }
+  reference.fillRect(0, 0, 4, 4);
+  reference.globalCompositeOperation = 'source-over';
+  const checkPaint = (packed: Uint8Array) => {
+    const expected = reference.getImageData(0, 0, 4, 4).data;
+    const actual = unpackGlyphPixels(packed).pixels;
+    assert.equal(actual.length, expected.length);
+    for (let i = 0; i < expected.length; i += 4) {
+      assert.ok(Math.abs(expected[i + 3] - actual[i + 3]) <= 2, type + ' stroke alpha');
+      for (let c = i; c < i + 3; c++)
+        assert.ok(Math.abs(expected[c] * expected[i + 3] - actual[c] * actual[i + 3]) <= 2 * 255, type + ' stroke color');
+    }
+  };
+  checkPaint(commands[0].pixels);
+  reference.drawImage(imageCanvas, 0, 0, 2, 2, 1, 1, 2, 2);
+  checkPaint((await getBakedGlyphPreview(painted)).pixels);
+  assert.deepEqual(await setGlyphOutline(painted, 73, { width: 1, color: new Uint8Array([9, 30, 80, 200]) }), imageOutline);
+  const replaced = (await applyGlyphChanges([painted], oneChange(73, 1, raster)))[0].binary;
+  assert.deepEqual(replaced, await createGlyphFromSettings({ glyphId: 73, basic: raster, outline }));
+}
 const canvasOutline = createCanvas(outlineMaskPixels.width, outlineMaskPixels.height);
 const canvasOutlineContext = canvasOutline.getContext('2d');
 const outlineData = canvasOutlineContext.createImageData(outlineMaskPixels.width, outlineMaskPixels.height);
