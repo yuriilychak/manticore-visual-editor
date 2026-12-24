@@ -389,6 +389,28 @@ pub unsafe extern "C" fn scale_image_raster_packed(
     0
 }
 
+/// Scale image trims, line height and font metrics for one mip level.
+/// # Safety
+/// The pointer must address a uniquely borrowed buffer of the given length.
+#[no_mangle]
+pub unsafe extern "C" fn scale_mip_packed(
+    pointer: *mut u8,
+    length: usize,
+    base: f64,
+    size: f64,
+    images: usize,
+) -> i32 {
+    if pointer.is_null() {
+        return 2;
+    }
+    let records = std::slice::from_raw_parts_mut(pointer, length);
+    if runtime_metrics::scale_mip(records, base, size, images).is_err() {
+        2
+    } else {
+        0
+    }
+}
+
 /// Calculate one origin per 48-byte input record in place.
 /// # Safety
 /// The pointer must address a uniquely borrowed buffer of the given length.

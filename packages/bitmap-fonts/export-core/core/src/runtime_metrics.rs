@@ -65,6 +65,84 @@ fn round_hundredth(value: f64) -> f64 {
     ((value * 100.0) + 0.5).floor() / 100.0
 }
 
+/// In-place mip values. The first word is line height, followed by six words per
+/// image (size, trims, source scale and padding) and then hundredth-pixel metrics.
+pub fn scale_mip(
+    input: &mut [u8],
+    base: f64,
+    size: f64,
+    images: usize,
+) -> Result<(), &'static str> {
+    if ![base, size]
+        .iter()
+        .all(|v| (1.0..=255.0).contains(v) && v.fract() == 0.0)
+        || images > 65535
+        || input.len() < 8 + images * 48
+        || !input.len().is_multiple_of(8)
+    {
+        return Err("invalid mip metric request");
+    }
+    let scale = size / base;
+    let line_height = (number(input, 0)? * scale + 0.5).floor().max(1.0);
+    if !line_height.is_finite() {
+        return Err("invalid mip line height");
+    }
+    input[..8].copy_from_slice(&line_height.to_le_bytes());
+    let (records, metrics) = input[8..].split_at_mut(images * 48);
+    for image in records.as_chunks_mut::<48>().0 {
+        let factor = number(image, 32)?;
+        let padding = number(image, 40)?;
+        // -1 denotes an absent source. Its dimensions and trims come from the base level.
+        if !(0.0..=4096.0).contains(&factor)
+            || !(-1.0..=4096.0).contains(&padding)
+            || padding.fract() != 0.0
+        {
+            return Err("invalid mip image scale or padding");
+        }
+        for axis in [0, 8] {
+            let dimension = number(image, axis)?;
+            let trim = number(image, axis + 16)?;
+            let (dimension, trim) = if padding < 0.0 {
+                (
+                    (dimension * scale + 0.5).floor(),
+                    round_hundredth(trim * scale),
+                )
+            } else {
+                (dimension, (trim * factor * scale + 0.5).floor() + padding)
+            };
+            if !(0.0..=4096.0).contains(&dimension) || dimension.fract() != 0.0 || !trim.is_finite()
+            {
+                return Err("invalid mip image geometry");
+            }
+            image[axis..axis + 8].copy_from_slice(&dimension.to_le_bytes());
+            image[axis + 16..axis + 24].copy_from_slice(&trim.to_le_bytes());
+        }
+    }
+    for field in metrics.as_chunks_mut::<8>().0 {
+        let value = round_hundredth(number(field, 0)? * scale);
+        if !value.is_finite() {
+            return Err("invalid scaled metric");
+        }
+        field.copy_from_slice(&value.to_le_bytes());
+    }
+    Ok(())
+}
+
+#[test]
+fn mip_values_round_negative_ties_and_reject_invalid_records() {
+    let mut data: Vec<u8> = [1.0f64, 8.0, 7.0, -3.0, 2.0, 1.0, 2.0, -0.25]
+        .into_iter()
+        .flat_map(f64::to_le_bytes)
+        .collect();
+    assert!(scale_mip(&mut data, 0.0, 8.0, 1).is_err());
+    assert!(scale_mip(&mut data, 16.0, 8.0, 2).is_err());
+    scale_mip(&mut data, 16.0, 8.0, 1).unwrap();
+    assert_eq!(number(&data, 0), Ok(1.0));
+    assert_eq!(number(&data, 24), Ok(1.0));
+    assert_eq!(number(&data, 32), Ok(3.0));
+    assert_eq!(number(&data, 56), Ok(-0.12));
+}
+
 /// Calculate one export record per fixed 104-byte input. Font parsing stays with the caller.
 pub fn calculate(input: &[u8], output: &mut [u8]) -> Result<(), &'static str> {
     if input.len() % INPUT_SIZE != 0 || output.len() != input.len() / INPUT_SIZE * OUTPUT_SIZE {

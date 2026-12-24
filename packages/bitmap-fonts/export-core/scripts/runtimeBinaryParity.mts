@@ -7,6 +7,7 @@ import {
   calculateRuntimeGlyphMetrics,
   getFontMipPlan,
   getFontMipSizes,
+  scaleMipMetrics,
   writeRuntimeFontWithRust
 } from '../src/compositorWasm.ts';
 import { getRuntimeGlyphMetrics, getRuntimeKerning, getRuntimeKerningWithRust } from '../src/runtimeMetrics.ts';
@@ -146,6 +147,27 @@ function level(size: number): ExportProjectData {
     glyphFonts: [{ text: 'AБ', size, opentype: sourceFont }]
   } as unknown as ExportProjectData;
 }
+
+const baseMetrics = level(16);
+baseMetrics.style.font.top = -0.25;
+baseMetrics.style.font.alphabetic = 13;
+const scaled = await scaleMipMetrics(
+  baseMetrics,
+  8,
+  new Map([
+    ['★', { width: 9, height: 8, trimOffsetLeft: -3, trimOffsetTop: 2, source: { scale: 1, padding: 2 } }],
+    ['?', { width: 9, height: 8, trimOffsetLeft: -3, trimOffsetTop: 2 }]
+  ])
+);
+assert.deepEqual(scaled.dimensions.get('★'), { width: 9, height: 8, trimOffsetLeft: 1, trimOffsetTop: 3 });
+assert.deepEqual(scaled.dimensions.get('?'), { width: 5, height: 4, trimOffsetLeft: -1.5, trimOffsetTop: 1 });
+assert.equal(scaled.outputFont.lineHeight, 9);
+assert.equal(scaled.glyphFonts?.[0].size, 8);
+assert.equal(scaled.style.font.top, -0.12);
+assert.equal(scaled.style.font.alphabetic, 6.5);
+assert.equal(scaled.glyphList[0].kerning.Б, -0.06);
+assert.equal(scaled.glyphList[1].adjustMetric.xOffset, 0.63);
+assert.equal(scaled.glyphList[3].groupYOffset, -0.12);
 
 const levels = [level(8), level(16)];
 const records = levels.flatMap((current) =>

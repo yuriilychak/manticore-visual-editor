@@ -201,6 +201,8 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 
 ### 3. Font and atlas pipeline
 
+- [x] Scale mip image trims, line heights, font sizes, baselines, adjustment values and manual pairs in one Rust batch per size. Use measured text metrics where available.
+
 - [x] Supply raw trim data and image dimensions once per size. Both desktop page builders now consume Rust origins directly.
 
 - [x] Compute image centering, text trim deltas and signed baked crop origins in one checked Rust batch.
@@ -282,7 +284,9 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 
 ## Resume here
 
-Check base packing and mip metric scaling next. Canvas stroke extraction and full live renderer parity are still open.
+Rust scales mip metrics. The editor still supplies effect scaling settings and derives the base preview through the original packing workflow.
+
+Canvas stroke extraction and full live renderer parity are still open.
 
 The raster origin bridge is available for both output modes.
 
@@ -312,6 +316,8 @@ Save now joins complete text mask levels in optional `glyphLayerCache.textBinari
 
 ### Additional transient contracts
 
+- `scale_mip_packed` consumes one f64 line height, six f64 values per image (dimensions, trims, source scale and padding), then the base metrics in hundredth-pixel precision after scaling. Padding -1 selects the base dimensions and trim fallback.
+
 - `raster_origins_packed` consumes 48 bytes per glyph. Five f64 fields hold the target and source pairs and image padding. A kind byte selects text trim or image dimensions and seven reserved bytes are zero. The first pair becomes the draw origin or signed integer crop origin.
 
 - `image_glyph_bounds` takes scaled raster dimensions and stroke width, blur and shadow offset settings. Six little-endian u32 values return display width, height, inset, outline padding, shadow padding and whether the cropped layers fit MGLY. The display inset covers the independently rounded mask and position.
@@ -325,6 +331,8 @@ Save now joins complete text mask levels in optional `glyphLayerCache.textBinari
 - `encode_atlas_png_packed` takes packed RGBA dimensions and bytes and returns a PNG. Runtime MBF1 bytes and the MBFP container version are unchanged.
 
 ### Verification log
+
+- 2026-12-24 — 87 native tests, release smoke, runtime parity including negative ties and fallback image trims, 98 focused desktop tests, both snapshots, scoped ESLint and desktop TypeScript passed. Clippy retained 24 warnings. The broader desktop run after raster origins had 181 passes and the same 27 failures in seven suites as before, with identical failing test names.
 
 - 2026-12-24 — 46 desktop tests across five suites, two unchanged snapshots, desktop TypeScript, scoped ESLint and whitespace passed.
 

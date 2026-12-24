@@ -1,4 +1,5 @@
-import type { ExportGlyphData, ExportProjectData } from '@snowb/export-core';
+import type { ExportProjectData } from '@snowb/export-core';
+import { type MipImageMetrics, scaleMipMetrics } from '@snowb/export-core/compositor-wasm';
 import { renderGlyphGroups } from 'src/store/legend/actions/packingActions';
 import { getGlyphList } from 'src/store/legend/glyphStore';
 import { getProjectText } from 'src/store/legend/projectStore';
@@ -9,8 +10,6 @@ export interface ImageMipSource {
   padding: number;
 }
 
-const scaled = (value: number, scale: number): number => Math.round(value * scale * 100) / 100;
-
 export async function renderMipLevel(
   base: ExportProjectData,
   size: number,
@@ -19,88 +18,37 @@ export async function renderMipLevel(
   const baseSize = base.outputFont?.size ?? base.style.font.size;
   const scale = size / baseSize;
   const { glyphs } = await renderGlyphGroups(scale);
-  const originalGlyphs = getGlyphList(getProjectText());
-  const dimensions = new Map<
-    string,
-    {
-      width: number;
-      height: number;
-      image?: boolean;
-      trimOffsetLeft?: number;
-      trimOffsetTop?: number;
-    }
-  >();
-
-  for (const glyph of originalGlyphs) {
-    if (glyph.type === 'image') {
-      const image = imageSources.get(glyph.letter);
-      dimensions.set(glyph.letter, {
-        width: image?.canvas.width ?? Math.round(glyph.width * scale),
-        height: image?.canvas.height ?? Math.round(glyph.height * scale),
-        image: true,
-        trimOffsetLeft: image
-          ? Math.round(glyph.naturalTrimOffsetLeft * glyph.scale * scale) + image.padding
-          : scaled(glyph.trimOffsetLeft, scale),
-        trimOffsetTop: image
-          ? Math.round(glyph.naturalTrimOffsetTop * glyph.scale * scale) + image.padding
-          : scaled(glyph.trimOffsetTop, scale)
-      });
-    } else {
-      const rendered = glyphs.get(glyph.letter);
-      dimensions.set(glyph.letter, {
-        width: rendered?.width ?? 0,
-        height: rendered?.height ?? 0
-      });
-    }
+  const images = new Map<string, MipImageMetrics>();
+  for (const glyph of getGlyphList(getProjectText())) {
+    if (glyph.type !== 'image') continue;
+    const image = imageSources.get(glyph.letter);
+    images.set(glyph.letter, {
+      width: image?.canvas.width ?? glyph.width,
+      height: image?.canvas.height ?? glyph.height,
+      trimOffsetLeft: image ? glyph.naturalTrimOffsetLeft : glyph.trimOffsetLeft,
+      trimOffsetTop: image ? glyph.naturalTrimOffsetTop : glyph.trimOffsetTop,
+      source: image ? { scale: glyph.scale, padding: image.padding } : undefined
+    });
   }
-
-  const glyphList: ExportGlyphData[] = base.glyphList.map((glyph) => {
-    const item = dimensions.get(glyph.letter);
-    const rendered = glyphs.get(glyph.letter);
-    return {
-      ...glyph,
-      x: 0,
-      y: 0,
-      page: 0,
-      width: item?.width ?? 0,
-      height: item?.height ?? 0,
-      fontWidth: item?.image ? scaled(glyph.fontWidth, scale) : (rendered?.fontWidth ?? scaled(glyph.fontWidth, scale)),
-      trimOffsetTop: item?.image
-        ? (item.trimOffsetTop ?? scaled(glyph.trimOffsetTop, scale))
-        : (rendered?.trimOffsetTop ?? 0),
-      trimOffsetLeft: item?.image
-        ? (item.trimOffsetLeft ?? scaled(glyph.trimOffsetLeft, scale))
-        : (rendered?.trimOffsetLeft ?? 0),
-      groupYOffset: scaled(glyph.groupYOffset ?? 0, scale),
-      adjustMetric: {
-        xAdvance: scaled(glyph.adjustMetric.xAdvance, scale),
-        xOffset: scaled(glyph.adjustMetric.xOffset, scale),
-        yOffset: scaled(glyph.adjustMetric.yOffset, scale)
-      },
-      kerning: Object.fromEntries(
-        Object.entries(glyph.kerning).map(([letter, amount]) => [letter, scaled(amount, scale)])
-      )
-    };
-  });
-
+  const { dimensions, glyphList, ...metrics } = await scaleMipMetrics(base, size, images);
   return {
     ...base,
-    glyphList,
-    glyphFonts: base.glyphFonts?.map((font) => ({ ...font, size: scaled(font.size, scale) })),
-    outputFont: { size, lineHeight: Math.max(1, Math.round((base.outputFont?.lineHeight ?? size) * scale)) },
-    style: {
-      font: {
-        ...base.style.font,
-        size: scaled(base.style.font.size, scale),
-        top: scaled(base.style.font.top, scale),
-        alphabetic: scaled(base.style.font.alphabetic, scale)
-      }
-    },
-    globalAdjustMetric: {
-      xAdvance: scaled(base.globalAdjustMetric.xAdvance, scale),
-      xOffset: scaled(base.globalAdjustMetric.xOffset, scale),
-      yOffset: scaled(base.globalAdjustMetric.yOffset, scale)
-    },
+    ...metrics,
+    glyphList: glyphList.map((glyph) => {
+      const image = dimensions.get(glyph.letter);
+      const rendered = image ?? glyphs.get(glyph.letter);
+      return {
+        ...glyph,
+        x: 0,
+        y: 0,
+        page: 0,
+        width: rendered?.width ?? 0,
+        height: rendered?.height ?? 0,
+        fontWidth: image ? glyph.fontWidth : (glyphs.get(glyph.letter)?.fontWidth ?? glyph.fontWidth),
+        trimOffsetLeft: rendered?.trimOffsetLeft ?? 0,
+        trimOffsetTop: rendered?.trimOffsetTop ?? 0
+      };
+    }),
     packCanvases: []
   };
 }
