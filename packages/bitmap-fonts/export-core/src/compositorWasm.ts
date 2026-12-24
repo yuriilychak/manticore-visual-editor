@@ -14,11 +14,6 @@ export interface AtlasSource {
   height: number;
 }
 
-export interface PackedAtlas {
-  atlas: PackedGlyphPixels;
-  positions: Array<{ index: number; x: number; y: number }>;
-}
-
 export interface BakedGlyphAtlas {
   atlas: PackedGlyphPixels;
   placements: Array<{
@@ -151,20 +146,7 @@ interface CompositorExports extends WebAssembly.Exports {
     resultPointer: number,
     resultLength: number
   ) => number;
-  pack_compose_packed: (
-    inputPointer: number,
-    inputLength: number,
-    resultPointer: number,
-    resultLength: number
-  ) => number;
-  pack_compose_with_padding_packed: (
-    inputPointer: number,
-    inputLength: number,
-    padding: number,
-    resultPointer: number,
-    resultLength: number
-  ) => number;
-  pack_baked_glyphs_packed: CompositorExports['pack_compose_packed'];
+  pack_baked_glyphs_packed: CompositorExports['pack_baked_glyph_levels_packed'];
   outline_rgba_packed: (
     inputPointer: number,
     inputLength: number,
@@ -2694,82 +2676,6 @@ export async function packBakedGlyphLevels(
     if (outputPointer) wasm.dealloc(outputPointer, outputLength);
     wasm.dealloc(resultPointer, 12);
     wasm.dealloc(inputPointer, inputLength);
-  }
-}
-
-/** Packs the sources and composes one atlas in a single Rust call. */
-export async function packAndComposePixels(sources: PackedGlyphPixels[], padding = 2): Promise<PackedAtlas | null> {
-  if (!Number.isInteger(padding) || padding < 0 || padding > 4096)
-    throw new RangeError('Invalid bitmap font atlas padding');
-  if (sources.length > 32768) throw new RangeError('Too many bitmap font atlas sources');
-  const decoded = sources.map(unpackGlyphPixels);
-  const pixelLength = decoded.reduce((total, source) => {
-    if (
-      !Number.isInteger(source.width) ||
-      !Number.isInteger(source.height) ||
-      source.width < 0 ||
-      source.height < 0 ||
-      source.width > 0xffff ||
-      source.height > 0xffff ||
-      source.pixels.length !== source.width * source.height * 4
-    )
-      throw new RangeError('Invalid bitmap font atlas source');
-    return total + source.pixels.length;
-  }, 0);
-  const headerLength = 2 + sources.length * 8;
-  const inputLength = headerLength + pixelLength;
-  if (inputLength > 0xffffffff) throw new RangeError('Bitmap font atlas source data is too large');
-  const wasm = await getWasm();
-  const resultPointer = wasm.alloc(12);
-  let inputPointer = 0;
-  let outputPointer = 0;
-  let outputLength = 0;
-  try {
-    inputPointer = wasm.alloc(inputLength);
-    const bytes = new Uint8Array(wasm.memory.buffer);
-    const view = new DataView(wasm.memory.buffer);
-    view.setUint16(inputPointer, sources.length, true);
-    let pixelOffset = 0;
-    decoded.forEach((source, index) => {
-      const offset = inputPointer + 2 + index * 8;
-      view.setUint16(offset, source.width, true);
-      view.setUint16(offset + 2, source.height, true);
-      view.setUint32(offset + 4, pixelOffset, true);
-      bytes.set(source.pixels, inputPointer + headerLength + pixelOffset);
-      pixelOffset += source.pixels.length;
-    });
-    const status =
-      padding === 2
-        ? wasm.pack_compose_packed(inputPointer, inputLength, resultPointer, 12)
-        : wasm.pack_compose_with_padding_packed(inputPointer, inputLength, padding, resultPointer, 12);
-    if (status === 1) return null;
-    if (status !== 0) throw new Error(`Bitmap font atlas packing failed (${status})`);
-    const result = new DataView(wasm.memory.buffer);
-    outputPointer = result.getUint32(resultPointer, true);
-    outputLength = result.getUint32(resultPointer + 4, true);
-    const size = result.getUint32(resultPointer + 8, true);
-    const positionsLength = sources.length * 6;
-    if (size < 1 || size > 4096 || outputLength !== positionsLength + size * size * 4)
-      throw new Error('Invalid bitmap font atlas result');
-    const positions: PackedAtlas['positions'] = [];
-    for (let index = 0; index < sources.length; index++) {
-      const offset = outputPointer + index * 6;
-      positions.push({
-        index: result.getUint16(offset, true),
-        x: result.getUint16(offset + 2, true),
-        y: result.getUint16(offset + 4, true)
-      });
-    }
-    const atlas = packGlyphPixels({
-      pixels: new Uint8Array(wasm.memory.buffer, outputPointer + positionsLength, size * size * 4),
-      width: size,
-      height: size
-    });
-    return { atlas, positions };
-  } finally {
-    if (outputPointer) wasm.dealloc(outputPointer, outputLength);
-    if (inputPointer) wasm.dealloc(inputPointer, inputLength);
-    wasm.dealloc(resultPointer, 12);
   }
 }
 

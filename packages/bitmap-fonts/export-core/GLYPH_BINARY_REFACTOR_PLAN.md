@@ -201,6 +201,8 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 
 ### 3. Font and atlas pipeline
 
+- [x] Remove packAndComposePixels and its position decoding from the TypeScript bridge. Retain the shared Rust implementation used internally by both packers.
+
 - [x] Remove the obsolete packing engine, worker pool, intermediate canvas composition and placement helpers. Keep group measurements without stacking temporary source canvases.
 
 - [x] Replace the preliminary base packing pass with a revision signal. Publish shared preview pages and dimensions, ignore stale results and reuse verified pages.
@@ -288,7 +290,9 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 
 ## Resume here
 
-Base groups cache measurements only. Next remove the unused raw rectangle WASM adapter and confirm parity.
+Browser integration and visual comparisons remain.
+
+Base groups cache measurements only.
 
 The active editor no longer calls PackingEngine or requires an initial atlas.
 
@@ -339,6 +343,8 @@ Save now joins complete text mask levels in optional `glyphLayerCache.textBinari
 - `encode_atlas_png_packed` takes packed RGBA dimensions and bytes and returns a PNG. Runtime MBF1 bytes and the MBFP container version are unchanged.
 
 ### Verification log
+
+- 2026-12-24 — 87 Rust tests, binary smoke and live export passed after removing the raw rectangle bridge. Desktop TypeScript, targeted ESLint and whitespace passed.
 
 - 2026-12-24 — Desktop TypeScript and all 98 focused tests passed across 20 suites with two frozen snapshots. ESLint passed on glyph actions, packing actions, glyph store and types. Removed the retired worker and source adapter tests.
 
