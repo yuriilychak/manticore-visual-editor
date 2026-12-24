@@ -12,15 +12,10 @@ import {
   IMAGE_INNER_SHADOW,
   IMAGE_SHADOW,
   IMAGE_STROKE,
-  scaleImageBicubic,
   scaleImageEffectStyle
 } from '../BitmapFontDetails/editor/store/legend/imageGlyphEffects';
 import type { StyleData } from '../BitmapFontDetails/editor/store/legend/stores/styleStore';
 
-jest.mock('@snowb/font-core', () => ({
-  getCanvasStyle: (_ctx: unknown, _x: number, _y: number, _w: number, _h: number, config: { color: string }) =>
-    config.color
-}));
 jest.mock('../BitmapFontDetails/editor/store/legend/stores/styleSetterFactory', () => ({
   getPatternImage: () => null
 }));
@@ -60,6 +55,12 @@ test('image fill overlays its colors and stroke expands the drawable source', as
     expect(center[0]).toBeGreaterThan(center[1]);
     expect(outline[1]).toBeGreaterThan(outline[0]);
 
+    const changing = { ...style, fill: { ...style.fill } };
+    const pending = buildImageGlyphPreview(raw as unknown as HTMLCanvasElement, IMAGE_FILL, changing);
+    changing.fill.color = '#0000ff';
+    const original = (await pending).canvas.getContext('2d')!.getImageData(1, 1, 1, 1).data;
+    expect(Array.from(original)).toEqual([255, 0, 0, 255]);
+
     const css = await buildImageGlyphPreview(raw as unknown as HTMLCanvasElement, IMAGE_FILL | IMAGE_STROKE, {
       ...style,
       fill: { ...style.fill, color: 'hsl(120 100% 50% / 50%)' },
@@ -81,7 +82,7 @@ test('image fill overlays its colors and stroke expands the drawable source', as
     await expect(
       buildImageGlyphPreview(raw as unknown as HTMLCanvasElement, IMAGE_SHADOW, {
         ...style,
-        shadow: { ...style.shadow, offsetX: 2049 }
+        shadow: { ...style.shadow, color: '#000', offsetX: 2049 }
       })
     ).rejects.toThrow('bounds');
     await expect(buildImageGlyphPreview(raw as unknown as HTMLCanvasElement, 16, style)).rejects.toThrow('flags');
@@ -150,7 +151,12 @@ test('image fill overlays its colors and stroke expands the drawable source', as
     const edgeCtx = transparentEdge.getContext('2d');
     edgeCtx.fillStyle = '#ff0000';
     edgeCtx.fillRect(0, 0, 1, 1);
-    const smooth = await scaleImageBicubic(transparentEdge as unknown as HTMLCanvasElement, 4);
+    const { canvas: smooth } = await buildImageGlyphPreview(
+      transparentEdge as unknown as HTMLCanvasElement,
+      0,
+      style,
+      4
+    );
     const edge = (smooth.getContext('2d') as OffscreenCanvasRenderingContext2D).getImageData(3, 0, 1, 1).data;
     expect(edge[3]).toBeGreaterThan(0);
     expect(edge[3]).toBeLessThan(255);
@@ -161,7 +167,12 @@ test('image fill overlays its colors and stroke expands the drawable source', as
     const detailCtx = smallDetail.getContext('2d');
     detailCtx.fillStyle = '#ff0000';
     detailCtx.fillRect(0, 0, 1, 1);
-    const reduced = await scaleImageBicubic(smallDetail as unknown as HTMLCanvasElement, 0.125);
+    const { canvas: reduced } = await buildImageGlyphPreview(
+      smallDetail as unknown as HTMLCanvasElement,
+      0,
+      style,
+      0.125
+    );
     expect(
       (reduced.getContext('2d') as OffscreenCanvasRenderingContext2D).getImageData(0, 0, 1, 1).data[3]
     ).toBeGreaterThan(0);

@@ -1,11 +1,29 @@
-import { IMAGE_FILL, IMAGE_INNER_SHADOW, IMAGE_SHADOW, IMAGE_STROKE } from './imageGlyphEffects';
-import { type RenderedImage,renderImageGlyphInWorker } from './imageGlyphWorker';
+import {
+  buildImageGlyphPreview,
+  IMAGE_FILL,
+  IMAGE_INNER_SHADOW,
+  IMAGE_SHADOW,
+  IMAGE_STROKE
+} from './imageGlyphEffects';
 import { getPatternImage } from './stores/styleSetterFactory';
 import type { StyleData } from './stores/styleStore';
 import type { CanvasSource } from './types';
 
-const sourceIds = new WeakMap<CanvasSource, number>();
+type RenderedImage = Awaited<ReturnType<typeof buildImageGlyphPreview>>;
+const sourceIds = new WeakMap<CanvasSource | HTMLImageElement, number>();
 let nextSourceId = 0;
+function identity(source: CanvasSource | HTMLImageElement) {
+  let sourceId = sourceIds.get(source);
+  if (!sourceId) {
+    sourceId = ++nextSourceId;
+    sourceIds.set(source, sourceId);
+  }
+  return sourceId;
+}
+function patternKey(target: 'fill' | 'stroke') {
+  const image = getPatternImage(target);
+  return image ? [identity(image), image.src] : null;
+}
 interface CacheEntry {
   task: Promise<RenderedImage>;
   bytes: number;
@@ -22,13 +40,8 @@ export function getImageGlyphPreview(
   style: StyleData,
   scale = 1
 ): Promise<RenderedImage> {
-  let sourceId = sourceIds.get(raw);
-  if (!sourceId) {
-    sourceId = ++nextSourceId;
-    sourceIds.set(raw, sourceId);
-  }
   const key = JSON.stringify([
-    sourceId,
+    identity(raw),
     raw.width,
     raw.height,
     flags,
@@ -37,8 +50,8 @@ export function getImageGlyphPreview(
     flags & IMAGE_STROKE ? style.stroke : null,
     flags & IMAGE_SHADOW ? style.shadow : null,
     flags & IMAGE_INNER_SHADOW ? style.innerShadow : null,
-    flags & IMAGE_FILL && style.fill.type === 2 ? getPatternImage('fill')?.src : null,
-    flags & IMAGE_STROKE && style.stroke.type === 2 ? getPatternImage('stroke')?.src : null
+    flags & IMAGE_FILL && style.fill.type === 2 ? patternKey('fill') : null,
+    flags & IMAGE_STROKE && style.stroke.type === 2 ? patternKey('stroke') : null
   ]);
   const hit = cache.get(key);
   if (hit) {
@@ -46,11 +59,11 @@ export function getImageGlyphPreview(
     cache.set(key, hit);
     return hit.task;
   }
-  const task = renderImageGlyphInWorker(raw, flags, style, scale)
+  const task = buildImageGlyphPreview(raw, flags, style, scale)
     .then((result) => {
       const entry = cache.get(key);
       if (entry?.task === task) {
-        entry.bytes = result.canvas.width * result.canvas.height * 4 + (result.binary?.byteLength ?? 0);
+        entry.bytes = result.canvas.width * result.canvas.height * 4 + result.binary.byteLength;
         cachedBytes += entry.bytes;
         for (const [oldest, item] of cache) {
           if (cachedBytes <= MAX_CACHE_BYTES) break;

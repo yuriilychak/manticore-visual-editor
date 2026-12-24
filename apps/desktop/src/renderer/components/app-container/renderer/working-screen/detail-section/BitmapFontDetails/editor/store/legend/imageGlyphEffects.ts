@@ -47,13 +47,6 @@ function displayRaster(packed: Uint8Array, width: number, height: number, x: num
   return canvas;
 }
 
-export async function scaleImageBicubic(raw: CanvasSource, scale: number): Promise<CanvasSource> {
-  if (scale === 1) return raw;
-  const packed = await scaledRaster(raw, scale);
-  const { width, height } = unpackGlyphPixels(packed);
-  return displayRaster(packed, width, height, 0, 0);
-}
-
 function tintBytes(value: string): Uint8Array {
   const color = packTint(value);
   return new Uint8Array([color >>> 24, (color >>> 16) & 255, (color >>> 8) & 255, color & 255]);
@@ -95,20 +88,13 @@ export async function buildImageGlyphPreview(
 ) {
   if (!Number.isInteger(flags) || flags < 0 || flags > (IMAGE_FILL | IMAGE_SHADOW | IMAGE_STROKE | IMAGE_INNER_SHADOW))
     throw new RangeError('Invalid image glyph effect flags');
-  const basic = await scaledRaster(raw, scale);
   const strokeWidth = flags & IMAGE_STROKE ? Math.max(0, style.stroke.width) : 0;
-  const shadow = flags & IMAGE_SHADOW ? style.shadow : null;
-  const inner = flags & IMAGE_INNER_SHADOW ? style.innerShadow : null;
-  const { width, height, padding, strokePadding, canRetain } = await getImageGlyphBounds(
-    unpackGlyphPixels(basic),
-    strokeWidth,
-    shadow
-  );
-  if (!canRetain) throw new RangeError('Image glyph exceeds the supported effect or 4096 × 4096 raster bounds');
-  const stroke = strokePadding ? style.stroke : undefined;
-  const binary = await createGlyphFromSettings({
+  const shadow = flags & IMAGE_SHADOW ? { ...style.shadow } : null;
+  const inner = flags & IMAGE_INNER_SHADOW ? { ...style.innerShadow } : null;
+  // Capture enabled paints and settings before yielding to another editor change.
+  const stroke = strokeWidth > 0 ? style.stroke : undefined;
+  const settings = {
     glyphId: 0,
-    basic,
     ...(flags & IMAGE_FILL ? imageFillSettings(style.fill, patterns?.fill) : {}),
     outline: stroke
       ? {
@@ -135,7 +121,15 @@ export async function buildImageGlyphPreview(
           ...(flags !== IMAGE_INNER_SHADOW ? { composed: true } : {})
         }
       : undefined
-  });
+  };
+  const basic = await scaledRaster(raw, scale);
+  const { width, height, padding, canRetain } = await getImageGlyphBounds(
+    unpackGlyphPixels(basic),
+    strokeWidth,
+    shadow
+  );
+  if (!canRetain) throw new RangeError('Image glyph exceeds the supported effect or 4096 × 4096 raster bounds');
+  const binary = await createGlyphFromSettings({ ...settings, basic });
   const preview = await getBakedGlyphPreview(binary);
   const canvas = displayRaster(preview.pixels, width, height, padding + preview.xOffset, padding + preview.yOffset);
   return { canvas, padding, binary };
