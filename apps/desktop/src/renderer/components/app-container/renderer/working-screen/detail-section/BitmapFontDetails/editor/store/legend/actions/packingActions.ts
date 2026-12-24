@@ -1,4 +1,5 @@
 import { batch, opaqueObject } from '@legendapp/state'
+import { measureBaseImages } from '@snowb/export-core/compositor-wasm'
 import type { AdaptedFont } from '@snowb/font-core'
 import {
   getFontGlyphs,
@@ -294,24 +295,35 @@ async function refreshImageGlyphEffects(indices?: ReadonlySet<number>, signal?: 
     const task = getImageGlyphPreview(glyph.rawSource, glyph.effectFlags, style, glyph.scale)
     if (imageRenderTasks.get(glyph.uid) === task && glyph.source) return []
     imageRenderTasks.set(glyph.uid, task)
-    return [task.then(async ({ canvas, padding }) => ({ index, glyph, task, canvas, padding,
-      url: URL.createObjectURL(await canvas.convertToBlob()) }))]
+    return [task.then(async ({ canvas, padding }) => ({
+      index, glyph, task, canvas, padding, blob: await canvas.convertToBlob(),
+    }))]
   }))
-  if (signal?.aborted) {
-    updates.forEach(({ url }) => URL.revokeObjectURL(url))
-    return
-  }
+  if (!updates.length || signal?.aborted) return
+  const bounds = await measureBaseImages(new Map(updates.map(({ index, glyph, canvas, padding }) => [
+    index,
+    {
+      width: canvas.width,
+      height: canvas.height,
+      trimOffsetLeft: glyph.naturalTrimOffsetLeft,
+      trimOffsetTop: glyph.naturalTrimOffsetTop,
+      source: { scale: glyph.scale, padding },
+    },
+  ])))
+  if (signal?.aborted) return
   batch(() => {
-    updates.forEach(({ index, glyph, task, canvas, padding, url }) => {
+    updates.forEach(({ index, glyph, task, canvas, blob }) => {
       if (imageRenderTasks.get(glyph.uid) !== task || glyphStore$.imageGlyphs[index].uid.get() !== glyph.uid) {
-        URL.revokeObjectURL(url)
         return
       }
       const previousSrc = glyphStore$.imageGlyphs[index].src.get()
-      glyphStore$.imageGlyphs[index].set({ ...glyphStore$.imageGlyphs[index].get(), source: opaqueObject(canvas),
-        src: url, width: canvas.width, height: canvas.height,
-        trimOffsetLeft: Math.round(glyph.naturalTrimOffsetLeft * glyph.scale) + padding,
-        trimOffsetTop: Math.round(glyph.naturalTrimOffsetTop * glyph.scale) + padding })
+      const { width, height, trimOffsetLeft, trimOffsetTop } = bounds.get(index)!
+      glyphStore$.imageGlyphs[index].set({
+        ...glyphStore$.imageGlyphs[index].get(),
+        source: opaqueObject(canvas),
+        src: URL.createObjectURL(blob),
+        width, height, trimOffsetLeft, trimOffsetTop,
+      })
       if (previousSrc?.startsWith('blob:')) URL.revokeObjectURL(previousSrc)
     })
     if (updates.length) incrementGlyphDataVersion()

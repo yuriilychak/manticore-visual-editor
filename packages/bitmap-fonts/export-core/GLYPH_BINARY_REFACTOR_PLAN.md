@@ -188,7 +188,7 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 - [x] Retain hard gradient edges for image overlays and painted text and image strokes in full-state builds.
 - [x] Calculate image display bounds, effect padding and cropped binary size eligibility in Rust.
 - [x] Move layer construction, tint data, offsets, and baking from `buildCompositAtlases.ts` and `GlyphComposite.ts` into Rust. Store one ordered layer stack per glyph level and derive both the baked preview and composite export from it. Fresh baked pages use the retained previews and restored pages skip baking. Rust derives the basic raster origin from raw trims and display dimensions.
-- [ ] Define one versioned Rust request for basic text/image rasters, each mip size, UI effect settings, optional pattern source bytes, and output mode. Rust must validate dimensions, colors, offsets, gradient stops, and flags, calculate glyph bounds, and return opaque glyph binaries plus any checked preview draw payload. TypeScript may rasterize basic sources on canvas and forward UI values but must not create effect masks, layer pixels, or derived geometry.
+- [x] Define one versioned Rust request for basic text/image rasters, each mip size, UI effect settings, optional pattern source bytes, and output mode. Rust must validate dimensions, colors, offsets, gradient stops, and flags, calculate glyph bounds, and return opaque glyph binaries plus any checked preview draw payload. TypeScript may rasterize basic sources on canvas and forward UI values but must not create effect masks, layer pixels, or derived geometry.
 - [x] Implement every enabled effect in Rust for text and image glyphs at every size: scale image sources, solid and pattern fill, linear and radial gradients, outline/stroke, outer shadow, and inner shadow. Preserve fractional placement, alpha semantics, padding, and composite layer order. Add explicit binary fields or commands for inner shadow and pattern sources before routing them.
 - [x] Route pattern pixel sampling for image glyph preview and composite fill/stroke layers through Rust from decoded pattern RGBA, scale, repetition, and a basic mask.
 - [x] Retain image pattern fills in MGLY and use the Rust overlay for preview and both atlas modes, including optional solid outlines and integer-offset shadows.
@@ -208,6 +208,8 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 - [x] Verify that the baked atlas selects the requested mip level, keeps its origin offsets, and copies its colored pixels.
 
 ### 3. Font and atlas pipeline
+
+- [x] Batch base image measurements through the Rust mip routine and create display URLs only for current results.
 
 - [x] Assemble complete text and image MGLY binaries in the shared preview build, including empty characters.
 
@@ -308,58 +310,13 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 
 ## Resume here
 
-Mode 0 with image source kind 1 retains RGBA and overlay paints. Mode 1 with source kind 2 builds text from coverage. Both produce preview and layer data for either atlas mode. Base image refresh still needs the Rust trim calculation.
+The base and mip measurements share the same scale and padding rules.
 
-scale_effects_packed accepts seven f64 values and three independent scale flags. Fixed-size effects keep their original values.
+The editor emits GBRQ v3. Rust builds the layers and previews, scales effects, calculates image trims and text bounds, packs the pages and writes runtime fonts. Save reuses the shared snapshot. Generation restores validated straight RGBA pages from the saved project.
 
-text_glyph_bounds returns four little-endian i32 values for left trim, top trim, width and height. GBRQ v3 is the only emitted request version.
+The next step is to migrate the two Test Project 4 assets and retire the old project, cache and request versions. The game renderer and large font memory usage remain unverified. Raster and vector strokes can differ from platform Canvas joins.
 
-Both stroke paths use Rust. The measurement pass now draws only coverage.
-
-The Rust writer is the sole production serializer. Pathless text now uses a Rust raster outline.
-
-
-The desktop round trip passes with effects. The game renderer and large-set profiling are still unverified. Rust reports effect bounds from MGLY.
-
-The editor drops its old canvas references on publication. Check memory behavior with large font projects.
-
-Run npm run test:bitmap-font-editor -w @manticore/desktop with the desktop and texture WASM artifacts available. The isolated test profile is removed on exit.
-
-Visual comparisons with the game remain.
-
-Base groups cache measurements only.
-
-The active editor no longer calls PackingEngine or requires an initial atlas.
-
-Rust scales mip metrics. Rust also scales stroke widths and both shadow triples per level.
-
-Check fallback outline appearance with platform fonts.
-
-The raster origin bridge is available for both output modes.
-
-Rust owns the raster origin calculation.
-
-Both font and sprite exports use atlas-output-pipeline for margin preparation and binary encoding. The renderer still invokes existing WASM adapters and delivers files to project storage. The main-process pool and worker-owned storage in the texture proposal remain open. Font generation retains its version check and atomic generated-directory replacement.
-
-The preview uses Rust mip sizes, zoom selection and layout. MBWR v2 handles runtime edge expansion and offset composition. Unchanged final pages reuse pixels and placements after comparing retained bytes, origins, crops and sprite numbering.
-
-The editor builds retained text and image glyphs for each size. Baked pages use retained preview sections directly. Composite pages use CPK1. Rust assigns sprite IDs, translates layer origins and packs each page. Both modes pass the two-page, two-level project round trip in `fontSnapshotRoundTrip.test.ts`.
-
-Cache version 2 stores validated MATL placements, MKRN base kerning and MMET metrics beside MFNT, MGLY and straight RGBA pages. Composite layers and tints are restored from MATL. New snapshots omit separate sprite rasters. Version 1 and snapshots missing the optional metric or kerning directories still have compatibility paths. The parity tests own the old pixel model and bake adapter.
-
-Inspect responsiveness with large image sets after removing the image worker. Run game renderer checks before closing the visual parity tasks.
-
-GBRQ and MGLY accept 1–256 sorted stops. Earlier readers reject extended counts. Rust bounds total retained mask pixels at the previous maximum of 16 full 4096 × 4096 masks. MBF1 still permits 255 total layers per level, so use baked output for larger stacks.
-
-The desktop now resolves standalone CSS colors through the existing locked CSS parser. Context-dependent references such as unresolved variables still require a concrete color.
-
-The preview now uses the selected shared atlas for images and text. Rust calculates glyph positions from the selected level’s runtime metrics and combined source and manual pair spacing. The editor maps letters to records and draws tinted sprites. Compare a real kerned font in the running editor before claiming full preview parity.
-
-Supported image glyphs supply one ordered Rust draw result per size, including fractional shadow positions. Baked and composite atlas paths consume the same retained binary. The shared build joins all retained sizes of each supported image into a single MGLY with its character ID. The optional `glyphLayerCache.imageBinaries` entries are pairs of letter and bytes. Restore checks the scalar ID and level count, requires basic and baked sections at each level, and requires kind 15 on all text levels and no image levels. The optional `glyphLayerCache.fontBinary` holds the Rust MFNT directory of sizes, line heights, groups and sorted character references. Restore compares this directory to the project. Existing caches with no directory remain readable.
-
-The [straight-alpha contract](BINARY_FORMAT_PROPOSAL.md#current-alpha-contract) now covers all variants. Game-side blending still needs a renderer check. The shared snapshot keeps straight RGBA bytes alongside the display canvases so transparent margin colors survive Save and Generate. The generation-only editor loads saved pages, checks sizes, names, glyph order and quad bounds and skips source packing. Rust encodes PNG from the same bytes used for DXT5 and ETC2. Preview builds can regenerate missing or stale legacy caches. Keep the generated-directory version check and atomic replacement.
-
-The shared build joins complete text mask levels in optional `glyphLayerCache.textBinaries` entries and preserves them on resave. Adapted outside strokes now pass directly from Rust path rasterization to the retained stack. Fonts without paths use the Rust filled raster outline. Legacy cropped Canvas inputs remain readable. Full-state gradient builds now preserve equal offsets in order. MCHG image operations still require strictly increasing offsets. Rust calculates symmetric display bounds separately from the actual baked crop. Zero-width strokes retain the basic binary. The image cache is shared by refresh, packing and export, including plain images. Image pattern fills now preserve the source underneath. Inner shadows use the composed alpha for supported combinations. The baked preview now samples fractional outer shadows before deriving the inner mask. The desktop sends nonempty baked pages directly to flags 3.
+Run `npm run test:bitmap-font-editor -w @manticore/desktop` with desktop and texture WASM artifacts available for the isolated save, reopen and generation test.
 
 ### Additional transient contracts
 
@@ -378,6 +335,8 @@ The shared build joins complete text mask levels in optional `glyphLayerCache.te
 - `encode_atlas_png_packed` takes packed RGBA dimensions and bytes and returns a PNG. Runtime MBF1 bytes and the MBFP container version are unchanged.
 
 ### Verification log
+
+- 2026-12-24 — Base trims passed runtime parity with negative fractional offsets, desktop typecheck, scoped lint and both Electron modes. Full desktop Jest passed 179 tests and two snapshots, with the same 27 failures in seven suites as before.
 
 - 2026-12-24 — GBRQ v3 passed 88 native tests, release smoke with old requests and invalid stroke widths, runtime MBF1 parity, live PNG/DXT5/ETC2 export, scoped ESLint, desktop typecheck and both Electron save/reopen modes.
 

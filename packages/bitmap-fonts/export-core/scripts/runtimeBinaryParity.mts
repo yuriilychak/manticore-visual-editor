@@ -7,6 +7,7 @@ import {
   calculateRuntimeGlyphMetrics,
   getFontMipPlan,
   getFontMipSizes,
+  measureBaseImages,
   scaleMipMetrics,
   writeRuntimeFontWithRust
 } from '../src/compositorWasm.ts';
@@ -161,6 +162,12 @@ const scaled = await scaleMipMetrics(
     ['?', { width: 9, height: 8, trimOffsetLeft: -3, trimOffsetTop: 2 }]
   ])
 );
+const baseImages = await measureBaseImages(new Map([
+  [9, { width: 9, height: 8, trimOffsetLeft: -3, trimOffsetTop: 2, source: { scale: 0.5, padding: 2 } }],
+  [2, { width: 4, height: 6, trimOffsetLeft: 2, trimOffsetTop: -1, source: { scale: 1.5, padding: 0 } }]
+]));
+assert.deepEqual(baseImages.get(9), scaled.dimensions.get('★'));
+assert.deepEqual(baseImages.get(2), { width: 4, height: 6, trimOffsetLeft: 3, trimOffsetTop: -1 });
 assert.deepEqual(scaled.dimensions.get('★'), { width: 9, height: 8, trimOffsetLeft: 1, trimOffsetTop: 3 });
 assert.deepEqual(scaled.dimensions.get('?'), { width: 5, height: 4, trimOffsetLeft: -1.5, trimOffsetTop: 1 });
 assert.equal(scaled.outputFont.lineHeight, 9);

@@ -283,13 +283,66 @@ export interface MipImageMetrics {
   source?: { scale: number; padding: number };
 }
 
+async function scaleMipBlock<K, T>(
+  base: number,
+  size: number,
+  lineHeight: number,
+  images: ReadonlyMap<K, MipImageMetrics>,
+  values: number[],
+  decode: (height: number, dimensions: Map<K, MipImageMetrics>, read: () => number) => T
+) {
+  const wasm = await getWasm();
+  const length = 8 + images.size * 48 + values.length * 8;
+  if (images.size > 65535 || length > 0xffffffff) throw new RangeError('Too many mip metrics');
+  const pointer = wasm.alloc(length);
+  try {
+    const view = new DataView(wasm.memory.buffer, pointer, length);
+    let at = 0;
+    const write = (value: number) => {
+      view.setFloat64(at, value, true);
+      at += 8;
+    };
+    write(lineHeight);
+    for (const image of images.values()) {
+      write(image.width);
+      write(image.height);
+      write(image.trimOffsetLeft);
+      write(image.trimOffsetTop);
+      write(image.source?.scale ?? 1);
+      write(image.source?.padding ?? -1);
+    }
+    values.forEach(write);
+    if (wasm.scale_mip_packed(pointer, length, base, size, images.size) !== 0)
+      throw new RangeError('Invalid mip metrics');
+    at = 0;
+    const read = () => {
+      const value = view.getFloat64(at, true);
+      at += 8;
+      return value;
+    };
+    const height = read();
+    const dimensions = new Map<K, MipImageMetrics>();
+    for (const letter of images.keys()) {
+      dimensions.set(letter, { width: read(), height: read(), trimOffsetLeft: read(), trimOffsetTop: read() });
+      at += 16;
+    }
+    return decode(height, dimensions, read);
+  } finally {
+    wasm.dealloc(pointer, length);
+  }
+}
+
+/** A base refresh has a 1:1 mip ratio and only image records. */
+export function measureBaseImages(images: ReadonlyMap<number, MipImageMetrics>) {
+  return scaleMipBlock(1, 1, 1, images, [], (_, dimensions) => dimensions);
+}
+
 /** One in-place WASM batch per size. Font parser results can override scaled defaults. */
 export async function scaleMipMetrics(
   base: ExportProjectData,
   size: number,
   images: ReadonlyMap<string, MipImageMetrics>
 ) {
-  const wasm = await getWasm();
   const font = base.style.font;
   const adjustments = ({ xAdvance, xOffset, yOffset }: ExportProjectData['globalAdjustMetric']) => [
     xAdvance,
@@ -302,41 +355,11 @@ export async function scaleMipMetrics(
     values.push(glyph.fontWidth, glyph.groupYOffset ?? 0, ...adjustments(glyph.adjustMetric));
     for (const amount of Object.values(glyph.kerning)) values.push(amount);
   }
-  const length = 8 + images.size * 48 + values.length * 8;
-  if (images.size > 65535 || length > 0xffffffff) throw new RangeError('Too many mip metrics');
-  const pointer = wasm.alloc(length);
-  try {
-    const view = new DataView(wasm.memory.buffer, pointer, length);
-    let at = 0;
-    const write = (value: number) => {
-      view.setFloat64(at, value, true);
-      at += 8;
-    };
-    write(base.outputFont?.lineHeight ?? size);
-    for (const image of images.values()) {
-      write(image.width);
-      write(image.height);
-      write(image.trimOffsetLeft);
-      write(image.trimOffsetTop);
-      write(image.source?.scale ?? 1);
-      write(image.source?.padding ?? -1);
-    }
-    values.forEach(write);
-    if (wasm.scale_mip_packed(pointer, length, base.outputFont?.size ?? font.size, size, images.size) !== 0)
-      throw new RangeError('Invalid mip metrics');
-    at = 0;
-    const read = () => {
-      const value = view.getFloat64(at, true);
-      at += 8;
-      return value;
-    };
+  const baseSize = base.outputFont?.size ?? font.size;
+  const height = base.outputFont?.lineHeight ?? size;
+  return scaleMipBlock(baseSize, size, height, images, values, (lineHeight, dimensions, read) => {
+    const outputFont = { size, lineHeight };
     const readAdjustments = () => ({ xAdvance: read(), xOffset: read(), yOffset: read() });
-    const outputFont = { size, lineHeight: read() };
-    const dimensions = new Map<string, MipImageMetrics>();
-    for (const letter of images.keys()) {
-      dimensions.set(letter, { width: read(), height: read(), trimOffsetLeft: read(), trimOffsetTop: read() });
-      at += 16;
-    }
     const style = { font: { ...font, size: read(), top: read(), alphabetic: read() } };
     const globalAdjustMetric = readAdjustments();
     const glyphFonts = base.glyphFonts?.map((entry) => ({ ...entry, size: read() }));
@@ -348,9 +371,7 @@ export async function scaleMipMetrics(
       kerning: Object.fromEntries(Object.keys(glyph.kerning).map((letter) => [letter, read()]))
     }));
     return { outputFont, style, globalAdjustMetric, glyphFonts, glyphList, dimensions };
-  } finally {
-    wasm.dealloc(pointer, length);
-  }
+  });
 }
 
 export type RasterOriginInput =
