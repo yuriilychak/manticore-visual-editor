@@ -6,12 +6,11 @@ import { packGlyphPixels } from '@snowb/export-core/packed-glyph-pixels';
 import { patternSettings, renderPatternMask } from '../../../utils/patternRaster';
 
 import {
+  buildImageGlyphPreview,
   IMAGE_FILL,
   IMAGE_INNER_SHADOW,
   IMAGE_SHADOW,
-  IMAGE_STROKE,
-  renderImageGlyphEffects
-} from '../imageGlyphEffects';
+  IMAGE_STROKE} from '../imageGlyphEffects';
 import type { StyleData } from '../stores/styleStore';
 
 jest.mock('@snowb/export-core/compositor-wasm', () => ({
@@ -43,7 +42,7 @@ test('plain images retain the basic glyph binary for save and export', async () 
   const binary = new Uint8Array([1]);
   jest.mocked(createGlyphFromSettings).mockResolvedValue(binary);
   jest.mocked(getBakedGlyphPreview).mockResolvedValue({ pixels: basic, xOffset: 0, yOffset: 0 });
-  const result = await renderImageGlyphEffects(new FakeCanvas() as unknown as OffscreenCanvas, 0, {} as StyleData);
+  const result = await buildImageGlyphPreview(new FakeCanvas() as unknown as OffscreenCanvas, 0, {} as StyleData);
   expect(createGlyphFromSettings).toHaveBeenCalledWith({ glyphId: 0, basic });
   expect(result.binary).toBe(binary);
   expect(result.padding).toBe(0);
@@ -80,7 +79,7 @@ test.each([
     stroke: { type: 0, width: 1, color: '#ff0000' },
     shadow: { blur: 0, offsetX: -0.5, offsetY: 0, color: '#000' }
   } as StyleData;
-  const result = await renderImageGlyphEffects(new FakeCanvas() as unknown as OffscreenCanvas, flags, style, 1, {
+  const result = await buildImageGlyphPreview(new FakeCanvas() as unknown as OffscreenCanvas, flags, style, 1, {
     fill: pattern,
     stroke: null
   });
@@ -130,7 +129,7 @@ test('image inner shadow stores settings in a binary and displays its baked prev
     })
   });
   const style = { innerShadow: { blur: 0, offsetX: 1, offsetY: 0, color: '#000000ff' } } as StyleData;
-  await renderImageGlyphEffects(new FakeCanvas() as unknown as OffscreenCanvas, IMAGE_INNER_SHADOW, style);
+  await buildImageGlyphPreview(new FakeCanvas() as unknown as OffscreenCanvas, IMAGE_INNER_SHADOW, style);
   expect(createGlyphFromSettings).toHaveBeenCalledWith({
     glyphId: 0,
     basic: packGlyphPixels({ width: 1, height: 1, pixels: new Uint8Array([255, 255, 255, 255]) }),
@@ -170,7 +169,7 @@ test('solid image fill uses a one-stop Rust overlay', async () => {
   });
   const style = { fill: { type: 0, color: '#64321980' } } as StyleData;
 
-  const result = await renderImageGlyphEffects(new FakeCanvas() as unknown as OffscreenCanvas, IMAGE_FILL, style);
+  const result = await buildImageGlyphPreview(new FakeCanvas() as unknown as OffscreenCanvas, IMAGE_FILL, style);
 
   expect(createGlyphFromSettings).toHaveBeenCalledWith({
     glyphId: 0,
@@ -246,7 +245,7 @@ test.each([
     stroke: { type: 0, width: 1, color: '#c80a14ff' },
     shadow: { blur: 1, offsetX: 1, offsetY: 1, color: '#091e50c8' }
   } as StyleData;
-  await renderImageGlyphEffects(new FakeCanvas(1, 1) as unknown as OffscreenCanvas, flags, style);
+  await buildImageGlyphPreview(new FakeCanvas(1, 1) as unknown as OffscreenCanvas, flags, style);
   expect(createGlyphFromSettings).toHaveBeenCalledWith({
     glyphId: 0,
     basic: packGlyphPixels({ width: 1, height: 1, pixels: new Uint8Array([220, 30, 10, 255]) }),
@@ -292,7 +291,7 @@ test.each([
     jest.mocked(getBakedGlyphPreview).mockResolvedValue({ xOffset: -1, yOffset: 0, pixels: bakedPixels });
     const style = { shadow: { blur, offsetX: -1, offsetY: 0, color: '#091e50c8' } } as StyleData;
 
-    const result = await renderImageGlyphEffects(
+    const result = await buildImageGlyphPreview(
       new FakeCanvas(2, 1) as unknown as OffscreenCanvas,
       IMAGE_SHADOW,
       style
@@ -353,7 +352,7 @@ test.each([0, 1, 2])('image outline type %i uses the Rust baked preview', async 
     }
   } as StyleData;
 
-  const result = await renderImageGlyphEffects(
+  const result = await buildImageGlyphPreview(
     new FakeCanvas(1, 1) as unknown as OffscreenCanvas,
     IMAGE_STROKE,
     style,
@@ -406,7 +405,7 @@ test('solid outline and blurred shadow use one Rust change batch', async () => {
     shadow: { blur: 1, offsetX: 1, offsetY: 1, color: '#091e50c8' }
   } as StyleData;
 
-  const result = await renderImageGlyphEffects(
+  const result = await buildImageGlyphPreview(
     new FakeCanvas(1, 1) as unknown as OffscreenCanvas,
     IMAGE_STROKE | IMAGE_SHADOW,
     style
@@ -451,7 +450,7 @@ test.each([false, true])('fractional shadow retains float positions with fill %s
     shadow: { blur: 0, offsetX: 0.5, offsetY: 0, color: '#091e50c8' }
   } as StyleData;
 
-  const result = await renderImageGlyphEffects(
+  const result = await buildImageGlyphPreview(
     new FakeCanvas(1, 1) as unknown as OffscreenCanvas,
     IMAGE_SHADOW | (withFill ? IMAGE_FILL : 0),
     style,
@@ -509,7 +508,7 @@ test('two-stop opaque linear image gradient uses Rust baked preview', async () =
     }
   } as StyleData;
 
-  const result = await renderImageGlyphEffects(
+  const result = await buildImageGlyphPreview(
     new FakeCanvas(2, 2) as unknown as OffscreenCanvas,
     IMAGE_FILL,
     style,
@@ -571,7 +570,7 @@ test('three-stop opaque radial image gradient uses Rust with its stop offsets', 
     }
   } as StyleData;
 
-  await renderImageGlyphEffects(new FakeCanvas(5, 5) as unknown as OffscreenCanvas, IMAGE_FILL, style);
+  await buildImageGlyphPreview(new FakeCanvas(5, 5) as unknown as OffscreenCanvas, IMAGE_FILL, style);
 
   expect(createGlyphFromSettings).toHaveBeenCalledWith({
     glyphId: 0,
@@ -624,7 +623,7 @@ test.each([0, 1])('translucent gradient stops ending at %i use Rust', async (off
     }
   } as StyleData;
 
-  await renderImageGlyphEffects(new FakeCanvas(2, 2) as unknown as OffscreenCanvas, IMAGE_FILL, style);
+  await buildImageGlyphPreview(new FakeCanvas(2, 2) as unknown as OffscreenCanvas, IMAGE_FILL, style);
 
   expect(createGlyphFromSettings).toHaveBeenCalledWith({
     glyphId: 0,
@@ -680,7 +679,7 @@ test('image gradient, solid outline, and shadow use one Rust batch', async () =>
     shadow: { blur: 1, offsetX: 1, offsetY: 1, color: '#091e50c8' }
   } as StyleData;
 
-  const result = await renderImageGlyphEffects(
+  const result = await buildImageGlyphPreview(
     new FakeCanvas(1, 1) as unknown as OffscreenCanvas,
     IMAGE_FILL | IMAGE_STROKE | IMAGE_SHADOW,
     style

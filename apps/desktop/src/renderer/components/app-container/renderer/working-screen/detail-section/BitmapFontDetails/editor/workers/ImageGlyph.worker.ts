@@ -1,4 +1,4 @@
-import { renderImageGlyphEffects } from '../store/legend/imageGlyphEffects'
+import { buildImageGlyphPreview } from '../store/legend/imageGlyphEffects'
 import type { StyleData } from '../store/legend/stores/styleStore'
 
 interface Request {
@@ -16,7 +16,7 @@ self.onmessage = async ({ data }: MessageEvent<Request>) => {
   try {
     const raw = new OffscreenCanvas(source.width, source.height)
     raw.getContext('2d', { willReadFrequently: true })!.drawImage(source, 0, 0)
-    const result = await renderImageGlyphEffects(raw, flags, style as StyleData, scale, {
+    const result = await buildImageGlyphPreview(raw, flags, style as StyleData, scale, {
       fill: fillPattern,
       stroke: strokePattern,
     })

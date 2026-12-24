@@ -16,7 +16,7 @@ The layer migration is complete only when each glyph level has one Rust-owned, o
 
 - Rust builds retained image and text layers, including cropped strokes, seam repair, fills and shadows. The desktop maps ordered commands to sprite objects. Unsupported styles still use separate TypeScript layer construction.
 - For complete baked fonts, `combineRetainedAtlases` sends single-level MGLY previews to the Rust packer once per charset page. It checks placement count, identity, dimensions and padded bounds. Empty glyphs need no rectangle. Incomplete requests and empty pages still take the earlier bake and packing path. Composite mode still packs individual sprites.
-- `imageGlyphCache.ts` shares the binary and display canvas across refresh, packing and export for a source, scale and enabled settings. `ImageGlyph.worker.ts` transfers the resulting bitmap and binary. Plain images, solid or gradient fills, patterns, painted outlines and both shadow types use Rust. Unrepresentable colors, out-of-range settings and oversize bounds can still take the legacy path. Keep the worker until that path and the separate TypeScript layer construction are retired.
+- `imageGlyphCache.ts` shares the binary and display canvas across refresh, packing and export for a source, scale and enabled settings. `ImageGlyph.worker.ts` transfers the resulting bitmap and binary. Plain images, solid or gradient fills, patterns, painted outlines and both shadow types use Rust. Image preview builds now reject invalid colors, out-of-range settings and oversize bounds. Retire the worker once the atlas fallback is removed.
 - `glyphLayerCache.ts` persists the MFNT directory, complete text and image MGLY levels, atlas pixels, layer objects and separate sprite pixel buffers in the optional `project.mbfp` extension.
 - `generateRuntimeFont.ts` uses the Rust game `.mbf` writer and PNG encoder, and coordinates DXT5 and ETC2 from the stored margin-expanded bytes. `runtimeBinary.ts` remains for parity and validation fallback.
 - PreviewCanvas uses Rust layout and the selected shared atlas for both text and images. Generation restores the saved RGBA pages and level placements. The placement table still uses project records.
@@ -133,6 +133,8 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 
 ### 2. Glyph updates and baking
 
+- [x] Build image previews from packed scaled pixels and remove the JavaScript effect renderer.
+
 - [x] Support up to 256 sorted stops for retained gradients and outline paints.
 
 - [x] Normalize named CSS colors, HSL and modern RGB notation before constructing retained glyphs.
@@ -210,6 +212,8 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 
 ## Resume here
 
+Image builds return both the retained binary and a display canvas. Unsupported settings now fail explicitly. Atlas construction still catches preview failures and needs to propagate them.
+
 GBRQ and MGLY accept 1–256 sorted stops. Earlier readers reject extended counts. Rust bounds total retained mask pixels at the previous maximum of 16 full 4096 × 4096 masks. MBF1 still permits 255 total layers per level, so use baked output for larger stacks.
 
 The desktop now resolves standalone CSS colors through the existing locked CSS parser. Context-dependent references such as unresolved variables still require a concrete color.
@@ -220,7 +224,7 @@ Supported image glyphs supply one ordered Rust draw result per size, including f
 
 The [straight-alpha contract](BINARY_FORMAT_PROPOSAL.md#current-alpha-contract) now covers all variants. Game-side blending still needs a renderer check. The shared snapshot keeps straight RGBA bytes alongside the display canvases so transparent margin colors survive Save and Generate. The generation-only editor loads saved pages, checks sizes, names, glyph order and quad bounds and skips source packing. Rust encodes PNG from the same bytes used for DXT5 and ETC2. Preview builds can regenerate missing or stale legacy caches. Keep the generated-directory version check and atomic replacement.
 
-Save now joins complete text mask levels in optional `glyphLayerCache.textBinaries` entries and preserves them on resave. Adapted outside strokes now pass directly from Rust path rasterization to the retained stack. Canvas strokes use the same stack after Rust seam repair. Full-state gradient builds now preserve equal offsets in order. MCHG image operations still require strictly increasing offsets. Rust calculates symmetric display bounds separately from the actual baked crop. Zero-width strokes retain the basic binary. Next remove the remaining fallback for unsupported styles and bounds. The image cache is shared by refresh, packing and export, including plain images. Image pattern fills now preserve the source underneath. Inner shadows use the composed alpha for supported combinations. The baked preview now samples fractional outer shadows before deriving the inner mask. Keep the worker until all combinations are covered. The desktop sends complete baked fonts directly to flags 3. Mixed retained and legacy fonts still rebake all glyphs. Avoid that work when removing the remaining fallback. Move the remaining sprite selection, placement and packing out of TypeScript. Persist a checked binary placement table and all editable glyphs, then retire the separate base packer and legacy sprite cache. Finish the shared texture output worker package and verify the running editor across effects, sizes, groups, both output modes and save/reopen.
+Save now joins complete text mask levels in optional `glyphLayerCache.textBinaries` entries and preserves them on resave. Adapted outside strokes now pass directly from Rust path rasterization to the retained stack. Canvas strokes use the same stack after Rust seam repair. Full-state gradient builds now preserve equal offsets in order. MCHG image operations still require strictly increasing offsets. Rust calculates symmetric display bounds separately from the actual baked crop. Zero-width strokes retain the basic binary. Next remove the duplicate desktop atlas fallback for image and text. The image cache is shared by refresh, packing and export, including plain images. Image pattern fills now preserve the source underneath. Inner shadows use the composed alpha for supported combinations. The baked preview now samples fractional outer shadows before deriving the inner mask. Keep the worker until all combinations are covered. The desktop sends complete baked fonts directly to flags 3. Mixed retained and legacy fonts still rebake all glyphs. Avoid that work when removing the remaining fallback. Move the remaining sprite selection, placement and packing out of TypeScript. Persist a checked binary placement table and all editable glyphs, then retire the separate base packer and legacy sprite cache. Finish the shared texture output worker package and verify the running editor across effects, sizes, groups, both output modes and save/reopen.
 
 ### Additional transient contracts
 
@@ -234,6 +238,8 @@ Save now joins complete text mask levels in optional `glyphLayerCache.textBinari
 - `encode_atlas_png_packed` takes packed RGBA dimensions and bytes and returns a PNG. Runtime MBF1 bytes and the MBFP container version are unchanged.
 
 ### Verification log
+
+- 2026-12-24 — The new translucent scaling test compares the retained basic section with direct WASM output. Invalid flags and oversize shadow offsets are rejected. Three desktop suites (26 tests), desktop type checking and whitespace checks passed.
 
 - 2026-12-24 — Native tests (76), release WASM smoke, four desktop suites (51 tests), targeted ESLint and whitespace checks passed. The bridge exercised 17 and 256 stops, checked draw indices and the colored image overlay, and rejected 257 stops.
 

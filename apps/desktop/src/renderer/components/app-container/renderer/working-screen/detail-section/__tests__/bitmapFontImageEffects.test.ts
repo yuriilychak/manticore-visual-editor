@@ -1,13 +1,17 @@
 import { createCanvas } from '@napi-rs/canvas';
-import { getBakedGlyphPreview, getCompositeGlyphDrawLayers } from '@snowb/export-core/compositor-wasm';
-import { unpackGlyphPixels } from '@snowb/export-core/packed-glyph-pixels';
+import {
+  getBakedGlyphPreview,
+  getCompositeGlyphDrawLayers,
+  scaleImageRaster
+} from '@snowb/export-core/compositor-wasm';
+import { packGlyphPixels, unpackGlyphPixels } from '@snowb/export-core/packed-glyph-pixels';
 
 import {
+  buildImageGlyphPreview,
   IMAGE_FILL,
   IMAGE_INNER_SHADOW,
   IMAGE_SHADOW,
   IMAGE_STROKE,
-  renderImageGlyphEffects,
   scaleImageBicubic,
   scaleImageEffectStyle
 } from '../BitmapFontDetails/editor/store/legend/imageGlyphEffects';
@@ -41,7 +45,7 @@ test('image fill overlays its colors and stroke expands the drawable source', as
       innerShadow: { blur: 1, offsetX: 0, offsetY: 0, scaleWithFont: false }
     } as StyleData;
 
-    const { canvas, padding } = await renderImageGlyphEffects(
+    const { canvas, padding } = await buildImageGlyphPreview(
       raw as unknown as HTMLCanvasElement,
       IMAGE_FILL | IMAGE_STROKE,
       style
@@ -56,7 +60,7 @@ test('image fill overlays its colors and stroke expands the drawable source', as
     expect(center[0]).toBeGreaterThan(center[1]);
     expect(outline[1]).toBeGreaterThan(outline[0]);
 
-    const css = await renderImageGlyphEffects(raw as unknown as HTMLCanvasElement, IMAGE_FILL | IMAGE_STROKE, {
+    const css = await buildImageGlyphPreview(raw as unknown as HTMLCanvasElement, IMAGE_FILL | IMAGE_STROKE, {
       ...style,
       fill: { ...style.fill, color: 'hsl(120 100% 50% / 50%)' },
       stroke: { ...style.stroke, color: 'rebeccapurple' }
@@ -66,32 +70,48 @@ test('image fill overlays its colors and stroke expands the drawable source', as
     const overlay = commands.find(({ kind }) => kind === 'imageOverlay')!;
     expect([...unpackGlyphPixels(overlay.pixels).pixels.slice(16, 20)]).toEqual([0, 255, 0, 128]);
 
-    const zeroWidth = await renderImageGlyphEffects(raw as unknown as HTMLCanvasElement, IMAGE_STROKE, {
+    const translucent = createCanvas(2, 1);
+    const source = translucent.getContext('2d');
+    source.fillStyle = 'rgba(80,130,210,0.3)';
+    source.fillRect(0, 0, 1, 1);
+    const sourcePixels = new Uint8Array(source.getImageData(0, 0, 2, 1).data);
+    const expected = await scaleImageRaster(packGlyphPixels({ pixels: sourcePixels, width: 2, height: 1 }), 3);
+    const preview = await buildImageGlyphPreview(translucent as unknown as HTMLCanvasElement, 0, style, 3);
+    expect((await getCompositeGlyphDrawLayers(preview.binary, 0))[0].pixels).toEqual(expected);
+    await expect(
+      buildImageGlyphPreview(raw as unknown as HTMLCanvasElement, IMAGE_SHADOW, {
+        ...style,
+        shadow: { ...style.shadow, offsetX: 2049 }
+      })
+    ).rejects.toThrow('bounds');
+    await expect(buildImageGlyphPreview(raw as unknown as HTMLCanvasElement, 16, style)).rejects.toThrow('flags');
+
+    const zeroWidth = await buildImageGlyphPreview(raw as unknown as HTMLCanvasElement, IMAGE_STROKE, {
       ...style,
       stroke: { ...style.stroke, width: 0 }
     });
     expect(zeroWidth.padding).toBe(0);
     expect((await getCompositeGlyphDrawLayers(zeroWidth.binary!, 0)).map(({ kind }) => kind)).toEqual(['basic']);
-    const fractional = await renderImageGlyphEffects(raw as unknown as HTMLCanvasElement, IMAGE_SHADOW, {
+    const fractional = await buildImageGlyphPreview(raw as unknown as HTMLCanvasElement, IMAGE_SHADOW, {
       ...style,
       shadow: { ...style.shadow, blur: 0.1, offsetX: 0.6, color: '#000' }
     });
     expect(fractional.padding).toBe(2);
     expect(fractional.canvas.width).toBe(7);
 
-    const scaled = await renderImageGlyphEffects(raw as unknown as HTMLCanvasElement, IMAGE_STROKE, style, 2);
+    const scaled = await buildImageGlyphPreview(raw as unknown as HTMLCanvasElement, IMAGE_STROKE, style, 2);
     expect(scaled.canvas.width).toBe(8);
     expect(scaled.padding).toBe(1);
     expect(scaled.canvas.getContext('2d')!.getImageData(3, 3, 1, 1).data[3]).toBeGreaterThan(0);
 
     const shadowStyle = { ...style, shadow: { ...style.shadow, color: '#0000ff', blur: 0, offsetX: 1 } };
-    const shadowed = await renderImageGlyphEffects(raw as unknown as HTMLCanvasElement, IMAGE_SHADOW, shadowStyle);
+    const shadowed = await buildImageGlyphPreview(raw as unknown as HTMLCanvasElement, IMAGE_SHADOW, shadowStyle);
     const shadowPixel = shadowed.canvas
       .getContext('2d')!
       .getImageData(1 + shadowed.padding + 1, 1 + shadowed.padding, 1, 1).data;
     expect(shadowPixel[2]).toBeGreaterThan(200);
 
-    const combined = await renderImageGlyphEffects(
+    const combined = await buildImageGlyphPreview(
       raw as unknown as HTMLCanvasElement,
       IMAGE_FILL | IMAGE_INNER_SHADOW | IMAGE_STROKE | IMAGE_SHADOW,
       {
@@ -148,13 +168,13 @@ test('image fill overlays its colors and stroke expands the drawable source', as
 
     const fixedStroke = { ...style, stroke: { ...style.stroke, width: 4, scaleWithFont: false } };
     const proportionalStroke = { ...fixedStroke, stroke: { ...fixedStroke.stroke, scaleWithFont: true } };
-    const fixed = await renderImageGlyphEffects(
+    const fixed = await buildImageGlyphPreview(
       raw as unknown as HTMLCanvasElement,
       IMAGE_STROKE,
       scaleImageEffectStyle(fixedStroke, 0.5),
       0.5
     );
-    const proportional = await renderImageGlyphEffects(
+    const proportional = await buildImageGlyphPreview(
       raw as unknown as HTMLCanvasElement,
       IMAGE_STROKE,
       scaleImageEffectStyle(proportionalStroke, 0.5),
