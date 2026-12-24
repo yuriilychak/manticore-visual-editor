@@ -393,7 +393,7 @@ These are individual smoke runs. Startup includes editor initialization. Rebuild
 
 ### 9. Atlas directory
 
-- [ ] Construct MATL in Rust from placement buffers and glyph identities. Return packed placement data from page workers.
+- [x] Construct MATL in Rust from placement buffers and glyph identities. Return packed placement data from page workers.
 
 ### 10. Incremental regeneration
 
@@ -405,7 +405,7 @@ These are individual smoke runs. Startup includes editor initialization. Rebuild
 
 ## Resume here
 
-Next, have Rust assemble MATL from worker placements.
+Next, reuse glyph measurements and effect records at unchanged mip sizes.
 
 `9f633b8` implements preview rasterization. `428b93d` retains immutable MATL and straight RGBA pages in WASM and reuses request/output storage. PRV1 has a 48-byte header with magic, level, width and height (u32), scale, left, top and vertical shift (f64). Each ordered item contains a Unicode scalar (u32) and x and y (f64). Numbers are little endian. The renderer clips quads, applies ordered tints and source-over blending, and filters premultiplied colors before returning straight RGBA. Limits include 512 MiB of retained source bytes, 16,777,216 frame pixels and 32,767 pixels per axis. Check memory when several workers retain large assets.
 
@@ -430,6 +430,8 @@ Test Project 4 uses MBFP and glyph cache v3. The external project revisions are 
 - `encode_atlas_png_packed` takes packed RGBA dimensions and bytes and returns a PNG. Runtime MBF1 bytes and the MBFP container version are unchanged.
 
 ### Verification log
+
+- 2026-12-24 — MAQ1 joins untouched worker page placements and level-major metadata in Rust. MATL validates baked IDs, page-local sprite numbering and full consumption. All 94 native tests and release WASM smoke passed. Six focused suites passed across runs after correcting a synthetic two-layer fixture to use local sprite IDs 0 and 1.
 
 - 2026-12-24 — MBWR 3 reads MATL, MMET and MKRN directly. Rust validates identity, line heights, mip sizes and placement counts and builds padded layers. All 93 native tests, the WASM bridge, four desktop tests, both serial snapshots and desktop type checking passed.
 

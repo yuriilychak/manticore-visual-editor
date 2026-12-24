@@ -115,6 +115,129 @@ pub fn validate(data: &[u8]) -> Result<(), &'static str> {
     Ok(())
 }
 
+// MAQ1 combines page-local worker outputs with the level-major glyph list.
+// Invisible glyphs have no placement. Composite sprite IDs are local to each page.
+pub fn assemble(input: &[u8]) -> Result<Vec<u8>, &'static str> {
+    if input.get(..4) != Some(b"MAQ1") {
+        return Err("bad placement request");
+    }
+    let composite = read_u16(input, 4)?;
+    let pages = usize::from(read_u16(input, 8)?);
+    let levels = usize::from(read_u16(input, 10)?);
+    let count = read_u32(input, 12)?;
+    if composite > 1 || !(1..=65).contains(&pages) || !(1..=64).contains(&levels) || count > 65535 {
+        return Err("bad placement counts");
+    }
+    let mut output = b"MATL".to_vec();
+    output.extend(1u16.to_le_bytes());
+    output.extend(&input[4..12]);
+    output.extend([0, 0]);
+    output.extend(&input[12..16]);
+    struct Page<'a> {
+        data: &'a [u8],
+        base: usize,
+        sprites: usize,
+        used: usize,
+        remaining: usize,
+    }
+    let mut sources = Vec::with_capacity(pages);
+    let mut at = 16;
+    let mut base = 0;
+    for _ in 0..pages {
+        let len = read_u32(input, at + 8)?;
+        output.extend(&input[at..at + 8]);
+        at += 12;
+        if len > input.len() - at {
+            return Err("short page");
+        }
+        let mut data = &input[at..at + len];
+        at += len;
+        let (remaining, sprites) = if composite == 1 {
+            if data.get(..4) != Some(b"CPA1") {
+                return Err("bad composite page");
+            }
+            let entries = read_u32(data, 4)?;
+            let sprites = read_u32(data, 8)?;
+            if sprites > 32768 || base + sprites > 65536 {
+                return Err("bad sprite count");
+            }
+            data = &data[12..];
+            (entries, sprites)
+        } else {
+            (len / 20, 0)
+        };
+        sources.push(Page {
+            data,
+            base,
+            sprites,
+            used: 0,
+            remaining,
+        });
+        base += sprites;
+    }
+    if input.len() - at != levels * count * 18 {
+        return Err("bad glyph table");
+    }
+    for level in 0..levels {
+        for _ in 0..count {
+            let page = sources
+                .get_mut(usize::from(read_u16(input, at + 4)?))
+                .ok_or("bad page")?;
+            let visible = read_u16(input, at + 6)? != 0;
+            output.extend(&input[at..at + 6]);
+            let n = if !visible {
+                0
+            } else if composite == 1 {
+                read_u16(page.data, 0)?
+            } else {
+                1
+            };
+            output.extend(n.to_le_bytes());
+            output.extend(&input[at + 6..at + 18]);
+            let identity = at;
+            at += 18;
+            if !visible {
+                continue;
+            }
+            page.remaining = page.remaining.checked_sub(1).ok_or("missing placement")?;
+            if composite == 0 {
+                let row = page.data.get(..20).ok_or("short baked row")?;
+                if usize::from(read_u16(row, 0)?) != level
+                    || read_u16(row, 2)? != 0
+                    || row[4..8] != input[identity..identity + 4]
+                {
+                    return Err("wrong baked identity");
+                }
+                output.extend([0, 0, 0, 0, 5, 0, 0, 0, 0, 0, 0, 0]);
+                output.extend(&row[8..12]);
+                output.extend(&row[16..20]);
+                output.extend([0; 8]);
+                page.data = &page.data[20..];
+            } else {
+                page.data = &page.data[2..];
+                for _ in 0..n {
+                    let quad = page.data.get(..QUAD).ok_or("short composite row")?;
+                    if read_u32(quad, 0)? != page.used || page.used >= page.sprites {
+                        return Err("wrong local sprite");
+                    }
+                    output.extend(((page.base + page.used) as u32).to_le_bytes());
+                    output.extend(&quad[4..]);
+                    page.used += 1;
+                    page.data = &page.data[QUAD..];
+                }
+            }
+        }
+    }
+    if sources
+        .iter()
+        .any(|p| !p.data.is_empty() || p.remaining != 0 || p.used != p.sprites)
+    {
+        return Err("unused placements");
+    }
+    validate(&output)?;
+    Ok(output)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -127,6 +250,25 @@ mod tests {
             bytes.extend(word.to_le_bytes());
         }
         bytes
+    }
+    #[test]
+    fn assemble_baked_checks_identity_and_lengths() {
+        let expected = fixture();
+        let mut request = b"MAQ1".to_vec();
+        request.extend(&expected[6..14]);
+        request.extend(&expected[16..28]);
+        request.extend(20u32.to_le_bytes());
+        for n in [0u16, 0, 65, 0, 2, 2, 0, 0, 1, 1] {
+            request.extend(n.to_le_bytes());
+        }
+        request.extend(&expected[28..34]);
+        request.extend(&expected[36..48]);
+        assert_eq!(assemble(&request).unwrap(), expected);
+        for i in 0..request.len() {
+            assert!(assemble(&request[..i]).is_err());
+        }
+        request[32] = 66;
+        assert!(assemble(&request).is_err());
     }
     #[test]
     fn baked_atlas_requires_exact_bounds_and_lengths() {

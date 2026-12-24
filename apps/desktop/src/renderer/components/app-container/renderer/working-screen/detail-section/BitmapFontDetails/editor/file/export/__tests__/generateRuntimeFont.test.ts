@@ -14,6 +14,7 @@ import { createTextureCompressor } from 'texture-compressor';
 
 import { getRuntimeGlyphMetrics } from '../../../../../../../../../../../../../../packages/bitmap-fonts/export-core/scripts/fixtures/runtimeMetrics';
 
+import { pagePlacements } from '../atlasPageCache';
 import { buildFontFamily } from '../buildFontFamily';
 import { generateRuntimeFont } from '../generateRuntimeFont';
 import { clearSharedFontFamily, getSharedFontFamily } from '../sharedFontFamily';
@@ -40,6 +41,11 @@ jest.mock('src/store/legend/stores/styleStore', () => ({
 }));
 jest.mock('texture-atlas-clusterizer', () => ({ createTextureAtlasClusterizer: jest.fn() }), { virtual: true });
 jest.mock('texture-compressor', () => ({ createTextureCompressor: jest.fn() }), { virtual: true });
+jest.mock('../atlasPageCache', () => ({
+  hasFinishedPage: () => false,
+  rememberFinishedPage: jest.fn(),
+  pagePlacements: jest.fn()
+}));
 jest.mock('../buildFontFamily', () => ({ buildFontFamily: jest.fn() }));
 
 const originalOffscreenCanvas = Object.getOwnPropertyDescriptor(globalThis, 'OffscreenCanvas');
@@ -109,6 +115,10 @@ test('exports main and side binaries and three textures per page across two size
   jest
     .mocked(styleStore$.outputFont.get)
     .mockReturnValue({ size: 8, sizeRange: [4, 8], composit: false } as ReturnType<typeof styleStore$.outputFont.get>);
+  const placements = (id: number) =>
+    new Uint8Array(new Uint16Array([0, 0, id, 0, 2, 2, 0, 0, 1, 1, 1, 0, id, 0, 5, 2, 0, 0, 1, 1]).buffer);
+  for (let i = 0; i < 5; i++)
+    jest.mocked(pagePlacements).mockReturnValueOnce(placements(65)).mockReturnValueOnce(placements(1041));
   const atlasPixels = [new Uint8Array(256), new Uint8Array(256)];
   atlasPixels[0].set([111, 57, 128, 1], 4);
   jest

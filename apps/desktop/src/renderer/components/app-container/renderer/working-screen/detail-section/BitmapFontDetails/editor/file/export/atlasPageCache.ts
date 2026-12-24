@@ -5,7 +5,7 @@ import { runFontJob } from 'src/workers/fontPool';
 
 type BakedEntries = Parameters<typeof packBakedGlyphLevels>[0];
 type CompositeEntries = Parameters<typeof packCompositePage>[0];
-type PageData =
+type PageData = { placementData: Uint8Array } & (
   | {
       mode: 'baked';
       entries: BakedEntries;
@@ -16,10 +16,17 @@ type PageData =
       entries: CompositeEntries;
       glyphs: Awaited<ReturnType<typeof packCompositePage>>['glyphs'];
       nextSprite: number;
-    };
+    }
+);
 
 // A base preview page is only a hint. Mip pixels, crops and sprite numbering can change independently.
 const pages = new WeakMap<CanvasSource, PageData & { pixels: Uint8Array; finished: boolean }>();
+
+export function pagePlacements(canvas: CanvasSource) {
+  const data = pages.get(canvas);
+  if (!data) throw new Error('Missing atlas worker placements');
+  return data.placementData;
+}
 
 function equalBytes(a: Uint8Array, b: Uint8Array) {
   if (a === b) return true;
@@ -73,7 +80,12 @@ export async function bakedPage(entries: BakedEntries, previous?: CanvasSource) 
   const { width, height, pixels } = unpackGlyphPixels(packed.atlas);
   if (width !== height) throw new Error('Expected a square baked atlas');
   const { placements } = packed;
-  const canvas = display(width, height, pixels, { mode: 'baked', entries, placements });
+  const canvas = display(width, height, pixels, {
+    mode: 'baked',
+    entries,
+    placements,
+    placementData: packed.placementData
+  });
   return { canvas, pixels, placements };
 }
 
@@ -89,7 +101,7 @@ export async function compositePage(entries: CompositeEntries, previous?: Canvas
     })
   )
     return { canvas: previous, pixels: cached.pixels, glyphs: cached.glyphs, nextSprite: cached.nextSprite };
-  const { width, height, pixels, glyphs, nextSprite } = await runFontJob('composite', entries);
-  const canvas = display(width, height, pixels, { mode: 'composite', entries, glyphs, nextSprite });
+  const { width, height, pixels, glyphs, nextSprite, placementData } = await runFontJob('composite', entries);
+  const canvas = display(width, height, pixels, { mode: 'composite', entries, glyphs, nextSprite, placementData });
   return { canvas, pixels, glyphs, nextSprite };
 }

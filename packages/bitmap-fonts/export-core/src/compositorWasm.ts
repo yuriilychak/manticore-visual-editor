@@ -28,6 +28,7 @@ export interface BakedGlyphAtlas {
 }
 
 export interface BakedGlyphLevelAtlas {
+  placementData: Uint8Array;
   atlas: PackedGlyphPixels;
   placements: Array<BakedGlyphAtlas['placements'][number] & { level: number }>;
 }
@@ -55,6 +56,7 @@ interface CompositorExports extends WebAssembly.Exports {
     resultLength: number
   ) => number;
   join_preview_levels_packed: CompositorExports['write_runtime_font_packed'];
+  assemble_atlas_directory_packed: CompositorExports['write_runtime_font_packed'];
   pack_composite_page_packed: CompositorExports['write_runtime_font_packed'];
   build_editor_font_packed: CompositorExports['write_runtime_font_packed'];
   encode_atlas_png_packed: CompositorExports['write_runtime_font_packed'];
@@ -877,7 +879,7 @@ export async function buildGlyphBinary(request: Uint8Array): Promise<Uint8Array>
 async function encodeEditorBuffer(
   request: Uint8Array,
   operation:
-    'pack_composite_page_packed' | 'join_preview_levels_packed' | 'build_editor_font_packed' | 'encode_atlas_png_packed'
+    'assemble_atlas_directory_packed' | 'pack_composite_page_packed' | 'join_preview_levels_packed' | 'build_editor_font_packed' | 'encode_atlas_png_packed'
 ): Promise<Uint8Array> {
   if (request.length < 8) throw new RangeError('Invalid editor buffer');
   const wasm = await getWasm();
@@ -897,7 +899,7 @@ async function encodeEditorBuffer(
     const result = new DataView(wasm.memory.buffer);
     outputPointer = result.getUint32(resultPointer, true);
     outputLength = result.getUint32(resultPointer + 4, true);
-    const minimum = operation === 'pack_composite_page_packed' ? 20 : 36;
+    const minimum = operation === 'pack_composite_page_packed' ? 20 : operation === 'assemble_atlas_directory_packed' ? 28 : 36;
     if (outputLength < minimum || outputPointer + outputLength > wasm.memory.buffer.byteLength)
       throw new Error('Invalid editor buffer result');
     return new Uint8Array(wasm.memory.buffer, outputPointer, outputLength).slice();
@@ -906,6 +908,10 @@ async function encodeEditorBuffer(
     wasm.dealloc(resultPointer, 8);
     wasm.dealloc(inputPointer, request.length);
   }
+}
+
+export function assembleAtlasDirectory(input: Uint8Array) {
+  return encodeEditorBuffer(input, 'assemble_atlas_directory_packed');
 }
 
 interface PackedCompositeQuad {
@@ -998,7 +1004,7 @@ export async function packCompositePage(
     return layers;
   });
   if (pos !== end) throw new Error('Incomplete composite page');
-  return { ...page, glyphs, nextSprite: sprite };
+  return { ...page, placementData: output.subarray(0, end), glyphs, nextSprite: sprite };
 }
 
 export function encodeAtlasPng(request: Uint8Array) {
@@ -2846,7 +2852,8 @@ export async function packBakedGlyphLevels(
       width: side,
       height: side
     });
-    return { atlas, placements };
+    const placementData = new Uint8Array(wasm.memory.buffer, outputPointer, placementsLength).slice();
+    return { atlas, placements, placementData };
   } finally {
     if (outputPointer) wasm.dealloc(outputPointer, outputLength);
     wasm.dealloc(resultPointer, 12);

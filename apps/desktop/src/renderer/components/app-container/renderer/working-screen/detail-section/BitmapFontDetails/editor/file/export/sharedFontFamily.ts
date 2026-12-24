@@ -1,8 +1,8 @@
 import { type ExportProjectData, getRuntimeKerningWithRust } from '@snowb/export-core';
 import {
   calculateRuntimeGlyphMetrics,
-  encodeMetricDirectory,
-  encodeKerningDirectory
+  encodeKerningDirectory,
+  encodeMetricDirectory
 } from '@snowb/export-core/compositor-wasm';
 import { prepareAtlasPage } from 'atlas-output-pipeline';
 import type { GlyphGroup } from 'src/store/legend/glyphGroups';
@@ -14,9 +14,9 @@ import { workerKerning } from 'src/workers/workerKerning';
 import { createTextureAtlasClusterizer, type TextureAtlasSprite } from 'texture-atlas-clusterizer';
 
 import { atlasDirectory } from './atlasDirectory';
-import { hasFinishedPage, rememberFinishedPage } from './atlasPageCache';
+import { hasFinishedPage, pagePlacements, rememberFinishedPage } from './atlasPageCache';
 import { buildFontFamily } from './buildFontFamily';
-import { captureGlyphLayerCache, restoreGenerationFamily, type StoredGlyphLayerCache } from './glyphLayerCache';
+import { restoreGenerationFamily, type StoredGlyphLayerCache } from './glyphLayerCache';
 
 type Build = Awaited<ReturnType<typeof buildFontFamily>>;
 type FontFamily = Build & {
@@ -231,8 +231,13 @@ export function getSharedFontFamily(
     .then((family) => finishAtlasPages(family, groups))
     .then(async (family) => {
       if ('previewDirectory' in family) return withRuntimeMetrics(family, project);
-      const pages = family.atlases.map(({ width, height }, i) => ({ width, height, pixels: family.atlasPixels[i] }));
-      const previewDirectory = await atlasDirectory(captureGlyphLayerCache(family, sizes), groups, baked, { pages });
+      const pages = family.atlases.map((canvas, i) => ({
+        width: canvas.width,
+        height: canvas.height,
+        pixels: family.atlasPixels[i],
+        placementData: pagePlacements(canvas)
+      }));
+      const previewDirectory = await atlasDirectory(family.levels, groups, baked, pages);
       return withRuntimeMetrics({ ...family, previewDirectory }, project);
     });
   const next = { key, sources: [...sources], result };

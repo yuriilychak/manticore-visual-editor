@@ -17,7 +17,7 @@ import {
 import { getAtlasNames, getAtlasPageByLetter, type GlyphGroup } from '../../store/legend/glyphGroups';
 import type { CanvasSource } from '../../store/legend/types';
 
-import { atlasDirectory, restoreAtlasDirectory } from './atlasDirectory';
+import { restoreAtlasDirectory } from './atlasDirectory';
 
 interface StoredGlyph extends Omit<ExportGlyphData, 'effects'> {
   effects: Array<[CompositeGlyphEffect, CompositeGlyphLayerData[]]>;
@@ -83,7 +83,7 @@ export async function capturePackedAtlasCache(
     atlases: CanvasSource[];
     atlasNames: string[];
     atlasPixels: Uint8Array[];
-    previewDirectory?: Uint8Array;
+    previewDirectory: Uint8Array;
     metricBinary?: Uint8Array;
     kerningBinary?: Uint8Array;
     levels?: ExportProjectData[];
@@ -113,12 +113,13 @@ export async function capturePackedAtlasCache(
       return { width, height, pixels: pixels.slice() };
     })
   };
-  cache.packed.directory = family.previewDirectory ?? (await atlasDirectory(cache, groups, baked));
+  cache.packed.directory = family.previewDirectory;
   cache.tints = [];
   for (const level of cache.levels) for (const glyph of level.glyphs) glyph.effects = [];
 }
 
 interface PackedFamily {
+  previewDirectory?: Uint8Array;
   levels: ExportProjectData[];
   tints: Map<CompositeGlyphEffect, Map<number, number>>;
 }
@@ -136,18 +137,20 @@ export function captureGlyphLayerCache(family: PackedFamily, sizes: number[]): S
     globalAdjustMetric: { ...level.globalAdjustMetric },
     glyphs: level.glyphList.map(({ effects, ...glyph }) => ({
       ...glyph,
-      effects: Array.from(
-        effects ?? [],
-        ([effect, layers]) =>
-          [effect, layers.map((layer) => layer.toObject())] as [CompositeGlyphEffect, CompositeGlyphLayerData[]]
-      )
+      effects: family.previewDirectory
+        ? []
+        : Array.from(
+            effects ?? [],
+            ([effect, layers]) =>
+              [effect, layers.map((layer) => layer.toObject())] as [CompositeGlyphEffect, CompositeGlyphLayerData[]]
+          )
     }))
   }));
   return {
     version: 3,
     sizes: [...sizes],
     levels,
-    tints: Array.from(family.tints, ([effect, colors]) => [effect, [...colors]])
+    tints: family.previewDirectory ? [] : Array.from(family.tints, ([effect, colors]) => [effect, [...colors]])
   };
 }
 

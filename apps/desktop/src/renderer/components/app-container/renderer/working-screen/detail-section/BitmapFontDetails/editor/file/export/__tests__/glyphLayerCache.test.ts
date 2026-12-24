@@ -7,6 +7,7 @@ import { createGlyphGroup } from '../../../store/legend/glyphGroups';
 
 import { decodeProject, encodeProject } from '../../conversion/fileTypes/mbfp/codec';
 
+import { atlasDirectory } from '../atlasDirectory';
 import {
   buildCachedFontFamily,
   captureGlyphLayerCache,
@@ -42,15 +43,15 @@ test('saved layer bytes and effect order survive a project file round trip', asy
     packCanvases: []
   } as unknown as ExportProjectData;
   const pixels = new Uint8Array([255, 255, 255, 255]);
-  const layer = { sprite: 7, x: 0, y: 0, width: 1, height: 1, xOffset: 0, yOffset: 0 };
+  const layer = { sprite: 1, x: 0, y: 0, width: 1, height: 1, xOffset: 0, yOffset: 0 };
   level.glyphList[0].effects = new Map([
-    [CompositeGlyphEffect.Shadow, [new CompositeGlyphLayer({ ...layer, x: 2, y: 2 })]],
+    [CompositeGlyphEffect.Shadow, [new CompositeGlyphLayer({ ...layer, sprite: 0, x: 2, y: 2 })]],
     [CompositeGlyphEffect.Fill, [new CompositeGlyphLayer({ ...layer, x: 2, y: 2 })]]
   ]);
   const cache = captureGlyphLayerCache(
     {
       levels: [level],
-      tints: new Map([[CompositeGlyphEffect.Fill, new Map([[7, 0xff0000ff]])]])
+      tints: new Map([[CompositeGlyphEffect.Fill, new Map([[1, 0xff0000ff]])]])
     },
     [72]
   );
@@ -98,10 +99,20 @@ test('saved layer bytes and effect order survive a project file round trip', asy
       ],
       'textMask'
     );
+    const placementData = new Uint8Array(12 + 2 + 56);
+    placementData.set([67, 80, 65, 49, 1, 0, 0, 0, 2, 0, 0, 0, 2, 0]);
+    for (const [i, effect] of [CompositeGlyphEffect.Shadow, CompositeGlyphEffect.Fill].entries()) {
+      const at = 14 + 28 * i;
+      placementData.set([i, 0, 0, 0, effect, 0, i, 0], at);
+      if (i) placementData.set([255, 0, 0, 255], at + 8);
+      placementData.set([2, 0, 2, 0, 1, 0, 1, 0], at + 12);
+    }
+    const page = { width: 8, height: 8, pixels: new Uint8Array(atlas.pixels), placementData };
     await capturePackedAtlasCache(
       cache,
       {
         atlases: [atlas as unknown as OffscreenCanvas],
+        previewDirectory: await atlasDirectory([level], groups, false, [page]),
         textBinaries: [['A', binary]],
         atlasNames: ['Latin'],
         atlasPixels: [new Uint8Array(atlas.pixels)]
@@ -183,7 +194,7 @@ test('saved layer bytes and effect order survive a project file round trip', asy
       CompositeGlyphEffect.Shadow,
       CompositeGlyphEffect.Fill
     ]);
-    expect(restoredFamily.tints.get(CompositeGlyphEffect.Fill)?.get(7)).toBe(0xff0000ff);
+    expect(restoredFamily.tints.get(CompositeGlyphEffect.Fill)?.get(1)).toBe(0xff0000ff);
     const stale = decodeProject(encodeProject({ extensions: { glyphLayerCache: saved } }).buffer as ArrayBuffer)
       .extensions!.glyphLayerCache!;
     stale.levels = restored.levels;
@@ -193,6 +204,9 @@ test('saved layer bytes and effect order survive a project file round trip', asy
     await capturePackedAtlasCache(
       stale,
       {
+        previewDirectory: await atlasDirectory([level], groups, true, [
+          { ...page, placementData: new Uint8Array(new Uint16Array([0, 0, 65, 0, 0, 0, 0, 0, 1, 1]).buffer) }
+        ]),
         atlases: [atlas as unknown as OffscreenCanvas],
         atlasNames: ['Latin'],
         atlasPixels: [new Uint8Array(atlas.pixels)]

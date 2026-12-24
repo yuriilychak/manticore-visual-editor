@@ -660,6 +660,33 @@ pub unsafe extern "C" fn build_editor_font_packed(
     0
 }
 
+/// Builds MATL from checked worker placement buffers.
+/// # Safety
+/// Input and result must address distinct buffers of the specified sizes.
+#[no_mangle]
+pub unsafe extern "C" fn assemble_atlas_directory_packed(
+    input_pointer: *const u8,
+    input_length: usize,
+    result_pointer: *mut u8,
+    result_length: usize,
+) -> i32 {
+    if input_pointer.is_null() || result_pointer.is_null() || result_length < 8 {
+        return 2;
+    }
+    let input = std::slice::from_raw_parts(input_pointer, input_length);
+    let Ok(mut output) = atlas_directory::assemble(input).map(Vec::into_boxed_slice) else {
+        return 2;
+    };
+    let Ok(pointer) = u32::try_from(output.as_mut_ptr() as usize) else {
+        return 2;
+    };
+    let result = std::slice::from_raw_parts_mut(result_pointer, result_length);
+    result[..4].copy_from_slice(&pointer.to_le_bytes());
+    result[4..8].copy_from_slice(&(output.len() as u32).to_le_bytes());
+    std::mem::forget(output);
+    0
+}
+
 /// Encodes packed straight-alpha RGBA without losing transparent color margins.
 /// # Safety
 /// Input and result pointers address their declared lengths and do not overlap.

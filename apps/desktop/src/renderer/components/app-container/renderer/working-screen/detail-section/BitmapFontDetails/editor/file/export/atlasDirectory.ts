@@ -1,5 +1,5 @@
-import type { CompositeGlyphEffect, CompositeGlyphLayerData } from '@snowb/export-core';
-import { isValidAtlasDirectory } from '@snowb/export-core/compositor-wasm';
+import type { CompositeGlyphEffect, CompositeGlyphLayerData, ExportProjectData } from '@snowb/export-core';
+import { assembleAtlasDirectory, isValidAtlasDirectory } from '@snowb/export-core/compositor-wasm';
 
 import { ATLAS_PADDING } from '../../store/legend/atlasLimits';
 import { getAtlasPageByLetter, type GlyphGroup } from '../../store/legend/glyphGroups';
@@ -10,110 +10,63 @@ const HEADER_BYTES = 20;
 const PAGE_BYTES = 8;
 const GLYPH_BYTES = 20;
 const QUAD_BYTES = 28;
-const BAKED = 5;
 
-/** Encode the placement records in the same order as the preview and runtime writer. */
-export async function atlasDirectory(
-  cache: StoredGlyphLayerCache,
+/** MAQ1 carries compact glyph metadata and the untouched binary placements from each worker. */
+export function atlasDirectory(
+  levels: readonly ExportProjectData[],
   groups: GlyphGroup[],
   baked: boolean,
-  packed: Pick<NonNullable<StoredGlyphLayerCache['packed']>, 'pages'> | undefined = cache.packed
+  pages: readonly { width: number; height: number; pixels: Uint8Array; placementData: Uint8Array }[]
 ) {
-  const { levels } = cache;
-  if (!packed || !levels.length) throw new Error('Missing atlas snapshot');
-  const pages = getAtlasPageByLetter(groups);
-  const glyphCount = levels[0].glyphs.length;
-  const padding = baked ? levels[0].layout.padding : ATLAS_PADDING;
-  let size = HEADER_BYTES + PAGE_BYTES * packed.pages.length;
-  for (const level of levels) {
-    if (level.glyphs.length !== glyphCount || (baked && level.layout.padding !== padding))
-      throw new Error('Inconsistent atlas levels');
-    for (const glyph of level.glyphs) {
-      size += GLYPH_BYTES;
-      if (baked) size += glyph.width && glyph.height ? QUAD_BYTES : 0;
-      else for (const [, layers] of glyph.effects) size += QUAD_BYTES * layers.length;
-    }
-  }
-  if (size > 0xffffffff) throw new RangeError('Atlas directory is too large');
+  const count = levels[0]?.glyphList.length ?? 0;
+  const padding = baked ? levels[0]?.layout.padding : ATLAS_PADDING;
+  if (!levels.length || levels.length > 64 || count > 65535 || !pages.length || pages.length > 65)
+    throw new Error('Invalid atlas counts');
+  const size = 16 + levels.length * count * 18 + pages.reduce((n, page) => n + 12 + page.placementData.length, 0);
   const bytes = new Uint8Array(size);
   const view = new DataView(bytes.buffer);
+  bytes.set([77, 65, 81, 49]);
   let cursor = 4;
-  function word(value: number) {
-    if (!Number.isInteger(value) || value < 0 || value > 65535) throw new RangeError('Invalid atlas placement field');
-    view.setUint16(cursor, value, true);
+  function word(n: number) {
+    if (!Number.isInteger(n) || n < 0 || n > 65535) throw new RangeError('Invalid atlas field');
+    view.setUint16(cursor, n, true);
     cursor += 2;
   }
-  function uint(value: number) {
-    if (!Number.isInteger(value) || value < 0 || value > 0xffffffff)
-      throw new RangeError('Invalid atlas identifier or tint');
-    view.setUint32(cursor, value, true);
+  function uint(n: number) {
+    view.setUint32(cursor, n, true);
     cursor += 4;
   }
-  function offset(value: number) {
-    view.setFloat32(cursor, value, true);
-    cursor += 4;
-  }
-  const tints = new Map(cache.tints.map(([effect, colors]) => [effect, new Map(colors)]));
-  bytes.set([77, 65, 84, 76]);
-  word(1);
   word(Number(!baked));
   word(padding);
-  word(packed.pages.length);
+  word(pages.length);
   word(levels.length);
-  word(0);
-  uint(glyphCount);
-  for (const page of packed.pages) {
+  uint(count);
+  for (const page of pages) {
     word(page.width);
     word(page.height);
-    uint(page.pixels.byteLength);
+    uint(page.pixels.length);
+    uint(page.placementData.length);
+    bytes.set(page.placementData, cursor);
+    cursor += page.placementData.length;
   }
+  const byLetter = getAtlasPageByLetter(groups);
   for (const level of levels) {
-    for (const glyph of level.glyphs) {
-      if (Array.from(glyph.letter).length !== 1 || glyph.page !== (pages.get(glyph.letter) ?? 0))
-        throw new Error('Invalid atlas glyph identity');
-      const visible = Boolean(glyph.width && glyph.height);
+    if (level.glyphList.length !== count || (baked && level.layout.padding !== padding))
+      throw new Error('Inconsistent atlas levels');
+    for (const glyph of level.glyphList) {
+      const page = byLetter.get(glyph.letter) ?? 0;
+      if (Array.from(glyph.letter).length !== 1 || glyph.page !== page) throw new Error('Invalid atlas glyph identity');
       uint(glyph.letter.codePointAt(0)!);
-      word(glyph.page);
-      word(baked ? Number(visible) : glyph.effects.reduce((sum, [, layers]) => sum + layers.length, 0));
+      word(page);
+      const visible = glyph.width && glyph.height;
       word(visible ? glyph.width : 0);
       word(visible ? glyph.height : 0);
-      offset(glyph.trimOffsetLeft);
-      offset(glyph.trimOffsetTop);
-      if (baked) {
-        if (visible) {
-          uint(0);
-          word(BAKED);
-          word(0);
-          uint(0);
-          word(glyph.x + padding);
-          word(glyph.y + padding);
-          word(glyph.width);
-          word(glyph.height);
-          offset(0);
-          offset(0);
-        }
-        continue;
-      }
-      for (const [effect, layers] of glyph.effects) {
-        for (const layer of layers) {
-          const tint = tints.get(effect)?.get(layer.sprite);
-          uint(layer.sprite);
-          word(effect);
-          word(Number(tint !== undefined));
-          uint(tint ?? 0);
-          word(layer.x);
-          word(layer.y);
-          word(layer.width);
-          word(layer.height);
-          offset(layer.xOffset);
-          offset(layer.yOffset);
-        }
-      }
+      view.setFloat32(cursor, glyph.trimOffsetLeft, true);
+      view.setFloat32(cursor + 4, glyph.trimOffsetTop, true);
+      cursor += 8;
     }
   }
-  if (cursor !== size || !(await isValidAtlasDirectory(bytes)))
-    throw new Error('Invalid saved atlas placement directory');
-  return bytes;
+  return assembleAtlasDirectory(bytes);
 }
 
 /** Read quads only after Rust checks the whole buffer, including every variable-length record. */
