@@ -84,9 +84,9 @@ test('saved layer bytes and effect order survive a project file round trip', asy
   );
 
   class Canvas {
-    readonly pixels = new Uint8ClampedArray(4 * 4 * 4);
-    readonly width = 4;
-    readonly height = 4;
+    readonly pixels = new Uint8ClampedArray(8 * 8 * 4);
+    readonly width = 8;
+    readonly height = 8;
     getContext() {
       return {
         drawImage: (source: Canvas) => this.pixels.set(source.pixels),
@@ -130,6 +130,16 @@ test('saved layer bytes and effect order survive a project file round trip', asy
       .extensions?.glyphLayerCache;
     if (!saved) throw new Error('Saved atlas is missing');
     jest.mocked(packGlyphRectangles).mockClear();
+    expect(saved.packed?.directory?.slice(0, 4)).toEqual(new Uint8Array([77, 65, 84, 76]));
+    const packed = saved.packed!;
+    const damaged = packed.directory!.slice();
+    damaged[4] = 2;
+    await expect(
+      buildCachedFontFamily({ ...saved, packed: { ...packed, directory: damaged } }, level, groups, false)
+    ).rejects.toThrow('placement directory');
+    await expect(
+      buildCachedFontFamily({ ...saved, packed: { ...packed, directory: undefined } }, level, groups, false)
+    ).resolves.toHaveProperty('levels');
     expect(saved.fontBinary?.slice(0, 4)).toEqual(new Uint8Array([77, 70, 78, 84]));
     await expect(
       buildCachedFontFamily({ ...saved, fontBinary: new Uint8Array(4) }, level, groups, false)
@@ -194,6 +204,11 @@ test('saved layer bytes and effect order survive a project file round trip', asy
       groups,
       true
     );
+    const bakedDirectory = stale.packed!.directory!;
+    expect(bakedDirectory[6]).toBe(0);
+    stale.levels[0].glyphs[0].x = 1;
+    await expect(buildCachedFontFamily(stale, level, groups, true)).rejects.toThrow('placement directory');
+    stale.levels[0].glyphs[0].x = 0;
     const bakedFamily = await buildCachedFontFamily(stale, level, groups, true);
     expect(bakedFamily.levels[0].glyphList[0].effects).toBeUndefined();
   } finally {

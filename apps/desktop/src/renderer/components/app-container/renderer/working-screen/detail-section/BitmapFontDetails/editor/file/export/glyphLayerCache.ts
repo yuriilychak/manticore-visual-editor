@@ -10,6 +10,7 @@ import { buildEditorFontBinary, isValidGlyphBinary, joinPreviewLevels } from '@s
 import { getAtlasNames, getAtlasPageByLetter, type GlyphGroup } from '../../store/legend/glyphGroups';
 import type { CanvasSource } from '../../store/legend/types';
 
+import { atlasDirectory } from './atlasDirectory';
 import { GlyphComposite } from './GlyphComposite';
 
 interface StoredGlyph extends Omit<ExportGlyphData, 'effects'> {
@@ -38,6 +39,7 @@ export interface StoredGlyphLayerCache {
   sprites: Array<{ id: number; width: number; height: number; pixels: Uint8Array }>;
   tints: Array<[CompositeGlyphEffect, Array<[number, number]>]>;
   packed?: {
+    directory?: Uint8Array;
     key: string;
     names: string[];
     pages: Array<{ width: number; height: number; pixels: Uint8Array }>;
@@ -111,6 +113,7 @@ export async function capturePackedAtlasCache(
       return { width, height, pixels: pixels.slice() };
     })
   };
+  cache.packed.directory = await atlasDirectory(cache, groups, baked);
 }
 
 interface FamilyWithComposites {
@@ -358,6 +361,16 @@ export async function buildCachedFontFamily(
     )
   )
     throw new Error('The saved bitmap font atlas is missing or does not match the project.');
+  if (packed.directory !== undefined) {
+    const stored = packed.directory;
+    const expected = await atlasDirectory(cache, groups, baked);
+    if (
+      !(stored instanceof Uint8Array) ||
+      stored.length !== expected.length ||
+      expected.some((byte, index) => stored[index] !== byte)
+    )
+      throw new Error('Invalid saved atlas placement directory');
+  }
   const atlases = packed.pages.map((page) => {
     const canvas = new OffscreenCanvas(page.width, page.height);
     const context = canvas.getContext('2d');
