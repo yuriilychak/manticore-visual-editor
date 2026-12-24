@@ -238,6 +238,8 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 
 ### 4. Export and persistence
 
+- [x] Use the shared page pipeline for sprite margins, GPU variants and the three PNGs. Save all variants together after encoding succeeds.
+
 - [x] Prepare font margins once with the shared pipeline and reuse completed page bytes for Rust PNG and both GPU encoders during generation.
 
 - [x] Add the atlas-output-pipeline workspace with checked straight RGBA inputs, margin preparation and PNG, DXT5 and ETC2 page encoding. Support optional compressed previews.
@@ -263,8 +265,8 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 - [x] Generate existing main and side `.mbf` files in Rust; compare bytes with the TypeScript writer in baked and composite modes and compare rendered PNG quads with source glyph rasters across levels and pages. The production generator uses the Rust writer.
 - [x] Compare complete main and side `.mbf` bytes built from Rust versus previous TypeScript runtime metrics and kerning for text, image, empty, two-size, and multi-page fixtures.
 - [x] Document the proposed page-level worker package shared by sprite and bitmap font atlas output.
-- [ ] Move color margin processing, PNG encoding, and compression orchestration into the proposed [shared atlas output pipeline](../../texture/ATLAS_OUTPUT_PIPELINE_PROPOSAL.md), with an explicit alpha contract.
-- [ ] Make the output pipeline consume completed binary atlas pages and return or store binary PNG and compressed texture files. Rust/WASM owns color margins and all pixel and encoding transformations; TypeScript only starts jobs, reports progress, and delivers the resulting files.
+- [x] Move color margin processing, PNG encoding, and compression orchestration into the proposed [shared atlas output pipeline](../../texture/ATLAS_OUTPUT_PIPELINE_PROPOSAL.md), with an explicit alpha contract.
+- [x] Make the output pipeline consume completed binary atlas pages and return or store binary PNG and compressed texture files. Rust/WASM owns color margins and all pixel and encoding transformations; TypeScript only starts jobs, reports progress, and delivers the resulting files.
 - [x] Update the shared atlas output proposal so font generation encodes stored, already margin-expanded pages and does not change their pixels. Margin expansion belongs to the atlas rebuild that creates the preview snapshot.
 - [x] Save and restore complete per-size text mask binaries alongside image binaries.
 - [x] Validate text mask versus image identity for every cached MGLY level during restore.
@@ -276,31 +278,17 @@ The transient `combine_runtime_kerning_packed` call receives `manualCount:u32, s
 
 ## Resume here
 
-Font output returns binary files to the existing generation transaction. Next connect AtlasPreviewBuilder to the same pipeline.
+Next migrate the remaining text and image raster origin calculations.
 
-The shared page functions accept encoder kernels and return binary output. Main-process worker scheduling and storage remain separate steps.
+Both font and sprite exports use atlas-output-pipeline for margin preparation and binary encoding. The renderer still invokes existing WASM adapters and delivers files to project storage. The main-process pool and worker-owned storage in the texture proposal remain open. Font generation retains its version check and atomic generated-directory replacement.
 
-Zoom selection now shares the same WASM instance as the mip sequence. Live editor profiling remains unverified.
-
-Rust returns the sorted mip sizes as packed bytes.
-
-MBWR v1 remains available for precomputed records.
-
-Dirty page reuse is active for both modes.
-
-Only the base editor packer uses CanvasComposition.worker.
-
-The editor now uses Rust packing for both modes.
-
-CPK1 and CPA1 now cross the WASM bridge.
-
-MMET is validated before exposing restored metrics. Older caches calculate them once during snapshot creation.
+The preview uses Rust mip sizes, zoom selection and layout. MBWR v2 handles runtime edge expansion and offset composition. Only the base editor packer uses CanvasComposition.worker. Unchanged final pages reuse pixels and placements after comparing retained bytes, origins, crops and sprite numbering.
 
 The editor builds retained text and image glyphs for each size. Baked pages use retained preview sections directly. Composite pages use CPK1. Rust assigns sprite IDs, translates layer origins and packs each page. Both modes pass the two-page, two-level project round trip in `fontSnapshotRoundTrip.test.ts`.
 
 Cache version 2 stores validated MATL placements, MKRN base kerning and MMET metrics beside MFNT, MGLY and straight RGBA pages. Composite layers and tints are restored from MATL. New snapshots omit separate sprite rasters. Version 1 and snapshots missing the optional metric or kerning directories still have compatibility paths. The parity tests own the old pixel model and bake adapter.
 
-Continue retiring the base packer and finish the shared texture output pipeline. Inspect responsiveness with large image sets after removing the image worker. Run the real editor and game renderer checks before closing the visual parity tasks.
+Continue retiring the base packer and TypeScript geometry calculations. Inspect responsiveness with large image sets after removing the image worker. Run the real editor and game renderer checks before closing the visual parity tasks.
 
 GBRQ and MGLY accept 1–256 sorted stops. Earlier readers reject extended counts. Rust bounds total retained mask pixels at the previous maximum of 16 full 4096 × 4096 masks. MBF1 still permits 255 total layers per level, so use baked output for larger stacks.
 
@@ -327,6 +315,8 @@ Save now joins complete text mask levels in optional `glyphLayerCache.textBinari
 - `encode_atlas_png_packed` takes packed RGBA dimensions and bytes and returns a PNG. Runtime MBF1 bytes and the MBFP container version are unchanged.
 
 ### Verification log
+
+- 2026-12-24 — Both sprite tests passed, covering successful delivery and failure before storage, with margin worker cleanup. Desktop TypeScript and scoped lint passed. 98 tests across 20 suites passed with both frozen snapshots.
 
 - 2026-12-24 — Live export passed on two 64×64 pages with real margin and compressor workers. DXT5 and ETC2 matched independent kernels, encoding preserved source bytes and both mip levels rendered correctly. Three desktop tests, two snapshots, TypeScript and scoped ESLint passed.
 

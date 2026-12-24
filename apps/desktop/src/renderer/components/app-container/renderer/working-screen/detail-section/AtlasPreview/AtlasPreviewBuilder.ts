@@ -1,8 +1,11 @@
 import type { ProjectImageMetadata } from '@manticore/project';
 import type { ProjectTextureAtlasFiles, ProjectTextureAtlasQuad } from '@manticore/project/types';
-import { packAtlasImagesWithPolygons, type AtlasLayout } from 'atlas-packer';
-import { createTextureAtlasClusterizer, type TextureAtlasClusterizer, type TextureAtlasSprite } from 'texture-atlas-clusterizer';
-import { createTextureCompressor, type TextureCompressor } from 'texture-compressor';
+import { encodeAtlasPage, prepareAtlasPage } from 'atlas-output-pipeline';
+import { type AtlasLayout, packAtlasImagesWithPolygons } from 'atlas-packer';
+import { createTextureAtlasClusterizer, type TextureAtlasSprite } from 'texture-atlas-clusterizer';
+import { createTextureCompressor } from 'texture-compressor';
+
+import { atlasEncoders } from '../atlasEncoders';
 
 type SourceImage = { id: number; metadata: ProjectImageMetadata; source: ArrayBuffer };
 type PolygonBounds = { height: number; maxX: number; maxY: number; minX: number; minY: number; width: number };
@@ -51,30 +54,10 @@ const toAtlasPolygons = ({ polygonSettings: { crop, offset, polygons, polygonsAp
   return valid.length ? valid : undefined;
 };
 
-const toPng = async (canvas: OffscreenCanvas): Promise<Png> => {
-  const blob = await canvas.convertToBlob({ type: 'image/png' });
-  return { data: await blob.arrayBuffer(), url: URL.createObjectURL(blob) };
-};
-
-const compressedPreviewToPng = async (width: number, height: number, rgba: Uint8Array): Promise<ArrayBuffer> => {
-  const canvas = new OffscreenCanvas(width, height);
-  const context = canvas.getContext('2d', { alpha: true });
-  if (!context) throw new Error('Could not generate compressed texture preview.');
-  const image = context.createImageData(width, height);
-  image.data.set(rgba);
-  context.putImageData(image, 0, 0);
-  const png = await toPng(canvas);
-  URL.revokeObjectURL(png.url);
-  return png.data;
-};
-
 const toArrayBuffer = (data: Uint8Array): ArrayBuffer => data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer;
 
 export class AtlasPreviewBuilder {
   readonly #options: AtlasPreviewBuilderOptions;
-  #clusterizer: TextureAtlasClusterizer | undefined;
-  #compressor: TextureCompressor | undefined;
-
   constructor(options: AtlasPreviewBuilderOptions) {
     this.#options = options;
   }
@@ -82,30 +65,44 @@ export class AtlasPreviewBuilder {
   async build(): Promise<{ png: Png; quad: ProjectTextureAtlasQuad }> {
     this.#projectApi();
     this.#updateProgress(0, 'details.atlasGenerationPreparing');
-    const [compressor, clusterizer] = await Promise.all([createTextureCompressor(), createTextureAtlasClusterizer()]);
-    this.#compressor = compressor;
-    this.#clusterizer = clusterizer;
-    try {
-      return await this.#buildAtlas();
-    } finally {
-      clusterizer.terminate();
-      this.#compressor = undefined;
-      this.#clusterizer = undefined;
-    }
-  }
-
-  async #buildAtlas(): Promise<{ png: Png; quad: ProjectTextureAtlasQuad }> {
     this.#updateProgress(0.05, 'details.atlasGenerationLoadingImages');
     const images = await this.#loadImages();
     this.#updateProgress(0.15, 'details.atlasGenerationPacking');
     const layout = await this.#packImages(images);
-    const drawnAtlas = await this.#drawAtlas(images, layout);
-    const pixels = await this.#applyColorMargins(drawnAtlas);
-    const png = await this.#encodePng(drawnAtlas.canvas);
-    const compressed = await this.#compress(drawnAtlas.canvas, pixels);
-    await this.#save(png, compressed, drawnAtlas.quad);
+    const { canvas, context, sprites, quad } = await this.#drawAtlas(images, layout);
+    const { width, height } = canvas;
+    const { data } = context.getImageData(0, 0, width, height);
+    const page = { width, height, pixels: new Uint8Array(data.buffer, data.byteOffset, data.length) };
+    this.#updateProgress(0.45, 'details.atlasGenerationPadding');
+    const clusterizer = await createTextureAtlasClusterizer();
+    try {
+      await prepareAtlasPage({ ...page, marginsApplied: false, sprites }, clusterizer);
+    } finally {
+      clusterizer.terminate();
+    }
+    this.#updateProgress(0.55, 'details.atlasGenerationEncodingPng');
+    const { png, dxt5, etc2 } = await encodeAtlasPage(
+      { ...page, marginsApplied: true },
+      atlasEncoders(await createTextureCompressor()),
+      true,
+      (step) => {
+        if (step === 'png') this.#updateProgress(0.65, 'details.atlasGenerationCompressingDxt5');
+        if (step === 'dxt5') this.#updateProgress(0.8, 'details.atlasGenerationCompressingEtc2');
+      }
+    );
+    if (!dxt5.previewPng || !etc2.previewPng) throw new Error('Missing compressed atlas previews');
+    this.#updateProgress(0.9, 'details.atlasGenerationSaving');
+    const files = {
+      png: toArrayBuffer(png),
+      dxt5: toArrayBuffer(dxt5.data),
+      dxt5Preview: toArrayBuffer(dxt5.previewPng),
+      etc2: toArrayBuffer(etc2.data),
+      etc2Preview: toArrayBuffer(etc2.previewPng)
+    };
+    await this.#projectApi().saveTextureAtlas(this.#options.projectPath, this.#options.atlasId, files, quad);
     this.#updateProgress(1, 'details.atlasGenerationSaving');
-    return { png, quad: drawnAtlas.quad };
+    const url = URL.createObjectURL(new Blob([files.png], { type: 'image/png' }));
+    return { png: { data: files.png, url }, quad };
   }
 
   async #loadImages(): Promise<SourceImage[]> {
@@ -174,40 +171,6 @@ export class AtlasPreviewBuilder {
       quad: { height: layout.height, items: layout.items.map(({ id, localX, localY, polygonIndex, rotated, rotation, x, y }) => ({ id, localX, localY, polygonIndex, rotated, rotation, x, y })), outdated: false, width: layout.width },
       sprites
     };
-  }
-
-  async #applyColorMargins({ canvas, context, sprites }: DrawnAtlas): Promise<ImageData> {
-    this.#updateProgress(0.45, 'details.atlasGenerationPadding');
-    const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
-    await this.#clusterizer!.applyColorMargins(pixels.data, canvas.width, sprites);
-    context.putImageData(pixels, 0, 0);
-    return pixels;
-  }
-
-  async #compress(canvas: OffscreenCanvas, pixels: ImageData) {
-    const rgba = new Uint8Array(pixels.data);
-    this.#updateProgress(0.65, 'details.atlasGenerationCompressingEtc2');
-    const etc2 = await this.#compressor!.compress('etc2', { debug: true, height: canvas.height, pixels: rgba, width: canvas.width });
-    this.#updateProgress(0.8, 'details.atlasGenerationCompressingDxt5');
-    const dxt5 = await this.#compressor!.compress('dxt5', { debug: true, height: canvas.height, pixels: rgba, width: canvas.width });
-    if (!etc2.debugRgba || !dxt5.debugRgba) throw new Error('Could not generate compressed texture previews.');
-    return { dxt5, etc2 };
-  }
-
-  async #encodePng(canvas: OffscreenCanvas): Promise<Png> {
-    this.#updateProgress(0.55, 'details.atlasGenerationEncodingPng');
-    return toPng(canvas);
-  }
-
-  async #save(png: Png, { dxt5, etc2 }: { dxt5: Awaited<ReturnType<TextureCompressor['compress']>>; etc2: Awaited<ReturnType<TextureCompressor['compress']>> }, quad: ProjectTextureAtlasQuad) {
-    this.#updateProgress(0.9, 'details.atlasGenerationSaving');
-    await this.#projectApi().saveTextureAtlas(this.#options.projectPath, this.#options.atlasId, {
-      dxt5: toArrayBuffer(dxt5.data),
-      dxt5Preview: await compressedPreviewToPng(dxt5.width, dxt5.height, dxt5.debugRgba!),
-      etc2: toArrayBuffer(etc2.data),
-      etc2Preview: await compressedPreviewToPng(etc2.width, etc2.height, etc2.debugRgba!),
-      png: png.data
-    }, quad);
   }
 
   #projectApi(): AtlasProjectApi {
