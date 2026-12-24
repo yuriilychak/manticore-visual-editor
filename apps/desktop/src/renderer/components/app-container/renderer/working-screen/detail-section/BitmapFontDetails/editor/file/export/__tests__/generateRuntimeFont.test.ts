@@ -4,7 +4,7 @@ import {
   calculateRuntimeGlyphMetrics,
   combineRuntimeKerning,
   encodeAtlasPng,
-  writeRuntimeFontWithRust
+  writeRuntimeSnapshot
 } from '@snowb/export-core/compositor-wasm';
 import { getExportProjectData } from 'src/store/legend';
 import { projectStore$ } from 'src/store/legend/projectStore';
@@ -12,7 +12,6 @@ import { styleStore$ } from 'src/store/legend/stores/styleStore';
 import { createTextureAtlasClusterizer } from 'texture-atlas-clusterizer';
 import { createTextureCompressor } from 'texture-compressor';
 
-import { writeRuntimeFont } from '../../../../../../../../../../../../../../packages/bitmap-fonts/export-core/scripts/fixtures/runtimeBinary';
 import { getRuntimeGlyphMetrics } from '../../../../../../../../../../../../../../packages/bitmap-fonts/export-core/scripts/fixtures/runtimeMetrics';
 
 import { buildFontFamily } from '../buildFontFamily';
@@ -20,16 +19,19 @@ import { generateRuntimeFont } from '../generateRuntimeFont';
 import { clearSharedFontFamily, getSharedFontFamily } from '../sharedFontFamily';
 
 jest.mock('src/store/legend', () => ({ getExportProjectData: jest.fn() }));
-jest.mock('@snowb/export-core/compositor-wasm', () => ({
-  isValidAtlasDirectory: jest.requireActual<typeof import('@snowb/export-core/compositor-wasm')>(
+jest.mock('@snowb/export-core/compositor-wasm', () => {
+  const real = jest.requireActual<typeof import('@snowb/export-core/compositor-wasm')>(
     '@snowb/export-core/compositor-wasm'
-  ).isValidAtlasDirectory,
-  getFontMipSizes: async () => [4, 8],
-  calculateRuntimeGlyphMetrics: jest.fn(),
-  encodeAtlasPng: jest.fn(),
-  combineRuntimeKerning: jest.fn(),
-  writeRuntimeFontWithRust: jest.fn()
-}));
+  );
+  return {
+    ...real,
+    getFontMipSizes: async () => [4, 8],
+    calculateRuntimeGlyphMetrics: jest.fn(),
+    encodeAtlasPng: jest.fn(),
+    combineRuntimeKerning: jest.fn(),
+    writeRuntimeSnapshot: jest.fn(real.writeRuntimeSnapshot)
+  };
+});
 jest.mock('src/store/legend/projectStore', () => ({
   projectStore$: { current: { id: { get: jest.fn(() => 1) } }, glyphGroups: { get: jest.fn() } }
 }));
@@ -118,7 +120,6 @@ test('exports main and side binaries and three textures per page across two size
     .mocked(calculateRuntimeGlyphMetrics)
     .mockImplementation(async (records) => records.map(({ level, glyph }) => getRuntimeGlyphMetrics(level, glyph)));
   jest.mocked(combineRuntimeKerning).mockResolvedValue(new Map());
-  jest.mocked(writeRuntimeFontWithRust).mockImplementation(async (font) => writeRuntimeFont(font));
   const compress = jest.fn<(format: string, source: { pixels: Uint8Array }) => Promise<{ data: Uint8Array }>>(
     async () => ({ width: 8, height: 8, data: new Uint8Array([1, 2, 3]) })
   );
@@ -157,7 +158,7 @@ test('exports main and side binaries and three textures per page across two size
   expect(jest.mocked(encodeAtlasPng).mock.calls[0][0].slice(8, 12)).toEqual(new Uint8Array([111, 57, 128, 1]));
   expect(jest.mocked(encodeAtlasPng).mock.calls[0][0].slice(4, 8)).toEqual(new Uint8Array([91, 52, 27, 0]));
   expect(compress).toHaveBeenCalledWith('dxt5', expect.objectContaining({ pixels: preview.atlasPixels[0] }));
-  expect(writeRuntimeFontWithRust).toHaveBeenCalledTimes(1);
+  expect(writeRuntimeSnapshot).toHaveBeenCalledTimes(1);
   expect(jest.mocked(buildFontFamily).mock.calls[0][1]).toEqual([4, 8]);
   expect(files.map((file) => file.name)).toEqual([
     'font.mbf',

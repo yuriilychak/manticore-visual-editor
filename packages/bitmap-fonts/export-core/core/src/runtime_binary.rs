@@ -25,6 +25,13 @@ impl<'a> Reader<'a> {
             self.take(4)?.try_into().map_err(|_| ())?,
         ))
     }
+    fn block(&mut self) -> Result<&'a [u8], ()> {
+        let n = self.u32()? as usize;
+        self.take(n)
+    }
+    fn f32(&mut self) -> Result<f64, ()> {
+        Ok(f32::from_bits(self.u32()?) as f64)
+    }
     fn f64(&mut self) -> Result<f64, ()> {
         Ok(f64::from_le_bytes(
             self.take(8)?.try_into().map_err(|_| ())?,
@@ -248,6 +255,116 @@ fn u32(out: &mut Vec<u8>, value: usize) -> Result<(), ()> {
     Ok(())
 }
 
+// MBWR 3 consumes the same checked directories used by live preview and save.
+fn snapshot(
+    reader: &mut Reader,
+    composite: u8,
+    base: u8,
+    sizes: &[u8],
+    side_count: usize,
+) -> Result<Vec<Glyph>, ()> {
+    let atlas = reader.block()?;
+    let metrics = reader.block()?;
+    let pairs = reader.block()?;
+    crate::atlas_directory::validate(atlas).map_err(|_| ())?;
+    crate::runtime_metrics::validate_directory(metrics).map_err(|_| ())?;
+    crate::runtime_kerning::validate_directory(pairs, base.into()).map_err(|_| ())?;
+    let mut a = Reader {
+        bytes: atlas,
+        pos: 6,
+    };
+    let mut m = Reader {
+        bytes: metrics,
+        pos: 6,
+    };
+    if a.u16()? != composite as u16 {
+        return Err(());
+    }
+    a.take(2)?;
+    let pages = a.u16()? as usize;
+    if pages != side_count + 1
+        || a.u16()? as usize != sizes.len()
+        || m.u16()? as usize != sizes.len()
+    {
+        return Err(());
+    }
+    a.take(2)?;
+    let count = a.u32()? as usize;
+    if count > 65535 || m.u32()? as usize != count {
+        return Err(());
+    }
+    a.take(8 * pages)?;
+    let mut kerning = HashMap::<u32, Vec<(u32, f64)>>::new();
+    let mut k = Reader {
+        bytes: pairs,
+        pos: 12,
+    };
+    while k.pos < pairs.len() {
+        kerning
+            .entry(k.u32()?)
+            .or_default()
+            .push((k.u32()?, k.f64()?));
+    }
+    let mut glyphs = Vec::with_capacity(count);
+    for (level, &size) in sizes.iter().enumerate() {
+        if m.u16()? != size as u16 {
+            return Err(());
+        }
+        m.take(2)?;
+        for i in 0..count {
+            let code_point = a.u32()?;
+            if m.u32()? != code_point {
+                return Err(());
+            }
+            let binary_id = u8::try_from(a.u16()?).map_err(|_| ())?;
+            let n = a.u16()? as usize;
+            if n > 255 {
+                return Err(());
+            }
+            a.take(12)?;
+            let advance = m.f64()?;
+            let x = m.f64()?;
+            let y = m.f64()?;
+            let mut layers = Vec::with_capacity(n);
+            for _ in 0..n {
+                a.take(4)?;
+                let kind = a.u16()? as u8;
+                a.take(6)?;
+                let mut layer = Layer {
+                    kind: if kind == 5 { 0 } else { kind },
+                    x: a.u16()?,
+                    y: a.u16()?,
+                    width: a.u16()?,
+                    height: a.u16()?,
+                    x_offset: a.f32()?,
+                    y_offset: a.f32()?,
+                };
+                layer.include_margin(0, x, y)?;
+                layers.push(layer);
+            }
+            if level == 0 {
+                let pairs = kerning.remove(&code_point).unwrap_or_default();
+                if pairs.len() > 65535 {
+                    return Err(());
+                }
+                glyphs.push(Glyph {
+                    code_point,
+                    binary_id,
+                    levels: Vec::with_capacity(sizes.len()),
+                    kerning: pairs,
+                });
+            }
+            glyphs[i].levels.push(Level {
+                advance,
+                x_offset: 0.0,
+                y_offset: 0.0,
+                layers,
+            });
+        }
+    }
+    Ok(glyphs)
+}
+
 pub fn write(input: &[u8]) -> Result<Vec<u8>, ()> {
     let mut reader = Reader {
         bytes: input,
@@ -256,9 +373,10 @@ pub fn write(input: &[u8]) -> Result<Vec<u8>, ()> {
     if reader.take(4)? != b"MBWR" {
         return Err(());
     }
-    let atlas_input = match reader.u8()? {
+    let version = reader.u8()?;
+    let atlas_input = match version {
         1 => false,
-        2 => true,
+        2 | 3 => true,
         _ => return Err(()),
     };
     let name_len = reader.u8()? as usize;
@@ -282,89 +400,113 @@ pub fn write(input: &[u8]) -> Result<Vec<u8>, ()> {
     if line_count != levels(base, min, max).len() {
         return Err(());
     }
-    let lines = reader.take(line_count)?;
+    let lines = if version == 3 {
+        (0..line_count)
+            .map(|_| {
+                let v = reader.f64()?.round();
+                if !(1.0..=255.0).contains(&v) {
+                    return Err(());
+                }
+                Ok(v as u8)
+            })
+            .collect::<Result<Vec<_>, ()>>()?
+    } else {
+        reader.take(line_count)?.to_vec()
+    };
     if lines.contains(&0) {
         return Err(());
     }
-    let padding = if atlas_input {
-        Some(reader.take(line_count)?)
+    let (side_ids, mut glyphs) = if version == 3 {
+        let count = reader.u8()? as usize;
+        if count > 64 {
+            return Err(());
+        }
+        let glyphs = snapshot(&mut reader, composit, base, &levels(base, min, max), count)?;
+        ((1..=count as u32).collect::<Vec<_>>(), glyphs)
     } else {
-        None
-    };
-    let side_count = reader.u8()? as usize;
-    if side_count > 64 {
-        return Err(());
-    }
-    let mut side_ids = Vec::new();
-    for _ in 0..side_count {
-        let id = reader.u32()?;
-        if id == 0 || side_ids.contains(&id) {
+        let padding = if atlas_input {
+            Some(reader.take(line_count)?)
+        } else {
+            None
+        };
+        let side_count = reader.u8()? as usize;
+        if side_count > 64 {
             return Err(());
         }
-        side_ids.push(id);
-    }
-    let glyph_count = reader.u16()? as usize;
-    let mut glyphs = Vec::with_capacity(glyph_count);
-    for _ in 0..glyph_count {
-        let code_point = reader.u32()?;
-        let binary_id = reader.u8()?;
-        if !scalar(code_point) || binary_id as usize > side_count {
-            return Err(());
+        let mut side_ids = Vec::new();
+        for _ in 0..side_count {
+            let id = reader.u32()?;
+            if id == 0 || side_ids.contains(&id) {
+                return Err(());
+            }
+            side_ids.push(id);
         }
-        let mut glyph_levels = Vec::with_capacity(line_count);
-        for index in 0..line_count {
-            let advance = reader.f64()?;
-            let x_offset = reader.f64()?;
-            let y_offset = reader.f64()?;
-            let layer_count = reader.u8()? as usize;
-            let mut layers = Vec::with_capacity(layer_count);
-            for _ in 0..layer_count {
-                layers.push(Layer {
-                    kind: reader.u8()?,
-                    x: reader.u16()?,
-                    y: reader.u16()?,
-                    width: reader.u16()?,
-                    height: reader.u16()?,
-                    x_offset: reader.f64()?,
-                    y_offset: reader.f64()?,
+        let glyph_count = reader.u16()? as usize;
+        let mut glyphs = Vec::with_capacity(glyph_count);
+        for _ in 0..glyph_count {
+            let code_point = reader.u32()?;
+            let binary_id = reader.u8()?;
+            if !scalar(code_point) || binary_id as usize > side_count {
+                return Err(());
+            }
+            let mut glyph_levels = Vec::with_capacity(line_count);
+            for index in 0..line_count {
+                let advance = reader.f64()?;
+                let x_offset = reader.f64()?;
+                let y_offset = reader.f64()?;
+                let layer_count = reader.u8()? as usize;
+                let mut layers = Vec::with_capacity(layer_count);
+                for _ in 0..layer_count {
+                    layers.push(Layer {
+                        kind: reader.u8()?,
+                        x: reader.u16()?,
+                        y: reader.u16()?,
+                        width: reader.u16()?,
+                        height: reader.u16()?,
+                        x_offset: reader.f64()?,
+                        y_offset: reader.f64()?,
+                    });
+                }
+                let (x_offset, y_offset) = if let Some(padding) = padding {
+                    if !x_offset.is_finite() || !y_offset.is_finite() {
+                        return Err(());
+                    }
+                    // Baked placements start at the gap. Composite quads already start at the interior.
+                    let inset = if composit == 0 {
+                        u16::from(padding[index])
+                    } else {
+                        0
+                    };
+                    for layer in &mut layers {
+                        layer.include_margin(inset, x_offset, y_offset)?;
+                    }
+                    (0.0, 0.0)
+                } else {
+                    (x_offset, y_offset)
+                };
+                glyph_levels.push(Level {
+                    advance,
+                    x_offset,
+                    y_offset,
+                    layers,
                 });
             }
-            let (x_offset, y_offset) = if let Some(padding) = padding {
-                if !x_offset.is_finite() || !y_offset.is_finite() {
-                    return Err(());
-                }
-                // Baked placements start at the gap. Composite quads already start at the interior.
-                let inset = if composit == 0 {
-                    u16::from(padding[index])
-                } else {
-                    0
-                };
-                for layer in &mut layers {
-                    layer.include_margin(inset, x_offset, y_offset)?;
-                }
-                (0.0, 0.0)
-            } else {
-                (x_offset, y_offset)
-            };
-            glyph_levels.push(Level {
-                advance,
-                x_offset,
-                y_offset,
-                layers,
+            let pair_count = reader.u16()? as usize;
+            let mut kerning = Vec::with_capacity(pair_count);
+            for _ in 0..pair_count {
+                kerning.push((reader.u32()?, reader.f64()?));
+            }
+            glyphs.push(Glyph {
+                code_point,
+                binary_id,
+                levels: glyph_levels,
+                kerning,
             });
         }
-        let pair_count = reader.u16()? as usize;
-        let mut kerning = Vec::with_capacity(pair_count);
-        for _ in 0..pair_count {
-            kerning.push((reader.u32()?, reader.f64()?));
-        }
-        glyphs.push(Glyph {
-            code_point,
-            binary_id,
-            levels: glyph_levels,
-            kerning,
-        });
-    }
+        (side_ids, glyphs)
+    };
+    let side_count = side_ids.len();
+    let glyph_count = glyphs.len();
     if reader.pos != input.len() {
         return Err(());
     }
@@ -445,6 +587,41 @@ pub fn write(input: &[u8]) -> Result<Vec<u8>, ()> {
 mod tests {
     use super::*;
 
+    #[test]
+    fn snapshot_requires_matching_directories() {
+        let mut atlas = b"MATL".to_vec();
+        for n in [1u16, 0, 1, 1, 1, 0, 1, 0, 4, 4, 64, 0] {
+            atlas.extend(n.to_le_bytes());
+        }
+        atlas.extend(65u32.to_le_bytes());
+        atlas.extend([0; 16]);
+        let mut metrics = b"MMET".to_vec();
+        for n in [1u16, 1, 1, 0, 12, 0, 65, 0] {
+            metrics.extend(n.to_le_bytes());
+        }
+        metrics.extend([0; 24]);
+        let mut pairs = b"MKRN".to_vec();
+        for n in [1u16, 12, 0, 0] {
+            pairs.extend(n.to_le_bytes());
+        }
+        let mut data = b"MBWR".to_vec();
+        data.extend([3, 1, b'A', 0, 12, 12, 12]);
+        data.extend(0f64.to_le_bytes());
+        data.push(1);
+        data.extend(12.5f64.to_le_bytes());
+        data.push(0);
+        for block in [&atlas, &metrics, &pairs] {
+            data.extend((block.len() as u32).to_le_bytes());
+            data.extend(block);
+        }
+        assert!(write(&data).is_ok());
+        for len in 0..data.len() {
+            assert!(write(&data[..len]).is_err());
+        }
+        let id = data.len() - pairs.len() - 4 - 28;
+        data[id] = 66;
+        assert!(write(&data).is_err());
+    }
     #[test]
     fn rounded_mip_sizes_use_the_runtime_sequence() {
         assert_eq!(

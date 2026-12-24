@@ -84,6 +84,8 @@ export async function capturePackedAtlasCache(
     atlasNames: string[];
     atlasPixels: Uint8Array[];
     previewDirectory?: Uint8Array;
+    metricBinary?: Uint8Array;
+    kerningBinary?: Uint8Array;
     levels?: ExportProjectData[];
     kerningByFirst?: Parameters<typeof encodeKerningDirectory>[0];
     imageBinaries?: Array<[string, Uint8Array]>;
@@ -96,12 +98,11 @@ export async function capturePackedAtlasCache(
   cache.imageBinaries = family.imageBinaries ?? [];
   cache.textBinaries = family.textBinaries ?? [];
   if (family.levels?.every((level) => level.runtimeMetrics))
-    cache.metricBinary = await encodeMetricDirectory(family.levels);
+    cache.metricBinary = family.metricBinary ?? (await encodeMetricDirectory(family.levels));
   if (family.kerningByFirst)
-    cache.kerningBinary = await encodeKerningDirectory(
-      family.kerningByFirst,
-      base.outputFont?.size ?? base.style.font.size
-    );
+    cache.kerningBinary =
+      family.kerningBinary ??
+      (await encodeKerningDirectory(family.kerningByFirst, base.outputFont?.size ?? base.style.font.size));
   cache.fontBinary = await fontDirectory(cache, base, groups, baked);
   cache.packed = {
     key: packedAtlasKey(base, groups, baked),
@@ -345,6 +346,8 @@ export async function buildCachedFontFamily(
     atlas: atlases[0],
     atlases,
     previewDirectory: packed.directory.slice(),
+    metricBinary: cache.metricBinary?.slice(),
+    kerningBinary: cache.kerningBinary?.slice(),
     atlasPixels: packed.pages.map(({ pixels }) => pixels),
     atlasNames: packed.names,
     levels: cache.metricBinary === undefined ? levels : await decodeMetricDirectory(cache.metricBinary, levels),

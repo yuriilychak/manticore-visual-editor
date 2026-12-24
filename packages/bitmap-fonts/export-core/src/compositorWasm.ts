@@ -2940,8 +2940,52 @@ export async function writeRuntimeFontWithRust(
       f64(pair.amount);
     }
   }
+  return writeRuntimeRequest(Uint8Array.from(bytes), font.sideBinaryIds);
+}
+
+export async function writeRuntimeSnapshot(
+  name: string,
+  composite: boolean,
+  sizes: readonly number[],
+  lines: readonly number[],
+  sideCount: number,
+  atlas: Uint8Array,
+  metrics: Uint8Array,
+  kerning: Uint8Array
+) {
+  const label = new TextEncoder().encode(name);
+  if (
+    label.length > 255 ||
+    sizes.length !== 3 ||
+    lines.length > 64 ||
+    ![...sizes, sideCount].every((n) => Number.isInteger(n) && n >= 0 && n <= 255) ||
+    sideCount > 64
+  )
+    throw new RangeError('Invalid runtime snapshot header');
+  const blocks = [atlas, metrics, kerning];
+  const input = new Uint8Array(20 + label.length + 8 * lines.length + blocks.reduce((n, b) => n + 4 + b.length, 0));
+  const view = new DataView(input.buffer);
+  input.set([77, 66, 87, 82, 3, label.length, ...label, Number(composite), ...sizes]);
+  let at = 18 + label.length;
+  input[at++] = lines.length;
+  for (const height of lines) {
+    view.setFloat64(at, height, true);
+    at += 8;
+  }
+  input[at++] = sideCount;
+  for (const data of blocks) {
+    view.setUint32(at, data.length, true);
+    input.set(data, at + 4);
+    at += 4 + data.length;
+  }
+  return writeRuntimeRequest(
+    input,
+    Array.from({ length: sideCount }, (_, i) => i + 1)
+  );
+}
+
+async function writeRuntimeRequest(input: Uint8Array, sideBinaryIds: readonly number[]): Promise<RuntimeFontBinaries> {
   const wasm = await getWasm();
-  const input = Uint8Array.from(bytes);
   const inputPointer = wasm.alloc(input.length);
   const resultPointer = wasm.alloc(8);
   let outputPointer = 0;
@@ -2956,13 +3000,13 @@ export async function writeRuntimeFontWithRust(
     outputLength = result.getUint32(4, true);
     const output = new Uint8Array(wasm.memory.buffer, outputPointer, outputLength);
     const lengths = new DataView(output.buffer, output.byteOffset, output.byteLength);
-    const count = font.sideBinaryIds.length;
+    const count = sideBinaryIds.length;
     let offset = (count + 1) * 4;
     if (outputLength < offset) throw new Error('Rust runtime font writer returned a short result');
     const mainLength = lengths.getUint32(0, true);
     const main = output.slice(offset, offset + mainLength);
     offset += mainLength;
-    const sides = font.sideBinaryIds.map((id, index) => {
+    const sides = sideBinaryIds.map((id, index) => {
       const length = lengths.getUint32((index + 1) * 4, true);
       const data = output.slice(offset, offset + length);
       offset += length;

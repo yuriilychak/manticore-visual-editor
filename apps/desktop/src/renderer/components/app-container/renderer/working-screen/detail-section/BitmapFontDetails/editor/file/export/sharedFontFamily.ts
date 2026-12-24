@@ -1,5 +1,9 @@
 import { type ExportProjectData, getRuntimeKerningWithRust } from '@snowb/export-core';
-import { calculateRuntimeGlyphMetrics } from '@snowb/export-core/compositor-wasm';
+import {
+  calculateRuntimeGlyphMetrics,
+  encodeMetricDirectory,
+  encodeKerningDirectory
+} from '@snowb/export-core/compositor-wasm';
 import { prepareAtlasPage } from 'atlas-output-pipeline';
 import type { GlyphGroup } from 'src/store/legend/glyphGroups';
 import { getAtlasPageByLetter } from 'src/store/legend/glyphGroups';
@@ -16,6 +20,8 @@ import { captureGlyphLayerCache, restoreGenerationFamily, type StoredGlyphLayerC
 
 type Build = Awaited<ReturnType<typeof buildFontFamily>>;
 type FontFamily = Build & {
+  metricBinary: Uint8Array;
+  kerningBinary: Uint8Array;
   previewDirectory: Uint8Array;
   kerningByFirst: Awaited<ReturnType<typeof getRuntimeKerningWithRust>>;
 };
@@ -30,6 +36,10 @@ async function withRuntimeMetrics(
   const kerningByFirst =
     ('kerningByFirst' in family ? family.kerningByFirst : undefined) ??
     (await getRuntimeKerningWithRust(base, workerKerning));
+  const kerningBinary =
+    'kerningBinary' in family && family.kerningBinary instanceof Uint8Array
+      ? family.kerningBinary
+      : await encodeKerningDirectory(kerningByFirst, baseSize);
   const pairs = new Map(
     Array.from(kerningByFirst, ([first, outgoing]) => [
       first,
@@ -38,7 +48,16 @@ async function withRuntimeMetrics(
   );
   const runtimeKerning = { baseSize, pairs };
   if (family.levels.every((level) => level.runtimeMetrics)) {
-    return { ...family, kerningByFirst, levels: family.levels.map((level) => ({ ...level, runtimeKerning })) };
+    return {
+      ...family,
+      kerningBinary,
+      metricBinary:
+        'metricBinary' in family && family.metricBinary instanceof Uint8Array
+          ? family.metricBinary
+          : await encodeMetricDirectory(family.levels),
+      kerningByFirst,
+      levels: family.levels.map((level) => ({ ...level, runtimeKerning }))
+    };
   }
   const records = family.levels.flatMap((level) => level.glyphList.map((glyph) => ({ level, glyph })));
   const metrics: Awaited<ReturnType<typeof calculateRuntimeGlyphMetrics>> = [];
@@ -52,7 +71,7 @@ async function withRuntimeMetrics(
     const runtimeMetrics = new Map(level.glyphList.map((glyph) => [glyph.letter, metrics[cursor++]]));
     return { ...level, runtimeKerning, runtimeMetrics };
   });
-  return { ...family, kerningByFirst, levels };
+  return { ...family, kerningBinary, metricBinary: await encodeMetricDirectory(levels), kerningByFirst, levels };
 }
 type Reuse = { atlases: CanvasSource[]; pages: ReadonlySet<number> };
 
