@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { createCanvas } from '@napi-rs/canvas';
-import { createAdaptedFont, pathDoSharp } from '@snowb/font-core';
+import { FontkitFontAdapter, pathDoSharp } from '@snowb/font-core';
 import { canvasOutline } from './fixtures/canvasOutline';
 import { fillOutlineInterior } from '../../../../apps/desktop/src/renderer/components/app-container/renderer/working-screen/detail-section/BitmapFontDetails/editor/file/export/__tests__/legacyFillOutlineInterior';
 
@@ -19,7 +19,7 @@ const { createCompositeGlyphFromSettings } = await import('../src/glyphBuildRequ
 const { getCompositeGlyphLayer, rasterizeTextOutline } = await import('../src/compositorWasm');
 const { encodeTextOutlineRequest } = await import('../src/textOutlineRequest');
 const { packGlyphPixels, unpackGlyphPixels } = await import('../src/packedGlyphPixels');
-const font = createAdaptedFont(await readFile(FONT_PATH));
+const font = FontkitFontAdapter.create(await readFile(FONT_PATH));
 for (const letter of ['A', 'B', 'O', 'S', 'Б', '8']) {
   const basic = canvasOutline(font, [letter]);
   const outlined = canvasOutline(font, [letter], 1);

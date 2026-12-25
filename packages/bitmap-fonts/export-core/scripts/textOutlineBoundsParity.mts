@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { createCanvas } from '@napi-rs/canvas';
-import { createAdaptedFont, pathDoSharp } from '@snowb/font-core';
+import { FontkitFontAdapter, pathDoSharp } from '@snowb/font-core';
 import { canvasOutline } from './fixtures/canvasOutline';
 
 globalThis.OffscreenCanvas = createCanvas as unknown as typeof OffscreenCanvas;
@@ -13,7 +13,7 @@ globalThis.fetch = (async (input: RequestInfo | URL) => {
 }) as typeof fetch;
 const { encodeTextOutlineAutoRequest, rasterizeTextOutlineAuto, unpackGlyphPixels } =
   await import('../src/compositorWasm');
-const font = createAdaptedFont(
+const font = FontkitFontAdapter.create(
   await readFile(process.env.MANTICORE_SMOKE_FONT ?? '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf')
 );
 const letters = Array.from('ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.,!?БЯЖ');

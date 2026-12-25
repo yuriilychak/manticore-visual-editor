@@ -1,6 +1,6 @@
 import { expect, test } from '@jest/globals';
 import { createCanvas } from '@napi-rs/canvas';
-import { createAdaptedFont } from '@snowb/font-core';
+import { FontkitFontAdapter } from '@snowb/font-core';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
@@ -30,7 +30,7 @@ test('each cell selects its own OpenType outline or Canvas fallback', () => {
     __dirname,
     '../../../../../project/src/import-asset-file-pool/__tests__/fixtures/NotoSansLycian-Regular.ttf'
   );
-  const opentype = createAdaptedFont(readFileSync(path));
+  const opentype = FontkitFontAdapter.create(readFileSync(path));
   expect(opentype.charToGlyphIndex('A')).toBe(0);
   const mixedFont = { ...font, fonts: [{ opentype }] };
   const letters = ['𐊀', 'A', '𐊁'];

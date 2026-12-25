@@ -1,6 +1,6 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { createCanvas } from '@napi-rs/canvas';
-import { createAdaptedFont, pathDoSharp } from '@snowb/font-core';
+import { FontkitFontAdapter, pathDoSharp } from '@snowb/font-core';
 import { canvasOutline } from './fixtures/canvasOutline';
 import { fillOutlineInterior } from '../../../../apps/desktop/src/renderer/components/app-container/renderer/working-screen/detail-section/BitmapFontDetails/editor/file/export/__tests__/legacyFillOutlineInterior';
 
@@ -15,7 +15,7 @@ globalThis.fetch = (async (input: RequestInfo | URL) => {
 const { encodeTextOutlineAutoRequest, rasterizeTextOutlineAuto, unpackGlyphPixels } =
   await import('../src/compositorWasm');
 const fontPath = process.env.MANTICORE_SMOKE_FONT ?? '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf';
-const font = createAdaptedFont(await readFile(fontPath));
+const font = FontkitFontAdapter.create(await readFile(fontPath));
 const strokeWidth = Number(process.env.MANTICORE_OUTLINE_WIDTH ?? 4.5);
 const letters = ['A', 'B', 'O', 'S', 'Б', '8'];
 const canvas = createCanvas(1110, 6 * 160 + 75);

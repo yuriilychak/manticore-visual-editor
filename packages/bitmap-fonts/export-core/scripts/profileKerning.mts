@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { performance } from 'node:perf_hooks';
 
-import { createAdaptedFont } from '@snowb/font-core';
+import { FontkitFontAdapter } from '@snowb/font-core';
 
 import { combineRuntimeKerning, extractSourceKerning, initializeCompositor } from '../src/compositorWasm';
 import { sourceKerningRows } from '../src/runtimeMetrics';
@@ -12,7 +12,7 @@ const data = Uint8Array.from(await readFile(process.argv[2])).buffer;
 const variationSettings: Record<string, number> = JSON.parse(process.argv[3] ?? '{}');
 const wasm = new URL('../core/target/wasm32-unknown-unknown/release/bitmap_font_compositor.wasm', import.meta.url);
 await initializeCompositor(await WebAssembly.compile(await readFile(wasm)));
-const font = createAdaptedFont(data);
+const font = FontkitFontAdapter.create(data);
 const letters = [];
 for (let cp = 33; cp < 0x3000 && letters.length < 128; cp++) {
   const ch = String.fromCodePoint(cp);

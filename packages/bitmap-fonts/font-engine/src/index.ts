@@ -1,6 +1,6 @@
 import { FontCache } from '@snowb/browser-core';
 import { getFontMipPlan, getFontMipSizes, measureBaseImages } from '@snowb/export-core/compositor-wasm';
-import { parseFontSource } from '@snowb/font-core';
+import { FontSourceBuilder } from '@snowb/font-core';
 import { glyphLayerCache, projectCodec, type IProject } from '@snowb/project-core';
 
 import type { GenerationInput, Operation } from './contracts';
@@ -42,7 +42,7 @@ export class BitmapFontEngine {
   readonly fonts = {
     load: async (source: ArrayBuffer | ArrayBufferView, index?: number, fallback?: string) => {
       this.#requireSession();
-      const parsed = parseFontSource(source, fallback);
+      const parsed = new FontSourceBuilder(source, fallback).build();
       const family = index === undefined ? parsed.family : `${parsed.family} [asset ${index}]`;
       await this.#faces.load(family, parsed.font, !!parsed.variationAxes);
       this.#lifetime.signal.throwIfAborted();

@@ -1,16 +1,16 @@
 import { registerWorkerFace } from '@snowb/browser-core';
 import { type KerningGroup, sourceKerningRows } from '@snowb/export-core';
 import { extractSourceKerning, extractTextGrid } from '@snowb/export-core/compositor-wasm';
-import { createAdaptedFont } from '@snowb/font-core';
+import { FontkitFontAdapter } from '@snowb/font-core';
 import { type FontRenderConfig, type GlyphMetrics, GlyphRenderBuilder } from '@snowb/font-renderer';
 
 import type { GlyphRegion } from './contracts';
 import type { ChunkFont } from './fontChunks';
 
-const parsed = new Map<number, { bytes: ArrayBuffer; font: ReturnType<typeof createAdaptedFont> }>();
+const parsed = new Map<number, { bytes: ArrayBuffer; font: ReturnType<typeof FontkitFontAdapter.create> }>();
 
 export async function register({ id, bytes, family }: { id: number; bytes: ArrayBuffer; family: string }) {
-  const font = createAdaptedFont(bytes);
+  const font = FontkitFontAdapter.create(bytes);
   await registerWorkerFace(family, bytes);
   parsed.set(id, { bytes, font });
 }

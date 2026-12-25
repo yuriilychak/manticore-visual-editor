@@ -1,6 +1,6 @@
 /* global atob, Blob, console, crypto, performance */
 import { sourceKerningRows } from '@snowb/export-core';
-import { createAdaptedFont } from '@snowb/font-core';
+import { FontkitFontAdapter } from '@snowb/font-core';
 import { createResources } from '../../../../packages/bitmap-fonts/font-engine/src/resources';
 
 export async function verifyVariableFont(encoded) {
@@ -15,7 +15,7 @@ export async function verifyVariableFont(encoded) {
   const runFontJob = pool.run.bind(pool);
   try {
     const bytes = Uint8Array.from(atob(encoded), (c) => c.charCodeAt(0)).buffer;
-    const opentype = createAdaptedFont(bytes);
+    const opentype = FontkitFontAdapter.create(bytes);
     const { variationAxes } = opentype;
     const axis = variationAxes.find(({ tag }) => tag === 'wght');
     if (!axis) throw new Error('Expected a variable font with a weight axis');

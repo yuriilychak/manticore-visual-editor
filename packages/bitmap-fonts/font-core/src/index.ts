@@ -1,21 +1,26 @@
-export * from './adapter'
-export * from './ttc'
-export * from './fontSource'
-export * from './normalizeFontSource'
-export type { Canvas2DContext } from './types'
-export { default as applyCanvasVariationSettings } from './applyCanvasVariationSettings'
-export { default as createCanvasFontString } from './createCanvasFontString'
-export type { FontStyleConfig } from './createCanvasFontString'
-export { default as ctxDoPath } from './ctxDoPath'
-export { default as getFontBaselinesFromMetrics } from './getFontBaselinesFromMetrics'
-export type { FontBaselines } from './getFontBaselinesFromMetrics'
-export { default as getFontBaselinesFromCanvas } from './getFontBaselinesFromCanvas'
+export { FontkitFontAdapter } from './FontkitFontAdapter';
+export { TtfFromTtcBuilder } from './TtfFromTtcBuilder';
+export { FontSourceBuilder } from './FontSourceBuilder';
+export { CanvasFontStringBuilder } from './CanvasFontStringBuilder';
+export {
+  applyCanvasVariationSettings,
+  ctxDoPath,
+  getFontBaselinesFromCanvas,
+  getFontBaselinesFromMetrics,
+  measureTextSize,
+  pathDoSharp,
+  variationSettingsToCssProps
+} from './font-core-utils';
 export type {
+  AdaptedFont,
+  AdaptedGlyph,
+  AdaptedPath,
+  Canvas2DContext,
   CanvasFontStyle,
+  FontBaselines,
   FontBaselinesFromCanvas,
-} from './getFontBaselinesFromCanvas'
-export { default as measureTextSize } from './measureTextSize'
-export type { LetterSize } from './measureTextSize'
-export { default as pathDoSharp } from './pathDoSharp'
-export { default as variationSettingsToCssProps } from './variationSettingsToCssProps'
-export type { VariationCssProps } from './variationSettingsToCssProps'
+  FontStyleConfig,
+  LetterSize,
+  PathCommand,
+  VariationCssProps
+} from './types';

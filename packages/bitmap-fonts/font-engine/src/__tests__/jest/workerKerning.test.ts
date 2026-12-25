@@ -1,12 +1,12 @@
 import { afterAll, expect, jest, test } from '@jest/globals';
 import { sourceKerningRows } from '@snowb/export-core';
-import { createAdaptedFont } from '@snowb/font-core';
+import { FontkitFontAdapter } from '@snowb/font-core';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
 import { BitmapFontEngine } from '../../index';
 
-jest.mock('@snowb/font-core', () => ({ createAdaptedFont: jest.fn() }));
+jest.mock('@snowb/font-core', () => ({ FontkitFontAdapter: { create: jest.fn() } }));
 
 const engine = new BitmapFontEngine();
 engine.initialize();
@@ -19,8 +19,8 @@ test('worker row ranges include cross-slot pairs and invalidate on axes, size an
     charToGlyphIndex: (s: string) => s.codePointAt(0),
     getKerningValue,
     getVariation: jest.fn(() => font)
-  } as unknown as ReturnType<typeof createAdaptedFont>;
-  jest.mocked(createAdaptedFont).mockReturnValue(font);
+  } as unknown as ReturnType<typeof FontkitFontAdapter.create>;
+  jest.mocked(FontkitFontAdapter.create).mockReturnValue(font);
   const source = { font: new ArrayBuffer(1), family: 'Fixture' };
   const workerKerning = (group: Parameters<BitmapFontEngine['sourcePairs']>[1]) =>
     engine.sourcePairs(source, group);
@@ -47,8 +47,8 @@ test('a supported source with no pairs stays in Rust across worker row boundarie
     charToGlyphIndex: jest.fn(() => {
       throw new Error('Unexpected fontkit fallback');
     })
-  } as unknown as ReturnType<typeof createAdaptedFont>;
-  jest.mocked(createAdaptedFont).mockReturnValue(font);
+  } as unknown as ReturnType<typeof FontkitFontAdapter.create>;
+  jest.mocked(FontkitFontAdapter.create).mockReturnValue(font);
   expect(await engine.sourcePairs({ font: bytes, family: 'Lycian' }, { text: '𐊀𐊁?', size: 24 })).toEqual([]);
   expect(font.charToGlyphIndex).not.toHaveBeenCalled();
 });

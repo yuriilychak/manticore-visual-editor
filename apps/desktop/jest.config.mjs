@@ -16,10 +16,7 @@ export default {
     '^@snowb/font-core$': '<rootDir>/../../packages/bitmap-fonts/font-core/src/index.ts',
     '^@snowb/font-engine$': '<rootDir>/../../packages/bitmap-fonts/font-engine/src/index.ts',
     '^@snowb/project-core$': '<rootDir>/../../packages/bitmap-fonts/project-core/src/index.ts',
-    '^@snowb/font-core/ttc$': '<rootDir>/../../packages/bitmap-fonts/font-core/src/ttc.ts',
     '^@snowb/font-engine/(.*)$': '<rootDir>/../../packages/bitmap-fonts/font-engine/src/$1.ts',
-    '^@snowb/font-core/normalizeFontSource$':
-      '<rootDir>/../../packages/bitmap-fonts/font-core/src/normalizeFontSource.ts',
     '^@snowb/export-core/(glyphGroups|atlasDirectory)$': '<rootDir>/../../packages/bitmap-fonts/export-core/src/$1.ts',
     '^@snowb/font-renderer$': '<rootDir>/../../packages/bitmap-fonts/font-renderer/src/index.ts',
     '^@snowb/export-core/compositor-wasm$': '<rootDir>/../../packages/bitmap-fonts/export-core/src/compositorWasm.ts',

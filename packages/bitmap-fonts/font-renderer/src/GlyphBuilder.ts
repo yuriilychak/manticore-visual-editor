@@ -2,7 +2,7 @@ import {
   type AdaptedFont,
   applyCanvasVariationSettings,
   type Canvas2DContext,
-  createCanvasFontString,
+  CanvasFontStringBuilder,
   ctxDoPath,
   measureTextSize,
   pathDoSharp,
@@ -70,16 +70,15 @@ export class GlyphBuilder {
     const cssProps = variationSettingsToCssProps(variationSettings);
     const hasVariation = variationSettings && Object.keys(variationSettings).length > 0;
 
-    const letterSize = new GlyphItem(
-      measureTextSize(letter, {
-        fontSize: font.size,
-        fontFamily: font.family,
-        fontWeight: cssProps.fontWeight,
-        fontStyle: cssProps.fontStyle,
-        variationSettings,
-        fontStretch: cssProps.fontStretch
-      })
-    );
+    const style = {
+      fontSize: font.size,
+      fontFamily: font.family,
+      fontWeight: cssProps.fontWeight,
+      fontStyle: cssProps.fontStyle,
+      variationSettings,
+      fontStretch: cssProps.fontStretch
+    };
+    const letterSize = new GlyphItem(measureTextSize(letter, style));
 
     if (!letterSize.visible) {
       return letterSize;
@@ -87,12 +86,7 @@ export class GlyphBuilder {
 
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
-    ctx.font = createCanvasFontString({
-      fontSize: font.size,
-      fontFamily: font.family,
-      fontWeight: cssProps.fontWeight,
-      fontStyle: cssProps.fontStyle
-    });
+    ctx.font = new CanvasFontStringBuilder(style).build();
 
     // Apply all variation axes + fontStretch AFTER ctx.font (which resets them)
     if (hasVariation) {
