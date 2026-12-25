@@ -82,3 +82,7 @@ This package does not change the `MGLY`, `MFNT`, or runtime `.mbf` formats.
 ### Remaining renderer work
 
 Production PNG, DXT5 and ETC2 use straight alpha. The game renderer is absent from this workspace. Before enabling Step 3b, verify its PNG upload conversion and blend state against compressed textures for translucent image glyphs, soft text edges and sprite borders. Only then enable a separate premultiplied copy for compression and record the runtime alpha contract.
+
+### Package integration
+
+- 2026-12-25 — The PNG encoder transitively uses the font adapter types. The Fontkit declaration now lives with that adapter so pipeline type checking no longer needs the desktop source tree. Pipeline and desktop type checks passed. Bitmap font plan 17.9 now preserves worker ownership of encoded files.

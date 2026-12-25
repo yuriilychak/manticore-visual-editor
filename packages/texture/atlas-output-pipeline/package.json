@@ -9,7 +9,7 @@
   },
   "scripts": {
     "test": "node --import tsx --test src/__tests__/*.test.ts",
-    "check": "tsc --noEmit --strict --skipLibCheck --target ES2022 --module ESNext --moduleResolution bundler --allowImportingTsExtensions src/*.ts src/__tests__/*.test.ts ../../../apps/desktop/src/renderer/components/app-container/renderer/working-screen/detail-section/BitmapFontDetails/editor/declarations/fontkit/index.d.ts",
+    "check": "tsc --noEmit --strict --skipLibCheck --target ES2022 --module ESNext --moduleResolution bundler --allowImportingTsExtensions src/*.ts src/__tests__/*.test.ts",
     "prebuild": "mkdir -p ../../../lib && (test -f ../../../lib/texture-atlas-clusterizer.wasm || npm -w texture-atlas-clusterizer-algo run build) && (test -f ../texture-compressor/core/dist/texture-compressor.wasm || npm -w texture-compressor-algo run build) && (test -f ../../bitmap-fonts/export-core/core/target/wasm32-unknown-unknown/release/bitmap_font_compositor.wasm || npm -w @snowb/export-core run build:wasm)",
     "build": "esbuild src/worker.ts --bundle --target=node20 --platform=node --format=esm --loader:.wasm=binary --outfile=dist/worker.mjs",
     "pretest": "npm run build"

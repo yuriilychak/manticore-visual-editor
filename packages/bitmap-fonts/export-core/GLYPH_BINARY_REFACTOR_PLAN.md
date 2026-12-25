@@ -522,7 +522,7 @@ Commit each completed step with its checks and update this log. Keep the editor 
 - [ ] 17.6 Isolate Canvas rasterization in `font-renderer`. Coordinate glyph measurement, effects and reuse in `font-engine` through the existing Rust bridge.
 - [ ] 17.7 Move mip generation, independent atlas builds, runtime metrics and cache invalidation into the engine. Replace module-level mutable caches with session state.
 - [ ] 17.8 Move preview layout, mip selection, scaling, fractional offsets and frame rendering behind the preview API. Keep interaction and painting the returned frame in desktop.
-- [ ] 17.9 Move runtime generation behind the engine API. Inject platform encoders where needed and return named MBF, PNG, DXT5 and ETC2 buffers for desktop to save.
+- [ ] 17.9 Move runtime generation behind the engine API. Return named MBF buffers and owned copies of completed atlas pages. Keep image encoding and storage in the [shared output pipeline](../../texture/ATLAS_OUTPUT_PIPELINE_PROPOSAL.md) through the desktop project bridge.
 - [ ] 17.10 Expose `BitmapFontEngine` with `initialize()`, `fonts.load()`, `project.open()`, `project.save()`, `generate()`, `preview.render()`, `exportRuntime()` and `dispose()`.
 - [ ] 17.11 Connect desktop stores and React components to the public API. Dispose the session on close, including pending jobs, workers, caches and owned font resources.
 - [ ] 17.12 Remove temporary adapters. Verify package boundaries, performance, v3 round trips and byte parity for both installed fonts across all four output formats.
@@ -539,7 +539,7 @@ The engine determines concurrency when the interactive session opens. Expose no 
 
 ## Resume here
 
-Step 16 is complete. Step 17 is documented and paused for a separate task before implementation. The remaining desktop test and React lint failures are recorded below.
+Step 16 is complete. Step 17 remains paused. The shared atlas pipeline now handles sprite and font output. Its game-side premultiplied alpha verification is pending. The remaining desktop test and React lint failures are recorded below.
 
 `9f633b8` implements preview rasterization. `428b93d` retains immutable MATL and straight RGBA pages in WASM and reuses request/output storage. PRV1 has a 48-byte header with magic, level, width and height (u32), scale, left, top and vertical shift (f64). Each ordered item contains a Unicode scalar (u32) and x and y (f64). Numbers are little endian. The renderer clips quads, applies ordered tints and source-over blending, and filters premultiplied colors before returning straight RGBA. Limits include 512 MiB of retained source bytes, 16,777,216 frame pixels and 32,767 pixels per axis. Check memory when several workers retain large assets.
 

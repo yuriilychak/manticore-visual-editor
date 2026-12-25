@@ -6,10 +6,10 @@ This folder groups the packages that transform source images into packed, optimi
 
 1. `image-polygonizer` optionally derives opaque polygons from source images.
 2. `atlas-packer` places rectangular or polygonal image regions into atlas pages.
-3. `texture-atlas-clusterizer` expands sprite edge colors into transparent padding to prevent texture bleeding.
-4. `texture-compressor` encodes completed atlas pages as ETC2 or DXT5 textures.
+3. `atlas-output-pipeline` runs a bounded Node worker pool for sprite pages and saved bitmap font pages. Each worker uses `texture-atlas-clusterizer` for unfinished sprite margins and encodes straight-alpha PNG, DXT5 and ETC2 files. Font pages already contain their preview margins.
+4. Project storage commits the staged images with the sprite layout or versioned bitmap font binaries.
 
-Sprite atlases and bitmap font atlases currently coordinate color margins, PNG, texture compression, and atlas image storage separately. [Shared atlas output pipeline proposal](ATLAS_OUTPUT_PIPELINE_PROPOSAL.md) defines a page-level worker pool for those common steps after packing.
+See the [shared atlas output contract and implementation log](ATLAS_OUTPUT_PIPELINE_PROPOSAL.md) for progress, ownership and alpha handling.
 
 The packages use the same two-layer layout where applicable:
 

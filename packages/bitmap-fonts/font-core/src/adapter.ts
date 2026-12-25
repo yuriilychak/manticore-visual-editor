@@ -1,3 +1,5 @@
+/// <reference path="./fontkit.d.ts" />
+
 /**
  * Font Adapter — wraps fontkit to provide an opentype.js-compatible interface.
  *
