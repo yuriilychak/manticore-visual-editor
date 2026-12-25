@@ -9,7 +9,9 @@ export interface TextureCompressionMetrics {
 }
 
 export interface TextureCompressionOptions {
-    /** RGBA pixels in straight-alpha representation. */
+    /** The caller supplies RGBA in this representation. Defaults to straight. */
+    alphaMode?: 'straight' | 'premultiplied';
+    /** Premultiplied channels must already include alpha. */
     pixels: Uint8Array;
     width: number;
     height: number;
@@ -29,7 +31,7 @@ export interface TextureCompressionResult {
     /** 16 bytes per 4×4 block; ETC2 RGBA8 or BC3/DXT5 data. */
     data: Uint8Array;
     metrics: TextureCompressionMetrics;
-    /** Decompressed RGBA debug image, supplied only when `debug` is true. */
+    /** Decoded image in the input alpha representation, supplied only for debug output. */
     debugRgba?: Uint8Array;
 }
 

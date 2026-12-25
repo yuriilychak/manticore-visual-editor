@@ -7,13 +7,12 @@ import { encodeAtlasPng, initializeCompositor } from '../../../bitmap-fonts/expo
 import { packGlyphPixels } from '../../../bitmap-fonts/export-core/src/packedGlyphPixels';
 import margins from '../../../../lib/texture-atlas-clusterizer.wasm';
 import { apply_color_margin, initSync as initMargins } from '../../texture-atlas-clusterizer/adapter/src/wasm_glue';
-import { compressTexture } from '../../texture-compressor/adapter/src/kernel';
-import { initSync as initCompressor } from '../../texture-compressor/adapter/src/wasm_glue';
+import { compressTexture, initializeCompressor } from '../../texture-compressor/adapter/src/kernel';
 import compressor from '../../texture-compressor/core/dist/texture-compressor.wasm';
 import { type AtlasOutputJob, type AtlasOutputStep, encodeAtlasPage, prepareAtlasPage } from './index';
 
 const port = parentPort!;
-initCompressor(compressor);
+initializeCompressor(compressor);
 initMargins(margins);
 await initializeCompositor(new WebAssembly.Module(png));
 

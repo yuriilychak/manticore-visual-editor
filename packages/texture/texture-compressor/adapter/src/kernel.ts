@@ -8,6 +8,8 @@ import {
 } from './wasm_glue.js';
 import type { TextureCompressionFormat, TextureCompressionOptions, TextureCompressionResult } from './types.js';
 
+export { initSync as initializeCompressor } from './wasm_glue.js';
+
 const FORMAT_ID: Record<TextureCompressionFormat, number> = { etc2: 0, dxt5: 1 };
 
 /** Run directly inside an existing atlas worker without creating child workers. */
@@ -23,6 +25,9 @@ export async function compressTexture(
     id === 0 ? etc2_compress_chunk(blocks) : dxt5_compress_chunk(blocks, mask)
 ): Promise<TextureCompressionResult> {
   validate(options);
+  // Premultiplied RGB already carries coverage. ETC2's nomask and DXT5's
+  // weigh_colour_by_alpha have opposite polarity. Preserve existing straight defaults.
+  const premultiplied = options.alphaMode === 'premultiplied';
   const formatId = FORMAT_ID[format];
   tex_init(formatId);
   const prepared =
@@ -32,7 +37,7 @@ export async function compressTexture(
           options.width,
           options.height,
           options.retina ?? false,
-          options.ignoreAlphaMask ?? false
+          premultiplied || (options.ignoreAlphaMask ?? false)
         )
       : dxt5_prepare(options.pixels, options.width, options.height, options.ignoreAlphaMask ?? false);
   const view = new DataView(prepared.buffer, prepared.byteOffset, prepared.byteLength);
@@ -43,12 +48,17 @@ export async function compressTexture(
   const blocks = prepared.subarray(headerSize);
   if (blocks.byteLength % blockSize !== 0) throw new Error('Invalid compressor block data');
 
-  const joined = await compressBlocks(blocks, blockSize, formatId, options.ignoreAlphaMask ?? false);
+  const joined = await compressBlocks(
+    blocks,
+    blockSize,
+    formatId,
+    !premultiplied && (options.ignoreAlphaMask ?? false)
+  );
   const finalized = tex_finalize(joined, width, height, formatId, options.debug ?? false);
   return parseFinalized(finalized, format, width, height, options.debug ?? false);
 }
 
-function validate({ pixels, width, height }: TextureCompressionOptions): void {
+function validate({ pixels, width, height, alphaMode = 'straight' }: TextureCompressionOptions): void {
   if (
     !Number.isInteger(width) ||
     !Number.isInteger(height) ||
@@ -60,6 +70,14 @@ function validate({ pixels, width, height }: TextureCompressionOptions): void {
     throw new Error('Texture dimensions must be integer values from 1 to 65535');
   if (pixels.byteLength !== width * height * 4)
     throw new Error('Texture pixels must contain exactly width × height × 4 RGBA bytes');
+  if (alphaMode !== 'straight' && alphaMode !== 'premultiplied') throw new Error('Invalid texture alpha mode');
+  if (alphaMode === 'premultiplied') {
+    for (let i = 0; i < pixels.length; i += 4) {
+      const alpha = pixels[i + 3];
+      if (pixels[i] > alpha || pixels[i + 1] > alpha || pixels[i + 2] > alpha)
+        throw new Error('Expected premultiplied RGBA input');
+    }
+  }
 }
 
 function parseFinalized(

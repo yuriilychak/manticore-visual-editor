@@ -13,8 +13,8 @@ interface WorkerSlot {
 }
 
 /**
- * Parallel ETC2/BC3 compressor. Input and output are always straight-alpha
- * RGBA; the compressor neither premultiplies nor changes source pixels.
+ * Parallel ETC2/BC3 compressor. Straight RGBA is the default. The caller owns
+ * alpha conversion and the compressor leaves source pixels unchanged.
  */
 export class TextureCompressor {
     private constructor(private readonly wasmBinary: ArrayBuffer, private readonly workerSource: TextureCompressorOptions['workerSource'], private readonly requestedWorkers?: number) {}
