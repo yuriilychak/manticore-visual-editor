@@ -29,7 +29,7 @@
     "build:worker": "esbuild src/import-asset-file-pool/asset-worker.ts --bundle --platform=node --format=cjs --target=node20 --packages=external --outfile=dist/asset-worker.cjs",
     "check": "tsc --noEmit",
     "dev:worker": "npm run build:worker -- --watch",
-    "pretest": "npm run build:worker",
+    "pretest": "npm run build:worker && npm run build -w atlas-output-pipeline",
     "test": "jest --config jest.config.mjs --runInBand"
   },
   "dependencies": {

@@ -160,12 +160,12 @@ export class ProjectConfigProxy {
     }
     const updated = { ...atlas, quad };
     this.config.content[this.config.content.indexOf(atlas)] = updated;
-    await this.save();
     await writeFile(
       path.join(path.dirname(this.configPath), 'assets', String(id).padStart(5, '0'), 'quad.json'),
       `${JSON.stringify(quad, null, 2)}\n`,
       'utf8'
     );
+    await this.save();
     return updated;
   }
 

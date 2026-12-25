@@ -1,4 +1,4 @@
-import { cp, mkdir, mkdtemp, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, realpath, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import { AssetType } from './asset-type';
@@ -316,11 +316,25 @@ export interface BitmapFontGeneratedFile {
   data: Uint8Array;
 }
 
+type WriteAtlasPages = (stagingDirectory: string) => Promise<void>;
+
+async function atlasAssetDirectory(projectPath: string, id: number) {
+  if (!Number.isInteger(id) || id < 0 || id > MAX_U16) throw new Error('Invalid atlas asset ID');
+  let directory = await realpath(projectPath);
+  for (const segment of ['src', 'assets', String(id).padStart(5, '0')]) {
+    directory = path.join(directory, segment);
+    if (segment !== 'src') await mkdir(directory, { recursive: true });
+    if ((await realpath(directory)) !== directory) throw new Error('Invalid atlas asset directory');
+  }
+  return directory;
+}
+
 export async function saveProjectBitmapFontGeneration(
   projectPath: string,
   id: number,
   projectVersion: number,
-  files: BitmapFontGeneratedFile[]
+  files: BitmapFontGeneratedFile[],
+  writeImages?: WriteAtlasPages
 ): Promise<BitmapFontGenerationStatus> {
   const status = await loadProjectBitmapFontStatus(projectPath, id);
   if (!status.hasProject || status.projectVersion !== projectVersion)
@@ -329,7 +343,11 @@ export async function saveProjectBitmapFontGeneration(
   for (const file of files) {
     if (!/^font(?:-[1-9][0-9]*)?\.(?:mbf|png|dxt5|etc2)$/.test(file.name) || names.has(file.name) || !file.data?.length)
       throw new Error('Generated bitmap font file is invalid.');
+    if (writeImages && !file.name.endsWith('.mbf')) throw new Error('Expected bitmap font metadata only.');
     names.add(file.name);
+    if (writeImages) {
+      for (const extension of ['png', 'dxt5', 'etc2']) names.add(file.name.slice(0, -3) + extension);
+    }
   }
   if (!names.has('font.mbf') || !names.has('font.png') || !names.has('font.dxt5') || !names.has('font.etc2'))
     throw new Error('Generated bitmap font is incomplete.');
@@ -347,14 +365,20 @@ export async function saveProjectBitmapFontGeneration(
         !names.has(`font-${side}.dxt5`) ||
         !names.has(`font-${side}.etc2`)
     ) ||
-    files.length !== (sideIds.length + 1) * 4
+    names.size !== (sideIds.length + 1) * 4
   )
     throw new Error('Generated bitmap font partitions are incomplete.');
-  const assetPath = path.join(projectPath, 'src', 'assets', String(id).padStart(5, '0'));
+  const assetPath = await atlasAssetDirectory(projectPath, id);
   const generated = path.join(assetPath, 'generated');
   const temporary = await mkdtemp(path.join(assetPath, '.generated-'));
   try {
     for (const file of files) await writeFile(path.join(temporary, file.name), file.data);
+    if (writeImages) {
+      await writeImages(temporary);
+      const written = await readdir(temporary);
+      if (written.length !== names.size || written.some((name) => !names.has(name)))
+        throw new Error('Generated bitmap font is incomplete.');
+    }
     const latest = await loadProjectBitmapFontStatus(projectPath, id);
     if (latest.projectVersion !== projectVersion)
       throw new Error('Bitmap font settings changed during generation. Generate again.');
@@ -512,22 +536,49 @@ export async function loadProjectTextureAtlas(
 export async function saveProjectTextureAtlas(
   projectPath: string,
   id: number,
-  files: ProjectTextureAtlasFiles,
+  files: ProjectTextureAtlasFiles | WriteAtlasPages,
   quad: ProjectTextureAtlasQuad
 ): Promise<ProjectContent> {
-  const config = await ProjectConfigProxy.load(projectPath);
-  const assetPath = getTextureAtlasAssetPath(projectPath, id);
-  await mkdir(assetPath, { recursive: true });
-  await Promise.all([
-    writeFile(path.join(assetPath, 'atlas.png'), Buffer.from(files.png)),
-    writeFile(path.join(assetPath, 'atlas.etc2'), Buffer.from(files.etc2)),
-    writeFile(path.join(assetPath, 'atlas.dxt5'), Buffer.from(files.dxt5)),
-    writeFile(path.join(assetPath, 'atlas.etc2.png'), Buffer.from(files.etc2Preview)),
-    writeFile(path.join(assetPath, 'atlas.dxt5.png'), Buffer.from(files.dxt5Preview)),
-    rm(path.join(assetPath, 'atlas.polygon-input.png'), { force: true }),
-    rm(path.join(assetPath, 'atlas.maxrects.svg'), { force: true })
-  ]);
-  return config.setTextureAtlasQuad(id, quad);
+  const load = async () => {
+    const config = await ProjectConfigProxy.load(projectPath);
+    if (!config.content.some((item) => item.id === id && item.type === AssetType.TextureAtlas))
+      throw new Error('Texture atlas not found.');
+    return config;
+  };
+  await load();
+  const assetPath = await atlasAssetDirectory(projectPath, id);
+  const stage = await mkdtemp(path.join(assetPath, '.atlas-'));
+  const outputs = ['atlas.png', 'atlas.etc2', 'atlas.dxt5', 'atlas.etc2.png', 'atlas.dxt5.png'];
+  const backups: string[] = [];
+  const installed: string[] = [];
+  try {
+    if (typeof files === 'function') await files(stage);
+    else {
+      const data = [files.png, files.etc2, files.dxt5, files.etc2Preview, files.dxt5Preview];
+      for (const [index, name] of outputs.entries()) await writeFile(path.join(stage, name), Buffer.from(data[index]));
+    }
+    const config = await load();
+    for (const name of [...outputs, 'quad.json', 'atlas.polygon-input.png', 'atlas.maxrects.svg']) {
+      try {
+        await rename(path.join(assetPath, name), path.join(stage, 'old-' + name));
+        backups.push(name);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+      }
+    }
+    for (const name of outputs) {
+      await rename(path.join(stage, name), path.join(assetPath, name));
+      installed.push(name);
+    }
+    installed.push('quad.json');
+    return await config.setTextureAtlasQuad(id, quad);
+  } catch (error) {
+    for (const name of installed) await rm(path.join(assetPath, name), { force: true });
+    for (const name of backups) await rename(path.join(stage, 'old-' + name), path.join(assetPath, name));
+    throw error;
+  } finally {
+    await rm(stage, { recursive: true, force: true });
+  }
 }
 
 export async function renameProject(projectPath: string, name: string): Promise<string> {

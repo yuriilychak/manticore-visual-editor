@@ -75,3 +75,4 @@ This package does not change the `MGLY`, `MFNT`, or runtime `.mbf` formats.
 ## Implementation log
 
 - 2026-12-25 — Step 1. Added the Node pipeline with project-issued staging destinations, full-batch validation, CPU and memory limits, transferable pixels and progress through file completion. Bundled the existing WASM kernels for offline workers. The compressor can process blocks directly without nested workers. Sprite margins retain the source alpha, including scale-fix padding. Six pipeline tests passed, including real worker output and write failure. Pipeline and compressor type checks passed.
+- 2026-12-25 — Step 2a. Project storage issues private staging directories, checks the expected font files and version before replacement, and backs up sprite outputs until the layout is saved. Added the per-window export handler and batch queue. All 36 project tests and project type checking passed, including worker-backed multi-page writes and rollback tests.
