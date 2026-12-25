@@ -504,9 +504,42 @@ Audit app and module-worker entry points, barrel exports, tests and smoke script
 - [x] Sort imports and exports in the edited store modules.
 - [x] Verify desktop regressions, workers and real font exports.
 
+## 17. Separate the bitmap font engine from the desktop UI
+
+**Planned. Implementation has not started.** Keep the Rust/WASM algorithms, Canvas rasterization and v3 file formats. Give each editor session one `BitmapFontEngine` that owns its resources. Use classes for stateful services and functions for pure conversions.
+
+Desktop owns React, Legend State, input, display, Electron IPC and asset storage. Pass plain data, progress callbacks and platform adapters across the boundary. Packages must have no imports from desktop, React or Legend State. Keep worker jobs, binary layouts and WASM calls behind the engine API.
+
+### Migration order
+
+Commit each completed step with its checks and update this log. Keep the editor working between steps.
+
+- [ ] 17.1 Define shared input, result, progress, cancellation and resource ownership contracts. Document package dependencies and prevent circular imports.
+- [ ] 17.2 Move source normalization, TTC extraction, parsing and variation metadata to `font-core`. Keep browser font registration and release in `browser-core`.
+- [ ] 17.3 Create `project-core` for the MBFP v3 project model, codec and validation. Keep Legend State mapping in desktop.
+- [ ] 17.4 Move binary directory helpers to `export-core` and persisted snapshot types and validation to `project-core`. Keep strict restoration independent of generation workers.
+- [ ] 17.5 Create `font-engine` and move the worker pool, job routing, font registration and kerning scheduling into the session. Implement automatic sizing below.
+- [ ] 17.6 Isolate Canvas rasterization in `font-renderer`. Coordinate glyph measurement, effects and reuse in `font-engine` through the existing Rust bridge.
+- [ ] 17.7 Move mip generation, independent atlas builds, runtime metrics and cache invalidation into the engine. Replace module-level mutable caches with session state.
+- [ ] 17.8 Move preview layout, mip selection, scaling, fractional offsets and frame rendering behind the preview API. Keep interaction and painting the returned frame in desktop.
+- [ ] 17.9 Move runtime generation behind the engine API. Inject platform encoders where needed and return named MBF, PNG, DXT5 and ETC2 buffers for desktop to save.
+- [ ] 17.10 Expose `BitmapFontEngine` with `initialize()`, `fonts.load()`, `project.open()`, `project.save()`, `generate()`, `preview.render()`, `exportRuntime()` and `dispose()`.
+- [ ] 17.11 Connect desktop stores and React components to the public API. Dispose the session on close, including pending jobs, workers, caches and owned font resources.
+- [ ] 17.12 Remove temporary adapters. Verify package boundaries, performance, v3 round trips and byte parity for both installed fonts across all four output formats.
+
+### 17.5 Automatic worker sizing
+
+The engine determines concurrency when the interactive session opens. Expose no public `workerCount` option. Replace the current four-worker cap with an internal budget of `Math.max(1, (navigator.hardwareConcurrency || 2) - 1)`. This leaves headroom for the UI when possible. The browser estimate does not guarantee dedicated cores.
+
+- Start workers lazily as independent work becomes available, up to the session budget. Reuse them until close. Strict snapshot-only export starts no generation workers.
+- Compile WASM once and send the compiled module to each worker at initialization. Each worker owns its heap and Canvas scratch space.
+- Use one shared pool for rasterization, effects, kerning, atlas builds and preview. Split character work according to available capacity and existing grid limits. Dispatch queued chunks and independent atlas pages to ready workers. Preserve output order and worker affinity for retained resources.
+- Prioritize interactive preview jobs and cancel superseded requests. Avoid copying large buffers when ownership can transfer safely.
+- Test missing concurrency and simulated 1, 2, 4, 8 and 16 logical processors. Verify lazy startup, bounded parallelism, reuse, cancellation and disposal. Benchmark small and large workloads against the current pool, recording throughput, preview latency and peak memory.
+
 ## Resume here
 
-Step 16 is complete. The remaining desktop test and React lint failures are recorded below.
+Step 16 is complete. Step 17 is documented and paused for a separate task before implementation. The remaining desktop test and React lint failures are recorded below.
 
 `9f633b8` implements preview rasterization. `428b93d` retains immutable MATL and straight RGBA pages in WASM and reuses request/output storage. PRV1 has a 48-byte header with magic, level, width and height (u32), scale, left, top and vertical shift (f64). Each ordered item contains a Unicode scalar (u32) and x and y (f64). Numbers are little endian. The renderer clips quads, applies ordered tints and source-over blending, and filters premultiplied colors before returning straight RGBA. Limits include 512 MiB of retained source bytes, 16,777,216 frame pixels and 32,767 pixels per axis. Check memory when several workers retain large assets.
 
