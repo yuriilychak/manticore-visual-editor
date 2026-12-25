@@ -3,13 +3,19 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "exports": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./node": "./src/node.ts"
+  },
   "scripts": {
     "test": "node --import tsx --test src/__tests__/*.test.ts",
-    "check": "tsc --noEmit --strict --skipLibCheck --target ES2022 --module NodeNext --allowImportingTsExtensions src/index.ts src/__tests__/*.test.ts"
+    "check": "tsc --noEmit --strict --skipLibCheck --target ES2022 --module ESNext --moduleResolution bundler --allowImportingTsExtensions src/*.ts src/__tests__/*.test.ts ../../../apps/desktop/src/renderer/components/app-container/renderer/working-screen/detail-section/BitmapFontDetails/editor/declarations/fontkit/index.d.ts",
+    "build": "esbuild src/worker.ts --bundle --target=node20 --platform=node --format=esm --loader:.wasm=binary --outfile=dist/worker.mjs",
+    "pretest": "npm run build"
   },
   "devDependencies": {
     "tsx": "^4.23.15",
-    "typescript": "~5.7.0"
+    "typescript": "~5.7.0",
+    "esbuild": "^0.28.2"
   }
 }

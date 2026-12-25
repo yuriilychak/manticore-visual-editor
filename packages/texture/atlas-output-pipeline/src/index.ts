@@ -98,3 +98,47 @@ export async function encodeAtlasPage(
   const etc2 = await encode('etc2');
   return { png, dxt5, etc2 };
 }
+
+export type AtlasOutputJob = AtlasInput & {
+  assetId: number;
+  name: string;
+  subfolder?: string;
+  includeCompressedPreviews?: boolean;
+};
+
+export type AtlasOutputStep = EncodingStep | 'complete';
+export interface AtlasOutputProgress {
+  assetId: number;
+  name: string;
+  step: AtlasOutputStep;
+  completed: number;
+  total: number;
+}
+
+export function validateAtlasJobs(jobs: readonly AtlasOutputJob[]) {
+  const destinations = new Set<string>();
+  const safe = (value: string) =>
+    typeof value === 'string' &&
+    /^[a-zA-Z0-9_-]+$/.test(value) &&
+    !/^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i.test(value);
+  for (const job of jobs) {
+    const { assetId, name, subfolder, includeCompressedPreviews } = job;
+    try {
+      validateAtlasPage(job);
+      if (
+        !Number.isInteger(assetId) ||
+        assetId < 0 ||
+        assetId > 65535 ||
+        !safe(name) ||
+        (subfolder !== undefined && (typeof subfolder !== 'string' || !subfolder.split('/').every(safe))) ||
+        (includeCompressedPreviews !== undefined && typeof includeCompressedPreviews !== 'boolean')
+      )
+        throw new Error('Invalid atlas destination or preview flag');
+      const key = [assetId, subfolder, name].join('/').toLowerCase();
+      if (destinations.has(key)) throw new Error('Duplicate atlas destination');
+      destinations.add(key);
+    } catch (error) {
+      throw new Error(`Atlas ${assetId}/${name} validation: ${error}`);
+    }
+  }
+}
