@@ -3,6 +3,8 @@ import path from 'node:path';
 
 import type { BrowserWindow, IpcMain, OpenDialogOptions, WebContents } from 'electron';
 
+import { registerAtlasOutput } from './atlas-output';
+import { isAssetName } from './content';
 import {
   applyProjectImagePolygonSettings,
   createProject,
@@ -20,12 +22,10 @@ import {
   loadProjectFontSource,
   loadProjectBitmapFontData,
   loadProjectBitmapFontStatus,
-  isAssetName,
   loadProjectImageMetadata,
   loadProjectImageSource,
   saveProjectImageInfo,
   saveProjectBitmapFontData,
-  saveProjectBitmapFontGeneration,
   loadProjectSpritesheets,
   loadProjectTextureAtlas,
   moveProjectBundle,
@@ -38,14 +38,13 @@ import {
   renameProjectFolder,
   renameProjectTextureAtlas,
   renameProjectBitmapFont,
-  saveProjectTextureAtlas,
   saveProjectSpritesheets
-} from './index';
-import type { ImportProjectAsset, ProjectInfo } from './index';
+} from './project';
+import type { ImportProjectAsset } from './project';
 import type { ProjectImagePolygonSettingsInput } from './image-polygon-settings';
 import type { ProjectImageInfo } from './image-info';
 import { createFontPreview } from './import-asset-file-pool/font-preview';
-import type { ProjectSpritesheets, ProjectTextureAtlasFiles, ProjectTextureAtlasQuad } from './types';
+import type { ProjectInfo, ProjectSpritesheets } from './types';
 
 type RegisterProjectIpcOptions = {
   dialog: {
@@ -73,13 +72,14 @@ export const registerProjectIpcHandlers = ({
   onProjectOpened,
   restoreLastOpenedProject
 }: RegisterProjectIpcOptions): void => {
+  const trackAtlasProject = registerAtlasOutput(ipcMain);
   ipcMain.handle('project:select-location', async (event) => {
     const result = await getDialogResult(dialog, getWindow(event.sender), {
       properties: ['createDirectory', 'openDirectory']
     });
     return result.canceled ? '' : (result.filePaths[0] ?? '');
   });
-  ipcMain.handle('project:create', async (_event, { name, parentPath }: { name: string; parentPath: string }) => {
+  ipcMain.handle('project:create', async (event, { name, parentPath }: { name: string; parentPath: string }) => {
     const projectName = name.trim();
     if (!isAssetName(projectName) || projectName === '.' || projectName === '..' || /[\\/]/.test(projectName))
       throw new Error('Project name is invalid.');
@@ -87,7 +87,9 @@ export const registerProjectIpcHandlers = ({
     if (path.dirname(projectPath) !== path.resolve(parentPath)) throw new Error('Project path is invalid.');
     await createProject(projectPath, projectName);
     await onProjectOpened(projectPath);
-    return getProjectInfo(projectPath);
+    const project = await getProjectInfo(projectPath);
+    trackAtlasProject(event.sender, projectPath);
+    return project;
   });
   ipcMain.handle('project:open', async (event) => {
     const result = await getDialogResult(dialog, getWindow(event.sender), { properties: ['openDirectory'] });
@@ -96,12 +98,17 @@ export const registerProjectIpcHandlers = ({
     try {
       const project = await getProjectInfo(projectPath);
       await onProjectOpened(projectPath);
+      trackAtlasProject(event.sender, projectPath);
       return project;
     } catch {
       throw new Error('The selected folder is not a valid Manticore project.');
     }
   });
-  ipcMain.handle('project:restore-last-opened', restoreLastOpenedProject);
+  ipcMain.handle('project:restore-last-opened', async (event) => {
+    const restored = await restoreLastOpenedProject();
+    if (restored.project) trackAtlasProject(event.sender, restored.project.path);
+    return restored;
+  });
   ipcMain.handle('project:select-import-files', async (event) => {
     const result = await getDialogResult(dialog, getWindow(event.sender), {
       filters: [
@@ -170,9 +177,6 @@ export const registerProjectIpcHandlers = ({
   ipcMain.handle('project:save-bitmap-font-data', (_event, projectPath: string, id: number, data: Uint8Array, images?: import('./project').BitmapFontImageAsset[]) =>
     saveProjectBitmapFontData(projectPath, id, data, images)
   );
-  ipcMain.handle('project:save-bitmap-font-generation', (_event, projectPath: string, id: number, version: number, files: import('./project').BitmapFontGeneratedFile[]) =>
-    saveProjectBitmapFontGeneration(projectPath, id, version, files)
-  );
   ipcMain.handle('project:load-image-metadata', (_event, projectPath: string, id: number) =>
     loadProjectImageMetadata(projectPath, id)
   );
@@ -188,11 +192,6 @@ export const registerProjectIpcHandlers = ({
     loadProjectTextureAtlas(projectPath, id)
   );
   ipcMain.handle('project:load-spritesheets', (_event, projectPath: string) => loadProjectSpritesheets(projectPath));
-  ipcMain.handle(
-    'project:save-texture-atlas',
-    (_event, projectPath: string, id: number, files: ProjectTextureAtlasFiles, quad: ProjectTextureAtlasQuad) =>
-      saveProjectTextureAtlas(projectPath, id, files, quad)
-  );
   ipcMain.handle('project:save-spritesheets', (_event, projectPath: string, spritesheets: ProjectSpritesheets) =>
     saveProjectSpritesheets(projectPath, spritesheets)
   );

@@ -6,9 +6,9 @@
   "main": "dist/main.cjs",
   "scripts": {
     "prepare:mesh-wasm": "npm --workspace ray-casting run build && npm --workspace delaunay-triangulation run build",
-    "predev": "npm --workspace @manticore/project run build:worker && npm --workspace maxrects-packer-algo run build && npm --workspace @snowb/export-core run build:wasm && npm run prepare:mesh-wasm",
+    "predev": "npm --workspace @manticore/project run build:worker && npm --workspace maxrects-packer-algo run build && npm --workspace @snowb/export-core run build:wasm && npm --workspace atlas-output-pipeline run build && npm run prepare:mesh-wasm",
     "dev": "concurrently -k -n vite,worker,main,electron -c cyan,blue,magenta,green \"vite --host 127.0.0.1\" \"npm --workspace @manticore/project run dev:worker\" \"rollup --config rollup.config.mjs --watch\" \"wait-on tcp:5173 file:dist/main.cjs && electronmon dist/main.cjs\"",
-    "prebuild": "npm --workspace @manticore/project run build:worker && npm --workspace maxrects-packer-algo run build && npm --workspace @snowb/export-core run build:wasm && npm run prepare:mesh-wasm",
+    "prebuild": "npm --workspace @manticore/project run build:worker && npm --workspace maxrects-packer-algo run build && npm --workspace @snowb/export-core run build:wasm && npm --workspace atlas-output-pipeline run build && npm run prepare:mesh-wasm",
     "build": "vite build && rollup --config rollup.config.mjs",
     "dist": "npm run build && electron-builder --linux --x64",
     "dist:dir": "npm run build && electron-builder --dir",
@@ -51,7 +51,6 @@
     "react-dom": "^19.1.1",
     "react-i18next": "^16.0.0",
     "texture-atlas-clusterizer": "file:../../packages/texture/texture-atlas-clusterizer/adapter",
-    "texture-compressor": "file:../../packages/texture/texture-compressor/adapter",
     "vite": "^7.1.3"
   },
   "devDependencies": {
@@ -70,6 +69,7 @@
     "concurrently": "^9.2.1",
     "electron": "37.10.3",
     "electron-builder": "^26.15.3",
+    "esbuild": "^0.28.2",
     "electronmon": "^2.0.3",
     "rimraf": "^6.0.1",
     "rollup": "^4.48.1",
@@ -84,6 +84,7 @@
     "directories": {
       "output": "release"
     },
+    "asarUnpack": ["dist/atlas-worker.mjs"],
     "files": [
       "dist/**/*",
       "package.json"

@@ -3,14 +3,12 @@ import type { ExportProjectData } from '@snowb/export-core';
 import {
   calculateRuntimeGlyphMetrics,
   combineRuntimeKerning,
-  encodeAtlasPng,
   writeRuntimeSnapshot
 } from '@snowb/export-core/compositor-wasm';
 import { getExportProjectData } from 'src/store/legend';
 import { projectStore$ } from 'src/store/legend/projectStore';
 import { styleStore$ } from 'src/store/legend/stores/styleStore';
 import { createTextureAtlasClusterizer } from 'texture-atlas-clusterizer';
-import { createTextureCompressor } from 'texture-compressor';
 
 import { getRuntimeGlyphMetrics } from '../../../../../../../../../../../../../../packages/bitmap-fonts/export-core/scripts/fixtures/runtimeMetrics';
 
@@ -28,7 +26,6 @@ jest.mock('@snowb/export-core/compositor-wasm', () => {
     ...real,
     getFontMipSizes: async () => [4, 8],
     calculateRuntimeGlyphMetrics: jest.fn(),
-    encodeAtlasPng: jest.fn(),
     combineRuntimeKerning: jest.fn(),
     writeRuntimeSnapshot: jest.fn(real.writeRuntimeSnapshot)
   };
@@ -40,7 +37,6 @@ jest.mock('src/store/legend/stores/styleStore', () => ({
   styleStore$: { outputFont: { get: jest.fn() }, style: { get: jest.fn(() => ({ font: { fonts: [] } })) } }
 }));
 jest.mock('texture-atlas-clusterizer', () => ({ createTextureAtlasClusterizer: jest.fn() }), { virtual: true });
-jest.mock('texture-compressor', () => ({ createTextureCompressor: jest.fn() }), { virtual: true });
 jest.mock('../atlasPageCache', () => ({
   hasFinishedPage: () => false,
   rememberFinishedPage: jest.fn(),
@@ -130,13 +126,6 @@ test('exports main and side binaries and three textures per page across two size
     .mocked(calculateRuntimeGlyphMetrics)
     .mockImplementation(async (records) => records.map(({ level, glyph }) => getRuntimeGlyphMetrics(level, glyph)));
   jest.mocked(combineRuntimeKerning).mockResolvedValue(new Map());
-  const compress = jest.fn<(format: string, source: { pixels: Uint8Array }) => Promise<{ data: Uint8Array }>>(
-    async () => ({ width: 8, height: 8, data: new Uint8Array([1, 2, 3]) })
-  );
-  jest
-    .mocked(createTextureCompressor)
-    .mockResolvedValue({ compress } as unknown as Awaited<ReturnType<typeof createTextureCompressor>>);
-  jest.mocked(encodeAtlasPng).mockResolvedValue(new Uint8Array([137, 80, 78, 71]));
   const applyColorMargins = jest.fn(async (pixels: Uint8ClampedArray) => {
     pixels.set([91, 52, 27, 0]);
   });
@@ -147,7 +136,7 @@ test('exports main and side binaries and three textures per page across two size
       ReturnType<typeof createTextureAtlasClusterizer>
     >);
 
-  await expect(generateRuntimeFont(jest.fn())).rejects.toThrow('current bitmap font preview');
+  await expect(generateRuntimeFont(42, jest.fn())).rejects.toThrow('current bitmap font preview');
   expect(buildFontFamily).not.toHaveBeenCalled();
   const preview = await getSharedFontFamily(
     levels[1],
@@ -156,7 +145,7 @@ test('exports main and side binaries and three textures per page across two size
   );
   expect(combineRuntimeKerning).toHaveBeenCalledTimes(1);
   expect(calculateRuntimeGlyphMetrics).toHaveBeenCalledTimes(1);
-  const files = await generateRuntimeFont(jest.fn());
+  const { files, jobs } = await generateRuntimeFont(42, jest.fn());
   expect(combineRuntimeKerning).toHaveBeenCalledTimes(1);
   expect(calculateRuntimeGlyphMetrics).toHaveBeenCalledTimes(1);
 
@@ -165,21 +154,13 @@ test('exports main and side binaries and three textures per page across two size
   expect(Canvas.drawnSources).toHaveLength(0);
   expect(atlasPixels[0].slice(0, 4)).toEqual(new Uint8Array(4));
   expect(preview.atlasPixels[0].slice(4, 8)).toEqual(new Uint8Array([111, 57, 128, 1]));
-  expect(jest.mocked(encodeAtlasPng).mock.calls[0][0].slice(8, 12)).toEqual(new Uint8Array([111, 57, 128, 1]));
-  expect(jest.mocked(encodeAtlasPng).mock.calls[0][0].slice(4, 8)).toEqual(new Uint8Array([91, 52, 27, 0]));
-  expect(compress).toHaveBeenCalledWith('dxt5', expect.objectContaining({ pixels: preview.atlasPixels[0] }));
+  expect(jobs.map((job) => job.name)).toEqual(['font', 'font-1']);
+  expect(jobs[0]).toMatchObject({ assetId: 42, subfolder: 'generated', marginsApplied: true });
+  expect(jobs[0].pixels.buffer).not.toBe(preview.atlasPixels[0].buffer);
+  expect(jobs[0].pixels.slice(0, 8)).toEqual(new Uint8Array([91, 52, 27, 0, 111, 57, 128, 1]));
   expect(writeRuntimeSnapshot).toHaveBeenCalledTimes(1);
   expect(jest.mocked(buildFontFamily).mock.calls[0][1]).toEqual([4, 8]);
-  expect(files.map((file) => file.name)).toEqual([
-    'font.mbf',
-    'font-1.mbf',
-    'font.png',
-    'font.dxt5',
-    'font.etc2',
-    'font-1.png',
-    'font-1.dxt5',
-    'font-1.etc2'
-  ]);
+  expect(files.map((file) => file.name)).toEqual(['font.mbf', 'font-1.mbf']);
   expect(Array.from(files[0].data.subarray(0, 4))).toEqual([77, 66, 70, 49]);
   expect(Array.from(files[1].data.subarray(0, 4))).toEqual([77, 66, 70, 49]);
   const main = files[0].data;
@@ -191,7 +172,6 @@ test('exports main and side binaries and three textures per page across two size
   const directory = sideCountOffset + 7;
   expect([view.getUint32(directory, true), view.getUint32(directory + 12, true)]).toEqual([65, 1041]);
   expect(main[directory + 24]).toBe(128);
-  expect(compress).toHaveBeenCalledTimes(4);
   expect(applyColorMargins).toHaveBeenCalledTimes(2);
   expect(terminate).toHaveBeenCalledTimes(1);
   await getSharedFontFamily(

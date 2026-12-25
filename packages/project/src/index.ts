@@ -1,3 +1,4 @@
+export { registerAtlasOutput } from './atlas-output';
 export { AssetType } from './asset-type';
 export { registerProjectIpcHandlers } from './electron-ipc';
 export { isAssetName, isProjectContent } from './content';

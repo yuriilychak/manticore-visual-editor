@@ -54,16 +54,6 @@ jest.mock(
   () => ({ createTextureAtlasClusterizer: async () => ({ applyColorMargins: async () => {}, terminate: () => {} }) }),
   { virtual: true }
 );
-jest.mock(
-  'texture-compressor',
-  () => ({
-    createTextureCompressor: async () => ({
-      compress: async (_format: string, source: { pixels: Uint8Array }) => ({ ...source, data: source.pixels })
-    })
-  }),
-  { virtual: true }
-);
-
 Object.defineProperty(globalThis, 'OffscreenCanvas', { configurable: true, value: createCanvas });
 
 test.each([true, false])(
@@ -178,12 +168,12 @@ test.each([true, false])(
     const positions = await display(family);
     expect(positions[0].list[1].x).toBe((4 - 0.25 - 5) * 1.25);
     expect(baked ? packBakedGlyphLevels : packCompositePage).toHaveBeenCalledTimes(2);
-    const before = await generateRuntimeFont(jest.fn());
-    expect(before).toHaveLength(8);
+    const before = await generateRuntimeFont(42, jest.fn());
+    expect(before.jobs).toHaveLength(2);
     // Freeze the binary records and raw page bytes independently of the PNG codec.
     const fingerprint = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
     expect({
-      runtime: before.filter((file) => file.name.endsWith('.mbf')).map((file) => fingerprint(file.data)),
+      runtime: before.files.map((file) => fingerprint(file.data)),
       pages: family.atlases.map((page, i) => [page.width, page.height, fingerprint(family.atlasPixels[i])])
     }).toMatchSnapshot();
     const cache = captureGlyphLayerCache(family, sizes);
@@ -252,7 +242,7 @@ test.each([true, false])(
     expect(reopened.levels[0].packCanvases).toBe(reopened.atlases);
     expect(reopened.tints).toEqual(family.tints);
     expect(reopened.atlasPixels).toEqual(family.atlasPixels);
-    const after = await generateRuntimeFont(jest.fn());
+    const after = await generateRuntimeFont(42, jest.fn());
     expect(after).toEqual(before);
     expect(reopenedFont).not.toHaveBeenCalled();
     expect(getFontGlyphs).not.toHaveBeenCalled();

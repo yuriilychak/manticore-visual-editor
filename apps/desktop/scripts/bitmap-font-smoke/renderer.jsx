@@ -79,6 +79,8 @@ async function applyEffects(composit) {
   setInnerShadowOffset(-0.5, 1);
   applyImageGlyphConfig(0, { letter: '★', selected: true, scale: 1.25, xOffset: 0.25, yOffset: -0.5, effectFlags: 15 });
 }
+const fixture = window.atlasSmoke.fixture();
+
 async function run() {
   const longTasks = [];
   const observer = new PerformanceObserver((list) =>
@@ -201,7 +203,7 @@ async function run() {
       console.log('20 warm worker frames', level, (performance.now() - started).toFixed(1), 'ms');
     }
 
-    const before = await ref.current.generate(() => {});
+    const before = await exportFiles(ref.current);
     if (before.length !== 8) throw new Error('Incomplete export');
     for (const [index, page] of pages.entries()) {
       const png = before.find((file) => file.name === (index ? 'font-1.png' : 'font.png'));
@@ -244,7 +246,7 @@ async function run() {
     console.log('PROFILE dirty group', composit, (performance.now() - dirty).toFixed(1));
     if (!composit && __VARIABLE_FONT__) await verifyVariableFont(__VARIABLE_FONT__);
     await open(saved, true, 'generate' + composit);
-    const after = await ref.current.generate(() => {});
+    const after = await exportFiles(ref.current);
     if (after.length !== before.length) throw new Error('Missing files after restore');
     for (const [index, file] of before.entries()) {
       if (file.name !== after[index].name || (await digest(file.data)) !== (await digest(after[index].data)))
@@ -271,3 +273,13 @@ run().then(
   () => console.log('SMOKE_PASS'),
   (error) => console.error('SMOKE_FAIL ' + error.stack)
 );
+
+async function exportFiles(editor) {
+  const { projectPath, id } = await fixture;
+  const { files, jobs } = await editor.generate(id, () => {});
+  const progress = [];
+  const status = await window.atlasSmoke.save(projectPath, id, 1, files, jobs, event => progress.push(event));
+  if (status.generatedVersion !== 1 || progress.at(-1)?.completed !== jobs.length)
+    throw new Error('Missing atlas storage or progress');
+  return window.atlasSmoke.read();
+}

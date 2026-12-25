@@ -4,7 +4,24 @@ import type { ProjectContent } from './types';
 import type { BitmapFontGeneratedFile, BitmapFontImageAsset } from './project';
 import type { ProjectImagePolygonSettingsInput } from './image-polygon-settings';
 import type { ProjectImageInfo } from './image-info';
-import type { ProjectSpritesheets, ProjectTextureAtlasFiles, ProjectTextureAtlasQuad } from './types';
+import type { ProjectSpritesheets, ProjectTextureAtlasQuad } from './types';
+
+import type { AtlasOutputJob, AtlasOutputProgress } from '../../texture/atlas-output-pipeline/src/index';
+import type { AtlasExport } from './atlas-output';
+
+let sequence = 0;
+async function exportAtlas(ipc: IpcRenderer, projectPath: string, request: AtlasExport, progress: (event: AtlasOutputProgress) => void) {
+  const token = String(++sequence);
+  const listener = (_event: Electron.IpcRendererEvent, id: string, event: AtlasOutputProgress) => {
+    if (id === token) progress(event);
+  };
+  ipc.on('project:atlas-progress', listener);
+  try {
+    return await ipc.invoke('project:export-atlas', projectPath, request, token);
+  } finally {
+    ipc.removeListener('project:atlas-progress', listener);
+  }
+}
 
 export const createProjectBridge = (ipcRenderer: IpcRenderer) => ({
   canCreateProject: (options: { name: string; parentPath: string }) =>
@@ -50,8 +67,8 @@ export const createProjectBridge = (ipcRenderer: IpcRenderer) => ({
     ipcRenderer.invoke('project:load-bitmap-font-status', projectPath, id),
   saveBitmapFontData: (projectPath: string, id: number, data: Uint8Array, images?: BitmapFontImageAsset[]) =>
     ipcRenderer.invoke('project:save-bitmap-font-data', projectPath, id, data, images),
-  saveBitmapFontGeneration: (projectPath: string, id: number, version: number, files: BitmapFontGeneratedFile[]) =>
-    ipcRenderer.invoke('project:save-bitmap-font-generation', projectPath, id, version, files),
+  saveBitmapFontGeneration: (projectPath: string, id: number, version: number, files: BitmapFontGeneratedFile[], jobs: AtlasOutputJob[], progress: (event: AtlasOutputProgress) => void) =>
+    exportAtlas(ipcRenderer, projectPath, {kind:'font', id, version, files, jobs}, progress),
   hasAssetFolder: (projectPath: string, id: number) =>
     ipcRenderer.invoke('project:has-asset-folder', projectPath, id),
   openAssetFolder: (projectPath: string, id: number) =>
@@ -93,8 +110,8 @@ export const createProjectBridge = (ipcRenderer: IpcRenderer) => ({
   renameProjectBitmapFont: (projectPath: string, id: number, name: string) =>
     ipcRenderer.invoke('project:rename-bitmap-font', projectPath, id, name),
   restoreLastOpenedProject: () => ipcRenderer.invoke('project:restore-last-opened'),
-  saveTextureAtlas: (projectPath: string, id: number, files: ProjectTextureAtlasFiles, quad: ProjectTextureAtlasQuad) =>
-    ipcRenderer.invoke('project:save-texture-atlas', projectPath, id, files, quad),
+  saveTextureAtlas: (projectPath: string, id: number, job: AtlasOutputJob, quad: ProjectTextureAtlasQuad, progress: (event: AtlasOutputProgress) => void) =>
+    exportAtlas(ipcRenderer, projectPath, {kind:'sprite', id, jobs:[job], quad}, progress),
   saveSpritesheets: (projectPath: string, spritesheets: ProjectSpritesheets) =>
     ipcRenderer.invoke('project:save-spritesheets', projectPath, spritesheets),
   selectImportFiles: () => ipcRenderer.invoke('project:select-import-files'),

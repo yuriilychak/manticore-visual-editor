@@ -1,4 +1,5 @@
 import electron from 'electron';
+import { build as bundle } from 'esbuild';
 import { spawn } from 'node:child_process';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -10,6 +11,28 @@ import { build } from 'vite';
 const root = fileURLToPath(new URL('.', import.meta.url));
 const profile = await mkdtemp(join(tmpdir(), 'bitmap-font-smoke-'));
 try {
+  const packages = join(root, '../../../../packages');
+  await bundle({
+    entryPoints: {
+      project: join(packages, 'project/src/project.ts'),
+      output: join(packages, 'project/src/atlas-output.ts'),
+      preload: join(root, 'preload.cjs')
+    },
+    outdir: profile,
+    platform: 'node',
+    bundle: true,
+    format: 'cjs',
+    external: ['electron', '@manticore/project/asset-worker']
+  });
+  await bundle({
+    entryPoints: [join(packages, 'texture/atlas-output-pipeline/src/worker.ts')],
+    outfile: join(profile, 'atlas-worker.mjs'),
+    platform: 'node',
+    target: 'node20',
+    bundle: true,
+    format: 'esm',
+    loader: { '.wasm': 'binary' }
+  });
   const workers = Number(process.env.FONT_SMOKE_WORKERS);
   const variable = process.env.FONT_SMOKE_VARIABLE;
   await build({

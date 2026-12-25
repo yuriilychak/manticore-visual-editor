@@ -93,3 +93,18 @@ test('sprite metadata and all five outputs commit together and roll back on inva
   ).rejects.toThrow('layout is invalid');
   expect(await loadProjectTextureAtlas(project, id)).toEqual(old);
 });
+
+test('only the window that opened a project may export into it', async () => {
+  const { registerAtlasOutput } = await import('../atlas-output');
+  let handle!: (event: { sender: unknown }, path: string, request: unknown, token: string) => Promise<unknown>;
+  const track = registerAtlasOutput({
+    handle(_channel: string, callback: typeof handle) {
+      handle = callback;
+    }
+  } as never);
+  const sender = { isDestroyed: () => false };
+  track(sender as never, '/open');
+  await expect(handle({ sender }, '/other', {}, '1')).rejects.toThrow('not open');
+  await expect(handle({ sender: { ...sender } }, '/open', {}, '2')).rejects.toThrow('not open');
+  await expect(handle({ sender }, '/open', { jobs: [] }, '3')).rejects.toThrow('Invalid atlas asset');
+});

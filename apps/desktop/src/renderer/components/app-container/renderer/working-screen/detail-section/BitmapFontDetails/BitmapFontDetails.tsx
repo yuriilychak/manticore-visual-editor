@@ -20,6 +20,7 @@ import {
 import { useProjectStructure } from '../../../../ProjectStructureContext';
 
 import { FolderBundleDetails } from '../FolderBundleDetails';
+
 import BitmapFontApp, { type BitmapFontAppHandle, type EmbeddedBitmapFontProject } from './editor/app/App';
 
 const BitmapFontDetails: FC<{ item: ProjectContent }> = ({ item }) => {
@@ -151,17 +152,21 @@ const BitmapFontDetails: FC<{ item: ProjectContent }> = ({ item }) => {
       try {
         if (!appRef.current || !window.manticore?.saveBitmapFontGeneration)
           throw new Error('Bitmap font generation is unavailable.');
-        const files = await appRef.current.generate((stage, done, total) => {
+        const { files, jobs } = await appRef.current.generate(item.id, (stage, done, total) => {
           setGenerationStage(stage);
           setGenerationProgress(Math.round((done / total) * 90));
         });
-        setGenerationStage('Saving generated files');
-        setGenerationProgress(95);
+        let steps = 0;
         const nextStatus = await window.manticore.saveBitmapFontGeneration(
           projectPath,
           item.id,
           generationVersion.current,
-          files
+          files,
+          jobs,
+          ({ name, step, total }) => {
+            setGenerationStage(step === 'complete' ? 'Saving generated files' : `${name} · ${step.toUpperCase()} ready`);
+            setGenerationProgress(23 + Math.round((++steps / (total * 4)) * 72));
+          }
         );
         setSavedProject({ id: item.id, projectPath, status: nextStatus });
         setGenerationProgress(100);

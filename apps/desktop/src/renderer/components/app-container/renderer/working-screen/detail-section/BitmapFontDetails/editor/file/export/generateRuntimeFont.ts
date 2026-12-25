@@ -1,11 +1,8 @@
 import { getFontMipSizes, writeRuntimeSnapshot } from '@snowb/export-core/compositor-wasm';
-import { encodeAtlasPage } from 'atlas-output-pipeline';
+import type { AtlasOutputJob } from 'atlas-output-pipeline';
 import { getExportProjectData } from 'src/store/legend';
 import { projectStore$ } from 'src/store/legend/projectStore';
 import { styleStore$ } from 'src/store/legend/stores/styleStore';
-import { createTextureCompressor } from 'texture-compressor';
-
-import { atlasEncoders } from '../../../../atlasEncoders';
 
 import { getFontSnapshot } from './sharedFontFamily';
 
@@ -16,8 +13,9 @@ export interface GeneratedRuntimeFile {
 
 /** Build from the packed editor state. The caller saves all files as one generation. */
 export async function generateRuntimeFont(
+  assetId: number,
   onProgress: (stage: string, done: number, total: number) => void
-): Promise<GeneratedRuntimeFile[]> {
+): Promise<{ files: GeneratedRuntimeFile[]; jobs: AtlasOutputJob[] }> {
   const project = getExportProjectData();
   const { size, sizeRange, composit } = styleStore$.outputFont.get();
   const groups = projectStore$.glyphGroups.get();
@@ -40,30 +38,20 @@ export async function generateRuntimeFont(
     metricBinary,
     kerningBinary
   );
-  onProgress(`Preparing texture encoders for ${atlases.length} atlas pages`, 1, 4);
-  const encoders = atlasEncoders(await createTextureCompressor());
   const files: GeneratedRuntimeFile[] = [
     { name: 'font.mbf', data: font.main },
     ...font.sides.map(({ id, data }) => ({ name: `font-${id}.mbf`, data }))
   ];
-  for (const [page, atlas] of atlases.entries()) {
-    const pageLabel = `Atlas ${page + 1}/${atlases.length} (${atlas.width} × ${atlas.height} px)`;
-    const stem = page === 0 ? 'font' : `font-${page}`;
-    let completed = 0;
-    const encoded = await encodeAtlasPage(
-      { width: atlas.width, height: atlas.height, pixels: atlasPixels[page], marginsApplied: true },
-      encoders,
-      false,
-      (step) => {
-        completed++;
-        onProgress(`${pageLabel}: ${step.toUpperCase()} ready`, 1 + ((page + completed / 3) / atlases.length) * 2, 4);
-      }
-    );
-    files.push(
-      { name: `${stem}.png`, data: encoded.png },
-      { name: `${stem}.dxt5`, data: encoded.dxt5.data },
-      { name: `${stem}.etc2`, data: encoded.etc2.data }
-    );
-  }
-  return files;
+  const jobs: AtlasOutputJob[] = atlases.map(({ width, height }, page) => ({
+    assetId,
+    subfolder: 'generated',
+    name: page === 0 ? 'font' : `font-${page}`,
+    width,
+    height,
+    marginsApplied: true,
+    // Keep the saved snapshot available after transferring the jobs.
+    pixels: atlasPixels[page].slice()
+  }));
+  onProgress(`Preparing ${jobs.length} atlas pages`, 1, 4);
+  return { files, jobs };
 }

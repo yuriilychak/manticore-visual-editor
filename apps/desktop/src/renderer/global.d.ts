@@ -6,8 +6,8 @@ import type { ProjectImageInfo } from '@manticore/project';
 import type { ProjectImagePolygonSettingsInput } from '@manticore/project';
 import type { ProjectContent } from '@manticore/project/types';
 import type { ProjectTextureAtlasQuad } from '@manticore/project/types';
-import type { ProjectTextureAtlasFiles } from '@manticore/project/types';
 import type { ProjectSpritesheets } from '@manticore/project/types';
+import type { AtlasOutputJob, AtlasOutputProgress } from 'atlas-output-pipeline';
 
 import type {
   NewProjectOptions,
@@ -38,7 +38,7 @@ declare global {
       loadBitmapFontData?: (projectPath: string, id: number) => Promise<ArrayBuffer | null>;
       loadBitmapFontStatus?: (projectPath: string, id: number) => Promise<BitmapFontGenerationStatus>;
       saveBitmapFontData?: (projectPath: string, id: number, data: Uint8Array, images?: BitmapFontImageAsset[]) => Promise<void>;
-      saveBitmapFontGeneration?: (projectPath: string, id: number, version: number, files: BitmapFontGeneratedFile[]) => Promise<BitmapFontGenerationStatus>;
+      saveBitmapFontGeneration?: (projectPath: string, id: number, version: number, files: BitmapFontGeneratedFile[], jobs: AtlasOutputJob[], progress: (event: AtlasOutputProgress) => void) => Promise<BitmapFontGenerationStatus>;
       hasAssetFolder?: (projectPath: string, id: number) => Promise<boolean>;
       openAssetFolder?: (projectPath: string, id: number) => Promise<void>;
       loadImageMetadata?: (projectPath: string, id: number) => Promise<ProjectImageMetadata>;
@@ -56,8 +56,9 @@ declare global {
       saveTextureAtlas?: (
         projectPath: string,
         id: number,
-        files: ProjectTextureAtlasFiles,
-        quad: ProjectTextureAtlasQuad
+        job: AtlasOutputJob,
+        quad: ProjectTextureAtlasQuad,
+        progress: (event: AtlasOutputProgress) => void
       ) => Promise<ProjectContent>;
       saveSpritesheets?: (projectPath: string, spritesheets: ProjectSpritesheets) => Promise<void>;
       selectImportFiles?: () => Promise<string[]>;

@@ -60,6 +60,9 @@ export async function exportProjectAtlas(
 }
 
 export function registerAtlasOutput(ipcMain: IpcMain) {
+  const workerPath = path
+    .join(__dirname, 'atlas-worker.mjs')
+    .replace(`app.asar${path.sep}`, `app.asar.unpacked${path.sep}`);
   const opened = new WeakMap<WebContents, string>();
   // One batch at a time across windows so concurrent exports share the machine budget.
   let pending = Promise.resolve();
@@ -67,7 +70,7 @@ export function registerAtlasOutput(ipcMain: IpcMain) {
     const run = pending.then(() => {
       if (sender.isDestroyed() || !projectPath || opened.get(sender) !== projectPath)
         throw new Error('Atlas project is not open in this window');
-      return exportProjectAtlas(projectPath, request, path.join(__dirname, 'atlas-worker.mjs'), (progress) => {
+      return exportProjectAtlas(projectPath, request, workerPath, (progress) => {
         if (!sender.isDestroyed()) sender.send('project:atlas-progress', token, progress);
       });
     });

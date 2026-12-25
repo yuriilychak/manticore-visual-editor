@@ -1,15 +1,10 @@
 import type { ProjectImageMetadata } from '@manticore/project';
-import type { ProjectTextureAtlasFiles, ProjectTextureAtlasQuad } from '@manticore/project/types';
-import { encodeAtlasPage, prepareAtlasPage } from 'atlas-output-pipeline';
+import type { ProjectTextureAtlasQuad } from '@manticore/project/types';
+import type { AtlasOutputJob, AtlasOutputProgress, AtlasSprite as TextureAtlasSprite } from 'atlas-output-pipeline';
 import { type AtlasLayout, packAtlasImagesWithPolygons } from 'atlas-packer';
-import { createTextureAtlasClusterizer, type TextureAtlasSprite } from 'texture-atlas-clusterizer';
-import { createTextureCompressor } from 'texture-compressor';
-
-import { atlasEncoders } from '../atlasEncoders';
 
 type SourceImage = { id: number; metadata: ProjectImageMetadata; source: ArrayBuffer };
 type PolygonBounds = { height: number; maxX: number; maxY: number; minX: number; minY: number; width: number };
-type Png = { data: ArrayBuffer; url: string };
 type DrawnAtlas = { canvas: OffscreenCanvas; context: OffscreenCanvasRenderingContext2D; quad: ProjectTextureAtlasQuad; sprites: TextureAtlasSprite[] };
 
 type AtlasPreviewBuilderOptions = {
@@ -23,7 +18,7 @@ type AtlasPreviewBuilderOptions = {
 type AtlasProjectApi = {
   loadImageMetadata: (projectPath: string, id: number) => Promise<ProjectImageMetadata>;
   loadImageSource: (projectPath: string, id: number) => Promise<ArrayBuffer>;
-  saveTextureAtlas: (projectPath: string, id: number, files: ProjectTextureAtlasFiles, quad: ProjectTextureAtlasQuad) => Promise<unknown>;
+  saveTextureAtlas: (projectPath: string, id: number, job: AtlasOutputJob, quad: ProjectTextureAtlasQuad, progress: (event: AtlasOutputProgress) => void) => Promise<unknown>;
 };
 
 const getPolygonBounds = (points: Uint16Array | undefined, crop: { height: number; width: number; x: number; y: number }, offset = 0): PolygonBounds => {
@@ -54,15 +49,13 @@ const toAtlasPolygons = ({ polygonSettings: { crop, offset, polygons, polygonsAp
   return valid.length ? valid : undefined;
 };
 
-const toArrayBuffer = (data: Uint8Array): ArrayBuffer => data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer;
-
 export class AtlasPreviewBuilder {
   readonly #options: AtlasPreviewBuilderOptions;
   constructor(options: AtlasPreviewBuilderOptions) {
     this.#options = options;
   }
 
-  async build(): Promise<{ png: Png; quad: ProjectTextureAtlasQuad }> {
+  async build(): Promise<void> {
     this.#projectApi();
     this.#updateProgress(0, 'details.atlasGenerationPreparing');
     this.#updateProgress(0.05, 'details.atlasGenerationLoadingImages');
@@ -74,35 +67,20 @@ export class AtlasPreviewBuilder {
     const { data } = context.getImageData(0, 0, width, height);
     const page = { width, height, pixels: new Uint8Array(data.buffer, data.byteOffset, data.length) };
     this.#updateProgress(0.45, 'details.atlasGenerationPadding');
-    const clusterizer = await createTextureAtlasClusterizer();
-    try {
-      await prepareAtlasPage({ ...page, marginsApplied: false, sprites }, clusterizer);
-    } finally {
-      clusterizer.terminate();
-    }
-    this.#updateProgress(0.55, 'details.atlasGenerationEncodingPng');
-    const { png, dxt5, etc2 } = await encodeAtlasPage(
-      { ...page, marginsApplied: true },
-      atlasEncoders(await createTextureCompressor()),
-      true,
-      (step) => {
+    const { projectPath, atlasId } = this.#options;
+    await this.#projectApi().saveTextureAtlas(
+      projectPath,
+      atlasId,
+      { ...page, assetId: atlasId, name: 'atlas', marginsApplied: false, sprites, includeCompressedPreviews: true },
+      quad,
+      ({ step }) => {
+        if (step === 'colorMargins') this.#updateProgress(0.55, 'details.atlasGenerationEncodingPng');
         if (step === 'png') this.#updateProgress(0.65, 'details.atlasGenerationCompressingDxt5');
         if (step === 'dxt5') this.#updateProgress(0.8, 'details.atlasGenerationCompressingEtc2');
+        if (step === 'etc2') this.#updateProgress(0.9, 'details.atlasGenerationSaving');
       }
     );
-    if (!dxt5.previewPng || !etc2.previewPng) throw new Error('Missing compressed atlas previews');
-    this.#updateProgress(0.9, 'details.atlasGenerationSaving');
-    const files = {
-      png: toArrayBuffer(png),
-      dxt5: toArrayBuffer(dxt5.data),
-      dxt5Preview: toArrayBuffer(dxt5.previewPng),
-      etc2: toArrayBuffer(etc2.data),
-      etc2Preview: toArrayBuffer(etc2.previewPng)
-    };
-    await this.#projectApi().saveTextureAtlas(this.#options.projectPath, this.#options.atlasId, files, quad);
     this.#updateProgress(1, 'details.atlasGenerationSaving');
-    const url = URL.createObjectURL(new Blob([files.png], { type: 'image/png' }));
-    return { png: { data: files.png, url }, quad };
   }
 
   async #loadImages(): Promise<SourceImage[]> {

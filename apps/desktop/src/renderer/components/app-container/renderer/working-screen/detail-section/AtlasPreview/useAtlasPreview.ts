@@ -4,8 +4,9 @@ import { useTranslation } from 'react-i18next';
 
 import { AssetType } from '../../../../../../../types';
 import { useProjectStructure } from '../../../../ProjectStructureContext';
-import { AtlasPreviewBuilder } from './AtlasPreviewBuilder';
+
 import { type AtlasGenerationProgress } from './AtlasGenerationProgressDialog';
+import { AtlasPreviewBuilder } from './AtlasPreviewBuilder';
 
 type Preview = { atlasId: number; quad: ProjectTextureAtlasQuad; url: string } | null;
 
@@ -77,15 +78,17 @@ export const useAtlasPreview = (atlasIds: readonly number[]) => {
 
   const generateAtlas = useCallback(
     async (atlasId: number, atlasIndex: number, imageIds: readonly number[]) => {
-      const { png, quad } = await new AtlasPreviewBuilder({
+      await new AtlasPreviewBuilder({
         atlasId,
         atlasIndex,
         imageIds,
         projectPath,
         updateProgress
       }).build();
-      if (atlasId === previewAtlasId) replacePreview({ atlasId, quad, url: png.url });
-      else URL.revokeObjectURL(png.url);
+      if (atlasId === previewAtlasId && window.manticore?.loadTextureAtlas) {
+        const { image, quad } = await window.manticore.loadTextureAtlas(projectPath, atlasId);
+        replacePreview({ atlasId, quad, url: URL.createObjectURL(new Blob([image], { type: 'image/png' })) });
+      }
     },
     [previewAtlasId, projectPath, replacePreview, updateProgress]
   );

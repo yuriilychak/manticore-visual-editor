@@ -6,7 +6,7 @@ import { SnackbarProvider } from 'notistack';
 import { forwardRef, useCallback, useEffect, useImperativeHandle } from 'react';
 import conversion from 'src/file/conversion';
 import { encode } from 'src/file/conversion';
-import { type GeneratedRuntimeFile, generateRuntimeFont } from 'src/file/export/generateRuntimeFont';
+import { generateRuntimeFont } from 'src/file/export/generateRuntimeFont';
 import {
   captureGlyphLayerCache,
   capturePackedAtlasCache,
@@ -53,7 +53,7 @@ export type EmbeddedBitmapFontProject = {
 
 export type BitmapFontAppHandle = {
   save: () => Promise<void>;
-  generate: (onProgress: (stage: string, done: number, total: number) => void) => Promise<GeneratedRuntimeFile[]>;
+  generate: typeof generateRuntimeFont;
   applyAll: () => void;
 };
 
