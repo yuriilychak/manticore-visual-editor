@@ -1,0 +1,129 @@
+import type { ExportProjectData } from '@snowb/export-core';
+import { ATLAS_PADDING, getAtlasNames, getAtlasPageByLetter, type GlyphGroup } from '@snowb/export-core/glyphGroups';
+
+import type { PageCache } from './atlasPageCache';
+import type { CanvasSource } from './contracts';
+
+interface Placement {
+  level: number;
+  glyph: number;
+  page: number;
+  pixelWidth: number;
+  pixelHeight: number;
+}
+type Reuse = { atlases: CanvasSource[]; pages: ReadonlySet<number> };
+
+function finishBakedPage(packed: Awaited<ReturnType<PageCache['bakedPage']>>, keyed: Map<string, Placement>) {
+  const { canvas, pixels } = packed;
+  const width = canvas.width;
+  if (packed.placements.length !== keyed.size) throw new Error('Incomplete baked glyph level atlas');
+  const placed = packed.placements.map((placement) => {
+    const key = `${placement.level}:${placement.glyphId}`;
+    const rectangle = keyed.get(key);
+    if (
+      !rectangle ||
+      placement.width !== rectangle.pixelWidth ||
+      placement.height !== rectangle.pixelHeight ||
+      placement.x < ATLAS_PADDING ||
+      placement.y < ATLAS_PADDING ||
+      placement.x + placement.width + ATLAS_PADDING > width ||
+      placement.y + placement.height + ATLAS_PADDING > width
+    )
+      throw new Error('Invalid baked glyph level atlas placement');
+    keyed.delete(key);
+    return { ...rectangle, x: placement.x - ATLAS_PADDING, y: placement.y - ATLAS_PADDING };
+  });
+  return { atlas: canvas, placed, pixels, largest: width };
+}
+
+/** Coordinates address the baked source crop supplied by Rust. */
+export interface RetainedPreview {
+  binary: Uint8Array;
+  x: number;
+  y: number;
+}
+
+/** Pack the retained baked sections when every visible glyph has one. */
+export async function combineRetainedAtlases(
+  levels: ExportProjectData[],
+  groups: GlyphGroup[],
+  previews: Map<string, RetainedPreview>[],
+  { bakedPage }: PageCache,
+  reuse?: Reuse
+) {
+  const atlasNames = getAtlasNames(groups);
+  const pageByLetter = getAtlasPageByLetter(groups);
+  const pages = atlasNames.map(() => ({
+    entries: [] as Parameters<PageCache['bakedPage']>[0],
+    keyed: new Map<string, Placement>()
+  }));
+  for (const [level, data] of levels.entries()) {
+    for (const [glyph, { letter, width, height }] of data.glyphList.entries()) {
+      if (!width || !height) continue;
+      const preview = previews[level]?.get(letter);
+      if (!preview) throw new Error(`Missing retained preview for ${letter} at level ${level}`);
+      if (Array.from(letter).length !== 1) throw new Error('Expected a single Unicode scalar per glyph');
+      const { binary, x, y } = preview;
+      const previewGlyphId = letter.codePointAt(0)!;
+      const page = pageByLetter.get(letter) ?? 0;
+      const { entries, keyed } = pages[page];
+      const key = `${level}:${previewGlyphId}`;
+      if (keyed.has(key)) throw new Error('Duplicate retained glyph level');
+      keyed.set(key, { level, glyph, page, pixelWidth: width, pixelHeight: height });
+      entries.push({ binary, previewGlyphId, level, crop: { x, y, width, height } });
+    }
+  }
+  const packed = await Promise.all(
+    pages.map(async ({ entries, keyed }, page) =>
+      finishBakedPage(await bakedPage(entries, reuse?.pages.has(page) ? reuse.atlases[page] : undefined), keyed)
+    )
+  );
+  return assembleLevels(
+    levels,
+    atlasNames,
+    pageByLetter,
+    packed.map((result) => result.atlas),
+    packed.map((result) => result.pixels),
+    packed.flatMap((result) => result.placed),
+    Math.max(...packed.map((result) => result.largest))
+  );
+}
+
+function assembleLevels(
+  levels: ExportProjectData[],
+  atlasNames: string[],
+  pageByLetter: ReadonlyMap<string, number>,
+  atlases: CanvasSource[],
+  atlasPixels: Uint8Array[],
+  placed: (Placement & { x: number; y: number })[],
+  largest: number
+) {
+  const positions = new Map(
+    placed.map(
+      (rectangle) =>
+        [`${rectangle.level}:${rectangle.glyph}`, { x: rectangle.x, y: rectangle.y, page: rectangle.page }] as const
+    )
+  );
+  return {
+    atlasPixels,
+    atlas: atlases[0],
+    atlases,
+    atlasNames,
+    levels: levels.map<ExportProjectData>((level, levelIndex) => ({
+      ...level,
+      glyphList: level.glyphList.map((glyph, glyphIndex) => {
+        const position = positions.get(`${levelIndex}:${glyphIndex}`);
+        return { ...glyph, ...position, page: position?.page ?? pageByLetter.get(glyph.letter) ?? 0 };
+      }),
+      layout: {
+        ...level.layout,
+        padding: ATLAS_PADDING,
+        page: atlases.length,
+        packWidth: largest,
+        packHeight: largest
+      },
+      ui: { width: largest, height: largest },
+      packCanvases: atlases
+    }))
+  };
+}

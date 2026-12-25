@@ -1,13 +1,7 @@
 import { batch, opaqueObject } from '@legendapp/state'
-import { measureBaseImages } from '@snowb/export-core/compositor-wasm'
 import type { AdaptedFont } from '@snowb/font-core'
-import {
-  type getFontGlyphs,
-  type GlyphRenderConfig,
-} from '@snowb/font-renderer'
-import { characterChunks, prepareFont } from 'src/workers/fontChunks'
-import { runFontJob } from 'src/workers/fontPool'
-import { measurements } from 'src/workers/glyphReuse'
+import type { GlyphRenderConfig } from '@snowb/font-engine'
+import { engine } from 'src/engine'
 
 import type { GlyphGroup } from '../glyphGroups'
 import {
@@ -17,7 +11,6 @@ import {
   setPackingState,
   setRenderingState,
 } from '../glyphStore'
-import { getImageGlyphPreview } from '../imageGlyphCache'
 import {
   clearPackTimer,
   getPackLastExecuteTime,
@@ -32,8 +25,6 @@ import {
   type FillData,
   type FontData,
   type FontResource,
-  getFontFamily,
-  getMainFont,
   type ShadowData,
   type StrokeData,
   styleStore$,
@@ -42,8 +33,6 @@ import { setPackFailed } from '../stores/uiStore'
 import type { GlyphInfoUpdate } from '../types'
 
 let glyphRenderingAbortController: AbortController | null = null
-type GroupRender = ReturnType<typeof getFontGlyphs>['glyphs']
-let baseGroupRenders = new Map<string, { letters: string; render: GroupRender }>()
 const pendingRenderGroups = new Set<string>()
 let fullRenderRequired = true
 let pendingGroupChanges: Set<string> | null = null
@@ -54,8 +43,8 @@ let deferredFullRender = false
 const deferredGroups = new Set<string>()
 let deferredPack = false
 const deferredImageIndices = new Set<number>()
-const imageRenderTasks = new Map<string, ReturnType<typeof getImageGlyphPreview>>()
-const appliedImages = new WeakMap<object, ReturnType<typeof getImageGlyphPreview>>()
+const imageRenderTasks = new Map<string, ReturnType<ReturnType<typeof engine>['imagePreview']>>()
+const appliedImages = new WeakMap<object, ReturnType<ReturnType<typeof engine>['imagePreview']>>()
 
 export function isApplyingPackingBatch(): boolean { return applyingBatch }
 
@@ -123,7 +112,7 @@ export function createStyleConfig(group?: GlyphGroup, scale = 1, style = styleSt
   const selected = group?.fontSourceIndex == null
     ? null
     : style.font.fonts.find((font) => font.sourceIndex === group.fontSourceIndex)
-  const mainFont = selected ?? getMainFont()
+  const mainFont = selected ?? style.font.fonts[0] ?? null
   const fonts = mainFont
     ? [mainFont, ...style.font.fonts.filter((font) => font !== mainFont)]
     : style.font.fonts
@@ -137,7 +126,7 @@ export function createStyleConfig(group?: GlyphGroup, scale = 1, style = styleSt
     mainFont,
     mainFamily: mainFont ? mainFont.family : 'sans-serif',
     opentype: mainFont ? mainFont.opentype : null,
-    family: fonts.map((font) => `"${font.family}"`).join(',') || getFontFamily(),
+    family: fonts.map((font) => `"${font.family}"`).join(',') || 'sans-serif',
     minBaseLine: Math.min(
       style.font.middle,
       style.font.hanging,
@@ -165,10 +154,7 @@ export function createStyleConfig(group?: GlyphGroup, scale = 1, style = styleSt
   }
 }
 
-/**
- * Convert internal StyleConfig to the GlyphRenderConfig expected by
- * getFontGlyphs / getFontGlyphsProgressive, avoiding double type assertions.
- */
+/** Attach the decoded patterns for the engine's glyph effects. */
 export function toGlyphRenderConfig(config: StyleConfig): GlyphRenderConfig {
   return {
     font: {
@@ -193,35 +179,14 @@ export function toGlyphRenderConfig(config: StyleConfig): GlyphRenderConfig {
 export async function renderGlyphGroups(scale = 1, signal?: AbortSignal, changedGroups?: ReadonlySet<string>): Promise<{
   glyphs: Map<string, GlyphInfoUpdate>
 }> {
-  const groups = projectStore$.glyphGroups.get()
-  const spaceIsAssigned = groups.some((group) => group.text.includes(' '))
-  const plans = groups.length > 0
-    ? groups.map((group, index) => ({ group, letters: Array.from(new Set(`${index === 0 && !spaceIsAssigned ? ' ' : ''}${group.text}`)) }))
-    : [{ group: undefined, letters: Array.from(new Set(` ${getProjectText()}`)) }]
-  const glyphs = new Map<string, GlyphInfoUpdate>()
-  const nextGroupRenders = new Map<string, { letters: string; render: GroupRender }>()
-
-  for (const { group, letters } of plans) {
-    if (letters.length === 0) continue
-    const key = group?.name ?? ''
-    const letterKey = letters.join('')
-    const cached = scale === 1 && changedGroups && !changedGroups.has(key)
-      ? baseGroupRenders.get(key)
-      : undefined
-    let result = cached?.letters === letterKey ? cached.render : undefined
-    if (!result) {
-      const font = await prepareFont(createStyleConfig(group, scale).font)
-      result = await measurements.render(characterChunks(letters, font.size), { font }, (chunk) =>
-        runFontJob('measure', { ...chunk, font }, signal)
-      )
-    }
-    if (signal?.aborted) throw new DOMException('Rendering cancelled', 'AbortError')
-    for (const [letter, glyph] of result) glyphs.set(letter, glyph)
-    if (scale === 1) nextGroupRenders.set(key, { letters: letterKey, render: result })
-  }
-
-  if (scale === 1 && !signal?.aborted) baseGroupRenders = nextGroupRenders
-  return { glyphs }
+  return engine().measure(
+    projectStore$.glyphGroups.get(),
+    getProjectText(),
+    group => createStyleConfig(group, scale).font,
+    scale,
+    signal,
+    changedGroups,
+  )
 }
 
 export async function packStyle(changedGroupName?: string): Promise<void> {
@@ -275,7 +240,7 @@ async function refreshImageGlyphEffects(indices?: ReadonlySet<number>, signal?: 
   const style = styleStore$.style.get()
   const updates = await Promise.all(images.flatMap((glyph, index) => {
     if (!glyph.rawSource || (indices && !indices.has(index))) return []
-    const task = getImageGlyphPreview(glyph.rawSource, glyph.effectFlags, style, glyph.scale)
+    const task = engine().imagePreview(glyph.rawSource, glyph.effectFlags, style, glyph.scale)
     imageRenderTasks.set(glyph.uid, task)
     // A cancelled caller may have requested this task without publishing its result.
     if (glyph.source && appliedImages.get(glyph.source) === task) return []
@@ -284,7 +249,7 @@ async function refreshImageGlyphEffects(indices?: ReadonlySet<number>, signal?: 
     }))]
   }))
   if (!updates.length || signal?.aborted) return
-  const bounds = await measureBaseImages(new Map(updates.map(({ index, glyph, canvas, padding }) => [
+  const bounds = await engine().measureBaseImages(new Map(updates.map(({ index, glyph, canvas, padding }) => [
     index,
     {
       width: canvas.width,
@@ -374,6 +339,9 @@ export function cancelAllOperations(): void {
   clearPackTimer()
   pendingGroupChanges = null
   packIsScheduled = false
+  imageRenderTasks.clear()
+  pendingRenderGroups.clear()
+  fullRenderRequired = true
 
   if (glyphRenderingAbortController) {
     glyphRenderingAbortController.abort()

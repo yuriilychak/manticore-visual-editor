@@ -9,13 +9,12 @@
  * - Background color
  */
 import { batch, observable, opaqueObject } from '@legendapp/state'
-import { FontCache } from '@snowb/browser-core'
-import { type AdaptedFont, createAdaptedFont } from '@snowb/font-core'
 import {
+  type AdaptedFont,
   getFontBaselinesFromCanvas,
   getFontBaselinesFromMetrics,
 } from '@snowb/font-core'
-import { base64ToArrayBuffer } from 'src/file/conversion/bufferUtils'
+import type { FontData, FontResource, StyleData } from '@snowb/font-engine'
 import {
   type FillData,
   FillType,
@@ -25,8 +24,9 @@ import {
   type PatternTextureData,
   type ShadowData,
   type StrokeData,
-} from 'src/types/style'
-import type { VariationAxis, VariationInstance } from 'src/types/variableFont'
+} from '@snowb/font-engine/style'
+import { engine } from 'src/engine'
+import { base64ToArrayBuffer } from 'src/utils/bufferUtils'
 
 import { DEFAULT_FONT_SIZE, MAX_FONT_SIZE, MIN_FONT_SIZE } from '../fontSizeLimits'
 
@@ -36,7 +36,7 @@ import { createFillSetters, resetPatternImages } from './styleSetterFactory'
 // Re-export shared types for backward compatibility
 // ============================================================================
 
-export type { GradientColor } from 'src/types/style'
+export type { GradientColor } from '@snowb/font-engine/style'
 export {
   type FillData,
   FillType,
@@ -48,48 +48,14 @@ export {
   type Repetition,
   type ShadowData,
   type StrokeData,
-} from 'src/types/style'
-export type { VariationAxis, VariationInstance } from 'src/types/variableFont'
+} from '@snowb/font-engine/style'
+export type { VariationAxis, VariationInstance } from '@snowb/font-engine/variableFont'
 
 // ============================================================================
 // Store-specific Type Definitions
 // ============================================================================
 
-export interface FontResource {
-  font: ArrayBuffer
-  family: string
-  sourceName?: string
-  sourceIndex?: number
-  opentype: AdaptedFont
-  variationAxes?: VariationAxis[]
-  variationInstances?: VariationInstance[]
-}
-
-export interface FontData {
-  fonts: FontResource[]
-  size: number
-  lineHeight: number
-  middle: number
-  hanging: number
-  top: number
-  alphabetic: number
-  ideographic: number
-  bottom: number
-  sharp: number
-  variationSettings: Record<string, number>
-}
-
-export interface StyleData {
-  font: FontData
-  fill: FillData
-  useStroke: boolean
-  stroke: StrokeData
-  useShadow: boolean
-  shadow: ShadowData
-  useInnerShadow: boolean
-  innerShadow: ShadowData
-}
-
+export type { FontData, FontResource, StyleData } from '@snowb/font-engine'
 export interface StyleStoreState {
   style: StyleData
   globalAdjustMetric: MetricData
@@ -284,48 +250,9 @@ export async function addFont(
   fontBuffer: ArrayBuffer,
   source?: { name: string; index: number },
 ): Promise<void> {
-  const opentype: AdaptedFont = createAdaptedFont(fontBuffer)
-
-  const { names } = opentype
-  const parsedFamily =
-    names.fullName?.[Object.keys(names.fullName ?? {})[0]] ||
-    names.postScriptName?.[Object.keys(names.postScriptName ?? {})[0]] ||
-    names.fontFamily?.[Object.keys(names.fontFamily ?? {})[0]]
-
-  if (!parsedFamily) {
-    throw new Error('Font has no identifiable name.')
-  }
-
-  const fonts = styleStore$.style.font.fonts.get()
-  // Attached assets may contain the same internal family name. Give each face
-  // a distinct browser family so both remain available to the selector and renderer.
-  const family = source ? `${parsedFamily} [asset ${source.index}]` : parsedFamily
-  const hasFont = fonts.some((fontResource) => fontResource.family === family)
-
-  if (hasFont) {
-    throw new Error('Font already exists.')
-  }
-
-  // Variable font axes and instances are natively available from the adapter
-  const variationAxes =
-    opentype.variationAxes.length > 0 ? opentype.variationAxes : undefined
-  const variationInstances =
-    opentype.variationInstances.length > 0
-      ? opentype.variationInstances
-      : undefined
-
-  // Build default variation settings from axis defaults
-  const defaultVariationSettings: Record<string, number> = {}
-  if (variationAxes) {
-    for (const axis of variationAxes) {
-      defaultVariationSettings[axis.tag] = axis.defaultValue
-    }
-  }
-
-  const isVariable = !!variationAxes
-  await FontCache.instance.load(family, fontBuffer, isVariable)
-
-  // Re-check after async operation to prevent concurrent duplicates.
+  const { font, opentype, family, variationAxes, variationInstances, defaultVariationSettings } =
+    await engine().fonts.load(fontBuffer, source?.index)
+  // Another concurrent load may already have published the family.
   const currentFonts = styleStore$.style.font.fonts.get()
   if (currentFonts.find((f) => f.family === family)) {
     throw new Error('Font already exists.')
@@ -334,7 +261,7 @@ export async function addFont(
   styleStore$.style.font.fonts.set([
     ...currentFonts,
     {
-      font: opaqueObject(fontBuffer),
+      font: opaqueObject(font),
       family,
       sourceName: source?.name,
       sourceIndex: source?.index,

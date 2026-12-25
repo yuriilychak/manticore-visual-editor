@@ -1,4 +1,4 @@
-import { layoutGlyphPreview } from '@snowb/export-core/compositor-wasm'
+import { previewGeometry, type PreviewResult } from '@snowb/font-engine'
 import {
   FunctionComponent,
   useEffect,
@@ -9,6 +9,7 @@ import useDrag from 'src/app/hooks/useDrag'
 import useWheel from 'src/app/hooks/useWheel'
 import { zoomAtPoint } from 'src/app/hooks/zoomAtPoint'
 import { darkBgPixel, lightBgPixel } from 'src/app/theme/bgPixel'
+import { engine } from 'src/engine'
 import {
   clearSelection,
   setPreviewTransform,
@@ -23,8 +24,6 @@ import {
   usePreviewTransform,
   useShowBaselines,
 } from 'src/store/legend'
-import type { JobResult } from 'src/workers/fontJobs'
-import { runFontJob } from 'src/workers/fontPool'
 
 import Box from '@mui/material/Box'
 import CircularProgress from '@mui/material/CircularProgress'
@@ -34,11 +33,8 @@ import type { CombinedFontPreview } from '../MainView/useCombinedFontPreview'
 import LetterList from './LetterList'
 
 const PreviewCanvas: FunctionComponent<{ font: CombinedFontPreview | null; error: string | null; fontSize: number; isDarkBg: boolean }> = ({ font, error, fontSize, isDarkBg }) => {
-  const outputFont = useOutputFont()
+  const { size: outputSize, lineHeight: outputLineHeight } = useOutputFont()
   const imageGlyphs = useImageGlyphs()
-  const effectiveFontSize = fontSize
-  const effectiveLineHeight = outputFont.lineHeight / outputFont.size
-  const sizeRatio = fontSize / outputFont.size
   const { middle, hanging, top, alphabetic, ideographic, bottom } =
     useFontBaselines()
   const isPacking = useIsPacking()
@@ -56,21 +52,11 @@ const PreviewCanvas: FunctionComponent<{ font: CombinedFontPreview | null; error
   const displayText = imagePreviewLetters.length
     ? `${previewText}${previewText ? '\n' : ''}${imagePreviewLetters.join('')}`
     : previewText
-  const levelIndex = font?.selectIndex(fontSize * previewScale) ?? 0
-  const selectedMipSize = font?.sizes[levelIndex]
-  const level = font?.levels[levelIndex] ?? null
-  const lineHeight = effectiveFontSize * effectiveLineHeight
-  const drawYOffset = Math.max((lineHeight - effectiveFontSize) / 2, 0)
-  const source = useRef<Promise<void> | null>(null)
-  const layerScale = fontSize / (selectedMipSize ?? outputFont.size)
-  const [layout, setLayout] = useState<{
-    level: typeof level
-    text: string
-    scale: number
-    lineHeight: number
-    frame: JobResult<'preview'>
-    data: Awaited<ReturnType<typeof layoutGlyphPreview>>
-  } | null>(null)
+  const { level, layerScale, lineHeight, sizeRatio, drawYOffset } = previewGeometry(font, fontSize, previewScale, {
+    size: outputSize,
+    lineHeight: outputLineHeight,
+  })
+  const [layout, setLayout] = useState<PreviewResult | null>(null)
   const data = layout && layout.level === level && layout.text === displayText && layout.scale === layerScale && layout.lineHeight === lineHeight
     ? layout.data : null
   const [layoutError, setLayoutError] = useState<string | null>(null)
@@ -126,40 +112,19 @@ const PreviewCanvas: FunctionComponent<{ font: CombinedFontPreview | null; error
   useEffect(() => {
     if (!font) return
     const controller = new AbortController()
-    const ready = runFontJob('previewSource', {
-      directory: font.previewDirectory, pages: font.atlasPixels,
-    }, controller.signal)
-    // A cancelled source may have no remaining frame waiting on it.
-    void ready.catch(() => {})
-    source.current = ready
-    return () => {
-      controller.abort()
-      source.current = null
-    }
-  }, [font])
-
-  useEffect(() => {
-    const ready = source.current
-    if (!level || !ready) return
-    const controller = new AbortController()
-    const { signal } = controller
-    const render = async () => {
-      await ready
-      if (signal.aborted) return
-      const result = await layoutGlyphPreview(level, displayText, layerScale, lineHeight,
-        (maxBaseLine - minBaseLine) * sizeRatio)
-      const frame = await runFontJob('preview', {
-        level: levelIndex, layout: result, scale: layerScale, drawYOffset,
-      }, signal)
-      if (signal.aborted) return
-      setLayout({ level, text: displayText, scale: layerScale, lineHeight, data: result, frame })
-      setLayoutError(null)
-    }
-    void render().catch((reason: unknown) => {
-      if (!signal.aborted) setLayoutError(reason instanceof Error ? reason.message : String(reason))
-    })
+    const geometry = previewGeometry(font, fontSize, previewScale, { size: outputSize, lineHeight: outputLineHeight })
+    void engine().preview.render(font, geometry, displayText, maxBaseLine - minBaseLine, controller.signal)
+      .then(result => {
+        if (controller.signal.aborted) return
+        setLayout(result)
+        setLayoutError(null)
+      })
+      .catch((reason: unknown) => {
+        if (controller.signal.aborted || (reason instanceof DOMException && reason.name === 'AbortError')) return
+        setLayoutError(reason instanceof Error ? reason.message : String(reason))
+      })
     return () => controller.abort()
-  }, [font, level, levelIndex, displayText, layerScale, lineHeight, drawYOffset, maxBaseLine, minBaseLine, sizeRatio])
+  }, [font, fontSize, previewScale, outputSize, outputLineHeight, displayText, maxBaseLine, minBaseLine])
 
   useWheel(domRef, ({ factor, x, y }) => {
     const {

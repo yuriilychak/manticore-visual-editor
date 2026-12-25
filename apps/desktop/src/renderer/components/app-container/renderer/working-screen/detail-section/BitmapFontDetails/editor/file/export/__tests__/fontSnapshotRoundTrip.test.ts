@@ -7,8 +7,11 @@ import {
   packBakedGlyphLevels,
   packCompositePage
 } from '@snowb/export-core/compositor-wasm';
-import { getFontGlyphs } from '@snowb/font-renderer';
+import type { GlyphRenderBuilder } from '@snowb/font-renderer';
+import { glyphLayerCache, projectCodec } from '@snowb/project-core';
 import { createHash } from 'node:crypto';
+import { engine } from 'src/engine';
+import { glyphCell } from 'src/file/export/__tests__/glyphCell';
 import { getExportProjectData } from 'src/store/legend';
 import { renderGlyphGroups, toGlyphRenderConfig } from 'src/store/legend/actions/packingActions';
 import { createGlyphGroup } from 'src/store/legend/glyphGroups';
@@ -17,11 +20,17 @@ import { projectStore$ } from 'src/store/legend/projectStore';
 import { getPatternImage } from 'src/store/legend/stores/styleSetterFactory';
 import { styleStore$ } from 'src/store/legend/stores/styleStore';
 
-import { decodeProject, encodeProject } from '../../conversion/fileTypes/mbfp/codec';
-
 import { generateRuntimeFont } from '../generateRuntimeFont';
-import { captureGlyphLayerCache, capturePackedAtlasCache } from '../glyphLayerCache';
-import { clearSharedFontFamily, getSharedFontFamily, restoreFontSnapshot } from '../sharedFontFamily';
+import { generationInput } from '../sharedFontFamily';
+
+function getSharedFontFamily(
+  ...[project, sizes, groups, reuse]: [
+    ...Parameters<typeof generationInput>,
+    Parameters<ReturnType<typeof engine>['generate']>[1]?
+  ]
+) {
+  return engine().generate(generationInput(project, sizes, groups), reuse);
+}
 
 jest.mock('@snowb/export-core/compositor-wasm', () => {
   const bridge = jest.requireActual<typeof import('@snowb/export-core/compositor-wasm')>(
@@ -48,7 +57,14 @@ jest.mock('src/store/legend/stores/styleStore', () => ({
   styleStore$: { style: { get: jest.fn() }, outputFont: { get: jest.fn(), composit: { get: jest.fn() } } }
 }));
 jest.mock('src/store/legend/stores/styleSetterFactory', () => ({ getPatternImage: jest.fn() }));
-jest.mock('@snowb/font-renderer', () => ({ getFontGlyphs: jest.fn(), resolveGlyphFont: () => null }));
+const mockRender =
+  jest.fn<(...args: ConstructorParameters<typeof GlyphRenderBuilder>) => ReturnType<GlyphRenderBuilder['build']>>();
+jest.mock('@snowb/font-renderer', () => ({
+  GlyphRenderBuilder: jest.fn((...args: ConstructorParameters<typeof GlyphRenderBuilder>) => ({
+    build: () => mockRender(...args)
+  })),
+  resolveGlyphFont: () => null
+}));
 jest.mock(
   'texture-atlas-clusterizer',
   () => ({ createTextureAtlasClusterizer: async () => ({ applyColorMargins: async () => {}, terminate: () => {} }) }),
@@ -59,7 +75,7 @@ Object.defineProperty(globalThis, 'OffscreenCanvas', { configurable: true, value
 test.each([true, false])(
   'save and reopen preserve runtime files across two levels and two pages (baked=%s)',
   async (baked) => {
-    clearSharedFontFamily();
+    engine().reset();
     jest.clearAllMocks();
     const sizes = [8, 16];
     const groups = [createGlyphGroup('Latin', ' A'), { ...createGlyphGroup('Symbols', '★'), useOwnAtlas: true }];
@@ -137,9 +153,9 @@ test.each([true, false])(
         }
       }
     } as never);
-    jest.mocked(getFontGlyphs).mockReturnValue({
+    mockRender.mockReturnValue({
       canvas: source,
-      glyphs: new Map([['A', { width: 4, height: 4, canvasX: 0, canvasY: 0, trimOffsetLeft: 0, trimOffsetTop: 0 }]])
+      glyphs: new Map([['A', glyphCell('A', 4)]])
     } as never);
     // Force page one to finish first. The serial runtime and page fingerprints below must still match.
     if (!baked) {
@@ -176,8 +192,9 @@ test.each([true, false])(
       runtime: before.files.map((file) => fingerprint(file.data)),
       pages: family.atlases.map((page, i) => [page.width, page.height, fingerprint(family.atlasPixels[i])])
     }).toMatchSnapshot();
-    const cache = captureGlyphLayerCache(family, sizes);
-    await capturePackedAtlasCache(cache, family, project, groups, baked);
+    const snapshot = glyphLayerCache.capture(family, sizes);
+    await snapshot.capturePackedAtlas(family, project, groups, baked);
+    const cache = snapshot.data;
     const renderFrames = async (directory: Uint8Array, data: typeof family) => {
       const renderer = await createPreviewRenderer(directory, data.atlasPixels);
       try {
@@ -212,8 +229,9 @@ test.each([true, false])(
     expect(edited.atlases[0]).not.toBe(partial.atlases[0]);
     expect(edited.atlasPixels[0]).not.toEqual(partial.atlasPixels[0]);
     expect(edited.atlases[1]).toBe(partial.atlases[1]);
-    const restored = decodeProject(encodeProject({ extensions: { glyphLayerCache: cache } }).buffer as ArrayBuffer)
-      .extensions!.glyphLayerCache!;
+    const restored = projectCodec.decode(
+      projectCodec.encode({ extensions: { glyphLayerCache: cache } }).buffer as ArrayBuffer
+    ).extensions!.glyphLayerCache!;
     expect(restored.imageBinaries?.map(([letter]) => letter)).toEqual(['★']);
     expect(restored.textBinaries?.map(([letter]) => letter)).toEqual([' ', 'A']);
     expect(restored).not.toHaveProperty('sprites');
@@ -223,19 +241,19 @@ test.each([true, false])(
     const badMetrics = restored.metricBinary!.slice();
     new DataView(badMetrics.buffer).setFloat64(20, NaN, true);
     await expect(
-      restoreFontSnapshot({ ...restored, metricBinary: badMetrics }, project, sizes, groups, baked)
+      engine().restore({ ...restored, metricBinary: badMetrics }, generationInput(project, sizes, groups))
     ).rejects.toThrow('Invalid metric directory');
     const invalid = restored.kerningBinary!.slice(0, -1);
     await expect(
-      restoreFontSnapshot({ ...restored, kerningBinary: invalid }, project, sizes, groups, baked)
+      engine().restore({ ...restored, kerningBinary: invalid }, generationInput(project, sizes, groups))
     ).rejects.toThrow('Invalid kerning directory');
     const reopenedFont = jest.fn(() => {
       throw new Error('Unexpected font access');
     });
     project.style.font.opentype = { charToGlyphIndex: reopenedFont, unitsPerEm: 1000 } as never;
-    clearSharedFontFamily();
+    engine().reset();
     jest.clearAllMocks();
-    await restoreFontSnapshot(restored, project, sizes, groups, baked);
+    await engine().restore(restored, generationInput(project, sizes, groups));
     const reopened = await getSharedFontFamily(project, sizes, groups);
     expect(await display(reopened)).toEqual(positions);
     expect(await renderFrames(restored.packed!.directory!, reopened)).toEqual(frames);
@@ -245,7 +263,7 @@ test.each([true, false])(
     const after = await generateRuntimeFont(42, jest.fn());
     expect(after).toEqual(before);
     expect(reopenedFont).not.toHaveBeenCalled();
-    expect(getFontGlyphs).not.toHaveBeenCalled();
+    expect(mockRender).not.toHaveBeenCalled();
     expect(renderGlyphGroups).not.toHaveBeenCalled();
     expect(packCompositePage).not.toHaveBeenCalled();
     expect(packBakedGlyphLevels).not.toHaveBeenCalled();

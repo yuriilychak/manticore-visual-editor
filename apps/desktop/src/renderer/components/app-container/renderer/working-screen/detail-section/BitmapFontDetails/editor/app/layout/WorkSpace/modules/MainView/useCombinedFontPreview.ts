@@ -1,7 +1,7 @@
 import type { CompositeGlyphEffect, ExportProjectData } from '@snowb/export-core';
-import { getFontMipPlan } from '@snowb/export-core/compositor-wasm';
 import { useEffect, useRef, useState } from 'react';
-import { getSharedFontFamily } from 'src/file/export/sharedFontFamily';
+import { engine } from 'src/engine';
+import { generationInput } from 'src/file/export/sharedFontFamily';
 import {
   getExportProjectData,
   layoutStore$,
@@ -74,7 +74,8 @@ export function useCombinedFontPreview(): { font: CombinedFontPreview | null; er
     setPackFailed(false);
     update(() => setError(null));
     const build = async () => {
-      const { sizes, selectIndex } = await getFontMipPlan(size, minSize, maxSize);
+      const session = engine();
+      const { sizes, selectIndex } = await session.mipPlan(size, minSize, maxSize);
       if (cancelled) return;
       const names = getAtlasNames(groups);
       const previous = previousBuild.current;
@@ -88,10 +89,8 @@ export function useCombinedFontPreview(): { font: CombinedFontPreview | null; er
       if (!canReuse) update(() => setFont(null));
       // The page cache checks every retained record, crop and sprite ID before reuse.
       const project = getExportProjectData();
-      const result = await getSharedFontFamily(
-        project,
-        sizes,
-        groups,
+      const result = await session.generate(
+        generationInput(project, sizes, groups),
         canReuse ? { atlases: previous.font.atlases, pages: new Set(names.keys()) } : undefined
       );
       if (cancelled) return;

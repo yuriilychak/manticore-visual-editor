@@ -1,5 +1,5 @@
-import { compressTexture } from './kernel.js';
-import { initSync } from './wasm_glue.js';
+import { compressTexture } from './kernel';
+import { initSync } from './wasm_glue';
 import type {
     TextureCompressionFormat,
     TextureCompressionOptions,

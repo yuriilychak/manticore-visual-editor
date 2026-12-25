@@ -1,15 +1,8 @@
+import type { GlyphGroup } from '@snowb/export-core/glyphGroups'
+
 import { DEFAULT_FONT_SIZE, MAX_FONT_SIZE, MIN_FONT_SIZE } from './fontSizeLimits'
 
-export interface GlyphGroup {
-  pendingApply?: boolean
-  name: string
-  text: string
-  fontSourceIndex: number | null
-  size: number
-  lineHeight: number
-  sharp: number
-  useOwnAtlas: boolean
-}
+export { getAtlasNames, getAtlasPageByLetter, getOwnAtlasGroups, type GlyphGroup } from '@snowb/export-core/glyphGroups'
 
 export const MAX_ADDITIONAL_CHARSETS = 64
 
@@ -53,20 +46,6 @@ export function includeCharactersInLatin(groups: GlyphGroup[], characters: reado
   return groups.map((group) => group.name === 'Latin'
     ? { ...group, text: normalizeGroupText(group.text + missing.join('')) }
     : group)
-}
-
-export const getOwnAtlasGroups = (groups: GlyphGroup[]): GlyphGroup[] =>
-  groups.filter((group) => group.name !== 'Latin' && group.useOwnAtlas)
-
-export const getAtlasNames = (groups: GlyphGroup[]): string[] =>
-  ['Latin', ...getOwnAtlasGroups(groups).map((group) => group.name)]
-
-export function getAtlasPageByLetter(groups: GlyphGroup[]): Map<string, number> {
-  const pages = new Map<string, number>()
-  getOwnAtlasGroups(groups).forEach((group, index) => {
-    for (const letter of group.text) pages.set(letter, index + 1)
-  })
-  return pages
 }
 
 export function normalizeGroups(groups: GlyphGroup[]): GlyphGroup[] {

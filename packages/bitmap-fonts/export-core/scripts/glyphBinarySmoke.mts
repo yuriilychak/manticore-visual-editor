@@ -10,11 +10,11 @@ import {
   encodeCompositeGlyphBuildRequest,
   encodeGlyphBuildRequest,
   encodeMultiLevelGlyphBuildRequest
-} from '../src/glyphBuildRequest.ts';
-import { packGlyphPixels, unpackGlyphPixels } from '../src/packedGlyphPixels.ts';
-import { getRuntimeGlyphMetrics, getRuntimeKerning } from './fixtures/runtimeMetrics.ts';
-import { getRuntimeKerningWithRust } from '../src/runtimeMetrics.ts';
-import type { ExportGlyphData, ExportProjectData } from '../src/type.ts';
+} from '../src/glyphBuildRequest';
+import { packGlyphPixels, unpackGlyphPixels } from '../src/packedGlyphPixels';
+import { getRuntimeGlyphMetrics, getRuntimeKerning } from './fixtures/runtimeMetrics';
+import { getRuntimeKerningWithRust } from '../src/runtimeMetrics';
+import type { ExportGlyphData, ExportProjectData } from '../src/type';
 
 // Node does not fetch file: URLs; the browser and Vite use their normal fetch.
 globalThis.fetch = (async (input: RequestInfo | URL) => {
@@ -77,7 +77,7 @@ const {
   setImageGlyphOutlineShadow,
   setImageGlyphOutlineShadowGradient,
   setMipImageGlyphEffects
-} = await import('../src/compositorWasm.ts');
+} = await import('../src/compositorWasm');
 // Add one format-0 legacy pair to the small repository font in memory.
 // Its first two Lycian letters have glyph IDs 4 and 5.
 const lycian = await readFile(new URL('../../../project/src/import-asset-file-pool/__tests__/fixtures/NotoSansLycian-Regular.ttf', import.meta.url));
@@ -964,18 +964,18 @@ gradientView.setFloat32(24, 0, true);
 await assert.rejects(applyGlyphChanges([wideGlyph], oneChange(71, 6, gradientPayload)), RangeError);
 
 const referenceModule =
-  await import('../../../../apps/desktop/src/renderer/components/app-container/renderer/working-screen/detail-section/BitmapFontDetails/editor/file/export/__tests__/GlyphComposite.ts');
+  await import('../../../../apps/desktop/src/renderer/components/app-container/renderer/working-screen/detail-section/BitmapFontDetails/editor/file/export/__tests__/GlyphComposite');
 const GlyphComposite = referenceModule.GlyphComposite ?? referenceModule.default?.GlyphComposite;
 const bakeModule =
-  await import('../../../../apps/desktop/src/renderer/components/app-container/renderer/working-screen/detail-section/BitmapFontDetails/editor/file/export/__tests__/bakeGlyphComposites.ts');
+  await import('../../../../apps/desktop/src/renderer/components/app-container/renderer/working-screen/detail-section/BitmapFontDetails/editor/file/export/__tests__/bakeGlyphComposites');
 const bakeGlyphComposites = bakeModule.bakeGlyphComposites ?? bakeModule.default?.bakeGlyphComposites;
 const legacyModule =
-  await import('../../../../apps/desktop/src/renderer/components/app-container/renderer/working-screen/detail-section/BitmapFontDetails/editor/file/export/__tests__/legacyGlyphBake.ts');
+  await import('../../../../apps/desktop/src/renderer/components/app-container/renderer/working-screen/detail-section/BitmapFontDetails/editor/file/export/__tests__/legacyGlyphBake');
 const legacyGlyphBake = legacyModule.legacyGlyphBake ?? legacyModule.default?.legacyGlyphBake;
 assert.ok(GlyphComposite);
 assert.ok(bakeGlyphComposites);
 assert.ok(legacyGlyphBake);
-const { CompositeGlyphEffect } = await import('../src/type.ts');
+const { CompositeGlyphEffect } = await import('../src/type');
 const parityShadow = new Uint8Array(20);
 const parityShadowView = new DataView(parityShadow.buffer);
 parityShadowView.setFloat32(4, 2, true);
@@ -2241,7 +2241,7 @@ globalThis.OffscreenCanvas = class {
   }
 } as typeof OffscreenCanvas;
 const { fillOutlineInterior } =
-  await import('../../../../apps/desktop/src/renderer/components/app-container/renderer/working-screen/detail-section/BitmapFontDetails/editor/file/export/__tests__/legacyFillOutlineInterior.ts');
+  await import('../../../../apps/desktop/src/renderer/components/app-container/renderer/working-screen/detail-section/BitmapFontDetails/editor/file/export/__tests__/legacyFillOutlineInterior');
 const compositeParityResults: string[] = [];
 for (const mip of [
   { size: 1, outline: 0.5, blur: 0.5, offset: 1 },

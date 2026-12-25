@@ -430,3 +430,10 @@ pub fn tex_finalize(
 
     out
 }
+
+/// Reuse the owned WASM upload. The caller retains the original straight PNG source.
+#[wasm_bindgen]
+pub fn premultiply_rgba(mut pixels: Vec<u8>) -> Vec<u8> {
+    texture::premultiply_rgba(&mut pixels);
+    pixels
+}

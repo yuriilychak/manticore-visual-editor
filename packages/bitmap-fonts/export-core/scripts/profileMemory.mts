@@ -3,8 +3,8 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { performance } from 'node:perf_hooks';
 
-import { createBasicGlyphBinary, initializeCompositor } from '../src/compositorWasm.ts';
-import { packGlyphPixels } from '../src/packedGlyphPixels.ts';
+import { createBasicGlyphBinary, initializeCompositor } from '../src/compositorWasm';
+import { packGlyphPixels } from '../src/packedGlyphPixels';
 
 const path =
   process.argv[2] ??

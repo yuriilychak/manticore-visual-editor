@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { createCanvas } from '@napi-rs/canvas';
 import { createAdaptedFont, pathDoSharp } from '@snowb/font-core';
-import { getFontGlyphs } from '@snowb/font-renderer';
+import { canvasOutline } from './fixtures/canvasOutline';
 
 globalThis.OffscreenCanvas = createCanvas as unknown as typeof OffscreenCanvas;
 globalThis.fetch = (async (input: RequestInfo | URL) => {
@@ -12,30 +12,13 @@ globalThis.fetch = (async (input: RequestInfo | URL) => {
   } as Response;
 }) as typeof fetch;
 const { encodeTextOutlineAutoRequest, rasterizeTextOutlineAuto, unpackGlyphPixels } =
-  await import('../src/compositorWasm.ts');
+  await import('../src/compositorWasm');
 const font = createAdaptedFont(
   await readFile(process.env.MANTICORE_SMOKE_FONT ?? '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf')
 );
 const letters = Array.from('ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.,!?БЯЖ');
-const fill = {
-  type: 0,
-  color: '#fff',
-  gradient: { type: 0, angle: 0, palette: [] },
-  patternTexture: { repetition: 'repeat', scale: 1 }
-};
 for (const strokeWidth of [0.5, 1, 2, 4.5, 8]) {
-  const config = {
-    font: { fonts: [{ opentype: font }], size: 72, lineHeight: 90, sharp: 0 },
-    fill,
-    stroke: {
-      ...fill,
-      width: strokeWidth,
-      strokeType: 0 as const,
-      lineCap: 'round' as const,
-      lineJoin: 'round' as const
-    }
-  };
-  const rendered = getFontGlyphs(letters, config);
+  const rendered = canvasOutline(font, letters, strokeWidth);
   let exact = 0,
     withinOne = 0,
     withinTwo = 0,

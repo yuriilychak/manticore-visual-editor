@@ -1,25 +1,26 @@
-import Box from '@mui/material/Box'
-import FormControlLabel from '@mui/material/FormControlLabel'
-import Radio from '@mui/material/Radio'
-import RadioGroup from '@mui/material/RadioGroup'
-import Typography from '@mui/material/Typography'
+import type { GradientColor } from '@snowb/font-engine/style'
 import { type FunctionComponent, useCallback } from 'react'
 import GradientPicker from 'src/app/components/GradientPicker'
 import GradientPresetPicker from 'src/app/components/GradientPresetPicker'
 import WrappedSketchPicker from 'src/app/components/WrappedSketchPicker'
 import {
+  addGradientColor,
+  deleteGradientPreset,
   type GradientData,
   type GradientPaletteItem,
   GradientType,
-  addGradientColor,
-  deleteGradientPreset,
   saveGradientPreset,
   setGradientAngle,
   setGradientType,
   updateGradientPalette,
   useGradientPresets,
 } from 'src/store/legend'
-import type { GradientColor } from 'src/types/style'
+
+import Box from '@mui/material/Box'
+import FormControlLabel from '@mui/material/FormControlLabel'
+import Radio from '@mui/material/Radio'
+import RadioGroup from '@mui/material/RadioGroup'
+import Typography from '@mui/material/Typography'
 
 import FormAngle from '../FormAngle'
 

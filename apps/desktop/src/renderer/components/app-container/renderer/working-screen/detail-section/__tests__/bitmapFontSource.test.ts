@@ -1,6 +1,5 @@
 import { expect, test } from '@jest/globals';
-
-import { normalizeFontSource } from '../BitmapFontDetails/editor/app/normalizeFontSource';
+import { normalizeFontSource } from '@snowb/font-core/normalizeFontSource';
 
 test('normalizes sliced IPC font bytes and unwraps EOT font data', () => {
   const sfnt = new Uint8Array([0, 1, 0, 0, 7, 8]);

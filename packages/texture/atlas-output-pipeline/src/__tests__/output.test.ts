@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { type AtlasPage, encodeAtlasPage, prepareAtlasPage, validateAtlasPage } from '../index.ts';
+import { type AtlasPage, encodeAtlasPage, prepareAtlasPage, validateAtlasPage } from '../index';
 
 const sprite = { x: 2, y: 2, width: 4, height: 4, scaleFix: false };
 function page() {

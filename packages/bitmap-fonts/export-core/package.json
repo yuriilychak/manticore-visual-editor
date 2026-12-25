@@ -5,6 +5,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./glyphGroups": "./src/glyphGroups.ts",
+    "./atlasDirectory": "./src/atlasDirectory.ts",
     "./compositor-wasm": "./src/compositorWasm.ts",
     "./glyph-build-request": "./src/glyphBuildRequest.ts",
     "./packed-glyph-pixels": "./src/packedGlyphPixels.ts",
@@ -27,6 +29,7 @@
   "devDependencies": {
     "@napi-rs/canvas": "^1.2.1",
     "esbuild": "^0.28.2",
+    "image-polygonizer": "file:../../texture/image-polygonizer/adapter",
     "tsx": "^4.23.15"
   }
 }

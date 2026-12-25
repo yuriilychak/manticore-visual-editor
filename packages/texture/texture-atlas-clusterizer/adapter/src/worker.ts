@@ -1,4 +1,4 @@
-import { apply_color_margin, initSync } from './wasm_glue.js';
+import { apply_color_margin, initSync } from './wasm_glue';
 
 const context: Worker = self as unknown as Worker;
 let ready = false;

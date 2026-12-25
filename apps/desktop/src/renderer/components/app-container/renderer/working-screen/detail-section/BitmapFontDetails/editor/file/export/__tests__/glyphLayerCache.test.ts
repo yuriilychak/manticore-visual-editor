@@ -1,21 +1,11 @@
 import { expect, test } from '@jest/globals';
 import { CompositeGlyphEffect, CompositeGlyphLayer, type ExportProjectData } from '@snowb/export-core';
+import { atlasDirectory } from '@snowb/export-core/atlasDirectory';
 import { createCompositeGlyphFromSettings } from '@snowb/export-core/glyph-build-request';
 import { packGlyphPixels } from '@snowb/export-core/packed-glyph-pixels';
+import { glyphLayerCache, projectCodec } from '@snowb/project-core';
 
 import { createGlyphGroup } from '../../../store/legend/glyphGroups';
-
-import { decodeProject, encodeProject } from '../../conversion/fileTypes/mbfp/codec';
-
-import { atlasDirectory } from '../atlasDirectory';
-import {
-  buildCachedFontFamily,
-  captureGlyphLayerCache,
-  capturePackedAtlasCache,
-  hasInvalidSavedCompositePlacements,
-  isUsableGlyphLayerCache,
-  restoreGenerationFamily
-} from '../glyphLayerCache';
 
 test('saved layer bytes and effect order survive a project file round trip', async () => {
   const glyph = {
@@ -48,23 +38,27 @@ test('saved layer bytes and effect order survive a project file round trip', asy
     [CompositeGlyphEffect.Shadow, [new CompositeGlyphLayer({ ...layer, sprite: 0, x: 2, y: 2 })]],
     [CompositeGlyphEffect.Fill, [new CompositeGlyphLayer({ ...layer, x: 2, y: 2 })]]
   ]);
-  const cache = captureGlyphLayerCache(
+  const snapshot = glyphLayerCache.capture(
     {
       levels: [level],
       tints: new Map([[CompositeGlyphEffect.Fill, new Map([[1, 0xff0000ff]])]])
     },
     [72]
   );
+  const cache = snapshot.data;
   expect(cache.version).toBe(3);
   expect(cache).not.toHaveProperty('sprites');
   expect(cache.levels[0].glyphs[0].effects[0][1][0].x).toBe(2);
-  expect(hasInvalidSavedCompositePlacements(cache)).toBe(false);
-  const decoded = decodeProject(encodeProject({ extensions: { glyphLayerCache: cache } }).buffer as ArrayBuffer);
+  expect(snapshot.hasInvalidCompositePlacements).toBe(false);
+  const decoded = projectCodec.decode(
+    projectCodec.encode({ extensions: { glyphLayerCache: cache } }).buffer as ArrayBuffer
+  );
   const restored = decoded.extensions?.glyphLayerCache;
   if (!restored) throw new Error('Saved glyph layers are missing');
-  expect(isUsableGlyphLayerCache(restored, [72], level)).toBe(true);
-  expect(isUsableGlyphLayerCache(restored, [64], level)).toBe(false);
-  await expect(buildCachedFontFamily(restored, level, [createGlyphGroup('Latin', 'A')], false)).rejects.toThrow(
+  const restoredCache = glyphLayerCache.from(restored);
+  expect(restoredCache.isUsable([72], level)).toBe(true);
+  expect(restoredCache.isUsable([64], level)).toBe(false);
+  await expect(restoredCache.restore(level, [createGlyphGroup('Latin', 'A')], false)).rejects.toThrow(
     'saved bitmap font atlas is missing'
   );
 
@@ -108,8 +102,7 @@ test('saved layer bytes and effect order survive a project file round trip', asy
       placementData.set([2, 0, 2, 0, 1, 0, 1, 0], at + 12);
     }
     const page = { width: 8, height: 8, pixels: new Uint8Array(atlas.pixels), placementData };
-    await capturePackedAtlasCache(
-      cache,
+    await snapshot.capturePackedAtlas(
       {
         atlases: [atlas as unknown as OffscreenCanvas],
         previewDirectory: await atlasDirectory([level], groups, false, [page]),
@@ -121,30 +114,54 @@ test('saved layer bytes and effect order survive a project file round trip', asy
       groups,
       false
     );
-    const saved = decodeProject(encodeProject({ extensions: { glyphLayerCache: cache } }).buffer as ArrayBuffer)
-      .extensions?.glyphLayerCache;
+    expect(snapshot.data.packed).toBeDefined();
+    expect(restoredCache.data.packed).toBeUndefined();
+    const saved = projectCodec.decode(
+      projectCodec.encode({ extensions: { glyphLayerCache: cache } }).buffer as ArrayBuffer
+    ).extensions?.glyphLayerCache;
     if (!saved) throw new Error('Saved atlas is missing');
+    const savedCache = glyphLayerCache.from(saved);
     expect(saved.packed?.directory?.slice(0, 4)).toEqual(new Uint8Array([77, 65, 84, 76]));
     expect(saved.tints).toEqual([]);
     expect(saved.levels[0].glyphs[0].effects).toEqual([]);
+    expect(savedCache.canReuse([72], level, groups, false)).toBe(true);
+    expect(savedCache.canReuse([72], level, groups, true)).toBe(false);
+    expect(savedCache.canReuse([64], level, groups, false)).toBe(false);
     const packed = saved.packed!;
+    expect(packed.key).toBe(packed.key >>> 0);
+    expect(packed.placementKey).toBe(packed.placementKey >>> 0);
+    const oldKey = JSON.stringify({
+      baked: false,
+      groups,
+      outputFont: level.outputFont,
+      layout: level.layout,
+      globalAdjustMetric: level.globalAdjustMetric,
+      glyphs: level.glyphList,
+      font: level.style.font
+    });
+    const legacyPacked = { ...packed, key: oldKey } as unknown as typeof packed;
+    Reflect.deleteProperty(legacyPacked, 'placementKey');
+    const legacyBytes = projectCodec.encode({ extensions: { glyphLayerCache: { ...saved, packed: legacyPacked } } });
+    const migrated = glyphLayerCache.from(projectCodec.decode(legacyBytes.slice().buffer).extensions?.glyphLayerCache);
+    expect(migrated.canReuse([72], level, groups, false)).toBe(true);
     await expect(
-      buildCachedFontFamily({ ...saved, packed: { ...packed, directory: undefined } }, level, groups, false)
+      glyphLayerCache.from({ ...saved, packed: { ...packed, directory: undefined } }).restore(level, groups, false)
     ).rejects.toThrow('Missing saved atlas placement');
     const damaged = packed.directory!.slice();
     damaged[4] = 2;
     await expect(
-      buildCachedFontFamily({ ...saved, packed: { ...packed, directory: damaged } }, level, groups, false)
+      glyphLayerCache.from({ ...saved, packed: { ...packed, directory: damaged } }).restore(level, groups, false)
     ).rejects.toThrow('placement directory');
     for (const version of [1, 2]) {
       const legacy = { ...saved, version } as typeof saved;
-      expect(isUsableGlyphLayerCache(legacy, [72], level)).toBe(false);
-      await expect(buildCachedFontFamily(legacy, level, groups, false)).rejects.toThrow('Unsupported');
-      expect(() => encodeProject({ extensions: { glyphLayerCache: legacy } })).toThrow('Unsupported');
+      const legacyCache = glyphLayerCache.from(legacy);
+      expect(legacyCache.isUsable([72], level)).toBe(false);
+      await expect(legacyCache.restore(level, groups, false)).rejects.toThrow('Unsupported');
+      expect(() => projectCodec.encode({ extensions: { glyphLayerCache: legacy } })).toThrow('Unsupported');
     }
     expect(saved.fontBinary?.slice(0, 4)).toEqual(new Uint8Array([77, 70, 78, 84]));
     await expect(
-      buildCachedFontFamily({ ...saved, fontBinary: new Uint8Array(4) }, level, groups, false)
+      glyphLayerCache.from({ ...saved, fontBinary: new Uint8Array(4) }).restore(level, groups, false)
     ).rejects.toThrow('directory');
     expect(saved.textBinaries).toEqual([['A', binary]]);
     const wrongSource = await createCompositeGlyphFromSettings(65, [{ basic }], 'image');
@@ -159,7 +176,7 @@ test('saved layer bytes and effect order survive a project file round trip', asy
       { textBinaries: [['A', binary.slice(1)]] },
       { imageBinaries: [['A', binary]] }
     ] as Partial<typeof saved>[]) {
-      await expect(buildCachedFontFamily({ ...saved, ...invalid }, level, groups, false)).rejects.toThrow(
+      await expect(glyphLayerCache.from({ ...saved, ...invalid }).restore(level, groups, false)).rejects.toThrow(
         'glyph for A'
       );
     }
@@ -168,41 +185,45 @@ test('saved layer bytes and effect order survive a project file round trip', asy
       glyphList: [{ ...level.glyphList[0], width: 0, height: 0 }],
       layout: { ...level.layout, padding: 2 }
     };
-    const restoredFamily = await restoreGenerationFamily(saved, unplaced, [72], groups, false);
-    await expect(restoreGenerationFamily(saved, unplaced, [72], groups, true)).rejects.toThrow('does not match');
-    await expect(restoreGenerationFamily(null, unplaced, [72], groups, false)).rejects.toThrow('Open and save');
+    await expect(migrated.restoreForGeneration(unplaced, [72], groups, false)).resolves.toBeDefined();
+    const changed = { ...unplaced, globalAdjustMetric: { ...unplaced.globalAdjustMetric, xOffset: 0.125 } };
+    await expect(savedCache.restoreForGeneration(changed, [72], groups, false)).rejects.toThrow('does not match');
+    const restoredFamily = await savedCache.restoreForGeneration(unplaced, [72], groups, false);
+    await expect(savedCache.restoreForGeneration(unplaced, [72], groups, true)).rejects.toThrow('does not match');
+    expect(() => glyphLayerCache.from(null)).toThrow('Open and save');
     const originalDirectory = packed.directory!.slice();
     // First quad starts after the header, page and glyph records.
     packed.directory![48 + 12] = 7;
-    await expect(restoreGenerationFamily(saved, unplaced, [72], groups, false)).rejects.toThrow(
+    await expect(savedCache.restoreForGeneration(unplaced, [72], groups, false)).rejects.toThrow(
       'Invalid saved atlas placement'
     );
     packed.directory = originalDirectory;
     expect(restoredFamily.levels[0].glyphList[0].effects!.get(CompositeGlyphEffect.Fill)![0].x).toBe(2);
-    const recaptured = captureGlyphLayerCache(restoredFamily, [72]);
-    await capturePackedAtlasCache(recaptured, restoredFamily, level, groups, false);
-    expect(recaptured.packed!.directory).toEqual(originalDirectory);
+    const recaptured = glyphLayerCache.capture(restoredFamily, [72]);
+    await recaptured.capturePackedAtlas(restoredFamily, level, groups, false);
+    expect(recaptured.data.packed!.directory).toEqual(originalDirectory);
     expect(restoredFamily.textBinaries).toEqual(saved.textBinaries);
     expect(restoredFamily.atlasPixels[0].slice(4, 8)).toEqual(new Uint8Array([99, 77, 22, 0]));
     expect((restoredFamily.atlases[0] as unknown as Canvas).pixels.slice(0, 4)).toEqual(
       new Uint8ClampedArray([5, 10, 20, 255])
     );
     await expect(
-      buildCachedFontFamily(saved, { ...level, layout: { ...level.layout, padding: 2 } }, groups, false)
+      savedCache.restore({ ...level, layout: { ...level.layout, padding: 2 } }, groups, false)
     ).rejects.toThrow('does not match the project');
     expect([...restoredFamily.levels[0].glyphList[0].effects!.keys()]).toEqual([
       CompositeGlyphEffect.Shadow,
       CompositeGlyphEffect.Fill
     ]);
     expect(restoredFamily.tints.get(CompositeGlyphEffect.Fill)?.get(1)).toBe(0xff0000ff);
-    const stale = decodeProject(encodeProject({ extensions: { glyphLayerCache: saved } }).buffer as ArrayBuffer)
-      .extensions!.glyphLayerCache!;
+    const stale = projectCodec.decode(
+      projectCodec.encode({ extensions: { glyphLayerCache: saved } }).buffer as ArrayBuffer
+    ).extensions!.glyphLayerCache!;
     stale.levels = restored.levels;
     stale.levels[0].glyphs[0].effects[0][1][0].x = 0;
-    expect(hasInvalidSavedCompositePlacements(stale)).toBe(true);
-    await expect(buildCachedFontFamily(stale, level, groups, false)).rejects.toThrow('unpositioned composite layers');
-    await capturePackedAtlasCache(
-      stale,
+    const staleCache = glyphLayerCache.from(stale);
+    expect(staleCache.hasInvalidCompositePlacements).toBe(true);
+    await expect(staleCache.restore(level, groups, false)).rejects.toThrow('unpositioned composite layers');
+    await staleCache.capturePackedAtlas(
       {
         previewDirectory: await atlasDirectory([level], groups, true, [
           { ...page, placementData: new Uint8Array(new Uint16Array([0, 0, 65, 0, 0, 0, 0, 0, 1, 1]).buffer) }
@@ -218,9 +239,9 @@ test('saved layer bytes and effect order survive a project file round trip', asy
     const bakedDirectory = stale.packed!.directory!;
     expect(bakedDirectory[6]).toBe(0);
     stale.levels[0].glyphs[0].x = 1;
-    await expect(buildCachedFontFamily(stale, level, groups, true)).rejects.toThrow('placement directory');
+    await expect(staleCache.restore(level, groups, true)).rejects.toThrow('placement directory');
     stale.levels[0].glyphs[0].x = 0;
-    const bakedFamily = await buildCachedFontFamily(stale, level, groups, true);
+    const bakedFamily = await staleCache.restore(level, groups, true);
     expect(bakedFamily.levels[0].glyphList[0].effects).toBeUndefined();
   } finally {
     if (previousCanvas) Object.defineProperty(globalThis, 'OffscreenCanvas', previousCanvas);

@@ -1,19 +1,10 @@
 import type { BitmapFontImageAsset } from '@manticore/project';
-import { FontCache } from '@snowb/browser-core';
-import { getFontMipSizes } from '@snowb/export-core/compositor-wasm';
-import { extractTtfFromTtc, isTtcFile } from '@snowb/font-core/ttc';
+import type { StoredGlyphLayerCache } from '@snowb/project-core';
 import { SnackbarProvider } from 'notistack';
 import { forwardRef, useCallback, useEffect, useImperativeHandle } from 'react';
-import conversion from 'src/file/conversion';
-import { encode } from 'src/file/conversion';
+import { engine, mountEngine } from 'src/engine';
 import { generateRuntimeFont } from 'src/file/export/generateRuntimeFont';
-import {
-  captureGlyphLayerCache,
-  capturePackedAtlasCache,
-  setRestoredGlyphLayerCache,
-  type StoredGlyphLayerCache
-} from 'src/file/export/glyphLayerCache';
-import { clearSharedFontFamily, getSharedFontFamily, restoreFontSnapshot } from 'src/file/export/sharedFontFamily';
+import { generationInput } from 'src/file/export/sharedFontFamily';
 import {
   addFont,
   cleanupListeners,
@@ -36,13 +27,11 @@ import { applyAllDrafts } from 'src/store/legend/pendingDrafts';
 import type { DecodedProject } from 'src/store/legend/persistence';
 import { deserializeProject, initializeImageGlyphSources } from 'src/store/legend/persistence';
 import { loadGradientPresets } from 'src/store/legend/stores/gradientPresetStore';
-import { mountFontPool } from 'src/workers/fontPool';
 
 import CssBaseline from '@mui/material/CssBaseline';
 import { StyledEngineProvider, ThemeProvider } from '@mui/material/styles';
 
 import Wrap from './layout/Wrap';
-import { normalizeFontSource } from './normalizeFontSource';
 import theme from './theme';
 
 export type EmbeddedBitmapFontProject = {
@@ -83,8 +72,6 @@ const App = forwardRef<BitmapFontAppHandle, AppProps>(function App(
   },
   ref
 ): React.JSX.Element {
-  useEffect(() => (strictFonts ? undefined : mountFontPool()), [strictFonts]);
-
   const save = useCallback(async () => {
     if (!onSave) throw new Error('Bitmap font saving is unavailable.');
     if (
@@ -99,33 +86,27 @@ const App = forwardRef<BitmapFontAppHandle, AppProps>(function App(
     const project = serializeProject();
     const exported = getExportProjectData();
     const { size, sizeRange } = exported.outputFont!;
-    const sizes = await getFontMipSizes(size, sizeRange![0], sizeRange![1]);
+    const session = engine();
+    const sizes = await session.mipSizes(size, sizeRange![0], sizeRange![1]);
     const groups = projectStore$.glyphGroups.get();
-    const family = await getSharedFontFamily(exported, sizes, groups);
-    project.extensions.glyphLayerCache = captureGlyphLayerCache(family, sizes);
-    await capturePackedAtlasCache(
-      project.extensions.glyphLayerCache,
-      family,
-      exported,
-      groups,
-      !styleStore$.outputFont.composit.get()
-    );
+    const encoded = await session.project.save(project, generationInput(exported, sizes, groups));
     const images = project.glyphImages.flatMap((glyph) =>
       glyph.buffer && glyph.buffer.length > 0 ? [{ fileName: glyph.fileName || 'image', buffer: glyph.buffer }] : []
     );
-    await onSave(encode(project), images);
+    await onSave(encoded, images);
   }, [onSave]);
   useImperativeHandle(ref, () => ({ save, generate: generateRuntimeFont, applyAll: applyAllDrafts }), [save]);
 
   useEffect(() => {
     if (waitingForProject || !embeddedProject) return;
+    const dispose = mountEngine();
+    const session = engine();
     let cancelled = false;
 
     // Initialize store asynchronously
     const init = async () => {
       if (cancelled) return;
-      setRestoredGlyphLayerCache(null);
-      clearSharedFontFamily();
+
       loadGradientPresets();
       try {
         let savedLayerCache: StoredGlyphLayerCache | null = null;
@@ -133,11 +114,11 @@ const App = forwardRef<BitmapFontAppHandle, AppProps>(function App(
         if (cancelled) return;
         await initializeProject({ name, deferPack: true });
         if (cancelled) return;
-        FontCache.instance.clear();
+
         resetStyleStore();
         if (data) {
           if (strictFonts) onLoadingStage?.('Restoring saved font settings and glyphs');
-          const decoded = conversion(data) as DecodedProject;
+          const decoded = session.project.open(data) as DecodedProject;
           savedLayerCache = decoded.extensions?.glyphLayerCache ?? null;
           if (decoded.style?.font) decoded.style.font.fonts = [];
           await deserializeProject(decoded);
@@ -149,9 +130,7 @@ const App = forwardRef<BitmapFontAppHandle, AppProps>(function App(
           if (cancelled) return;
           if (strictFonts) onLoadingStage?.(`Loading font source ${index + 1}/${fonts.length}: ${fontName}`);
           try {
-            const normalized = normalizeFontSource(buffer);
-            const fontBuffer = isTtcFile(normalized) ? extractTtfFromTtc(normalized, 0) : normalized;
-            await addFont(fontBuffer, { name: fontName, index: id });
+            await addFont(buffer, { name: fontName, index: id });
           } catch (error) {
             console.error(`[App] Failed to load bitmap font source ${fontName}:`, error);
             if (strictFonts) {
@@ -168,12 +147,12 @@ const App = forwardRef<BitmapFontAppHandle, AppProps>(function App(
         if (strictFonts) {
           onLoadingStage?.('Restoring saved bitmap font atlas pages');
           const exported = getExportProjectData();
-          const { size, sizeRange, composit } = styleStore$.outputFont.get();
-          const sizes = await getFontMipSizes(size, sizeRange[0], sizeRange[1]);
+          const { size, sizeRange } = styleStore$.outputFont.get();
+          const sizes = await session.mipSizes(size, sizeRange[0], sizeRange[1]);
           if (cancelled) return;
-          await restoreFontSnapshot(savedLayerCache, exported, sizes, projectStore$.glyphGroups.get(), !composit);
+          await session.restore(savedLayerCache, generationInput(exported, sizes, projectStore$.glyphGroups.get()));
         } else {
-          setRestoredGlyphLayerCache(savedLayerCache);
+          session.reset(savedLayerCache);
           await packStyle();
           if (cancelled) return;
           setupAutoRunListeners();
@@ -204,6 +183,7 @@ const App = forwardRef<BitmapFontAppHandle, AppProps>(function App(
     return () => {
       cancelled = true;
       cleanupListeners();
+      dispose();
     };
   }, [embeddedProject, onReady, onError, onLoadingStage, strictFonts, waitingForProject]);
 

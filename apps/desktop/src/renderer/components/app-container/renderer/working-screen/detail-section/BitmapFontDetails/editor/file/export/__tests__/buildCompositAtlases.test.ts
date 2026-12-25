@@ -3,13 +3,13 @@ import { createCanvas } from '@napi-rs/canvas';
 import { CompositeGlyphEffect, type ExportProjectData } from '@snowb/export-core';
 import { getCompositeGlyphDrawLayers } from '@snowb/export-core/compositor-wasm';
 import { unpackGlyphPixels } from '@snowb/export-core/packed-glyph-pixels';
+import { engine } from 'src/engine';
+import { getImageGlyphPreview } from 'src/file/export/__tests__/atlasFixture';
 
 import { getGlyphList } from '../../../store/legend/glyphStore';
-import { getImageGlyphPreview } from '../../../store/legend/imageGlyphCache';
-import { buildImageGlyphPreview } from '../../../store/legend/imageGlyphEffects';
 import { styleStore$ } from '../../../store/legend/stores/styleStore';
 
-import { buildCompositAtlases } from '../buildCompositAtlases';
+import { buildCompositAtlases } from './atlasFixture';
 
 jest.mock('src/store/legend/actions/packingActions', () => ({
   createStyleConfig: jest.fn(),
@@ -19,7 +19,6 @@ jest.mock('src/store/legend/glyphStore', () => ({ getGlyphList: jest.fn() }));
 jest.mock('src/store/legend/projectStore', () => ({ projectStore$: { current: { text: { get: jest.fn() } } } }));
 jest.mock('src/store/legend/stores/styleStore', () => ({ styleStore$: { style: { get: jest.fn() } } }));
 jest.mock('src/store/legend/stores/styleSetterFactory', () => ({ getPatternImage: jest.fn() }));
-jest.mock('src/store/legend/imageGlyphCache', () => ({ getImageGlyphPreview: jest.fn() }));
 
 Object.defineProperty(globalThis, 'OffscreenCanvas', { configurable: true, value: createCanvas });
 
@@ -40,7 +39,7 @@ test.each(Array.from({ length: 16 }, (_, index) => index))(
     jest
       .mocked(getGlyphList)
       .mockReturnValue([{ letter: 'A', type: 'image', rawSource: source, scale: 1, effectFlags: flags }] as never);
-    jest.mocked(getImageGlyphPreview).mockImplementation(buildImageGlyphPreview);
+    jest.mocked(getImageGlyphPreview).mockImplementation(engine().renderImage);
     const level = {
       outputFont: { size: 72 },
       glyphList: [{ letter: 'A', width: 24, height: 24 }],

@@ -6,8 +6,8 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { inflateSync } from 'node:zlib';
 
-import { type AtlasOutputProgress, validateAtlasJobs } from '../index.ts';
-import { AtlasOutputPipeline } from '../node.ts';
+import { type AtlasOutputProgress, validateAtlasJobs } from '../index';
+import { AtlasOutputPipeline } from '../node';
 
 const worker = fileURLToPath(new URL('../../dist/worker.mjs', import.meta.url));
 const page = (name = 'font') => ({

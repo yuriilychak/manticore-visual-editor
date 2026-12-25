@@ -1,8 +1,8 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { createCanvas } from '@napi-rs/canvas';
 import { createAdaptedFont, pathDoSharp } from '@snowb/font-core';
-import { getFontGlyphs } from '@snowb/font-renderer';
-import { fillOutlineInterior } from '../../../../apps/desktop/src/renderer/components/app-container/renderer/working-screen/detail-section/BitmapFontDetails/editor/file/export/__tests__/legacyFillOutlineInterior.ts';
+import { canvasOutline } from './fixtures/canvasOutline';
+import { fillOutlineInterior } from '../../../../apps/desktop/src/renderer/components/app-container/renderer/working-screen/detail-section/BitmapFontDetails/editor/file/export/__tests__/legacyFillOutlineInterior';
 
 globalThis.OffscreenCanvas = createCanvas as unknown as typeof OffscreenCanvas;
 globalThis.fetch = (async (input: RequestInfo | URL) => {
@@ -13,16 +13,9 @@ globalThis.fetch = (async (input: RequestInfo | URL) => {
   } as Response;
 }) as typeof fetch;
 const { encodeTextOutlineAutoRequest, rasterizeTextOutlineAuto, unpackGlyphPixels } =
-  await import('../src/compositorWasm.ts');
+  await import('../src/compositorWasm');
 const fontPath = process.env.MANTICORE_SMOKE_FONT ?? '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf';
 const font = createAdaptedFont(await readFile(fontPath));
-const fill = {
-  type: 0,
-  color: '#fff',
-  gradient: { type: 0, angle: 0, palette: [] },
-  patternTexture: { repetition: 'repeat', scale: 1 }
-};
-const base = { font: { fonts: [{ opentype: font }], size: 72, lineHeight: 90, sharp: 0 }, fill };
 const strokeWidth = Number(process.env.MANTICORE_OUTLINE_WIDTH ?? 4.5);
 const letters = ['A', 'B', 'O', 'S', 'Б', '8'];
 const canvas = createCanvas(1110, 6 * 160 + 75);
@@ -38,17 +31,8 @@ ctx.font = '15px sans-serif';
 ctx.fillStyle = '#aab5c8';
 ctx.fillText(`${fontPath.split('/').at(-1)} · 72 px · ${strokeWidth} px outside outline · enlarged 2×`, 20, 58);
 for (const [row, letter] of letters.entries()) {
-  const basic = getFontGlyphs([letter], base);
-  const outlined = getFontGlyphs([letter], {
-    ...base,
-    stroke: {
-      ...fill,
-      width: strokeWidth,
-      strokeType: 0 as const,
-      lineCap: 'round' as const,
-      lineJoin: 'round' as const
-    }
-  });
+  const basic = canvasOutline(font, [letter]);
+  const outlined = canvasOutline(font, [letter], strokeWidth);
   const a = basic.glyphs.get(letter)!;
   const b = outlined.glyphs.get(letter)!;
   const fillMask = createCanvas(a.width, a.height);

@@ -1,0 +1,30 @@
+{
+  "name": "@snowb/font-engine",
+  "version": "1.3.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./style": "./src/style.ts",
+    "./variableFont": "./src/variableFont.ts"
+  },
+  "dependencies": {
+    "@snowb/project-core": "1.3.0",
+    "@snowb/export-core": "1.3.0",
+    "@snowb/font-renderer": "1.3.0",
+    "@snowb/browser-core": "1.3.0",
+    "@snowb/font-core": "1.3.0",
+    "atlas-output-pipeline": "0.1.0",
+    "texture-atlas-clusterizer": "file:../../texture/texture-atlas-clusterizer/adapter",
+    "@asamuzakjp/css-color": "^3.2.0"
+  },
+  "scripts": {
+    "test": "node --import tsx --test src/__tests__/*.test.ts",
+    "check": "tsc --noEmit --strict --skipLibCheck --target ES2022 --module ESNext --moduleResolution bundler src/*.ts src/__tests__/*.test.ts"
+  },
+  "devDependencies": {
+    "image-polygonizer": "file:../../texture/image-polygonizer/adapter",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.2"
+  }
+}

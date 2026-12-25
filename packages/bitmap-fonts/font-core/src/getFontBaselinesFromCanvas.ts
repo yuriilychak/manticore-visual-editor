@@ -1,4 +1,4 @@
-import createCanvasFontString from './createCanvasFontString.js'
+import createCanvasFontString from './createCanvasFontString'
 
 export interface FontBaselinesFromCanvas {
   middle: number

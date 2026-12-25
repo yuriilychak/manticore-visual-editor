@@ -11,10 +11,10 @@
  * - Initialize pattern texture images
  */
 import { batch, opaqueObject } from '@legendapp/state'
-import { FontCache, TrimInfo } from '@snowb/browser-core'
-import { type AdaptedFont,createAdaptedFont } from '@snowb/font-core'
-import { uint8ArrayToArrayBuffer } from 'src/file/conversion/bufferUtils'
-import type { IProject } from 'src/file/conversion/projectData'
+import { TrimInfo } from '@snowb/browser-core'
+import type { IProject } from '@snowb/project-core'
+import { engine } from 'src/engine'
+import { uint8ArrayToArrayBuffer } from 'src/utils/bufferUtils'
 
 import { DEFAULT_FONT_SIZE, MAX_FONT_SIZE, MIN_FONT_SIZE } from '../fontSizeLimits'
 import { getGroupsText, includeCharactersInLatin, parseGlyphGroups } from '../glyphGroups'
@@ -402,25 +402,8 @@ async function deserializeFontResources(
     }
 
     try {
-      const buffer = normalizeToArrayBuffer(fontData.font)
-
-      const opentype: AdaptedFont = createAdaptedFont(buffer)
-      const { names } = opentype
-      const family =
-        names.fullName?.[Object.keys(names.fullName ?? {})[0]] ||
-        names.postScriptName?.[Object.keys(names.postScriptName ?? {})[0]] ||
-        names.fontFamily?.[Object.keys(names.fontFamily ?? {})[0]] ||
-        'UnknownFont'
-
-      // Variable font axes and instances are natively available from the adapter
-      const variationAxes =
-        opentype.variationAxes.length > 0 ? opentype.variationAxes : undefined
-      const variationInstances =
-        opentype.variationInstances.length > 0
-          ? opentype.variationInstances
-          : undefined
-
-      await FontCache.instance.load(family, buffer, !!variationAxes)
+      const { font: buffer, family, opentype, variationAxes, variationInstances } =
+        await engine().fonts.load(fontData.font, undefined, 'UnknownFont')
 
       return {
         font: opaqueObject(buffer),

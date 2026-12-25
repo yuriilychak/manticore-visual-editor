@@ -2,10 +2,23 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
-import { compressTexture, initializeCompressor } from '../../../texture-compressor/adapter/src/kernel.ts';
+import {
+  compressTexture,
+  initializeCompressor,
+  premultiplyRgba
+} from '../../../texture-compressor/adapter/src/kernel';
 
 const wasm = new URL('../../../texture-compressor/core/dist/texture-compressor.wasm', import.meta.url);
 initializeCompressor(new Uint8Array(await readFile(wasm)));
+
+test('WASM premultiplies only the selected RGBA bytes and preserves the source', () => {
+  const source = Uint8Array.of(1, 224, 112, 48, 0, 255, 128, 1, 128, 2);
+  const original = source.slice();
+  const converted = premultiplyRgba(source.subarray(1, 9));
+  assert.deepEqual(converted, Uint8Array.of(0, 0, 0, 0, 128, 64, 1, 128));
+  assert.deepEqual(source, original);
+  assert.throws(() => premultiplyRgba(source), /complete RGBA/);
+});
 
 for (const format of ['dxt5', 'etc2'] as const) {
   test(format + ' preserves the selected input representation without modifying PNG pixels', async () => {
@@ -23,7 +36,7 @@ for (const format of ['dxt5', 'etc2'] as const) {
     const straight = await compressTexture(format, { ...source, alphaMode: 'straight' });
     assert.deepEqual(legacy.data, straight.data);
     await assert.rejects(compressTexture(format, { ...source, alphaMode: 'premultiplied' }), /premultiplied RGBA/);
-    const converted = pixels.map((value, i) => (i % 4 === 3 ? value : Math.round((value * pixels[i | 3]) / 255)));
+    const converted = premultiplyRgba(pixels);
     const encoded = await compressTexture(format, { ...source, pixels: converted, alphaMode: 'premultiplied' });
     assert.deepEqual(pixels, original);
     assert.equal(encoded.data.length, 64);

@@ -3,14 +3,21 @@ import {
   etc2_prepare,
   dxt5_compress_chunk,
   etc2_compress_chunk,
+  premultiply_rgba,
   tex_finalize,
   tex_init
-} from './wasm_glue.js';
-import type { TextureCompressionFormat, TextureCompressionOptions, TextureCompressionResult } from './types.js';
+} from './wasm_glue';
+import type { TextureCompressionFormat, TextureCompressionOptions, TextureCompressionResult } from './types';
 
-export { initSync as initializeCompressor } from './wasm_glue.js';
+export { initSync as initializeCompressor } from './wasm_glue';
 
 const FORMAT_ID: Record<TextureCompressionFormat, number> = { etc2: 0, dxt5: 1 };
+
+/** Return a separate compression buffer while preserving straight RGBA for PNG. */
+export function premultiplyRgba(pixels: Uint8Array): Uint8Array {
+  if (pixels.length % 4 !== 0) throw new Error('Expected complete RGBA pixels');
+  return premultiply_rgba(pixels);
+}
 
 /** Run directly inside an existing atlas worker without creating child workers. */
 export async function compressTexture(

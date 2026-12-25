@@ -4,7 +4,7 @@ import type { ExportProjectData } from '@snowb/export-core';
 import { packBakedGlyphLevels } from '@snowb/export-core/compositor-wasm';
 import { packGlyphPixels } from '@snowb/export-core/packed-glyph-pixels';
 
-import { combineRetainedAtlases } from '../combineMipAtlases';
+import { combineRetainedAtlases } from './atlasFixture';
 
 jest.mock('@snowb/export-core/compositor-wasm', () => ({ packBakedGlyphLevels: jest.fn() }));
 Object.defineProperty(globalThis, 'OffscreenCanvas', { value: createCanvas, configurable: true });

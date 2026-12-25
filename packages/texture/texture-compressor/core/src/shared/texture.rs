@@ -107,3 +107,31 @@ pub fn merge_debug(alpha_rgba: &mut [u8], color_rgba: &[u8]) {
         // a_px[3] keeps the decompressed alpha
     }
 }
+
+/// Convert a straight RGBA8 page in place, rounding each channel to the nearest byte.
+pub fn premultiply_rgba(rgba: &mut [u8]) {
+    for pixel in rgba.as_chunks_mut::<4>().0 {
+        let alpha = u16::from(pixel[3]);
+        for channel in &mut pixel[..3] {
+            *channel = ((u16::from(*channel) * alpha + 127) / 255) as u8;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::premultiply_rgba;
+
+    #[test]
+    fn premultiplication_matches_rounded_channel_products() {
+        for alpha in 0..=255u8 {
+            for value in 0..=255u8 {
+                let mut pixel = [value, 255 - value, 255, alpha];
+                let rounded =
+                    |channel: u8| (f64::from(channel) * f64::from(alpha) / 255.0).round() as u8;
+                premultiply_rgba(&mut pixel);
+                assert_eq!(pixel, [rounded(value), rounded(255 - value), alpha, alpha]);
+            }
+        }
+    }
+}

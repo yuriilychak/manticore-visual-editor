@@ -5,14 +5,14 @@
  * gradient operations, pattern operations). This factory generates
  * type-safe setters for any FillData-compatible observable path.
  */
-import { type Observable, batch, opaqueObject } from '@legendapp/state'
+import { batch, type Observable, opaqueObject } from '@legendapp/state'
 import type {
   FillData,
   FillType,
   GradientPaletteItem,
   GradientType,
   Repetition,
-} from 'src/types/style'
+} from '@snowb/font-engine/style'
 
 // ============================================================================
 // Module-level pattern image storage

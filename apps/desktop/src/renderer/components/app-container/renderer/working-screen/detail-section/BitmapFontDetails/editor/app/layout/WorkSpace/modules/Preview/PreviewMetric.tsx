@@ -1,5 +1,4 @@
-import Box from '@mui/material/Box'
-import Typography from '@mui/material/Typography'
+import type { MetricData } from '@snowb/font-engine/style'
 import { FunctionComponent, useMemo } from 'react'
 import FormAdjustMetric from 'src/app/layout/common/FormAdjustMetric'
 import {
@@ -9,7 +8,9 @@ import {
   useGlyphForLetter,
   useSelectLetter,
 } from 'src/store/legend'
-import type { MetricData } from 'src/types/style'
+
+import Box from '@mui/material/Box'
+import Typography from '@mui/material/Typography'
 
 const PreviewMetric: FunctionComponent = () => {
   const { selectLetter } = useSelectLetter()

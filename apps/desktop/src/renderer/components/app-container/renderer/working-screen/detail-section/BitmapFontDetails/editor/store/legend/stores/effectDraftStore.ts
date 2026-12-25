@@ -1,9 +1,9 @@
 import { batch, observable } from '@legendapp/state'
 import { useSelector } from '@legendapp/state/react'
-import type { FillData, ShadowData, StrokeData } from 'src/types/style'
+import type { FillData, ShadowData, StrokeData } from '@snowb/font-engine/style'
 
-import { styleStore$ } from './styleStore'
 import { commitDraftPatternImage, createFillSetters, resetDraftPatternImages } from './styleSetterFactory'
+import { styleStore$ } from './styleStore'
 
 type EffectDraft = {
   fill: FillData

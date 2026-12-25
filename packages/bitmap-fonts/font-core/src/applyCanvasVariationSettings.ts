@@ -1,4 +1,4 @@
-import type { Canvas2DContext } from './types.js'
+import type { Canvas2DContext } from './types'
 /**
  * Apply font variation settings and fontStretch to a canvas context.
  * - fontStretch: Chrome 99+ (for wdth axis via CSS property)

@@ -1,5 +1,5 @@
-import type { RuntimeKerningPair } from './compositorWasm.js';
-import type { ExportProjectData } from './type.js';
+import type { RuntimeKerningPair } from './compositorWasm';
+import type { ExportProjectData } from './type';
 
 type SourceFont = NonNullable<ExportProjectData['style']['font']['opentype']>;
 export interface KerningGroup {

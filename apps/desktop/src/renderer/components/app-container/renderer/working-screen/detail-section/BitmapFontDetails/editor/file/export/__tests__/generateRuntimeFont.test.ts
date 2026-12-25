@@ -5,6 +5,8 @@ import {
   combineRuntimeKerning,
   writeRuntimeSnapshot
 } from '@snowb/export-core/compositor-wasm';
+import { buildFontFamily } from '@snowb/font-engine/buildFontFamily';
+import { engine } from 'src/engine';
 import { getExportProjectData } from 'src/store/legend';
 import { projectStore$ } from 'src/store/legend/projectStore';
 import { styleStore$ } from 'src/store/legend/stores/styleStore';
@@ -12,10 +14,19 @@ import { createTextureAtlasClusterizer } from 'texture-atlas-clusterizer';
 
 import { getRuntimeGlyphMetrics } from '../../../../../../../../../../../../../../packages/bitmap-fonts/export-core/scripts/fixtures/runtimeMetrics';
 
-import { pagePlacements } from '../atlasPageCache';
-import { buildFontFamily } from '../buildFontFamily';
 import { generateRuntimeFont } from '../generateRuntimeFont';
-import { clearSharedFontFamily, getSharedFontFamily } from '../sharedFontFamily';
+import { generationInput } from '../sharedFontFamily';
+
+function getSharedFontFamily(
+  ...[project, sizes, groups, reuse]: [
+    ...Parameters<typeof generationInput>,
+    Parameters<ReturnType<typeof engine>['generate']>[1]?
+  ]
+) {
+  return engine().generate(generationInput(project, sizes, groups), reuse);
+}
+
+const pagePlacements = jest.fn<() => Uint8Array>();
 
 jest.mock('src/store/legend', () => ({ getExportProjectData: jest.fn() }));
 jest.mock('@snowb/export-core/compositor-wasm', () => {
@@ -37,16 +48,14 @@ jest.mock('src/store/legend/stores/styleStore', () => ({
   styleStore$: { outputFont: { get: jest.fn() }, style: { get: jest.fn(() => ({ font: { fonts: [] } })) } }
 }));
 jest.mock('texture-atlas-clusterizer', () => ({ createTextureAtlasClusterizer: jest.fn() }), { virtual: true });
-jest.mock('../atlasPageCache', () => ({
-  hasFinishedPage: () => false,
-  rememberFinishedPage: jest.fn(),
-  pagePlacements: jest.fn()
+jest.mock('@snowb/font-engine/atlasPageCache', () => ({
+  createPageCache: () => ({ hasFinishedPage: () => false, rememberFinishedPage: jest.fn(), pagePlacements })
 }));
-jest.mock('../buildFontFamily', () => ({ buildFontFamily: jest.fn() }));
+jest.mock('@snowb/font-engine/buildFontFamily', () => ({ buildFontFamily: jest.fn() }));
 
 const originalOffscreenCanvas = Object.getOwnPropertyDescriptor(globalThis, 'OffscreenCanvas');
 afterEach(() => {
-  clearSharedFontFamily();
+  engine().reset();
   if (originalOffscreenCanvas) Object.defineProperty(globalThis, 'OffscreenCanvas', originalOffscreenCanvas);
   else Reflect.deleteProperty(globalThis, 'OffscreenCanvas');
   jest.clearAllMocks();

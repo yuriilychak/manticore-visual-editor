@@ -1,11 +1,11 @@
-import Box from '@mui/material/Box'
+import type { PreviewResult } from '@snowb/font-engine'
 import React, { FunctionComponent } from 'react'
 import { setSelectLetter, useSelectLetter } from 'src/store/legend'
 
-import { PreviewObject } from './getPreviewCanvas'
+import Box from '@mui/material/Box'
 
 interface LetterListProps {
-  data: PreviewObject
+  data: PreviewResult['data']
   drawYOffset: number
 }
 

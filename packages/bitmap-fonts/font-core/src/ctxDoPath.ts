@@ -1,4 +1,4 @@
-import type { Canvas2DContext } from './types.js'
+import type { Canvas2DContext } from './types'
 import type { PathCommand } from './adapter'
 
 export default function ctxDoPath(

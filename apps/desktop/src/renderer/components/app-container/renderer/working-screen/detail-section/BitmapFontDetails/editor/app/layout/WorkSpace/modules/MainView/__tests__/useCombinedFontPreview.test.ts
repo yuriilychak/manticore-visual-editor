@@ -1,14 +1,15 @@
 import { expect, jest, test } from '@jest/globals';
 import { act, renderHook, waitFor } from '@testing-library/react';
-import { getSharedFontFamily } from 'src/file/export/sharedFontFamily';
+import { engine } from 'src/engine';
 import { setPackCanvases, setPackFailed, setPackingState, setPackSize, usePreviewRevision } from 'src/store/legend';
 
 import { useCombinedFontPreview } from '../useCombinedFontPreview';
 
-jest.mock('@snowb/export-core/compositor-wasm', () => ({
-  getFontMipPlan: async () => ({ sizes: [8], selectIndex: () => 0 })
-}));
-jest.mock('src/file/export/sharedFontFamily', () => ({ getSharedFontFamily: jest.fn() }));
+jest.mock('src/engine', () => {
+  const session = { generate: jest.fn(), mipPlan: async () => ({ sizes: [8], selectIndex: () => 0 }) };
+  return { engine: () => session };
+});
+jest.mock('src/file/export/sharedFontFamily', () => ({ generationInput: jest.fn() }));
 jest.mock('src/store/legend', () => {
   const groups: never[] = [];
   return {
@@ -27,7 +28,7 @@ jest.mock('src/store/legend', () => {
   };
 });
 
-type Family = Awaited<ReturnType<typeof getSharedFontFamily>>;
+type Family = Awaited<ReturnType<ReturnType<typeof engine>['generate']>>;
 function family(width: number): Family {
   const atlas = { width, height: width } as OffscreenCanvas;
   return { atlas, atlases: [atlas], atlasNames: ['Latin'] } as unknown as Family;
@@ -35,7 +36,7 @@ function family(width: number): Family {
 
 test('publishes only the latest packed revision and reuses its pages after failure', async () => {
   const revision = jest.mocked(usePreviewRevision);
-  const build = jest.mocked(getSharedFontFamily);
+  const build = jest.mocked(engine().generate);
   let finish!: (value: Family) => void;
   const stale = new Promise<Family>((resolve) => {
     finish = resolve;
@@ -71,6 +72,6 @@ test('publishes only the latest packed revision and reuses its pages after failu
   revision.mockReturnValue(4);
   rerender();
   await waitFor(() => expect(setPackCanvases).toHaveBeenCalledTimes(2));
-  expect(build.mock.calls[3][3]).toEqual({ atlases: current.atlases, pages: new Set([0]) });
+  expect(build.mock.calls[3][1]).toEqual({ atlases: current.atlases, pages: new Set([0]) });
   expect(result.current.error).toBeNull();
 });

@@ -4,8 +4,8 @@ import { performance } from 'node:perf_hooks';
 
 import { createAdaptedFont } from '@snowb/font-core';
 
-import { combineRuntimeKerning, extractSourceKerning, initializeCompositor } from '../src/compositorWasm.ts';
-import { sourceKerningRows } from '../src/runtimeMetrics.ts';
+import { combineRuntimeKerning, extractSourceKerning, initializeCompositor } from '../src/compositorWasm';
+import { sourceKerningRows } from '../src/runtimeMetrics';
 
 // Supply a local font and an optional JSON map of variation coordinates.
 const data = Uint8Array.from(await readFile(process.argv[2])).buffer;

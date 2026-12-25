@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { BinaryReader, BinaryWriter, decodeFrame, encodeFrame } from '../src/binary-codec.ts';
+import { BinaryReader, BinaryWriter, decodeFrame, encodeFrame } from '../src/binary-codec';
 
 test('round-trips typed little-endian binary values', () => {
 	const bytes = new BinaryWriter().u8(7).u16(513).u32(0xfeed_beef).f32(12.5).f64(-0.125).finish();

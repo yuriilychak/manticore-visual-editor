@@ -1,4 +1,4 @@
-import { encodeAtlasPage, prepareAtlasPage } from '../../../texture/atlas-output-pipeline/src/index.ts';
+import { encodeAtlasPage, prepareAtlasPage } from '../../../texture/atlas-output-pipeline/src/index';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -14,17 +14,17 @@ import {
   initSync as initCompressor,
   tex_finalize,
   tex_init
-} from '../../../texture/texture-compressor/adapter/src/wasm_glue.ts';
-import { TextureCompressor } from '../../../texture/texture-compressor/adapter/src/texture-compressor.ts';
+} from '../../../texture/texture-compressor/adapter/src/wasm_glue';
+import { TextureCompressor } from '../../../texture/texture-compressor/adapter/src/texture-compressor';
 import {
   apply_color_margin,
   initSync as initMargins
-} from '../../../texture/texture-atlas-clusterizer/adapter/src/wasm_glue.ts';
-import { TextureAtlasClusterizer } from '../../../texture/texture-atlas-clusterizer/adapter/src/index.ts';
+} from '../../../texture/texture-atlas-clusterizer/adapter/src/wasm_glue';
+import { TextureAtlasClusterizer } from '../../../texture/texture-atlas-clusterizer/adapter/src/index';
 import { BrowserWorkerThread } from './browserWorkerThreadHost.mts';
-import { packGlyphPixels, unpackGlyphPixels } from '../src/packedGlyphPixels.ts';
-import { writeRuntimeFont } from './fixtures/runtimeBinary.ts';
-import { type RuntimeGlyph } from '../src/runtimeBinary.ts';
+import { packGlyphPixels, unpackGlyphPixels } from '../src/packedGlyphPixels';
+import { writeRuntimeFont } from './fixtures/runtimeBinary';
+import { type RuntimeGlyph } from '../src/runtimeBinary';
 
 const FONT_PATH = process.env.MANTICORE_SMOKE_FONT ?? '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf';
 const PADDING = 2;
@@ -48,7 +48,7 @@ const {
   packBakedGlyphLevels,
   setMipImageGlyphEffects,
   writeRuntimeFontWithRust
-} = await import('../src/compositorWasm.ts');
+} = await import('../src/compositorWasm');
 assert.ok(GlobalFonts.registerFromPath(FONT_PATH, 'ExportSmoke'));
 const compressorWasm = await readFile(
   new URL('../../../texture/texture-compressor/core/dist/texture-compressor.wasm', import.meta.url)

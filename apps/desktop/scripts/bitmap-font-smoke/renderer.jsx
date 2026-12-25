@@ -1,8 +1,13 @@
-import { verifyVariableFont } from './profile.js';
-import { getFontSnapshot } from 'src/file/export/sharedFontFamily';
-import { runFontJob } from 'src/workers/fontPool';
+import { verifyVariableFont } from './profile';
+import { generationInput } from 'src/file/export/sharedFontFamily';
+import { engine } from 'src/engine';
 import { packGlyphPixels } from '@snowb/export-core/packed-glyph-pixels';
-import { encodeAtlasPng, getFontMipSizes, layoutGlyphPreview } from '@snowb/export-core/compositor-wasm';
+import {
+  encodeAtlasPng,
+  getFontMipSizes,
+  createPreviewRenderer,
+  layoutGlyphPreview
+} from '@snowb/export-core/compositor-wasm';
 import React, { createRef } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from 'src/app/App';
@@ -139,7 +144,9 @@ async function run() {
       )
         continue;
       try {
-        family = await getFontSnapshot(getExportProjectData(), sizes, projectStore$.glyphGroups.get());
+        family = await engine().currentFamily(
+          generationInput(getExportProjectData(), sizes, projectStore$.glyphGroups.get())
+        );
         if (family.atlases === getPackCanvases()) break;
       } catch (error) {
         if (!error.message.includes('preview')) throw error;
@@ -165,9 +172,15 @@ async function run() {
         throw new Error('Invalid empty glyph measurements');
     }
     await ref.current.save();
-    if ((await getFontSnapshot(getExportProjectData(), sizes, projectStore$.glyphGroups.get())) !== family)
+    if (
+      (await engine().currentFamily(
+        generationInput(getExportProjectData(), sizes, projectStore$.glyphGroups.get())
+      )) !== family
+    )
       throw new Error('Snapshot replaced on save');
     // Verify the visible canvas, including a zoom that switches to the smaller mip.
+    const reference = await createPreviewRenderer(family.previewDirectory, family.atlasPixels);
+    const source = { ...family, sizes };
     for (const level of [1, 0]) {
       const scale = size / sizes[level];
       setPreviewTransform({ previewScale: 1 / scale, previewOffsetX: 0, previewOffsetY: 0 });
@@ -176,9 +189,15 @@ async function run() {
       const text = level ? '𐊀★' : '𐊀★𐊂';
       setPreviewText(text);
       const lineHeight = styleStore$.outputFont.lineHeight.get();
+      const geometry = {
+        levelIndex: level,
+        layerScale: scale,
+        lineHeight,
+        sizeRatio: 1,
+        drawYOffset: Math.max(0, (lineHeight - size) / 2)
+      };
       const layout = await layoutGlyphPreview(family.levels[level], text, scale, lineHeight, size);
-      const request = { layout, level, scale, drawYOffset: Math.max(0, (lineHeight - size) / 2) };
-      const frame = await runFontJob('preview', request);
+      const frame = reference.render({ layout, level, scale, drawYOffset: geometry.drawYOffset });
       if (!frame.pixels.some((value, index) => index % 4 === 3 && value)) throw new Error('Empty frame');
       const expectedHash = await digest(frame.pixels);
       const timeout = performance.now() + 5000;
@@ -199,10 +218,11 @@ async function run() {
           );
       }
       const started = performance.now();
-      for (let i = 0; i < 20; i++) await runFontJob('preview', request);
-      console.log('20 warm worker frames', level, (performance.now() - started).toFixed(1), 'ms');
+      for (let i = 0; i < 20; i++) await engine().preview.render(source, geometry, text, size);
+      console.log('20 warm preview frames', level, (performance.now() - started).toFixed(1), 'ms');
     }
 
+    reference.dispose();
     const before = await exportFiles(ref.current);
     if (before.length !== 8) throw new Error('Incomplete export');
     for (const [index, page] of pages.entries()) {
@@ -244,7 +264,7 @@ async function run() {
     if (refreshed[0] === initial[0]) throw new Error('Dirty page unchanged');
     if (refreshed[1] !== initial[1]) throw new Error('Dirty group lost the clean page');
     console.log('PROFILE dirty group', composit, (performance.now() - dirty).toFixed(1));
-    if (!composit && __VARIABLE_FONT__) await verifyVariableFont(__VARIABLE_FONT__);
+
     await open(saved, true, 'generate' + composit);
     const after = await exportFiles(ref.current);
     if (after.length !== before.length) throw new Error('Missing files after restore');
@@ -266,6 +286,7 @@ async function run() {
   }
   console.log('Legacy projects rejected');
   root.unmount();
+  if (__VARIABLE_FONT__) await verifyVariableFont(__VARIABLE_FONT__);
   observer.disconnect();
   console.log('PROFILE UI tasks over 50ms', longTasks.length, 'longest', Math.max(0, ...longTasks).toFixed(1));
 }
@@ -278,7 +299,7 @@ async function exportFiles(editor) {
   const { projectPath, id } = await fixture;
   const { files, jobs } = await editor.generate(id, () => {});
   const progress = [];
-  const status = await window.atlasSmoke.save(projectPath, id, 1, files, jobs, event => progress.push(event));
+  const status = await window.atlasSmoke.save(projectPath, id, 1, files, jobs, (event) => progress.push(event));
   if (status.generatedVersion !== 1 || progress.at(-1)?.completed !== jobs.length)
     throw new Error('Missing atlas storage or progress');
   return window.atlasSmoke.read();

@@ -1,0 +1,127 @@
+import { FontCache } from '@snowb/browser-core';
+import { getFontMipPlan, getFontMipSizes, measureBaseImages } from '@snowb/export-core/compositor-wasm';
+import { parseFontSource } from '@snowb/font-core';
+import { glyphLayerCache, projectCodec, type IProject } from '@snowb/project-core';
+
+import type { GenerationInput, Operation } from './contracts';
+import { createPreview } from './preview';
+import { createResources } from './resources';
+import { exportRuntime } from './runtime';
+import { createFamilies } from './sharedFontFamily';
+
+export { previewGeometry, type PreviewResult, type PreviewSource } from './preview';
+export type * from './contracts';
+export { IMAGE_FILL, IMAGE_STROKE, IMAGE_SHADOW, IMAGE_INNER_SHADOW, scaleGlyphEffectStyle } from './imageGlyphEffects';
+
+function initializeSession(patterns: Parameters<typeof createResources>[0]) {
+  const resources = createResources(patterns);
+  return { resources, families: createFamilies(resources), preview: createPreview(resources.pool) };
+}
+
+export class BitmapFontEngine {
+  readonly #faces = new FontCache();
+  readonly #patterns: Parameters<typeof createResources>[0];
+  #session?: ReturnType<typeof initializeSession>;
+  readonly #lifetime = new AbortController();
+
+  constructor(patterns: Parameters<typeof createResources>[0] = () => null) {
+    this.#patterns = patterns;
+  }
+
+  initialize() {
+    this.#lifetime.signal.throwIfAborted();
+    this.#session ??= initializeSession(this.#patterns);
+  }
+
+  #requireSession() {
+    this.#lifetime.signal.throwIfAborted();
+    if (!this.#session) throw new Error('Font engine is not initialized');
+    return this.#session;
+  }
+
+  readonly fonts = {
+    load: async (source: ArrayBuffer | ArrayBufferView, index?: number, fallback?: string) => {
+      this.#requireSession();
+      const parsed = parseFontSource(source, fallback);
+      const family = index === undefined ? parsed.family : `${parsed.family} [asset ${index}]`;
+      await this.#faces.load(family, parsed.font, !!parsed.variationAxes);
+      this.#lifetime.signal.throwIfAborted();
+      return { ...parsed, family };
+    }
+  };
+  readonly project = {
+    open: (bytes: ArrayBuffer) => {
+      this.#requireSession();
+      return projectCodec.decode(bytes);
+    },
+    save: async (project: IProject, input: GenerationInput) => {
+      const family = await this.generate(input);
+      const snapshot = glyphLayerCache.capture(family, input.sizes);
+      await snapshot.capturePackedAtlas(family, input.project, input.groups, !input.output.composit);
+      this.#lifetime.signal.throwIfAborted();
+      return projectCodec.encode({ ...project, extensions: { ...project.extensions, glyphLayerCache: snapshot.data } });
+    }
+  };
+  get preview() {
+    return this.#requireSession().preview;
+  }
+
+  get measure() {
+    return this.#requireSession().resources.measure;
+  }
+
+  get imagePreview() {
+    return this.#requireSession().resources.imagePreview;
+  }
+
+  get renderImage() {
+    return this.#requireSession().resources.renderImage;
+  }
+
+  get sourcePairs() {
+    return this.#requireSession().resources.sourcePairs;
+  }
+
+  get restore() {
+    return this.#requireSession().families.restore;
+  }
+
+  get currentFamily() {
+    return this.#requireSession().families.currentFamily;
+  }
+
+  get reset() {
+    return this.#requireSession().families.reset;
+  }
+
+  readonly measureBaseImages = measureBaseImages;
+  readonly mipPlan = getFontMipPlan;
+  readonly mipSizes = getFontMipSizes;
+  async generate(
+    input: GenerationInput,
+    reuse?: Parameters<ReturnType<typeof createFamilies>['generate']>[1],
+    options: Operation = {}
+  ) {
+    options.signal?.throwIfAborted();
+    const family = await this.#requireSession().families.generate(input, reuse, options);
+    options.signal?.throwIfAborted();
+    this.#lifetime.signal.throwIfAborted();
+    return family;
+  }
+
+  async exportRuntime(input: GenerationInput, options: Operation = {}) {
+    const output = await exportRuntime(input, this.#requireSession().families, options);
+    this.#lifetime.signal.throwIfAborted();
+    return output;
+  }
+
+  dispose() {
+    if (this.#lifetime.signal.aborted) return;
+    this.#lifetime.abort();
+    this.#session?.preview.dispose();
+    this.#session?.families.reset();
+    this.#session?.resources.pool.close();
+    this.#session = undefined;
+    this.#faces.clear();
+  }
+}

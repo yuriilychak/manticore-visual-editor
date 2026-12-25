@@ -7,10 +7,9 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit --strict --skipLibCheck --target ES2022 --module ESNext --moduleResolution bundler src/*.ts"
   },
   "dependencies": {
-    "@snowb/font-core": "1.3.0",
-    "image-polygonizer": "file:../../texture/image-polygonizer/adapter"
+    "@snowb/font-core": "1.3.0"
   }
 }

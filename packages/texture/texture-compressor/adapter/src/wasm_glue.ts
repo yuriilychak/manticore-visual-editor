@@ -4,6 +4,7 @@ interface WasmExports extends WebAssembly.Exports {
     __wbindgen_malloc(size: number, align: number): number;
     __wbindgen_free(pointer: number, size: number, align: number): void;
     __wbindgen_add_to_stack_pointer(offset: number): number;
+    premultiply_rgba(result: number, pointer: number, length: number): void;
     tex_init(format: number): void;
     etc2_prepare(result: number, pointer: number, length: number, width: number, height: number, retina: boolean, nomask: boolean): void;
     etc2_compress_chunk(result: number, pointer: number, length: number): void;
@@ -70,6 +71,10 @@ function callBytes(exported: (...args: any[]) => void, input: Uint8Array, ...arg
     } finally {
         wasm!.__wbindgen_add_to_stack_pointer(16);
     }
+}
+
+export function premultiply_rgba(rgba: Uint8Array): Uint8Array {
+    return callBytes(wasm!.premultiply_rgba, rgba);
 }
 
 export function tex_init(format: number): void {

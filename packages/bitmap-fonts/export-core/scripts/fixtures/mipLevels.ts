@@ -1,4 +1,4 @@
-import type { BitmapFontFamily, BitmapFontLevel } from '../../src/mipLevels.js'
+import type { BitmapFontFamily, BitmapFontLevel } from '../../src/mipLevels'
 
 /** Sizes are powers of two away from the project's unified output size. */
 export function getMipSizes(baseSize: number, minSize: number, maxSize: number): number[] {

@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { performance } from 'node:perf_hooks';
 
-import { createPreviewRenderer, initializeCompositor } from '../src/compositorWasm.ts';
+import { createPreviewRenderer, initializeCompositor } from '../src/compositorWasm';
 
 // Run each build in a fresh process so the bridge retains only that WASM instance.
 const path =

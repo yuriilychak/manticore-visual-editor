@@ -1,8 +1,9 @@
 import { observable } from '@legendapp/state'
+import type { GradientColor } from '@snowb/font-engine/style'
 import type { GradientPreset } from 'src/types/gradientPreset'
-import type { GradientColor } from 'src/types/style'
-import builtinGradientPresets from './builtinGradientPresets'
 import { db } from 'src/utils/persistence'
+
+import builtinGradientPresets from './builtinGradientPresets'
 
 // ============================================================================
 // Store

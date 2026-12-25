@@ -1,4 +1,5 @@
 import { expect, jest, test } from '@jest/globals'
+
 import FontCache from '../../../../../../../../../../packages/bitmap-fonts/browser-core/src/FontCache'
 
 test('registering another attached font keeps the first font face available', async () => {
@@ -23,11 +24,11 @@ test('registering another attached font keeps the first font face available', as
     configurable: true,
     value: { add, delete: remove },
   })
-  FontCache.instance.clear()
+  const cache = new FontCache()
   const firstBytes = new Uint8Array([1, 2])
   const secondBytes = new Uint8Array([3, 4])
-  await FontCache.instance.load('First Family', firstBytes)
-  await FontCache.instance.load('Second Family', secondBytes.buffer, true)
+  await cache.load('First Family', firstBytes)
+  await cache.load('Second Family', secondBytes.buffer, true)
 
   expect(add).toHaveBeenCalledTimes(2)
   expect(add.mock.calls[0][0]).toMatchObject({
@@ -41,6 +42,6 @@ test('registering another attached font keeps the first font face available', as
   })
   expect(remove).not.toHaveBeenCalled()
 
-  FontCache.instance.clear()
+  cache.clear()
   expect(remove).toHaveBeenCalledTimes(2)
 })

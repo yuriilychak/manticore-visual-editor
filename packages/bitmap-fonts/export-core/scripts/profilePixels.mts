@@ -10,8 +10,8 @@ import {
   gradientGlyphPixels,
   initializeCompositor,
   scaleImageRaster
-} from '../src/compositorWasm.ts';
-import { packGlyphPixels } from '../src/packedGlyphPixels.ts';
+} from '../src/compositorWasm';
+import { packGlyphPixels } from '../src/packedGlyphPixels';
 
 // Use a fresh process per build. Reference digests come from release 75b67c2.
 const path =

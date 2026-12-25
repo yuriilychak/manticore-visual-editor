@@ -41,9 +41,9 @@ globalThis.WebAssembly.instantiate = async () => ({
 	instance: { exports: { __wbindgen_start() {} } }
 });
 
-const { WorkerMessageType } = await import('../src/workers/worker-message.ts');
-const { NestingWorkerPool } = await import('../src/workers/nesting-worker-pool.ts');
-const { PolygonPack } = await import('../src/polygon-pack.ts');
+const { WorkerMessageType } = await import('../src/workers/worker-message');
+const { NestingWorkerPool } = await import('../src/workers/nesting-worker-pool');
+const { PolygonPack } = await import('../src/polygon-pack');
 
 test('fetches WASM once and copies its buffer for each worker initialization', async () => {
 	const pool = new NestingWorkerPool('/workers/nesting.worker.ts', 2);

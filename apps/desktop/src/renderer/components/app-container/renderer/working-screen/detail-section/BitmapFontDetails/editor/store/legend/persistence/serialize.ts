@@ -15,8 +15,8 @@ import type {
   IShadow,
   IStyle,
   IUi,
-} from 'src/file/conversion/projectData'
-import type { StoredGlyphLayerCache } from 'src/file/export/glyphLayerCache'
+} from '@snowb/project-core'
+import type { StoredGlyphLayerCache } from '@snowb/project-core'
 
 import { ATLAS_PADDING, MAX_ATLAS_SIZE } from '../atlasLimits'
 import { glyphStore$ } from '../glyphStore'

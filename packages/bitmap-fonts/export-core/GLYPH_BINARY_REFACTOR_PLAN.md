@@ -16,12 +16,12 @@ The layer migration is complete only when each glyph level has one Rust-owned, o
 
 - The editor accepts only version 3 for MBFP projects, glyphLayerCache and GBRQ requests. The embedded MGLY, MFNT and MATL binaries and the game MBF1 format have independent versions. Entries in the verification log describe the revisions tested at that time.
 
-- Rust builds retained image and text layers, including cropped strokes, seam repair, fills and shadows. The desktop maps ordered commands to sprite objects. Invalid settings propagate to the caller.
+- Rust builds retained image and text layers, including cropped strokes, seam repair, fills and shadows. The font engine maps ordered commands to sprite objects. Invalid settings propagate to the caller.
 - For baked fonts, `combineRetainedAtlases` sends single-level MGLY previews to the Rust packer once per charset page. It checks placement count, identity, dimensions and padded bounds. Empty glyphs need no rectangle. Empty pages pass through the same packer. Missing visible glyphs fail explicitly. Composite mode sends a page of MGLY records to CPK1 and receives ordered quads and page bytes.
-- `imageGlyphCache.ts` shares the binary and display canvas across refresh, packing and export for a source, scale and enabled settings. The image job invokes the WASM builder in the modal pool. Plain images, solid or gradient fills, patterns, painted outlines and both shadow types use Rust. Image preview builds now reject invalid colors, out-of-range settings and oversize bounds.
+- `imageGlyphCache.ts` shares the binary and display canvas across refresh, packing and export for a source, scale and enabled settings. The image job invokes the WASM builder in the session pool. Plain images, solid or gradient fills, patterns, painted outlines and both shadow types use Rust. Image preview builds now reject invalid colors, out-of-range settings and oversize bounds.
 - `glyphLayerCache.ts` persists the MFNT directory, complete text and image MGLY levels, atlas pixels and placement records without separate sprite pixel buffers in the optional `project.mbfp` extension.
-- `generateRuntimeFont.ts` uses the Rust game `.mbf` writer and PNG encoder, and sends the stored margin-expanded bytes to the shared texture output pipeline. The TypeScript writer is confined to parity fixtures.
-- PreviewCanvas uses Rust layout and the selected shared atlas for both text and images. Generation restores the saved RGBA pages and level placements. Restore uses the MATL directory for composite placements and tints.
+- `BitmapFontEngine.exportRuntime()` invokes the Rust game font writer and copies the completed straight RGBA pages. Desktop adds asset destinations and submits them to the shared pipeline for PNG, DXT5 and ETC2 encoding and storage.
+- `preview.render()` uses Rust layout and the selected shared atlas for text and images. The desktop paints the returned frame. Strict restoration reads the stored RGBA pages, MATL placements, tints, metrics and kerning.
 
 ## Editor glyph container: version 1 draft
 
@@ -484,7 +484,7 @@ Retain Chromium rasterization and stable grid coordinates. Compare complete MGLY
 - [x] Add Rust trimming and packed mask extraction for an RGBA grid.
 - [x] Route measurement and effect workers through a single Canvas read per active region.
 
-The editor requests raw fill cells from getFontGlyphs. The display and progressive paths keep their existing behavior. Workers retain the original grid size and cell coordinates for antialiasing, skip the stroke and display canvases and call getImageData once for the bounding region of active cells. An empty range needs no read. Rust scans the region in one call. Measurement requests return metadata only. Text jobs use subarrays of one JS-owned packed mask buffer so later WASM heap growth cannot invalidate them. The existing GBRQ builder sends each mask with its settings to Rust for effects and baking.
+The editor requests raw fill cells directly from GlyphRenderBuilder. Canvas renders only white coverage. Rust trims the cells and applies glyph effects. The outline probes use a separate Canvas reference in scripts/fixtures. Workers retain the original grid size and cell coordinates for antialiasing, skip the stroke and display canvases and call getImageData once for the bounding region of active cells. An empty range needs no read. Rust scans the region in one call. Measurement requests return metadata only. Text jobs use subarrays of one JS-owned packed mask buffer so later WASM heap growth cannot invalidate them. The existing GBRQ builder sends each mask with its settings to Rust for effects and baking.
 
 Four-worker Ubuntu Sans at 36 px, 384 input characters, 382 nonempty glyphs per weight. One Electron run per build on the same machine. Cold elapsed times include worker scheduling, and the first weight includes font registration. Cached runs remain below 1 ms. The complete MGLY SHA-256 digests matched at both weights.
 
@@ -506,7 +506,7 @@ Audit app and module-worker entry points, barrel exports, tests and smoke script
 
 ## 17. Separate the bitmap font engine from the desktop UI
 
-**Planned. Implementation has not started.** Keep the Rust/WASM algorithms, Canvas rasterization and v3 file formats. Give each editor session one `BitmapFontEngine` that owns its resources. Use classes for stateful services and functions for pure conversions.
+**Implemented.** Each editor session owns a `BitmapFontEngine`. The [package guide](../README.md) describes its API, dependencies and buffer ownership. Rust/WASM algorithms, Canvas rasterization and v3 file formats are preserved.
 
 Desktop owns React, Legend State, input, display, Electron IPC and asset storage. Pass plain data, progress callbacks and platform adapters across the boundary. Packages must have no imports from desktop, React or Legend State. Keep worker jobs, binary layouts and WASM calls behind the engine API.
 
@@ -514,18 +514,18 @@ Desktop owns React, Legend State, input, display, Electron IPC and asset storage
 
 Commit each completed step with its checks and update this log. Keep the editor working between steps.
 
-- [ ] 17.1 Define shared input, result, progress, cancellation and resource ownership contracts. Document package dependencies and prevent circular imports.
-- [ ] 17.2 Move source normalization, TTC extraction, parsing and variation metadata to `font-core`. Keep browser font registration and release in `browser-core`.
-- [ ] 17.3 Create `project-core` for the MBFP v3 project model, codec and validation. Keep Legend State mapping in desktop.
-- [ ] 17.4 Move binary directory helpers to `export-core` and persisted snapshot types and validation to `project-core`. Keep strict restoration independent of generation workers.
-- [ ] 17.5 Create `font-engine` and move the worker pool, job routing, font registration and kerning scheduling into the session. Implement automatic sizing below.
-- [ ] 17.6 Isolate Canvas rasterization in `font-renderer`. Coordinate glyph measurement, effects and reuse in `font-engine` through the existing Rust bridge.
-- [ ] 17.7 Move mip generation, independent atlas builds, runtime metrics and cache invalidation into the engine. Replace module-level mutable caches with session state.
-- [ ] 17.8 Move preview layout, mip selection, scaling, fractional offsets and frame rendering behind the preview API. Keep interaction and painting the returned frame in desktop.
-- [ ] 17.9 Move runtime generation behind the engine API. Return named MBF buffers and owned copies of completed atlas pages. Keep image encoding and storage in the [shared output pipeline](../../texture/ATLAS_OUTPUT_PIPELINE_PROPOSAL.md) through the desktop project bridge.
-- [ ] 17.10 Expose `BitmapFontEngine` with `initialize()`, `fonts.load()`, `project.open()`, `project.save()`, `generate()`, `preview.render()`, `exportRuntime()` and `dispose()`.
-- [ ] 17.11 Connect desktop stores and React components to the public API. Dispose the session on close, including pending jobs, workers, caches and owned font resources.
-- [ ] 17.12 Remove temporary adapters. Verify package boundaries, performance, v3 round trips and byte parity for both installed fonts across all four output formats.
+- [x] 17.1 Define shared input, result, progress, cancellation and resource ownership contracts. Document package dependencies and prevent circular imports.
+- [x] 17.2 Move source normalization, TTC extraction, parsing and variation metadata to `font-core`. Keep browser font registration and release in `browser-core`.
+- [x] 17.3 Create `project-core` for the MBFP v3 project model, codec and validation. Keep Legend State mapping in desktop.
+- [x] 17.4 Move binary directory helpers to `export-core` and persisted snapshot types and validation to `project-core`. Keep strict restoration independent of generation workers.
+- [x] 17.5 Create `font-engine` and move the worker pool, job routing, font registration and kerning scheduling into the session. Implement automatic sizing below.
+- [x] 17.6 Isolate Canvas rasterization in `font-renderer`. Coordinate glyph measurement, effects and reuse in `font-engine` through the existing Rust bridge.
+- [x] 17.7 Move mip generation, independent atlas builds, runtime metrics and cache invalidation into the engine. Replace module-level mutable caches with session state.
+- [x] 17.8 Move preview layout, mip selection, scaling, fractional offsets and frame rendering behind the preview API. Keep interaction and painting the returned frame in desktop.
+- [x] 17.9 Move runtime generation behind the engine API. Return named MBF buffers and owned copies of completed atlas pages. Keep image encoding and storage in the [shared output pipeline](../../texture/ATLAS_OUTPUT_PIPELINE_PROPOSAL.md) through the desktop project bridge.
+- [x] 17.10 Expose `BitmapFontEngine` with `initialize()`, `fonts.load()`, `project.open()`, `project.save()`, `generate()`, `preview.render()`, `exportRuntime()` and `dispose()`.
+- [x] 17.11 Connect desktop stores and React components to the public API. Dispose the session on close, including pending jobs, workers, caches and owned font resources.
+- [x] 17.12 Remove temporary adapters. Verify package boundaries, performance, v3 round trips and byte parity for both installed fonts across all four output formats.
 
 ### 17.5 Automatic worker sizing
 
@@ -539,7 +539,7 @@ The engine determines concurrency when the interactive session opens. Expose no 
 
 ## Resume here
 
-Step 16 is complete. Step 17 remains paused. The shared atlas pipeline now handles sprite and font output. Its game-side premultiplied alpha verification is pending. The remaining desktop test and React lint failures are recorded below.
+Step 17 is implemented. The renderer-side alpha check remains separate from this migration. Keep the shared atlas outputs straight-alpha until that check is complete. Review the worker memory measurements below before tuning concurrency for larger fonts.
 
 `9f633b8` implements preview rasterization. `428b93d` retains immutable MATL and straight RGBA pages in WASM and reuses request/output storage. PRV1 has a 48-byte header with magic, level, width and height (u32), scale, left, top and vertical shift (f64). Each ordered item contains a Unicode scalar (u32) and x and y (f64). Numbers are little endian. The renderer clips quads, applies ordered tints and source-over blending, and filters premultiplied colors before returning straight RGBA. Limits include 512 MiB of retained source bytes, 16,777,216 frame pixels and 32,767 pixels per axis. Check memory when several workers retain large assets.
 
@@ -564,6 +564,26 @@ Test Project 4 uses MBFP and glyph cache v3. The external project revisions are 
 - `encode_atlas_png_packed` takes packed RGBA dimensions and bytes and returns a PNG. Runtime MBF1 bytes and the MBFP container version are unchanged.
 
 ### Verification log
+
+- 2026-12-25 — 17.1–17.4. Moved font parsing and metadata into font-core, browser registration into browser-core, MATL reading and writing into export-core and MBFP v3 and snapshot validation into project-core. The package dependency and codec tests passed. Strict restoration uses saved runtime directories.
+- 2026-12-25 — 17.5–17.8. The session starts workers lazily, shares a compiled module, schedules independent jobs in order of availability and keeps preview jobs on one worker. Tests covered missing concurrency and 1, 2, 4, 8 and 16 processors, preview supersession, cancellation and disposal. Canvas grid extraction runs in font-renderer. Mip builds, kerning, image and text reuse, page caching, preview layout and rendering run through the session.
+- 2026-12-25 — 17.9–17.12. The desktop consumes the engine and forwards owned atlas page copies to project storage. The 100 Rust tests, release bridge, main and side runtime parity, package checks and Electron smoke passed. All 130 focused desktop tests and scoped ESLint passed. Repository lint still failed in desktop with 6,696 errors and 10 warnings. Desktop Jest reported 208 passes, two matching snapshots and the same 27 failures in five unrelated suites. In disposable projects, Test Project 4 assets 00267 and 00270 matched the original exporter for MBF, PNG, DXT5 and ETC2, both after rebuilding and after strict reopen. The attached font order for 00267 was 266 then 265. The installed projects were read-only inputs.
+- 2026-12-25 — Editor cleanup. Moved the MBFP format notes to [project-core](../project-core/README.md) and moved engine and TTC tests into their owning packages. Desktop Jest runs these suites with the editor tests. All 142 focused tests and both snapshots passed, including 12 previously undiscovered TTC tests.
+
+#### Step 17 worker measurements
+
+A single local Electron run per implementation simulated eight logical processors. The small fixture used two pages and two sizes. The larger fixture rendered 383 variable-font glyphs at two weights in a fresh pool after closing the editor. Both implementations produced matching glyph fingerprints. Times include scheduling and vary with machine load.
+
+| Measurement | Previous four-worker cap | Seven-worker budget |
+| --- | ---: | ---: |
+| Small baked / composite rebuild including polling, ms | 1362 / 1320 | 1332 / 1355 |
+| Warm baked preview, ms per frame across two levels | 0.24 | 0.27 |
+| Warm composite preview, ms per frame across two levels | 1.56 | 0.58 |
+| Cold 383-glyph pass, glyphs per second | 401 | 481 |
+| Second weight, glyphs per second | 1433 | 1309 |
+| Renderer peak working set, KiB | 397348 | 459372 |
+
+The previous preview probe submitted a prepared layout to the worker. The engine probe used its cached layout via the public preview method. The higher budget improved the first variable-font pass and increased peak renderer memory by about 61 MiB. The second weight was slower. These figures do not establish a general speedup.
 
 - 2026-12-24 — 16.6 — Four-worker Electron smoke passed with Ubuntu Sans in baked and composite modes. Main and side MBF parity and live runtime export smoke passed. Rebuilding Test Project 4 fonts 00267 and 00270 in memory matched their v3 snapshot exports byte for byte across MBF, PNG, DXT5 and ETC2. The full desktop Jest run passed 204 tests, up from 191 before cleanup. The same 27 tests failed in ProjectSection, AppContainer, RightBarSection and ConfigSection. The ImageDetails suite still fails to compile because its fixtures lack metadata fields. After sorting imports, desktop type checking, all 138 focused tests and both installed font comparisons passed again.
 

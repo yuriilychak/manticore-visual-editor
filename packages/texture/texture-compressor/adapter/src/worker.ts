@@ -1,4 +1,4 @@
-import { dxt5_compress_chunk, etc2_compress_chunk, initSync, tex_init } from './wasm_glue.js';
+import { dxt5_compress_chunk, etc2_compress_chunk, initSync, tex_init } from './wasm_glue';
 
 const context: Worker = self as unknown as Worker;
 let ready = false;

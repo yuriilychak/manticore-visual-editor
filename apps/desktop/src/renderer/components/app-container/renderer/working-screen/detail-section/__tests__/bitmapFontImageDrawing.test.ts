@@ -3,8 +3,8 @@ import { createCanvas } from '@napi-rs/canvas';
 import type { ExportProjectData } from '@snowb/export-core';
 import { createBasicGlyphBinary } from '@snowb/export-core/compositor-wasm';
 import { packGlyphPixels } from '@snowb/export-core/packed-glyph-pixels';
+import { combineRetainedAtlases } from 'src/file/export/__tests__/atlasFixture';
 
-import { combineRetainedAtlases } from '../BitmapFontDetails/editor/file/export/combineMipAtlases';
 import { createGlyphGroup } from '../BitmapFontDetails/editor/store/legend/glyphGroups';
 
 Object.defineProperty(globalThis, 'OffscreenCanvas', { value: createCanvas, configurable: true });

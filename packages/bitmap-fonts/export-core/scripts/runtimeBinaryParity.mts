@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
-import { getMipSizes, selectBitmapFontLevel } from './fixtures/mipLevels.ts';
+import { getMipSizes, selectBitmapFontLevel } from './fixtures/mipLevels';
 import {
   calculateRasterOrigins,
   calculateRuntimeGlyphMetrics,
@@ -10,17 +10,17 @@ import {
   measureBaseImages,
   scaleMipMetrics,
   writeRuntimeFontWithRust
-} from '../src/compositorWasm.ts';
-import { getRuntimeGlyphMetrics, getRuntimeKerning } from './fixtures/runtimeMetrics.ts';
-import { getRuntimeKerningWithRust } from '../src/runtimeMetrics.ts';
-import { writeRuntimeFont } from './fixtures/runtimeBinary.ts';
-import { type RuntimeFont, type RuntimeGlyph, type RuntimeLayer } from '../src/runtimeBinary.ts';
+} from '../src/compositorWasm';
+import { getRuntimeGlyphMetrics, getRuntimeKerning } from './fixtures/runtimeMetrics';
+import { getRuntimeKerningWithRust } from '../src/runtimeMetrics';
+import { writeRuntimeFont } from './fixtures/runtimeBinary';
+import { type RuntimeFont, type RuntimeGlyph, type RuntimeLayer } from '../src/runtimeBinary';
 import {
   CompositeGlyphEffect,
   CompositeGlyphLayer,
   type ExportGlyphData,
   type ExportProjectData
-} from '../src/type.ts';
+} from '../src/type';
 
 // Node does not fetch file: URLs; the browser and Vite use their normal fetch.
 globalThis.fetch = (async (input: RequestInfo | URL) => {

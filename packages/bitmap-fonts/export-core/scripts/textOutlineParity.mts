@@ -1,8 +1,8 @@
 import { readFile } from 'node:fs/promises';
 import { createCanvas } from '@napi-rs/canvas';
 import { createAdaptedFont, pathDoSharp } from '@snowb/font-core';
-import { getFontGlyphs } from '@snowb/font-renderer';
-import { fillOutlineInterior } from '../../../../apps/desktop/src/renderer/components/app-container/renderer/working-screen/detail-section/BitmapFontDetails/editor/file/export/__tests__/legacyFillOutlineInterior.ts';
+import { canvasOutline } from './fixtures/canvasOutline';
+import { fillOutlineInterior } from '../../../../apps/desktop/src/renderer/components/app-container/renderer/working-screen/detail-section/BitmapFontDetails/editor/file/export/__tests__/legacyFillOutlineInterior';
 
 // Characterize the editor's vector text stroke against a filled GBRQ raster outline.
 // The font can be replaced with MANTICORE_SMOKE_FONT for another local fixture.
@@ -15,24 +15,14 @@ globalThis.fetch = (async (input: RequestInfo | URL) => {
     arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)
   } as Response;
 }) as typeof fetch;
-const { createCompositeGlyphFromSettings } = await import('../src/glyphBuildRequest.ts');
-const { getCompositeGlyphLayer, rasterizeTextOutline } = await import('../src/compositorWasm.ts');
-const { encodeTextOutlineRequest } = await import('../src/textOutlineRequest.ts');
-const { packGlyphPixels, unpackGlyphPixels } = await import('../src/packedGlyphPixels.ts');
+const { createCompositeGlyphFromSettings } = await import('../src/glyphBuildRequest');
+const { getCompositeGlyphLayer, rasterizeTextOutline } = await import('../src/compositorWasm');
+const { encodeTextOutlineRequest } = await import('../src/textOutlineRequest');
+const { packGlyphPixels, unpackGlyphPixels } = await import('../src/packedGlyphPixels');
 const font = createAdaptedFont(await readFile(FONT_PATH));
-const fill = {
-  type: 0,
-  color: '#fff',
-  gradient: { type: 0, angle: 0, palette: [] },
-  patternTexture: { repetition: 'repeat', scale: 1 }
-};
-const base = { font: { fonts: [{ opentype: font }], size: 72, lineHeight: 90, sharp: 0 }, fill };
 for (const letter of ['A', 'B', 'O', 'S', 'Б', '8']) {
-  const basic = getFontGlyphs([letter], base);
-  const outlined = getFontGlyphs([letter], {
-    ...base,
-    stroke: { ...fill, width: 1, strokeType: 0 as const, lineCap: 'round' as const, lineJoin: 'round' as const }
-  });
+  const basic = canvasOutline(font, [letter]);
+  const outlined = canvasOutline(font, [letter], 1);
   const a = basic.glyphs.get(letter)!;
   const b = outlined.glyphs.get(letter)!;
   const fillMask = createCanvas(a.width, a.height);
