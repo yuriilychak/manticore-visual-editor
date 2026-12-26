@@ -160,7 +160,7 @@ export function useEditContent(
   return {
     isReady,
     isLoading,
-    renderEditor: isReady || phase === 'saving',
+    phase,
     error,
     applyAll: applyAllDrafts,
     saveAndCloseEditor

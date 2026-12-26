@@ -1,6 +1,8 @@
+import type { EditorPhase } from '../editor/app/layout/types';
+
 type State = {
   error: string | null;
-  phase: 'loading' | 'ready' | 'saving' | 'failed';
+  phase: EditorPhase | 'failed';
 };
 
 type Action = { type: 'ready' } | { type: 'save' } | { type: 'error'; message: string };

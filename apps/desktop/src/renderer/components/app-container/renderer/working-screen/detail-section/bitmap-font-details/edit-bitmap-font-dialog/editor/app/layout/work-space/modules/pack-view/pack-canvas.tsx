@@ -6,8 +6,8 @@ import { MAX_ATLAS_SIZE } from 'src/store/legend/atlas-limits';
 import type { CanvasSource } from 'src/store/legend/types';
 
 import Box from '@mui/material/Box';
-import CircularProgress from '@mui/material/CircularProgress';
 
+import { CanvasSpinner } from '../../canvas-spinner';
 import { useCanvasControls, useWorkspace } from '../../use-workspace';
 
 const PackCanvas: FC<{ atlas: CanvasSource | null; atlasName: string }> = ({ atlas, atlasName }) => {
@@ -74,24 +74,7 @@ const PackCanvas: FC<{ atlas: CanvasSource | null; atlasName: string }> = ({ atl
           }}
         />
       )}
-      {(atlasIsPacking || atlasIsRendering) && (
-        <Box
-          aria-label="Regenerating atlas"
-          role="status"
-          sx={{
-            position: 'absolute',
-            inset: 0,
-            zIndex: 1,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            pointerEvents: 'none',
-            color: '#fff'
-          }}
-        >
-          <CircularProgress color="inherit" size={40} />
-        </Box>
-      )}
+      {(atlasIsPacking || atlasIsRendering) && <CanvasSpinner canvas="atlas" color="#fff" />}
     </Box>
   );
 };

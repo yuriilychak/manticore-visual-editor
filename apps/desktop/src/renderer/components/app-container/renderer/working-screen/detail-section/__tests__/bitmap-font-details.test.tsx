@@ -15,17 +15,20 @@ jest.mock('src/file/export/generate-saved-font', () => ({
   generateSavedFont: async () => ({ files: [{ name: 'font.mbf', data: new Uint8Array([1]) }], jobs: [] })
 }));
 jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
-jest.mock('../bitmap-font-details/edit-bitmap-font-dialog/editor/app/layout/left-bar', () => ({
+jest.mock('src/app/layout/left-bar/components/font-config', () => ({
   __esModule: true,
-  default: () => <div>Font settings</div>
+  default: () => <input aria-label="Font settings" />
 }));
-jest.mock('../bitmap-font-details/edit-bitmap-font-dialog/editor/app/layout/right-bar', () => ({
+jest.mock('src/app/layout/left-bar/components/global-metric', () => () => null);
+jest.mock('src/app/layout/left-bar/components/glyphs', () => () => null);
+jest.mock('src/app/layout/right-bar/components/fill-config', () => () => null);
+jest.mock('src/app/layout/right-bar/components/stroke-config', () => () => null);
+jest.mock('src/app/layout/right-bar/components/shadow-config', () => () => null);
+jest.mock('src/app/layout/right-bar/components/inner-shadow-config', () => () => null);
+jest.mock('src/app/layout/right-bar/components/image-glyph-config', () => () => null);
+jest.mock('src/app/layout/work-space/work-space-view', () => ({
   __esModule: true,
-  default: () => <div>Style settings</div>
-}));
-jest.mock('../bitmap-font-details/edit-bitmap-font-dialog/editor/app/layout/work-space', () => ({
-  __esModule: true,
-  default: () => <div data-testid="editor-workspace" />
+  WorkSpaceView: () => <div data-testid="editor-workspace" />
 }));
 jest.mock('src/engine', () => {
   const session = {
@@ -66,7 +69,7 @@ function expectEditorCloseBlocked() {
   expect(dialog).toBeInTheDocument();
 }
 
-test('shows an editor loading layout while font sources are pending', async () => {
+test('mounts the editor panels while font sources are pending and defers project controls', async () => {
   const item: ProjectContent = { id: 3, name: 'UI bitmap', parentId: 2, type: AssetType.BitmapFont, version: 0 };
   const font: ProjectContent = { id: 4, name: 'UI font', parentId: 3, type: AssetType.Font, version: 0 };
   let resolveSource!: (source: ArrayBuffer) => void;
@@ -95,8 +98,14 @@ test('shows an editor loading layout while font sources are pending', async () =
   expect(screen.getByRole('button', { name: 'common.save' })).toBeDisabled();
   expect(screen.queryByTestId('editor-workspace')).not.toBeInTheDocument();
 
+  const headers = ['Font Config', 'Style Config', 'Image Glyphs'].map((title) => screen.getByText(title));
+  expect(screen.getAllByRole('progressbar', { hidden: true })).toHaveLength(2);
+  expect(screen.queryByLabelText('Font settings')).not.toBeInTheDocument();
   resolveSource(new Uint8Array([1, 2]).buffer);
   await screen.findByTestId('editor-workspace');
+  headers.forEach((header) => expect(header).toBeVisible());
+  expect(screen.queryByRole('progressbar', { hidden: true })).not.toBeInTheDocument();
+  expect(screen.getByLabelText('Font settings')).toBeVisible();
   expect(addFont).toHaveBeenCalledTimes(1);
   await waitFor(() => expect(screen.queryByRole('status', { name: 'bitmapFont.editorLoading' })).not.toBeInTheDocument());
   expect(screen.getByRole('button', { name: 'common.save' })).toBeEnabled();
@@ -338,15 +347,21 @@ test('releases the close guard after load and save failures and allows a save re
 
     fireEvent.click(screen.getByRole('button', { name: 'common.edit' }));
     const workspace = await screen.findByTestId('editor-workspace');
+    const settings = screen.getByLabelText('Font settings');
+    fireEvent.change(settings, { target: { value: 'draft' } });
     fireEvent.click(screen.getByRole('button', { name: 'common.save' }));
     expectEditorCloseBlocked();
     screen.getByRole('status', { name: 'bitmapFont.editorLoading' });
     expect(workspace).toBeInTheDocument();
     expect(workspace).not.toBeVisible();
+    expect(settings).not.toBeVisible();
+    expect(screen.getAllByRole('progressbar', { hidden: true })).toHaveLength(2);
     await waitFor(() => expect(saveBitmapFontData).toHaveBeenCalledTimes(1));
     rejectSave(new Error('Save failed'));
     await screen.findByText('Save failed');
     expect(workspace).toBeVisible();
+    expect(settings).toBeVisible();
+    expect(settings).toHaveValue('draft');
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'common.cancel' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'common.close' })).toBeEnabled();

@@ -18,8 +18,8 @@ import {
 } from 'src/store/legend'
 
 import Box from '@mui/material/Box'
-import CircularProgress from '@mui/material/CircularProgress'
 
+import { CanvasSpinner } from '../../canvas-spinner'
 import { useCanvasControls, useWorkspace } from '../../use-workspace'
 
 import type { CombinedFontPreview } from '../main-view/use-combined-font-preview'
@@ -211,15 +211,7 @@ const PreviewCanvas: FunctionComponent<{ font: CombinedFontPreview | null; error
         </Box>
       </Box>
       {layoutError && <Box role="alert">{layoutError}</Box>}
-      {isLoading && (
-        <Box
-          aria-label='Regenerating preview'
-          role='status'
-          sx={{ position: 'absolute', inset: 0, zIndex: 20, display: 'flex', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none', color: isDarkBg ? '#fff' : '#333' }}
-        >
-          <CircularProgress color='inherit' size={32} />
-        </Box>
-      )}
+      {isLoading && <CanvasSpinner canvas='preview' color={isDarkBg ? '#fff' : '#333'} />}
       <Box
         sx={{
           visibility: isReady ? 'visible' : 'hidden',
