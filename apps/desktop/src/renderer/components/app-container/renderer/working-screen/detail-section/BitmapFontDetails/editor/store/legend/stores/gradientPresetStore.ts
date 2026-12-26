@@ -1,5 +1,5 @@
 import { observable } from '@legendapp/state'
-import type { GradientColor } from '@snowb/font-engine/style'
+import type { GradientColor } from '@snowb/font-engine'
 import type { GradientPreset } from 'src/types/gradientPreset'
 import { db } from 'src/utils/persistence'
 

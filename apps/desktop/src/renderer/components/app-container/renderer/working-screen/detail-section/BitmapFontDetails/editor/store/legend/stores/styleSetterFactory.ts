@@ -12,7 +12,7 @@ import type {
   GradientPaletteItem,
   GradientType,
   Repetition,
-} from '@snowb/font-engine/style'
+} from '@snowb/font-engine'
 
 // ============================================================================
 // Module-level pattern image storage

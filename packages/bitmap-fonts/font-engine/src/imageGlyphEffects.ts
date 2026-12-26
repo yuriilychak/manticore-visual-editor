@@ -1,111 +1,103 @@
-import { scaleGlyphEffects } from '@snowb/export-core/compositor-wasm';
 import type { GlyphBuildSettings } from '@snowb/export-core/glyph-build-request';
 import { packGlyphPixels, unpackGlyphPixels } from '@snowb/export-core/packed-glyph-pixels';
 
-import type { FontWorkerPool } from './FontWorkerPool';
-import { packTint } from './packedTint';
-import type { createPatternSettings } from './patternRaster';
-import type { CanvasSource, PatternImages, StyleData } from './types';
+import { FillType, GradientType, ImageEffectFlag } from './enums';
+import type {
+  CanvasSource,
+  IFontWorkerPool,
+  IImageGlyphRenderer,
+  IPatternRaster,
+  PatternImages,
+  Resources,
+  StyleData
+} from './types';
+import { packTint } from './utils';
 
-export const IMAGE_FILL = 1;
-export const IMAGE_STROKE = 2;
-export const IMAGE_SHADOW = 4;
-export const IMAGE_INNER_SHADOW = 8;
+export class ImageGlyphRenderer implements IImageGlyphRenderer {
+  readonly #pool: IFontWorkerPool;
+  readonly #getPatternImage: Resources['getPatternImage'];
+  readonly #patternRaster: IPatternRaster;
 
-export async function scaleGlyphEffectStyle(style: StyleData, ratio: number): Promise<StyleData> {
-  if (ratio === 1) return style;
-  const { stroke, shadow, innerShadow } = style;
-  const scaled = await scaleGlyphEffects(ratio, stroke, shadow, innerShadow);
-  return {
-    ...style,
-    stroke: { ...stroke, width: scaled.width },
-    shadow: { ...shadow, ...scaled.shadow },
-    innerShadow: { ...innerShadow, ...scaled.innerShadow }
-  };
-}
+  constructor(pool: IFontWorkerPool, getPatternImage: Resources['getPatternImage'], patternRaster: IPatternRaster) {
+    this.#pool = pool;
+    this.#getPatternImage = getPatternImage;
+    this.#patternRaster = patternRaster;
+  }
 
-function captureRaster(raw: CanvasSource) {
-  const context = raw.getContext('2d', { willReadFrequently: true }) as
-    CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
-  if (!context) throw new Error('Could not read basic image pixels');
-  const pixels = new Uint8Array(context.getImageData(0, 0, raw.width, raw.height).data);
-  return packGlyphPixels({ width: raw.width, height: raw.height, pixels });
-}
+  static #captureRaster(raw: CanvasSource) {
+    const context = raw.getContext('2d', { willReadFrequently: true }) as
+      CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
+    if (!context) throw new Error('Could not read basic image pixels');
+    const pixels = new Uint8Array(context.getImageData(0, 0, raw.width, raw.height).data);
+    return packGlyphPixels({ width: raw.width, height: raw.height, pixels });
+  }
 
-function displayRaster(packed: Uint8Array, width: number, height: number, x: number, y: number) {
-  const raster = unpackGlyphPixels(packed);
-  const canvas = new OffscreenCanvas(width, height);
-  const context = canvas.getContext('2d');
-  if (!context) throw new Error('Could not display image glyph');
-  const data = context.createImageData(raster.width, raster.height);
-  data.data.set(raster.pixels);
-  context.putImageData(data, x, y);
-  return canvas;
-}
+  static #displayRaster(packed: Uint8Array, width: number, height: number, x: number, y: number) {
+    const raster = unpackGlyphPixels(packed);
+    const canvas = new OffscreenCanvas(width, height);
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('Could not display image glyph');
+    const data = context.createImageData(raster.width, raster.height);
+    data.data.set(raster.pixels);
+    context.putImageData(data, x, y);
+    return canvas;
+  }
 
-function tintBytes(value: string): Uint8Array {
-  const color = packTint(value);
-  return new Uint8Array([color >>> 24, (color >>> 16) & 255, (color >>> 8) & 255, color & 255]);
-}
+  static #tintBytes(value: string): Uint8Array {
+    const color = packTint(value);
+    return new Uint8Array([color >>> 24, (color >>> 16) & 255, (color >>> 8) & 255, color & 255]);
+  }
 
-export function createImageRenderer(
-  pool: FontWorkerPool,
-  getPatternImage: (target: 'fill' | 'stroke') => HTMLImageElement | null,
-  patternSettings: ReturnType<typeof createPatternSettings>
-) {
-  function imageFillSettings(
+  #fillSettings(
     fill: StyleData['fill'] | StyleData['stroke'],
     pattern?: ImageBitmap | null,
     target: 'fill' | 'stroke' = 'fill'
   ): Pick<GlyphBuildSettings, 'gradient' | 'pattern'> {
-    if (![0, 1, 2].includes(fill.type)) throw new RangeError('Invalid glyph paint type');
-    if (fill.type === 2) {
+    if (fill.type !== FillType.SOLID && fill.type !== FillType.GRADIENT && fill.type !== FillType.IMAGE)
+      throw new RangeError('Invalid glyph paint type');
+    if (fill.type === FillType.IMAGE) {
       const { scale, repetition } = fill.patternTexture;
       return {
         pattern: {
-          ...patternSettings(pattern ?? getPatternImage(target), scale, repetition),
+          ...this.#patternRaster.settings(pattern ?? this.#getPatternImage(target), scale, repetition),
           ...(target === 'fill' ? { imageOverlay: true } : {})
         }
       };
     }
     const { type, angle, palette } =
-      fill.type === 0 ? { type: 0 as const, angle: 0, palette: [{ offset: 0, color: fill.color }] } : fill.gradient;
+      fill.type === FillType.SOLID
+        ? { type: GradientType.LINEAR as const, angle: 0, palette: [{ offset: 0, color: fill.color }] }
+        : fill.gradient;
     return {
       gradient: {
         kind: type,
         angle,
         ...(target === 'fill' ? { imageOverlay: true } : {}),
-        stops: palette.map(({ offset, color }) => ({ offset, color: tintBytes(color) }))
+        stops: palette.map(({ offset, color }) => ({ offset, color: ImageGlyphRenderer.#tintBytes(color) }))
       }
     };
   }
 
-  return async function buildImageGlyphPreview(
-    raw: CanvasSource,
-    flags: number,
-    style: StyleData,
-    scale = 1,
-    patterns?: PatternImages
-  ) {
+  #settings(flags: number, style: StyleData, patterns?: PatternImages) {
     if (
       !Number.isInteger(flags) ||
       flags < 0 ||
-      flags > (IMAGE_FILL | IMAGE_SHADOW | IMAGE_STROKE | IMAGE_INNER_SHADOW)
+      flags > (ImageEffectFlag.FILL | ImageEffectFlag.SHADOW | ImageEffectFlag.STROKE | ImageEffectFlag.INNER_SHADOW)
     )
       throw new RangeError('Invalid image glyph effect flags');
-    const strokeWidth = flags & IMAGE_STROKE ? Math.max(0, style.stroke.width) : 0;
-    const shadow = flags & IMAGE_SHADOW ? { ...style.shadow } : null;
-    const inner = flags & IMAGE_INNER_SHADOW ? { ...style.innerShadow } : null;
+    const strokeWidth = flags & ImageEffectFlag.STROKE ? Math.max(0, style.stroke.width) : 0;
+    const shadow = flags & ImageEffectFlag.SHADOW ? { ...style.shadow } : null;
+    const inner = flags & ImageEffectFlag.INNER_SHADOW ? { ...style.innerShadow } : null;
     // Capture enabled paints and settings before yielding to another editor change.
     const stroke = strokeWidth > 0 ? style.stroke : undefined;
-    const settings = {
+    return {
       glyphId: 0,
-      ...(flags & IMAGE_FILL ? imageFillSettings(style.fill, patterns?.fill) : {}),
+      ...(flags & ImageEffectFlag.FILL ? this.#fillSettings(style.fill, patterns?.fill) : {}),
       outline: stroke
         ? {
             width: strokeWidth,
-            color: stroke.type === 0 ? tintBytes(stroke.color) : new Uint8Array(4),
-            ...(stroke.type === 0 ? {} : imageFillSettings(stroke, patterns?.stroke, 'stroke'))
+            color: stroke.type === FillType.SOLID ? ImageGlyphRenderer.#tintBytes(stroke.color) : new Uint8Array(4),
+            ...(stroke.type === FillType.SOLID ? {} : this.#fillSettings(stroke, patterns?.stroke, 'stroke'))
           }
         : undefined,
       shadow: shadow
@@ -113,8 +105,8 @@ export function createImageRenderer(
             blur: shadow.blur,
             offsetX: shadow.offsetX,
             offsetY: shadow.offsetY,
-            color: tintBytes(shadow.color),
-            baseOnly: Boolean(stroke || flags & IMAGE_FILL)
+            color: ImageGlyphRenderer.#tintBytes(shadow.color),
+            baseOnly: Boolean(stroke || flags & ImageEffectFlag.FILL)
           }
         : undefined,
       innerShadow: inner
@@ -122,14 +114,24 @@ export function createImageRenderer(
             blur: inner.blur,
             offsetX: inner.offsetX,
             offsetY: inner.offsetY,
-            color: tintBytes(inner.color),
-            ...(flags !== IMAGE_INNER_SHADOW ? { composed: true } : {})
+            color: ImageGlyphRenderer.#tintBytes(inner.color),
+            ...(flags !== ImageEffectFlag.INNER_SHADOW ? { composed: true } : {})
           }
         : undefined
     };
-    const preview = await pool.run('image', { source: captureRaster(raw), scale, settings });
+  }
+
+  readonly render = async (raw: CanvasSource, flags: number, style: StyleData, scale = 1, patterns?: PatternImages) => {
+    const settings = this.#settings(flags, style, patterns);
+    const preview = await this.#pool.run('image', { source: ImageGlyphRenderer.#captureRaster(raw), scale, settings });
     const { width, height, padding, binary } = preview;
-    const canvas = displayRaster(preview.pixels, width, height, padding + preview.xOffset, padding + preview.yOffset);
+    const canvas = ImageGlyphRenderer.#displayRaster(
+      preview.pixels,
+      width,
+      height,
+      padding + preview.xOffset,
+      padding + preview.yOffset
+    );
     return { canvas, padding, binary };
   };
 }

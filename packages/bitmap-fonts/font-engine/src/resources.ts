@@ -1,39 +1,39 @@
-import type { GlyphGroup } from '@snowb/export-core/glyphGroups';
-import type { FontRenderConfig } from '@snowb/font-renderer';
-
 import { PageCache } from './atlasPageCache';
-import { characterChunks as split, prepareFont as prepare } from './fontChunks';
-import { workerBudget } from './FontWorkerPool';
+import { FontWorkerPool } from './FontWorkerPool';
 import { GlyphCaches } from './glyphReuse';
-import { createImageCache } from './imageGlyphCache';
-import { createImageRenderer } from './imageGlyphEffects';
-import { createPatternSettings } from './patternRaster';
-import type { CachedGroupRender, GroupRender, JoinedGlyph } from './types';
-import { createPool } from './workerFactory';
-import { createKerning } from './workerKerning';
+import { ImageGlyphCache } from './imageGlyphCache';
+import { ImageGlyphRenderer } from './imageGlyphEffects';
+import { PatternRaster } from './patternRaster';
+import type { CachedGroupRender, GroupRender, JoinedGlyph, Resources } from './types';
+import { characterChunks, prepareFont, workerBudget } from './utils';
+import { WorkerKerning } from './workerKerning';
 
-export function createResources(getPatternImage: (target: 'fill' | 'stroke') => HTMLImageElement | null) {
-  const capacity = workerBudget(typeof navigator === 'undefined' ? undefined : navigator.hardwareConcurrency);
-  const pool = createPool(capacity);
-  const { measurements, textRecords } = new GlyphCaches();
-  const patternSettings = createPatternSettings();
-  const renderImage = createImageRenderer(pool, getPatternImage, patternSettings);
-  const imagePreview = createImageCache(renderImage, getPatternImage);
-  const pages = new PageCache(pool);
-  const sourcePairs = createKerning(pool, capacity);
-  const joined = new WeakMap<Uint8Array, JoinedGlyph>();
-  const prepareFont = (config: FontRenderConfig) => prepare(pool, config);
-  const characterChunks = (letters: string[], size: number) => split(letters, size, capacity);
+export class FontResources implements Resources {
+  readonly #caches = new GlyphCaches();
+  #baseGroupRenders = new Map<string, CachedGroupRender>();
 
-  let baseGroupRenders = new Map<string, CachedGroupRender>();
-  async function measure(
-    groups: GlyphGroup[],
-    text: string,
-    fontFor: (group?: GlyphGroup) => FontRenderConfig,
-    scale: number,
-    signal?: AbortSignal,
-    changedGroups?: ReadonlySet<string>
-  ) {
+  readonly capacity = workerBudget(typeof navigator === 'undefined' ? undefined : navigator.hardwareConcurrency);
+  readonly pool = FontWorkerPool.create(this.capacity);
+  readonly patternRaster = new PatternRaster();
+  readonly pages = new PageCache(this.pool);
+  readonly sourcePairs = new WorkerKerning(this.pool, this.capacity).sourcePairs;
+  readonly joined = new WeakMap<Uint8Array, JoinedGlyph>();
+  readonly textRecords = this.#caches.textRecords;
+  readonly getPatternImage: Resources['getPatternImage'];
+  readonly renderImage: Resources['renderImage'];
+  readonly imagePreview: Resources['imagePreview'];
+
+  constructor(getPatternImage: Resources['getPatternImage']) {
+    this.getPatternImage = getPatternImage;
+    this.renderImage = new ImageGlyphRenderer(this.pool, getPatternImage, this.patternRaster).render;
+    this.imagePreview = new ImageGlyphCache(this.renderImage, getPatternImage).getPreview;
+  }
+
+  readonly prepareFont: Resources['prepareFont'] = (config) => prepareFont(this.pool, config);
+  readonly characterChunks: Resources['characterChunks'] = (letters, size) =>
+    characterChunks(letters, size, this.capacity);
+
+  readonly measure: Resources['measure'] = async (groups, text, fontFor, scale, signal, changedGroups) => {
     const spaceIsAssigned = groups.some((group) => group.text.includes(' '));
     const plans =
       groups.length > 0
@@ -49,12 +49,13 @@ export function createResources(getPatternImage: (target: 'fill' | 'stroke') => 
       if (letters.length === 0) continue;
       const key = group?.name ?? '';
       const letterKey = letters.join('');
-      const cached = scale === 1 && changedGroups && !changedGroups.has(key) ? baseGroupRenders.get(key) : undefined;
+      const cached =
+        scale === 1 && changedGroups && !changedGroups.has(key) ? this.#baseGroupRenders.get(key) : undefined;
       let result = cached?.letters === letterKey ? cached.render : undefined;
       if (!result) {
-        const font = await prepareFont(fontFor(group));
-        result = await measurements.render(characterChunks(letters, font.size), { font }, (chunk) =>
-          pool.run('measure', { ...chunk, font }, signal)
+        const font = await this.prepareFont(fontFor(group));
+        result = await this.#caches.measurements.render(this.characterChunks(letters, font.size), { font }, (chunk) =>
+          this.pool.run('measure', { ...chunk, font }, signal)
         );
       }
       if (signal?.aborted) throw new DOMException('Rendering cancelled', 'AbortError');
@@ -62,23 +63,7 @@ export function createResources(getPatternImage: (target: 'fill' | 'stroke') => 
       if (scale === 1) nextGroupRenders.set(key, { letters: letterKey, render: result });
     }
 
-    if (scale === 1 && !signal?.aborted) baseGroupRenders = nextGroupRenders;
+    if (scale === 1 && !signal?.aborted) this.#baseGroupRenders = nextGroupRenders;
     return { glyphs };
-  }
-
-  return {
-    pool,
-    capacity,
-    measure,
-    renderImage,
-    imagePreview,
-    patternSettings,
-    getPatternImage,
-    sourcePairs,
-    pages,
-    joined,
-    prepareFont,
-    characterChunks,
-    textRecords
   };
 }

@@ -4,11 +4,18 @@ import { createCompositeGlyphFromSettings } from '@snowb/export-core/glyph-build
 import type { GlyphLayerCache } from '@snowb/project-core';
 
 import { CompositeAtlasBuilder } from './CompositeAtlasBuilder';
-import { scaleGlyphEffectStyle } from './imageGlyphEffects';
-import { renderMipLevel } from './renderMipLevel';
-import type { AtlasBuild, AtlasReuse, GenerationInput, ImageMipSource, Operation, Resources } from './types';
+import type {
+  AtlasBuild,
+  AtlasReuse,
+  GenerationInput,
+  IFontFamilyBuilder,
+  ImageMipSource,
+  Operation,
+  Resources
+} from './types';
+import { renderMipLevel, scaleGlyphEffectStyle } from './utils';
 
-export class FontFamilyBuilder {
+export class FontFamilyBuilder implements IFontFamilyBuilder {
   readonly #resources: Resources;
   readonly #input: GenerationInput;
   readonly #onProgress: Operation['onProgress'];

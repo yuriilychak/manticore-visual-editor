@@ -1,4 +1,4 @@
-import type { MetricData } from '@snowb/font-engine/style'
+import type { MetricData } from '@snowb/font-engine'
 import { FunctionComponent, useMemo } from 'react'
 import FormAdjustMetric from 'src/app/layout/common/FormAdjustMetric'
 import {

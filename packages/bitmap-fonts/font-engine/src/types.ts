@@ -7,7 +7,11 @@ import type {
   sourceKerningRows
 } from '@snowb/export-core';
 import type {
+  createPreviewRenderer,
+  getBakedGlyphPreview,
+  getTextGlyphBounds,
   layoutGlyphPreview,
+  PreviewFrameRequest,
   packBakedGlyphLevels,
   packCompositePage,
   RasterOriginInput
@@ -16,15 +20,9 @@ import type { GlyphBuildSettings, GlyphLevelBuildSettings } from '@snowb/export-
 import type { GlyphGroup } from '@snowb/export-core/glyphGroups';
 import type { AdaptedFont } from '@snowb/font-core';
 import type { FontRenderConfig, GlyphItem } from '@snowb/font-renderer';
+import type { GlyphLayerCache } from '@snowb/project-core';
 
-import type { PageCache } from './atlasPageCache';
-import type { CompositeAtlasBuilder } from './CompositeAtlasBuilder';
-import type { FontFamilyBuilder } from './FontFamilyBuilder';
-import type { handlers } from './fontJobs';
-import type { createImageRenderer } from './imageGlyphEffects';
-import type { createPreview } from './preview';
-import type { createResources } from './resources';
-import type { FillType, GradientType } from './style';
+import type { FillType, GradientType } from './enums';
 
 // Font styles and variations
 export interface GradientColor {
@@ -246,18 +244,70 @@ export type PreviewLayout = {
   data: Awaited<ReturnType<typeof layoutGlyphPreview>>;
 };
 
-export type PreviewResult = Awaited<ReturnType<ReturnType<typeof createPreview>['render']>>;
+export interface PreviewGeometry {
+  levelIndex: number;
+  level: ExportProjectData | null;
+  sizeRatio: number;
+  lineHeight: number;
+  drawYOffset: number;
+  layerScale: number;
+}
+
+export interface PreviewResult {
+  level: ExportProjectData;
+  text: string;
+  scale: number;
+  lineHeight: number;
+  data: PreviewLayout['data'];
+  frame: JobResult<'preview'>;
+}
+
+export interface IFontPreview {
+  render(
+    font: PreviewSource,
+    geometry: PreviewGeometry,
+    text: string,
+    baselineSpan: number,
+    signal?: AbortSignal
+  ): Promise<PreviewResult>;
+  dispose(): void;
+}
 
 // Worker jobs and scheduling
 export type PreviewUpload = { directory: Uint8Array; pages: Uint8Array[] };
 
-export type JobKind = keyof typeof handlers;
+export interface IFontJobs {
+  init(module: WebAssembly.Module): Promise<void>;
+  register(input: FontRegistration): Promise<void>;
+  measure(chunk: CharacterChunk): Promise<GroupRender>;
+  kerning(chunk: KerningChunk): Promise<{ pairs: Awaited<Rows> }>;
+  text(chunk: TextChunk): Promise<RecordData[]>;
+  image(input: ImageJob): Promise<ImageJobResult>;
+  baked(entries: BakedEntries): ReturnType<typeof packBakedGlyphLevels>;
+  composite(entries: CompositeEntries): ReturnType<typeof packCompositePage>;
+  previewSource(input: PreviewUpload): Promise<void>;
+  preview(request: PreviewFrameRequest): ReturnType<Awaited<ReturnType<typeof createPreviewRenderer>>['render']>;
+}
 
-export type JobInput<K extends JobKind> = Parameters<(typeof handlers)[K]>[0];
+export type JobKind = keyof IFontJobs;
 
-export type JobResult<K extends JobKind> = Awaited<ReturnType<(typeof handlers)[K]>>;
+export type JobInput<K extends JobKind> = Parameters<IFontJobs[K]>[0];
+
+export type JobResult<K extends JobKind> = Awaited<ReturnType<IFontJobs[K]>>;
 
 export type FontJob = { [K in JobKind]: { kind: K; input: JobInput<K> } }[JobKind];
+
+export type FontJobHandlers = { [K in JobKind]: (input: JobInput<K>) => ReturnType<IFontJobs[K]> };
+
+export interface IFontWorkerPool {
+  register(bytes: ArrayBuffer, family: string): Promise<number>;
+  run<K extends Exclude<JobKind, 'init' | 'register'>>(
+    kind: K,
+    input: JobInput<K>,
+    signal?: AbortSignal
+  ): Promise<JobResult<K>>;
+  close(error?: Error): void;
+}
 
 export interface Task {
   kind: JobKind;
@@ -310,27 +360,96 @@ export type KerningSource = Pick<FontResource, 'font' | 'family'>;
 export type Rows = Promise<ReturnType<typeof sourceKerningRows>>;
 
 // Rendering and cache entries
-export type GroupRender = JobResult<'measure'>;
+export type GroupRender = Map<string, GlyphItem>;
 
 export type JoinedGlyph = { letter: string; records: Uint8Array[]; binary: Uint8Array };
 
 export type CachedGroupRender = { letters: string; render: GroupRender };
 
-export type Resources = ReturnType<typeof createResources>;
+export interface Resources {
+  pool: IFontWorkerPool;
+  capacity: number;
+  measure(
+    groups: GlyphGroup[],
+    text: string,
+    fontFor: (group?: GlyphGroup) => FontRenderConfig,
+    scale: number,
+    signal?: AbortSignal,
+    changedGroups?: ReadonlySet<string>
+  ): Promise<{ glyphs: GroupRender }>;
+  renderImage: IImageGlyphRenderer['render'];
+  imagePreview: IImageGlyphCache['getPreview'];
+  patternRaster: IPatternRaster;
+  getPatternImage(target: 'fill' | 'stroke'): HTMLImageElement | null;
+  sourcePairs(source: KerningSource, group: Omit<KerningGroup, 'font'>): Rows;
+  pages: IPageCache;
+  joined: WeakMap<Uint8Array, JoinedGlyph>;
+  prepareFont(config: FontRenderConfig): Promise<ChunkFont>;
+  characterChunks(letters: string[], size: number): CharacterRange[];
+  textRecords: IGlyphReuse<RecordData>;
+}
+
+export interface IGlyphReuse<T> {
+  render(
+    chunks: CharacterRange[],
+    style: GlyphCacheStyle,
+    run: (chunk: CharacterRange) => Promise<Map<string, T>>
+  ): Promise<Map<string, T>>;
+  clear(): void;
+}
+
+export interface IPatternRaster {
+  settings(
+    pattern: HTMLImageElement | ImageBitmap | null,
+    scale: number,
+    repetition: string
+  ): NonNullable<GlyphBuildSettings['pattern']>;
+}
 
 export type GlyphCacheStyle = Omit<JobInput<'text'>, 'letters' | 'start' | 'end' | 'settings'> & {
   settings?: JobInput<'text'>['settings'];
 };
 
-export type Metrics = JobResult<'measure'> extends Map<string, infer T> ? T : never;
+export type Metrics = GlyphItem;
 
-export type RecordData = JobResult<'text'>[number];
+export interface RecordData {
+  letter: string;
+  binary: Uint8Array;
+  bounds: Awaited<ReturnType<typeof getTextGlyphBounds>> | undefined;
+  fillLeft: number;
+  fillTop: number;
+}
 
 export type Cell<T> = { value: T | undefined };
 
 export type PatternImages = { fill: ImageBitmap | null; stroke: ImageBitmap | null };
 
-export type RenderedImage = Awaited<ReturnType<ReturnType<typeof createImageRenderer>>>;
+export type ImageJobResult = Awaited<ReturnType<typeof getBakedGlyphPreview>> & {
+  width: number;
+  height: number;
+  padding: number;
+  binary: Uint8Array;
+};
+
+export interface RenderedImage {
+  canvas: OffscreenCanvas;
+  padding: number;
+  binary: Uint8Array;
+}
+
+export interface IImageGlyphRenderer {
+  render(
+    raw: CanvasSource,
+    flags: number,
+    style: StyleData,
+    scale?: number,
+    patterns?: PatternImages
+  ): Promise<RenderedImage>;
+}
+
+export interface IImageGlyphCache {
+  getPreview(raw: CanvasSource, flags: number, style: StyleData, scale?: number): Promise<RenderedImage>;
+}
 
 export interface CacheEntry {
   task: Promise<RenderedImage>;
@@ -348,7 +467,23 @@ export interface BakedPage {
   keyed: Map<number, { glyph: number; width: number; height: number }>;
 }
 
-export type PackedBakedPage = Awaited<ReturnType<PageCache['bakedPage']>>;
+export interface PackedBakedPage {
+  canvas: CanvasSource;
+  pixels: Uint8Array;
+  placements: NonNullable<JobResult<'baked'>>['placements'];
+}
+
+export interface PackedCompositePage extends Pick<JobResult<'composite'>, 'glyphs' | 'nextSprite' | 'pixels'> {
+  canvas: CanvasSource;
+}
+
+export interface IPageCache {
+  pagePlacements(canvas: CanvasSource): Uint8Array;
+  rememberFinishedPage(raw: CanvasSource, canvas: OffscreenCanvas, pixels: Uint8Array): void;
+  hasFinishedPage(canvas: CanvasSource): canvas is OffscreenCanvas;
+  bakedPage(entries: BakedEntries, previous?: CanvasSource): Promise<PackedBakedPage>;
+  compositePage(entries: CompositeEntries, previous?: CanvasSource): Promise<PackedCompositePage>;
+}
 
 export interface GlyphPosition {
   x: number;
@@ -389,12 +524,12 @@ export type PageData = { placementData: Uint8Array } & (
   | {
       mode: 'baked';
       entries: BakedEntries;
-      placements: NonNullable<Awaited<ReturnType<typeof packBakedGlyphLevels>>>['placements'];
+      placements: PackedBakedPage['placements'];
     }
   | {
       mode: 'composite';
       entries: CompositeEntries;
-      glyphs: Awaited<ReturnType<typeof packCompositePage>>['glyphs'];
+      glyphs: PackedCompositePage['glyphs'];
       nextSprite: number;
     }
 );
@@ -402,9 +537,34 @@ export type PageData = { placementData: Uint8Array } & (
 export type CachedPage = PageData & { pixels: Uint8Array; finished: boolean };
 
 // Font families
-export type AtlasBuild = Awaited<ReturnType<CompositeAtlasBuilder['build']>>;
+export interface AtlasData {
+  atlas: CanvasSource;
+  atlases: CanvasSource[];
+  atlasNames: string[];
+  atlasPixels: Uint8Array[];
+  levels: ExportProjectData[];
+  tints: Tints;
+}
 
-export type Build = Awaited<ReturnType<FontFamilyBuilder['build']>>;
+export interface AtlasBuild extends AtlasData {
+  imagePreviews: Map<string, Uint8Array>[];
+  textPreviews: Map<string, Uint8Array>[];
+}
+
+export interface ICompositeAtlasBuilder {
+  build(inputs: ExportProjectData[], baseSize: number, baked?: boolean, reuse?: AtlasReuse): Promise<AtlasBuild>;
+}
+
+export interface GeneratedFamily extends AtlasData {
+  imageBinaries: Array<[string, Uint8Array]>;
+  textBinaries: Array<[string, Uint8Array]>;
+}
+
+export type Build = GeneratedFamily | Awaited<ReturnType<GlyphLayerCache['restore']>>;
+
+export interface IFontFamilyBuilder {
+  build(restored: GlyphLayerCache | null, reuse?: AtlasReuse): Promise<Build>;
+}
 
 export type PreviewBuild = Build & { previewDirectory: Uint8Array };
 

@@ -1,4 +1,4 @@
-import type { GradientColor } from '@snowb/font-engine/style'
+import type { GradientColor } from '@snowb/font-engine'
 import { type FunctionComponent, useCallback } from 'react'
 import GradientPicker from 'src/app/components/GradientPicker'
 import GradientPresetPicker from 'src/app/components/GradientPresetPicker'

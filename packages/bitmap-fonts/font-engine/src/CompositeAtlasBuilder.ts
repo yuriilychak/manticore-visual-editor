@@ -2,13 +2,13 @@ import { CompositeGlyphLayer, type ExportGlyphData, type ExportProjectData } fro
 import { calculateRasterOrigins } from '@snowb/export-core/compositor-wasm';
 import { getAtlasNames, getAtlasPageByLetter, type GlyphGroup } from '@snowb/export-core/glyphGroups';
 
-import { scaleGlyphEffectStyle } from './imageGlyphEffects';
 import { MipAtlasBuilder } from './MipAtlasBuilder';
-import { renderText } from './renderText';
+import { TextGlyphBuilder } from './TextGlyphBuilder';
 import type {
   AtlasInput,
   AtlasReuse,
   Effects,
+  ICompositeAtlasBuilder,
   ImageSource,
   JobResult,
   LevelPreviews,
@@ -20,14 +20,17 @@ import type {
   StyleData,
   Tints
 } from './types';
+import { scaleGlyphEffectStyle } from './utils';
 
-export class CompositeAtlasBuilder {
+export class CompositeAtlasBuilder implements ICompositeAtlasBuilder {
   readonly #resources: Resources;
+  readonly #textBuilder: TextGlyphBuilder;
   readonly #input: AtlasInput;
   readonly #images: Map<string, ImageSource>;
 
   constructor(resources: Resources, input: AtlasInput) {
     this.#resources = resources;
+    this.#textBuilder = new TextGlyphBuilder(resources);
     this.#input = input;
     this.#images = new Map(input.images.map((image) => [image.letter, image]));
   }
@@ -98,7 +101,7 @@ export class CompositeAtlasBuilder {
     }
     const renders = await Promise.all(
       Array.from(byGroup, ([group, letters]) =>
-        renderText(letters, this.#input.renderConfig(group, scale, style), this.#resources)
+        this.#textBuilder.build(letters, this.#input.renderConfig(group, scale, style))
       )
     );
     const records = new Map<string, JobResult<'text'>[number]>();

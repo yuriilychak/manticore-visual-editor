@@ -1,15 +1,14 @@
 import type { ExportProjectData } from '@snowb/export-core';
 import { ATLAS_PADDING, getAtlasNames, getAtlasPageByLetter, type GlyphGroup } from '@snowb/export-core/glyphGroups';
 
-import type { PageCache } from './atlasPageCache';
-import type { AtlasReuse, BakedPage, GlyphPosition, PackedBakedPage, RetainedPreview } from './types';
+import type { AtlasReuse, BakedPage, GlyphPosition, IPageCache, PackedBakedPage, RetainedPreview } from './types';
 
 export class MipAtlasBuilder {
-  readonly #cache: PageCache;
+  readonly #cache: IPageCache;
   readonly #atlasNames: string[];
   readonly #pageByLetter: Map<string, number>;
 
-  constructor(cache: PageCache, groups: GlyphGroup[]) {
+  constructor(cache: IPageCache, groups: GlyphGroup[]) {
     this.#cache = cache;
     this.#atlasNames = getAtlasNames(groups);
     this.#pageByLetter = getAtlasPageByLetter(groups);

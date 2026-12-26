@@ -6,7 +6,7 @@ export default {
   setupFilesAfterEnv: ['<rootDir>/src/renderer/setupTests.ts'],
   moduleNameMapper: {
     '^src/engine$': '<rootDir>/src/renderer/__mocks__/engine.ts',
-    '^\\./workerFactory$': '<rootDir>/src/renderer/__mocks__/fontPool.ts',
+    '^\\./FontWorkerPool$': '<rootDir>/src/renderer/__mocks__/fontPool.ts',
     '^atlas-output-pipeline$': '<rootDir>/../../packages/texture/atlas-output-pipeline/src/index.ts',
     '^\\./compositorAsset$': '<rootDir>/src/renderer/__mocks__/compositorAsset.ts',
     '^\\./wasm_asset$': '<rootDir>/src/renderer/__mocks__/maxrectsWasmAsset.ts',

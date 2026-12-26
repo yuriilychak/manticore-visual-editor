@@ -5,13 +5,8 @@ import {
   scaleImageRaster
 } from '@snowb/export-core/compositor-wasm';
 import { packGlyphPixels, unpackGlyphPixels } from '@snowb/export-core/packed-glyph-pixels';
-import {
-  IMAGE_FILL,
-  IMAGE_INNER_SHADOW,
-  IMAGE_SHADOW,
-  IMAGE_STROKE,
-  scaleGlyphEffectStyle
-} from '@snowb/font-engine/imageGlyphEffects';
+import { ImageEffectFlag } from '@snowb/font-engine/enums';
+import { scaleGlyphEffectStyle } from '@snowb/font-engine/utils';
 import { engine } from 'src/engine';
 
 import type { StyleData } from '../BitmapFontDetails/editor/store/legend/stores/styleStore';
@@ -42,7 +37,7 @@ test('image fill overlays its colors and stroke expands the drawable source', as
 
     const { canvas, padding } = await engine().renderImage(
       raw as unknown as HTMLCanvasElement,
-      IMAGE_FILL | IMAGE_STROKE,
+      ImageEffectFlag.FILL | ImageEffectFlag.STROKE,
       style
     );
     const ctx = canvas.getContext('2d')!;
@@ -56,16 +51,20 @@ test('image fill overlays its colors and stroke expands the drawable source', as
     expect(outline[1]).toBeGreaterThan(outline[0]);
 
     const changing = { ...style, fill: { ...style.fill } };
-    const pending = engine().renderImage(raw as unknown as HTMLCanvasElement, IMAGE_FILL, changing);
+    const pending = engine().renderImage(raw as unknown as HTMLCanvasElement, ImageEffectFlag.FILL, changing);
     changing.fill.color = '#0000ff';
     const original = (await pending).canvas.getContext('2d')!.getImageData(1, 1, 1, 1).data;
     expect(Array.from(original)).toEqual([255, 0, 0, 255]);
 
-    const css = await engine().renderImage(raw as unknown as HTMLCanvasElement, IMAGE_FILL | IMAGE_STROKE, {
-      ...style,
-      fill: { ...style.fill, color: 'hsl(120 100% 50% / 50%)' },
-      stroke: { ...style.stroke, color: 'rebeccapurple' }
-    });
+    const css = await engine().renderImage(
+      raw as unknown as HTMLCanvasElement,
+      ImageEffectFlag.FILL | ImageEffectFlag.STROKE,
+      {
+        ...style,
+        fill: { ...style.fill, color: 'hsl(120 100% 50% / 50%)' },
+        stroke: { ...style.stroke, color: 'rebeccapurple' }
+      }
+    );
     const commands = await getCompositeGlyphDrawLayers(css.binary!, 0);
     expect(commands.find(({ kind }) => kind === 'outline')?.tint).toBe(0x663399ff);
     const overlay = commands.find(({ kind }) => kind === 'imageOverlay')!;
@@ -80,33 +79,37 @@ test('image fill overlays its colors and stroke expands the drawable source', as
     const preview = await engine().renderImage(translucent as unknown as HTMLCanvasElement, 0, style, 3);
     expect((await getCompositeGlyphDrawLayers(preview.binary, 0))[0].pixels).toEqual(expected);
     await expect(
-      engine().renderImage(raw as unknown as HTMLCanvasElement, IMAGE_SHADOW, {
+      engine().renderImage(raw as unknown as HTMLCanvasElement, ImageEffectFlag.SHADOW, {
         ...style,
         shadow: { ...style.shadow, color: '#000', offsetX: 2049 }
       })
     ).rejects.toThrow('bounds');
     await expect(engine().renderImage(raw as unknown as HTMLCanvasElement, 16, style)).rejects.toThrow('flags');
 
-    const zeroWidth = await engine().renderImage(raw as unknown as HTMLCanvasElement, IMAGE_STROKE, {
+    const zeroWidth = await engine().renderImage(raw as unknown as HTMLCanvasElement, ImageEffectFlag.STROKE, {
       ...style,
       stroke: { ...style.stroke, width: 0 }
     });
     expect(zeroWidth.padding).toBe(0);
     expect((await getCompositeGlyphDrawLayers(zeroWidth.binary!, 0)).map(({ kind }) => kind)).toEqual(['basic']);
-    const fractional = await engine().renderImage(raw as unknown as HTMLCanvasElement, IMAGE_SHADOW, {
+    const fractional = await engine().renderImage(raw as unknown as HTMLCanvasElement, ImageEffectFlag.SHADOW, {
       ...style,
       shadow: { ...style.shadow, blur: 0.1, offsetX: 0.6, color: '#000' }
     });
     expect(fractional.padding).toBe(2);
     expect(fractional.canvas.width).toBe(7);
 
-    const scaled = await engine().renderImage(raw as unknown as HTMLCanvasElement, IMAGE_STROKE, style, 2);
+    const scaled = await engine().renderImage(raw as unknown as HTMLCanvasElement, ImageEffectFlag.STROKE, style, 2);
     expect(scaled.canvas.width).toBe(8);
     expect(scaled.padding).toBe(1);
     expect(scaled.canvas.getContext('2d')!.getImageData(3, 3, 1, 1).data[3]).toBeGreaterThan(0);
 
     const shadowStyle = { ...style, shadow: { ...style.shadow, color: '#0000ff', blur: 0, offsetX: 1 } };
-    const shadowed = await engine().renderImage(raw as unknown as HTMLCanvasElement, IMAGE_SHADOW, shadowStyle);
+    const shadowed = await engine().renderImage(
+      raw as unknown as HTMLCanvasElement,
+      ImageEffectFlag.SHADOW,
+      shadowStyle
+    );
     const shadowPixel = shadowed.canvas
       .getContext('2d')!
       .getImageData(1 + shadowed.padding + 1, 1 + shadowed.padding, 1, 1).data;
@@ -114,7 +117,7 @@ test('image fill overlays its colors and stroke expands the drawable source', as
 
     const combined = await engine().renderImage(
       raw as unknown as HTMLCanvasElement,
-      IMAGE_FILL | IMAGE_INNER_SHADOW | IMAGE_STROKE | IMAGE_SHADOW,
+      ImageEffectFlag.FILL | ImageEffectFlag.INNER_SHADOW | ImageEffectFlag.STROKE | ImageEffectFlag.SHADOW,
       {
         ...style,
         shadow: { ...shadowStyle.shadow, offsetX: -0.5, offsetY: 0.25, blur: 1 },
@@ -151,12 +154,7 @@ test('image fill overlays its colors and stroke expands the drawable source', as
     const edgeCtx = transparentEdge.getContext('2d');
     edgeCtx.fillStyle = '#ff0000';
     edgeCtx.fillRect(0, 0, 1, 1);
-    const { canvas: smooth } = await engine().renderImage(
-      transparentEdge as unknown as HTMLCanvasElement,
-      0,
-      style,
-      4
-    );
+    const { canvas: smooth } = await engine().renderImage(transparentEdge as unknown as HTMLCanvasElement, 0, style, 4);
     const edge = (smooth.getContext('2d') as OffscreenCanvasRenderingContext2D).getImageData(3, 0, 1, 1).data;
     expect(edge[3]).toBeGreaterThan(0);
     expect(edge[3]).toBeLessThan(255);
@@ -181,13 +179,13 @@ test('image fill overlays its colors and stroke expands the drawable source', as
     const proportionalStroke = { ...fixedStroke, stroke: { ...fixedStroke.stroke, scaleWithFont: true } };
     const fixed = await engine().renderImage(
       raw as unknown as HTMLCanvasElement,
-      IMAGE_STROKE,
+      ImageEffectFlag.STROKE,
       await scaleGlyphEffectStyle(fixedStroke, 0.5),
       0.5
     );
     const proportional = await engine().renderImage(
       raw as unknown as HTMLCanvasElement,
-      IMAGE_STROKE,
+      ImageEffectFlag.STROKE,
       await scaleGlyphEffectStyle(proportionalStroke, 0.5),
       0.5
     );

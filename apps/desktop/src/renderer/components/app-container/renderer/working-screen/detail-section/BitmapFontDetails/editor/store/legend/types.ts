@@ -1,7 +1,7 @@
 /**
  * Legend State types for glyph and project management
  */
-import type { MetricData } from '@snowb/font-engine/style'
+import type { MetricData } from '@snowb/font-engine'
 
 export type GlyphType = 'text' | 'image'
 

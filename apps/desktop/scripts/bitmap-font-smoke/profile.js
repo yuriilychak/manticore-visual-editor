@@ -1,7 +1,8 @@
 /* global atob, Blob, console, crypto, performance */
 import { sourceKerningRows } from '@snowb/export-core';
 import { FontkitFontAdapter } from '@snowb/font-core';
-import { createResources } from '../../../../packages/bitmap-fonts/font-engine/src/resources';
+
+import { FontResources } from '../../../../packages/bitmap-fonts/font-engine/src/resources';
 
 export async function verifyVariableFont(encoded) {
   const {
@@ -11,7 +12,7 @@ export async function verifyVariableFont(encoded) {
     characterChunks,
     prepareFont,
     textRecords
-  } = createResources(() => null);
+  } = new FontResources(() => null);
   const runFontJob = pool.run.bind(pool);
   try {
     const bytes = Uint8Array.from(atob(encoded), (c) => c.charCodeAt(0)).buffer;

@@ -1,4 +1,4 @@
-import { type ExportProjectData, getRuntimeKerningWithRust } from '@snowb/export-core';
+import { type ExportProjectData, getRuntimeKerningWithRust, type KerningGroup } from '@snowb/export-core';
 import { atlasDirectory } from '@snowb/export-core/atlasDirectory';
 import {
   calculateRuntimeGlyphMetrics,
@@ -16,6 +16,7 @@ import type {
   Build,
   CanvasSource,
   FontFamily,
+  FontResource,
   GenerationInput,
   Operation,
   PreviewBuild,
@@ -23,9 +24,30 @@ import type {
   Snapshot
 } from './types';
 
-export function createFamilies(resources: Resources) {
-  let restored: GlyphLayerCache | null = null;
-  async function withRuntimeMetrics(
+export class SharedFontFamily {
+  static readonly #ATLAS_COORD_BITS = 12;
+
+  readonly #resources: Resources;
+  #restored: GlyphLayerCache | null = null;
+  #snapshot: Snapshot | null = null;
+
+  constructor(resources: Resources) {
+    this.#resources = resources;
+  }
+
+  readonly reset = (cache: StoredGlyphLayerCache | null = null) => {
+    this.#snapshot = null;
+    this.#restored = cache ? glyphLayerCache.from(cache) : null;
+  };
+
+  static #resolveKerning(group: KerningGroup, fonts: readonly FontResource[], sourcePairs: Resources['sourcePairs']) {
+    for (const source of fonts) {
+      if (source.opentype === group.font) return sourcePairs(source, group);
+    }
+    throw new Error('Missing bitmap font kerning source');
+  }
+
+  async #withRuntimeMetrics(
     family: PreviewBuild,
     project: ExportProjectData,
     input: GenerationInput
@@ -35,11 +57,12 @@ export function createFamilies(resources: Resources) {
     if (!base) throw new Error('Missing base font size');
     const kerningByFirst =
       ('kerningByFirst' in family ? family.kerningByFirst : undefined) ??
-      (await getRuntimeKerningWithRust(base, ({ font, ...group }) => {
-        const source = input.style.font.fonts.find((item) => item.opentype === font);
-        if (!source) throw new Error('Missing bitmap font kerning source');
-        return resources.sourcePairs(source, group);
-      }));
+      (await getRuntimeKerningWithRust(
+        base,
+        SharedFontFamily.#resolveKerning,
+        input.style.font.fonts,
+        this.#resources.sourcePairs
+      ));
     const kerningBinary =
       'kerningBinary' in family && family.kerningBinary instanceof Uint8Array
         ? family.kerningBinary
@@ -78,9 +101,7 @@ export function createFamilies(resources: Resources) {
     return { ...family, kerningBinary, metricBinary: await encodeMetricDirectory(levels), kerningByFirst, levels };
   }
 
-  let snapshot: Snapshot | null = null;
-
-  async function finishAtlasPages(family: Build, groups: GlyphGroup[]): Promise<Build> {
+  async #finishAtlasPages(family: Build, groups: GlyphGroup[]): Promise<Build> {
     if ('marginsApplied' in family && family.marginsApplied) return family;
     const pageByLetter = getAtlasPageByLetter(groups);
     const { createTextureAtlasClusterizer } = await import('texture-atlas-clusterizer');
@@ -88,7 +109,7 @@ export function createFamilies(resources: Resources) {
     try {
       const pages = await Promise.all(
         family.atlases.map(async (atlas, page) => {
-          if (resources.pages.hasFinishedPage(atlas)) return { canvas: atlas, pixels: family.atlasPixels[page] };
+          if (this.#resources.pages.hasFinishedPage(atlas)) return { canvas: atlas, pixels: family.atlasPixels[page] };
           const canvas = new OffscreenCanvas(Math.max(4, atlas.width), Math.max(4, atlas.height));
           const context = canvas.getContext('2d');
           if (!context) throw new Error('Could not prepare the font atlas preview.');
@@ -103,7 +124,7 @@ export function createFamilies(resources: Resources) {
               const start = row * atlas.width * 4;
               pixels.data.set(source.subarray(start, start + atlas.width * 4), row * canvas.width * 4);
             }
-          const sprites = new Map<string, TextureAtlasSprite>();
+          const sprites = new Map<number, TextureAtlasSprite>();
           for (const level of family.levels)
             for (const glyph of level.glyphList) {
               if ((pageByLetter.get(glyph.letter) ?? 0) !== page) continue;
@@ -121,9 +142,14 @@ export function createFamilies(resources: Resources) {
                       }
                     ]
                   : [];
-              for (const quad of quads)
-                if (quad.width && quad.height)
-                  sprites.set(`${quad.x}:${quad.y}:${quad.width}:${quad.height}`, { ...quad, scaleFix: false });
+              for (const quad of quads) {
+                if (!quad.width || !quad.height) continue;
+                // Non-overlapping quads have unique bottom-right pixels, each axis in 0..4095.
+                const right = quad.x + quad.width - 1;
+                const bottom = quad.y + quad.height - 1;
+                const key = (bottom << SharedFontFamily.#ATLAS_COORD_BITS) | right;
+                sprites.set(key, { ...quad, scaleFix: false });
+              }
             }
           const bytes = new Uint8Array(pixels.data.buffer, pixels.data.byteOffset, pixels.data.length);
           await prepareAtlasPage(
@@ -137,7 +163,7 @@ export function createFamilies(resources: Resources) {
             clusterizer
           );
           context.putImageData(pixels, 0, 0);
-          resources.pages.rememberFinishedPage(atlas, canvas, bytes);
+          this.#resources.pages.rememberFinishedPage(atlas, canvas, bytes);
           return { canvas, pixels: bytes };
         })
       );
@@ -154,11 +180,11 @@ export function createFamilies(resources: Resources) {
     }
   }
 
-  function matchesSources(a: CanvasSource[], b: CanvasSource[]): boolean {
+  static #matchesSources(a: CanvasSource[], b: CanvasSource[]): boolean {
     return a.length === b.length && a.every((source, index) => source === b[index]);
   }
 
-  function snapshotKey({ project, sizes, groups, output, style, projectId }: GenerationInput) {
+  static #snapshotKey({ project, sizes, groups, output, style, projectId }: GenerationInput) {
     return JSON.stringify({
       projectId,
       name: project.name,
@@ -177,7 +203,7 @@ export function createFamilies(resources: Resources) {
     });
   }
 
-  async function restore(cache: StoredGlyphLayerCache | null, input: GenerationInput): Promise<void> {
+  readonly restore = async (cache: StoredGlyphLayerCache | null, input: GenerationInput): Promise<void> => {
     const { project, sizes, groups, output } = input;
     const baked = !output.composit;
     if (cache && (!cache.kerningBinary || !cache.metricBinary))
@@ -185,68 +211,63 @@ export function createFamilies(resources: Resources) {
     const result = glyphLayerCache
       .from(cache)
       .restoreForGeneration(project, sizes, groups, baked)
-      .then((family) => withRuntimeMetrics(family, project, input));
-    const next = { key: snapshotKey(input), sources: [...(project.packCanvases ?? [])], result };
-    snapshot = next;
-    try {
-      await result;
-    } catch (error) {
-      if (snapshot === next) snapshot = null;
-      throw error;
-    }
-  }
+      .then((family) => this.#withRuntimeMetrics(family, project, input));
+    await this.#track({
+      key: SharedFontFamily.#snapshotKey(input),
+      sources: [...(project.packCanvases ?? [])],
+      result
+    });
+  };
 
   /** Generate consumes only the matching preview, including a build already in flight. */
-  async function currentFamily(input: GenerationInput) {
+  readonly currentFamily = async (input: GenerationInput) => {
     const { project } = input;
-    const current = snapshot;
-    if (!current || current.key !== snapshotKey(input) || !matchesSources(current.sources, project.packCanvases ?? []))
+    const current = this.#snapshot;
+    if (
+      !current ||
+      current.key !== SharedFontFamily.#snapshotKey(input) ||
+      !SharedFontFamily.#matchesSources(current.sources, project.packCanvases ?? [])
+    )
       throw new Error('Wait for the current bitmap font preview before generating.');
     const family = await current.result;
-    if (snapshot !== current) throw new Error('The bitmap font preview changed during generation.');
+    if (this.#snapshot !== current) throw new Error('The bitmap font preview changed during generation.');
     return family;
-  }
+  };
 
   /** Share the in-flight or completed atlas build between preview, Save, and Generate. */
-  function generate(input: GenerationInput, reuse?: AtlasReuse, options?: Operation): Promise<FontFamily> {
+  generate(input: GenerationInput, reuse?: AtlasReuse, options?: Operation): Promise<FontFamily> {
     const { project, groups } = input;
-    const key = snapshotKey(input);
+    const key = SharedFontFamily.#snapshotKey(input);
     const sources = project.packCanvases ?? [];
-    if (snapshot?.key === key && matchesSources(snapshot.sources, sources)) return snapshot.result;
+    if (this.#snapshot?.key === key && SharedFontFamily.#matchesSources(this.#snapshot.sources, sources))
+      return this.#snapshot.result;
 
     const baked = !input.output.composit;
-    const cache = restored;
-    restored = null;
-    const builder = new FontFamilyBuilder(resources, input, options?.onProgress);
+    const cache = this.#restored;
+    this.#restored = null;
+    const builder = new FontFamilyBuilder(this.#resources, input, options?.onProgress);
     const result = builder
       .build(cache, reuse)
-      .then((family) => finishAtlasPages(family, groups))
+      .then((family) => this.#finishAtlasPages(family, groups))
       .then(async (family) => {
-        if ('previewDirectory' in family) return withRuntimeMetrics(family, project, input);
+        if ('previewDirectory' in family) return this.#withRuntimeMetrics(family, project, input);
         const pages = family.atlases.map((canvas, i) => ({
           width: canvas.width,
           height: canvas.height,
           pixels: family.atlasPixels[i],
-          placementData: resources.pages.pagePlacements(canvas)
+          placementData: this.#resources.pages.pagePlacements(canvas)
         }));
         const previewDirectory = await atlasDirectory(family.levels, groups, baked, pages);
-        return withRuntimeMetrics({ ...family, previewDirectory }, project, input);
+        return this.#withRuntimeMetrics({ ...family, previewDirectory }, project, input);
       });
-    const next = { key, sources: [...sources], result };
-    snapshot = next;
-    void result.catch(() => {
-      if (snapshot === next) snapshot = null;
-    });
-    return result;
+    return this.#track({ key, sources: [...sources], result });
   }
 
-  return {
-    restore,
-    generate,
-    currentFamily,
-    reset(cache: StoredGlyphLayerCache | null = null) {
-      snapshot = null;
-      restored = cache ? glyphLayerCache.from(cache) : null;
-    }
-  };
+  #track(next: Snapshot) {
+    this.#snapshot = next;
+    void next.result.catch(() => {
+      if (this.#snapshot === next) this.#snapshot = null;
+    });
+    return next.result;
+  }
 }

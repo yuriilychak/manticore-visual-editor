@@ -1,4 +1,4 @@
-import type { GradientColor } from '@snowb/font-engine/style'
+import type { GradientColor } from '@snowb/font-engine'
 import {
   type FunctionComponent,
   useCallback,

@@ -25,7 +25,8 @@ test('worker row ranges include cross-slot pairs and invalidate on axes, size an
   const workerKerning = (group: Parameters<BitmapFontEngine['sourcePairs']>[1]) =>
     engine.sourcePairs(source, group);
   const group = { font, text: 'A𐊀V', size: 24 };
-  const first = workerKerning(group);
+  const { sourcePairs } = engine;
+  const first = sourcePairs(source, group);
   expect(workerKerning(group)).toBe(first);
   const rows = await first;
   expect(getKerningValue).toHaveBeenCalledTimes(9);

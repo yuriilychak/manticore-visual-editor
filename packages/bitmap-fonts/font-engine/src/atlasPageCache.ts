@@ -1,14 +1,21 @@
 import { unpackGlyphPixels } from '@snowb/export-core/packed-glyph-pixels';
 
-import type { FontWorkerPool } from './FontWorkerPool';
-import type { BakedEntries, CachedPage, CanvasSource, CompositeEntries, PageData } from './types';
+import type {
+  BakedEntries,
+  CachedPage,
+  CanvasSource,
+  CompositeEntries,
+  IFontWorkerPool,
+  IPageCache,
+  PageData
+} from './types';
 
 // A base preview page is only a hint. Mip pixels, crops and sprite numbering can change independently.
-export class PageCache {
-  readonly #pool: FontWorkerPool;
+export class PageCache implements IPageCache {
+  readonly #pool: IFontWorkerPool;
   readonly #pages = new WeakMap<CanvasSource, CachedPage>();
 
-  constructor(pool: FontWorkerPool) {
+  constructor(pool: IFontWorkerPool) {
     this.#pool = pool;
   }
 

@@ -1,11 +1,11 @@
 import { writeRuntimeSnapshot } from '@snowb/export-core/compositor-wasm';
 
-import type { createFamilies } from './sharedFontFamily';
+import type { SharedFontFamily } from './sharedFontFamily';
 import type { GenerationInput, Operation, RuntimeFile, RuntimeOutput } from './types';
 
 export async function exportRuntime(
   input: GenerationInput,
-  families: ReturnType<typeof createFamilies>,
+  families: SharedFontFamily,
   { onProgress, signal }: Operation = {}
 ): Promise<RuntimeOutput> {
   signal?.throwIfAborted();

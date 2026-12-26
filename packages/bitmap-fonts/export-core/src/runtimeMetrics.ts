@@ -20,10 +20,10 @@ export function sourceKerningRows({ font, text, size, variationSettings }: Kerni
   return pairs;
 }
 
-export async function getRuntimeKerningWithRust(
+export async function getRuntimeKerningWithRust<Args extends unknown[] = []>(
   project: ExportProjectData,
-  resolve: (group: KerningGroup) => Promise<ReturnType<typeof sourceKerningRows>> = async (group) =>
-    sourceKerningRows(group)
+  resolve?: (group: KerningGroup, ...args: Args) => Promise<ReturnType<typeof sourceKerningRows>>,
+  ...args: Args
 ): Promise<Map<number, Array<{ target: number; amount: number }>>> {
   const manual: RuntimeKerningPair[] = [];
 
@@ -42,16 +42,16 @@ export async function getRuntimeKerningWithRust(
   ];
   const source = (
     await Promise.all(
-      groups.map((group) =>
-        group.opentype
-          ? resolve({
-              text: group.text,
-              size: group.size,
-              font: group.opentype,
-              variationSettings: group.opentype === opentype ? variationSettings : undefined
-            })
-          : []
-      )
+      groups.map((group) => {
+        if (!group.opentype) return [];
+        const request = {
+          text: group.text,
+          size: group.size,
+          font: group.opentype,
+          variationSettings: group.opentype === opentype ? variationSettings : undefined
+        };
+        return resolve ? resolve(request, ...args) : sourceKerningRows(request);
+      })
     )
   ).flat();
   const { combineRuntimeKerning } = await import('@snowb/export-core/compositor-wasm');

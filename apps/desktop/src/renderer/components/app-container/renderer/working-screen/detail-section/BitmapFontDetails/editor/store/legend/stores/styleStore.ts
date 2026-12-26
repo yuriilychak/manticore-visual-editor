@@ -14,17 +14,19 @@ import {
   getFontBaselinesFromCanvas,
   getFontBaselinesFromMetrics,
 } from '@snowb/font-core'
-import type { FontData, FontResource, StyleData } from '@snowb/font-engine'
 import {
   type FillData,
   FillType,
+  type FontData,
+  type FontResource,
   type GradientData,
   GradientType,
   type MetricData,
   type PatternTextureData,
   type ShadowData,
   type StrokeData,
-} from '@snowb/font-engine/style'
+  type StyleData,
+} from '@snowb/font-engine'
 import { engine } from 'src/engine'
 import { base64ToArrayBuffer } from 'src/utils/bufferUtils'
 
@@ -36,10 +38,12 @@ import { createFillSetters, resetPatternImages } from './styleSetterFactory'
 // Re-export shared types for backward compatibility
 // ============================================================================
 
-export type { GradientColor } from '@snowb/font-engine/style'
 export {
   type FillData,
   FillType,
+  type FontData,
+  type FontResource,
+  type GradientColor,
   type GradientData,
   type GradientPaletteItem,
   GradientType,
@@ -48,14 +52,15 @@ export {
   type Repetition,
   type ShadowData,
   type StrokeData,
-} from '@snowb/font-engine/style'
-export type { VariationAxis, VariationInstance } from '@snowb/font-engine/variableFont'
+  type StyleData,
+  type VariationAxis,
+  type VariationInstance,
+} from '@snowb/font-engine'
 
 // ============================================================================
 // Store-specific Type Definitions
 // ============================================================================
 
-export type { FontData, FontResource, StyleData } from '@snowb/font-engine'
 export interface StyleStoreState {
   style: StyleData
   globalAdjustMetric: MetricData

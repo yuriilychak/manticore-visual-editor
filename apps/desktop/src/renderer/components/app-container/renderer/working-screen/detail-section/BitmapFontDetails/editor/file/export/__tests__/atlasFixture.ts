@@ -4,14 +4,14 @@ import type { GlyphGroup } from '@snowb/export-core/glyphGroups';
 import type { AtlasReuse } from '@snowb/font-engine';
 import { CompositeAtlasBuilder } from '@snowb/font-engine/CompositeAtlasBuilder';
 import { MipAtlasBuilder } from '@snowb/font-engine/MipAtlasBuilder';
-import { createResources } from '@snowb/font-engine/resources';
+import { FontResources } from '@snowb/font-engine/resources';
 import type { RetainedPreview } from '@snowb/font-engine/types';
 import { createStyleConfig, toGlyphRenderConfig } from 'src/store/legend/actions/packingActions';
 import { getGlyphList } from 'src/store/legend/glyphStore';
 import { getPatternImage } from 'src/store/legend/stores/styleSetterFactory';
 import { styleStore$ } from 'src/store/legend/stores/styleStore';
 
-const RESOURCES = createResources((target) => getPatternImage(target));
+const RESOURCES = new FontResources((target) => getPatternImage(target));
 export const getImageGlyphPreview = jest.fn<typeof RESOURCES.imagePreview>();
 export function buildCompositAtlases(
   levels: ExportProjectData[],

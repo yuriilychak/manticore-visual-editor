@@ -3,46 +3,57 @@ import { getFontMipPlan, getFontMipSizes, measureBaseImages } from '@snowb/expor
 import { FontSourceBuilder } from '@snowb/font-core';
 import { glyphLayerCache, type IProject, projectCodec } from '@snowb/project-core';
 
-import { createPreview } from './preview';
-import { createResources } from './resources';
+import { FontPreview } from './preview';
+import { FontResources } from './resources';
 import { exportRuntime } from './runtime';
-import { createFamilies } from './sharedFontFamily';
-import type { GenerationInput, Operation } from './types';
+import { SharedFontFamily } from './sharedFontFamily';
+import type { AtlasReuse, GenerationInput, Operation, Resources } from './types';
 
-export { IMAGE_FILL, IMAGE_INNER_SHADOW, IMAGE_SHADOW, IMAGE_STROKE, scaleGlyphEffectStyle } from './imageGlyphEffects';
-export { previewGeometry } from './preview';
+export { FillType, GradientType, ImageEffectFlag } from './enums';
+export { previewGeometry, scaleGlyphEffectStyle } from './utils';
 export type {
   AtlasReuse,
   CanvasSource,
+  FillData,
   FillRenderConfig,
   FontData,
   FontResource,
   GenerationInput,
   GlyphRegion,
   GlyphRenderConfig,
+  GradientColor,
+  GradientData,
+  GradientPaletteItem,
   ImageSource,
+  MetricData,
   Operation,
+  PatternTextureData,
   PreviewResult,
   PreviewSource,
+  Repetition,
   RuntimeFile,
   RuntimeOutput,
   RuntimePage,
+  ShadowData,
+  StrokeData,
   StrokeRenderConfig,
-  StyleData
+  StyleData,
+  VariationAxis,
+  VariationInstance
 } from './types';
 
-function initializeSession(patterns: Parameters<typeof createResources>[0]) {
-  const resources = createResources(patterns);
-  return { resources, families: createFamilies(resources), preview: createPreview(resources.pool) };
+function initializeSession(patterns: Resources['getPatternImage']) {
+  const resources = new FontResources(patterns);
+  return { resources, families: new SharedFontFamily(resources), preview: new FontPreview(resources.pool) };
 }
 
 export class BitmapFontEngine {
   readonly #faces = new FontCache();
-  readonly #patterns: Parameters<typeof createResources>[0];
+  readonly #patterns: Resources['getPatternImage'];
   #session?: ReturnType<typeof initializeSession>;
   readonly #lifetime = new AbortController();
 
-  constructor(patterns: Parameters<typeof createResources>[0] = () => null) {
+  constructor(patterns: Resources['getPatternImage'] = () => null) {
     this.#patterns = patterns;
   }
 
@@ -115,11 +126,7 @@ export class BitmapFontEngine {
   readonly measureBaseImages = measureBaseImages;
   readonly mipPlan = getFontMipPlan;
   readonly mipSizes = getFontMipSizes;
-  async generate(
-    input: GenerationInput,
-    reuse?: Parameters<ReturnType<typeof createFamilies>['generate']>[1],
-    options: Operation = {}
-  ) {
+  async generate(input: GenerationInput, reuse?: AtlasReuse, options: Operation = {}) {
     options.signal?.throwIfAborted();
     const family = await this.#requireSession().families.generate(input, reuse, options);
     options.signal?.throwIfAborted();

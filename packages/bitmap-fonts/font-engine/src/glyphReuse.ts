@@ -1,6 +1,6 @@
-import type { Cell, CharacterRange, GlyphCacheStyle, Metrics, RecordData } from './types';
+import type { Cell, CharacterRange, GlyphCacheStyle, IGlyphReuse, Metrics, RecordData } from './types';
 
-export class GlyphReuse<T> {
+export class GlyphReuse<T> implements IGlyphReuse<T> {
   readonly #rasterIds = new WeakMap<Uint8Array, number>();
   #nextId = 0;
   readonly #keyFor = (name: string, value: unknown) => {

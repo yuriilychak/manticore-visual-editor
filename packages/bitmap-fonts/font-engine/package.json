@@ -4,9 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts",
-    "./style": "./src/style.ts",
-    "./variableFont": "./src/variableFont.ts"
+    ".": "./src/index.ts"
   },
   "dependencies": {
     "@snowb/project-core": "1.3.0",

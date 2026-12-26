@@ -1,87 +1,90 @@
 import { layoutGlyphPreview } from '@snowb/export-core/compositor-wasm';
 
-import type { FontWorkerPool } from './FontWorkerPool';
-import type { PreviewLayout, PreviewOutput, PreviewSource } from './types';
+import type { IFontPreview, IFontWorkerPool, PreviewGeometry, PreviewLayout, PreviewSource } from './types';
 
-export function previewGeometry(font: PreviewSource | null, fontSize: number, zoom: number, output: PreviewOutput) {
-  const levelIndex = font?.selectIndex(fontSize * zoom) ?? 0;
-  const sizeRatio = fontSize / output.size;
-  const lineHeight = fontSize * (output.lineHeight / output.size);
-  return {
-    levelIndex,
-    level: font?.levels[levelIndex] ?? null,
-    sizeRatio,
-    lineHeight,
-    drawYOffset: Math.max((lineHeight - fontSize) / 2, 0),
-    layerScale: fontSize / (font?.sizes[levelIndex] ?? output.size)
-  };
-}
-export function createPreview(pool: FontWorkerPool) {
-  let source: PreviewSource | undefined;
-  let ready: Promise<void> | undefined;
-  let upload: AbortController | undefined;
-  let lastLayout: PreviewLayout | undefined;
-  let pending: AbortController | undefined;
-  return {
-    async render(
-      font: PreviewSource,
-      geometry: ReturnType<typeof previewGeometry>,
-      text: string,
-      baselineSpan: number,
-      signal?: AbortSignal
-    ) {
-      signal?.throwIfAborted();
-      pending?.abort();
-      const controller = (pending = new AbortController());
-      const abort = () => controller.abort();
-      signal?.addEventListener('abort', abort, { once: true });
-      try {
-        if (source !== font) {
-          upload?.abort();
-          upload = new AbortController();
-          source = font;
-          ready = pool.run(
-            'previewSource',
-            { directory: font.previewDirectory, pages: font.atlasPixels },
-            upload.signal
-          );
-          const current = ready;
-          void ready.catch(() => {
-            if (ready === current) source = undefined;
-          });
-        }
-        await ready;
-        controller.signal.throwIfAborted();
-        const { levelIndex, layerScale, lineHeight, sizeRatio, drawYOffset } = geometry;
-        const level = font.levels[levelIndex];
-        const span = baselineSpan * sizeRatio;
-        const data =
-          lastLayout &&
-          lastLayout.level === level &&
-          lastLayout.text === text &&
-          lastLayout.layerScale === layerScale &&
-          lastLayout.lineHeight === lineHeight &&
-          lastLayout.span === span
-            ? lastLayout.data
-            : await layoutGlyphPreview(level, text, layerScale, lineHeight, span);
-        controller.signal.throwIfAborted();
-        lastLayout = { level, text, layerScale, lineHeight, span, data };
-        const frame = await pool.run(
-          'preview',
-          { level: levelIndex, layout: data, scale: layerScale, drawYOffset },
-          controller.signal
-        );
-        return { level, text, scale: layerScale, lineHeight, data, frame };
-      } finally {
-        signal?.removeEventListener('abort', abort);
+export class FontPreview implements IFontPreview {
+  readonly #pool: IFontWorkerPool;
+  #source?: PreviewSource;
+  #ready?: Promise<void>;
+  #upload?: AbortController;
+  #lastLayout?: PreviewLayout;
+  #pending?: AbortController;
+
+  constructor(pool: IFontWorkerPool) {
+    this.#pool = pool;
+  }
+
+  #prepareSource(font: PreviewSource) {
+    if (this.#source === font && this.#ready) return this.#ready;
+
+    this.#upload?.abort();
+    this.#upload = new AbortController();
+    const ready = this.#pool.run(
+      'previewSource',
+      { directory: font.previewDirectory, pages: font.atlasPixels },
+      this.#upload.signal
+    );
+    this.#source = font;
+    this.#ready = ready;
+    void ready.catch(() => {
+      if (this.#ready === ready) {
+        this.#source = undefined;
+        this.#ready = undefined;
       }
-    },
-    dispose() {
-      pending?.abort();
-      upload?.abort();
-      source = undefined;
-      ready = undefined;
-      lastLayout = undefined;
+    });
+    return ready;
+  }
+
+  async render(
+    font: PreviewSource,
+    geometry: PreviewGeometry,
+    text: string,
+    baselineSpan: number,
+    signal?: AbortSignal
+  ) {
+    signal?.throwIfAborted();
+    this.#pending?.abort();
+    const controller = new AbortController();
+    this.#pending = controller;
+    const abort = () => controller.abort();
+    signal?.addEventListener('abort', abort, { once: true });
+    try {
+      await this.#prepareSource(font);
+      controller.signal.throwIfAborted();
+      const { levelIndex, layerScale, lineHeight, sizeRatio, drawYOffset } = geometry;
+      const level = font.levels[levelIndex];
+      const span = baselineSpan * sizeRatio;
+      const cached = this.#lastLayout;
+      const data =
+        cached &&
+        cached.level === level &&
+        cached.text === text &&
+        cached.layerScale === layerScale &&
+        cached.lineHeight === lineHeight &&
+        cached.span === span
+          ? cached.data
+          : await layoutGlyphPreview(level, text, layerScale, lineHeight, span);
+      controller.signal.throwIfAborted();
+      this.#lastLayout = { level, text, layerScale, lineHeight, span, data };
+      const frame = await this.#pool.run(
+        'preview',
+        { level: levelIndex, layout: data, scale: layerScale, drawYOffset },
+        controller.signal
+      );
+      return { level, text, scale: layerScale, lineHeight, data, frame };
+    } finally {
+      signal?.removeEventListener('abort', abort);
+      if (this.#pending === controller) this.#pending = undefined;
     }
-  };
+  }
+
+  dispose() {
+    this.#pending?.abort();
+    this.#upload?.abort();
+    this.#pending = undefined;
+    this.#upload = undefined;
+    this.#source = undefined;
+    this.#ready = undefined;
+    this.#lastLayout = undefined;
+  }
 }

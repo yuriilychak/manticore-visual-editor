@@ -1,13 +1,11 @@
-import type { JobInput, JobKind, JobResult, Slot, Task } from './types';
+import { getCompositorModule } from '@snowb/export-core/compositor-wasm';
 
-export function workerBudget(concurrency?: number) {
-  return Math.max(1, (concurrency || 2) - 1);
-}
+import type { IFontWorkerPool, JobInput, JobKind, JobResult, Slot, Task } from './types';
 
 const aborted = () => new DOMException('Font work cancelled', 'AbortError');
 
 /** One FIFO for independent jobs, with a priority lane on slot zero for retained previews. */
-export class FontWorkerPool {
+export class FontWorkerPool implements IFontWorkerPool {
   readonly #slots: Slot[] = [];
   readonly #queue: Task[] = [];
   readonly #preview: Task[] = [];
@@ -18,6 +16,14 @@ export class FontWorkerPool {
   readonly #module: () => Promise<WebAssembly.Module>;
   #compiled?: Promise<WebAssembly.Module>;
   #failure?: Error;
+
+  static create(capacity: number) {
+    return new FontWorkerPool(
+      capacity,
+      () => new Worker(new URL('./font.worker.ts', import.meta.url), { type: 'module' }),
+      getCompositorModule
+    );
+  }
 
   constructor(capacity: number, factory: () => Worker, module: () => Promise<WebAssembly.Module>) {
     if (!Number.isInteger(capacity) || capacity < 1) throw new RangeError('Invalid font worker count');

@@ -3,10 +3,10 @@ import { blurGlyphPixels, getBakedGlyphPreview } from '@snowb/export-core/compos
 import { createGlyphFromSettings } from '@snowb/export-core/glyph-build-request';
 import { packGlyphPixels } from '@snowb/export-core/packed-glyph-pixels';
 
-import type { StyleData } from '../../types';
-import { IMAGE_FILL, IMAGE_INNER_SHADOW, IMAGE_SHADOW, IMAGE_STROKE } from '../../imageGlyphEffects';
+import { ImageEffectFlag } from '../../enums';
 import { BitmapFontEngine } from '../../index';
-import { createPatternSettings } from '../../patternRaster';
+import { PatternRaster } from '../../patternRaster';
+import type { StyleData } from '../../types';
 
 jest.mock('@snowb/export-core/compositor-wasm', () => ({
   getImageGlyphBounds: jest.requireActual<typeof import('@snowb/export-core/compositor-wasm')>(
@@ -17,16 +17,15 @@ jest.mock('@snowb/export-core/compositor-wasm', () => ({
   outlineGlyphPixels: jest.fn()
 }));
 jest.mock('@snowb/export-core/glyph-build-request', () => ({ createGlyphFromSettings: jest.fn() }));
-jest.mock('../../patternRaster', () => {
-  const patternSettings = jest.fn();
-  return { createPatternSettings: () => patternSettings };
-});
 
-const patternSettings = createPatternSettings();
+const patternSettings = jest.spyOn(PatternRaster.prototype, 'settings');
 
 const engine = new BitmapFontEngine();
 engine.initialize();
-afterAll(() => engine.dispose());
+afterAll(() => {
+  patternSettings.mockRestore();
+  engine.dispose();
+});
 
 test('plain images retain the basic glyph binary for save and export', async () => {
   const pixels = new Uint8Array([20, 40, 60, 128]);
@@ -53,9 +52,9 @@ test('plain images retain the basic glyph binary for save and export', async () 
 });
 
 test.each([
-  IMAGE_FILL,
-  IMAGE_FILL | IMAGE_STROKE | IMAGE_SHADOW,
-  IMAGE_FILL | IMAGE_STROKE | IMAGE_SHADOW | IMAGE_INNER_SHADOW
+  ImageEffectFlag.FILL,
+  ImageEffectFlag.FILL | ImageEffectFlag.STROKE | ImageEffectFlag.SHADOW,
+  ImageEffectFlag.FILL | ImageEffectFlag.STROKE | ImageEffectFlag.SHADOW | ImageEffectFlag.INNER_SHADOW
 ])('image pattern overlay retains the colored basic raster and pattern source for flags %i', async (flags) => {
   const putImageData = jest.fn();
   const basic = new Uint8ClampedArray([0, 0, 255, 128]);
@@ -74,7 +73,7 @@ test.each([
   const pattern = {} as ImageBitmap;
   const tile = packGlyphPixels({ width: 1, height: 1, pixels: new Uint8Array([255, 0, 0, 128]) });
   const binary = new Uint8Array([2]);
-  jest.mocked(patternSettings).mockReturnValue({ scale: 1.5, repetition: 1, raster: tile });
+  patternSettings.mockReturnValue({ scale: 1.5, repetition: 1, raster: tile });
   jest.mocked(createGlyphFromSettings).mockResolvedValue(binary);
   jest.mocked(getBakedGlyphPreview).mockResolvedValue({ xOffset: 0, yOffset: 0, pixels: tile });
   const style = {
@@ -92,13 +91,13 @@ test.each([
     glyphId: 0,
     basic: packGlyphPixels({ width: 1, height: 1, pixels: new Uint8Array(basic) }),
     innerShadow:
-      flags & IMAGE_INNER_SHADOW
+      flags & ImageEffectFlag.INNER_SHADOW
         ? { blur: 1, offsetX: 0.5, offsetY: 0, color: new Uint8Array([0, 0, 0, 255]), composed: true }
         : undefined,
     pattern: { scale: 1.5, repetition: 1, raster: tile, imageOverlay: true },
-    outline: flags & IMAGE_STROKE ? { width: 1, color: new Uint8Array([255, 0, 0, 255]) } : undefined,
+    outline: flags & ImageEffectFlag.STROKE ? { width: 1, color: new Uint8Array([255, 0, 0, 255]) } : undefined,
     shadow:
-      flags & IMAGE_SHADOW
+      flags & ImageEffectFlag.SHADOW
         ? { blur: 0, offsetX: -0.5, offsetY: 0, baseOnly: true, color: new Uint8Array([0, 0, 0, 255]) }
         : undefined
   });
@@ -132,7 +131,7 @@ test('image inner shadow stores settings in a binary and displays its baked prev
     })
   });
   const style = { innerShadow: { blur: 0, offsetX: 1, offsetY: 0, color: '#000000ff' } } as StyleData;
-  await engine.renderImage(new FakeCanvas() as unknown as OffscreenCanvas, IMAGE_INNER_SHADOW, style);
+  await engine.renderImage(new FakeCanvas() as unknown as OffscreenCanvas, ImageEffectFlag.INNER_SHADOW, style);
   expect(createGlyphFromSettings).toHaveBeenCalledWith({
     glyphId: 0,
     basic: packGlyphPixels({ width: 1, height: 1, pixels: new Uint8Array([255, 255, 255, 255]) }),
@@ -172,7 +171,7 @@ test('solid image fill uses a one-stop Rust overlay', async () => {
   });
   const style = { fill: { type: 0, color: '#64321980' } } as StyleData;
 
-  const result = await engine.renderImage(new FakeCanvas() as unknown as OffscreenCanvas, IMAGE_FILL, style);
+  const result = await engine.renderImage(new FakeCanvas() as unknown as OffscreenCanvas, ImageEffectFlag.FILL, style);
 
   expect(createGlyphFromSettings).toHaveBeenCalledWith({
     glyphId: 0,
@@ -194,13 +193,13 @@ test('solid image fill uses a one-stop Rust overlay', async () => {
 test.each([
   {
     name: 'outline',
-    flags: IMAGE_FILL | IMAGE_STROKE,
+    flags: ImageEffectFlag.FILL | ImageEffectFlag.STROKE,
     effect: { outline: { width: 1, color: new Uint8Array([200, 10, 20, 255]) }, shadow: undefined },
     padding: 1
   },
   {
     name: 'shadow',
-    flags: IMAGE_FILL | IMAGE_SHADOW,
+    flags: ImageEffectFlag.FILL | ImageEffectFlag.SHADOW,
     effect: {
       outline: undefined,
       shadow: { blur: 1, offsetX: 1, offsetY: 1, color: new Uint8Array([9, 30, 80, 200]) }
@@ -294,7 +293,11 @@ test.each([
     jest.mocked(getBakedGlyphPreview).mockResolvedValue({ xOffset: -1, yOffset: 0, pixels: bakedPixels });
     const style = { shadow: { blur, offsetX: -1, offsetY: 0, color: '#091e50c8' } } as StyleData;
 
-    const result = await engine.renderImage(new FakeCanvas(2, 1) as unknown as OffscreenCanvas, IMAGE_SHADOW, style);
+    const result = await engine.renderImage(
+      new FakeCanvas(2, 1) as unknown as OffscreenCanvas,
+      ImageEffectFlag.SHADOW,
+      style
+    );
 
     expect(createGlyphFromSettings).toHaveBeenCalledWith({
       glyphId: 0,
@@ -340,7 +343,7 @@ test.each([0, 1, 2])('image outline type %i uses the Rust baked preview', async 
     repetition: 0 as const,
     raster: packGlyphPixels({ width: 1, height: 1, pixels: new Uint8Array(pixels) })
   };
-  jest.mocked(patternSettings).mockReturnValue(tile);
+  patternSettings.mockReturnValue(tile);
   const style = {
     stroke: {
       type,
@@ -351,10 +354,16 @@ test.each([0, 1, 2])('image outline type %i uses the Rust baked preview', async 
     }
   } as StyleData;
 
-  const result = await engine.renderImage(new FakeCanvas(1, 1) as unknown as OffscreenCanvas, IMAGE_STROKE, style, 1, {
-    fill: null,
-    stroke: {} as ImageBitmap
-  });
+  const result = await engine.renderImage(
+    new FakeCanvas(1, 1) as unknown as OffscreenCanvas,
+    ImageEffectFlag.STROKE,
+    style,
+    1,
+    {
+      fill: null,
+      stroke: {} as ImageBitmap
+    }
+  );
 
   expect(createGlyphFromSettings).toHaveBeenCalledWith({
     glyphId: 0,
@@ -403,7 +412,7 @@ test('solid outline and blurred shadow use one Rust change batch', async () => {
 
   const result = await engine.renderImage(
     new FakeCanvas(1, 1) as unknown as OffscreenCanvas,
-    IMAGE_STROKE | IMAGE_SHADOW,
+    ImageEffectFlag.STROKE | ImageEffectFlag.SHADOW,
     style
   );
 
@@ -440,7 +449,7 @@ test.each([false, true])('fractional shadow retains float positions with fill %s
   const packed = packGlyphPixels({ width: 1, height: 1, pixels: new Uint8Array(pixels) });
   jest.mocked(getBakedGlyphPreview).mockResolvedValue({ pixels: packed, xOffset: 0, yOffset: 0 });
   const pattern = { scale: 1, repetition: 0 as const, raster: packed };
-  jest.mocked(patternSettings).mockReturnValue(pattern);
+  patternSettings.mockReturnValue(pattern);
   const style = {
     fill: { type: 2, patternTexture: { scale: 1, repetition: 'repeat' } },
     shadow: { blur: 0, offsetX: 0.5, offsetY: 0, color: '#091e50c8' }
@@ -448,7 +457,7 @@ test.each([false, true])('fractional shadow retains float positions with fill %s
 
   const result = await engine.renderImage(
     new FakeCanvas(1, 1) as unknown as OffscreenCanvas,
-    IMAGE_SHADOW | (withFill ? IMAGE_FILL : 0),
+    ImageEffectFlag.SHADOW | (withFill ? ImageEffectFlag.FILL : 0),
     style,
     1,
     { fill: {} as ImageBitmap, stroke: null }
@@ -504,10 +513,16 @@ test('two-stop opaque linear image gradient uses Rust baked preview', async () =
     }
   } as StyleData;
 
-  const result = await engine.renderImage(new FakeCanvas(2, 2) as unknown as OffscreenCanvas, IMAGE_FILL, style, 1, {
-    fill: {} as ImageBitmap,
-    stroke: null
-  });
+  const result = await engine.renderImage(
+    new FakeCanvas(2, 2) as unknown as OffscreenCanvas,
+    ImageEffectFlag.FILL,
+    style,
+    1,
+    {
+      fill: {} as ImageBitmap,
+      stroke: null
+    }
+  );
 
   expect(createGlyphFromSettings).toHaveBeenCalledWith({
     glyphId: 0,
@@ -563,7 +578,7 @@ test('three-stop opaque radial image gradient uses Rust with its stop offsets', 
     }
   } as StyleData;
 
-  await engine.renderImage(new FakeCanvas(5, 5) as unknown as OffscreenCanvas, IMAGE_FILL, style);
+  await engine.renderImage(new FakeCanvas(5, 5) as unknown as OffscreenCanvas, ImageEffectFlag.FILL, style);
 
   expect(createGlyphFromSettings).toHaveBeenCalledWith({
     glyphId: 0,
@@ -616,7 +631,7 @@ test.each([0, 1])('translucent gradient stops ending at %i use Rust', async (off
     }
   } as StyleData;
 
-  await engine.renderImage(new FakeCanvas(2, 2) as unknown as OffscreenCanvas, IMAGE_FILL, style);
+  await engine.renderImage(new FakeCanvas(2, 2) as unknown as OffscreenCanvas, ImageEffectFlag.FILL, style);
 
   expect(createGlyphFromSettings).toHaveBeenCalledWith({
     glyphId: 0,
@@ -674,7 +689,7 @@ test('image gradient, solid outline, and shadow use one Rust batch', async () =>
 
   const result = await engine.renderImage(
     new FakeCanvas(1, 1) as unknown as OffscreenCanvas,
-    IMAGE_FILL | IMAGE_STROKE | IMAGE_SHADOW,
+    ImageEffectFlag.FILL | ImageEffectFlag.STROKE | ImageEffectFlag.SHADOW,
     style
   );
 

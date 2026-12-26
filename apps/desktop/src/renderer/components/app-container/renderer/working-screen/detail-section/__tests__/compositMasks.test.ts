@@ -8,7 +8,7 @@ import {
 } from '@snowb/export-core/compositor-wasm';
 import { createCompositeGlyphFromSettings } from '@snowb/export-core/glyph-build-request';
 import { packGlyphPixels } from '@snowb/export-core/packed-glyph-pixels';
-import { scaleGlyphEffectStyle } from '@snowb/font-engine/imageGlyphEffects';
+import { scaleGlyphEffectStyle } from '@snowb/font-engine/utils';
 import { type GlyphRenderBuilder, resolveGlyphFont } from '@snowb/font-renderer';
 import { TextDecoder, TextEncoder } from 'node:util';
 import { getImageGlyphPreview } from 'src/file/export/__tests__/atlasFixture';
@@ -60,8 +60,8 @@ jest.mock('@snowb/export-core/glyph-build-request', () => ({
   )
 }));
 jest.mock('src/store/legend/glyphStore', () => ({ getGlyphList: jest.fn(() => []) }));
-jest.mock('@snowb/font-engine/imageGlyphEffects', () => ({
-  ...jest.requireActual<typeof import('@snowb/font-engine/imageGlyphEffects')>('@snowb/font-engine/imageGlyphEffects'),
+jest.mock('@snowb/font-engine/utils', () => ({
+  ...jest.requireActual<typeof import('@snowb/font-engine/utils')>('@snowb/font-engine/utils'),
   scaleGlyphEffectStyle: jest.fn()
 }));
 jest.mock('src/store/legend/projectStore', () => ({ projectStore$: { current: { text: { get: () => '' } } } }));

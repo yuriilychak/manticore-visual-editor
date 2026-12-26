@@ -4,7 +4,35 @@ import { unpackGlyphPixels } from '@snowb/export-core/packed-glyph-pixels';
 import { GlyphRenderBuilder } from '@snowb/font-renderer';
 import { findAlphaBounds } from 'image-polygonizer/alpha-bounds';
 
-import { measure, rasterize } from '../../fontRaster';
+import { FontJobs } from '../../fontJobs';
+import { characterChunks, packTint, rasterize } from '../../utils';
+
+test('packs CSS tint colors into RGBA bytes', () => {
+  expect(packTint('#f00')).toBe(0xff0000ff);
+  expect(packTint('rgba(255,0,0,0.5)')).toBe(0xff000080);
+  expect(packTint('#1234')).toBe(0x11223344);
+  expect(packTint('transparent')).toBe(0);
+});
+
+test('normalizes CSS tints for Rust without rasterizing a swatch', () => {
+  expect(packTint('rebeccapurple')).toBe(0x663399ff);
+  expect(packTint('hsl(120 100% 50% / 50%)')).toBe(0x00ff0080);
+  expect(packTint('rgb(0 128 255 / 20%)')).toBe(0x0080ff33);
+  expect(() => packTint('var(--unknown)')).toThrow('Unsupported glyph tint');
+  expect(() => packTint('not-a-color')).toThrow('Unsupported glyph tint');
+});
+
+test('balances Unicode scalars across slots and subdivides large canvases without reordering', () => {
+  const letters = Array.from(' 𐊀abc');
+  expect(characterChunks([], 24, 2)).toEqual([]);
+  expect(characterChunks(letters, 24, 2)).toEqual([
+    { letters, start: 0, end: 2 },
+    { letters, start: 2, end: 5 }
+  ]);
+  const large = characterChunks(letters, 600, 2);
+  expect(large).toHaveLength(5);
+  expect(large.flatMap(({ letters, start, end }) => letters.slice(start, end))).toEqual(letters);
+});
 
 Object.defineProperty(globalThis, 'OffscreenCanvas', { value: createCanvas, configurable: true });
 
@@ -30,10 +58,10 @@ test('single-read worker masks and measurements match the Canvas renderer for a 
   const reads = jest.spyOn(Object.getPrototypeOf(ctx), 'getImageData');
   try {
     const chunk = { letters, font, ...range };
-    const { fills, glyphs } = await rasterize(chunk, true);
+    const { fills, glyphs } = await rasterize(chunk, font, true);
     expect(reads).toHaveBeenCalledTimes(1);
     expect(glyphs).toEqual(reference.glyphs);
-    expect(await measure(chunk)).toEqual(reference.glyphs);
+    expect(await new FontJobs().measure(chunk)).toEqual(reference.glyphs);
     expect(reads).toHaveBeenCalledTimes(2);
     expect([...fills.keys()]).toEqual(['A', 'B', 'O']);
     for (const [letter, basic] of fills) {
@@ -51,7 +79,7 @@ test('an empty worker range skips canvas readback', async () => {
   const ctx = createCanvas(1, 1).getContext('2d');
   const reads = jest.spyOn(Object.getPrototypeOf(ctx), 'getImageData');
   try {
-    const { glyphs, fills } = await rasterize({ letters: ['A'], start: 0, end: 0, font }, true);
+    const { glyphs, fills } = await rasterize({ letters: ['A'], start: 0, end: 0 }, font, true);
     expect(glyphs.size).toBe(0);
     expect(fills.size).toBe(0);
     expect(reads).not.toHaveBeenCalled();

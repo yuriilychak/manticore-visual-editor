@@ -1,10 +1,12 @@
-import { handlers } from './fontJobs';
+import { FontJobs } from './fontJobs';
 import type { FontJob } from './types';
+
+const jobs = new FontJobs();
 
 // The pool sends one job at a time. Transfer only newly produced buffers.
 self.onmessage = async ({ data }: MessageEvent<FontJob>) => {
   try {
-    const result = await handlers[data.kind](data.input as never);
+    const result = await jobs.run(data.kind, data.input);
     const transfer: Transferable[] = [];
     if (result && 'pixels' in result) transfer.push(result.pixels.buffer as ArrayBuffer);
     // Composite placements and pixels share the returned CPA1 buffer.

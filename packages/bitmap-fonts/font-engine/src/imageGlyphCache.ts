@@ -1,80 +1,91 @@
-import {
-  type createImageRenderer,
-  IMAGE_FILL,
-  IMAGE_INNER_SHADOW,
-  IMAGE_SHADOW,
-  IMAGE_STROKE
-} from './imageGlyphEffects';
-import type { CacheEntry, CanvasSource, RenderedImage, StyleData } from './types';
+import { FillType, ImageEffectFlag } from './enums';
+import type {
+  CacheEntry,
+  CanvasSource,
+  IImageGlyphCache,
+  IImageGlyphRenderer,
+  RenderedImage,
+  Resources,
+  StyleData
+} from './types';
 
-export function createImageCache(
-  buildImageGlyphPreview: ReturnType<typeof createImageRenderer>,
-  getPatternImage: (target: 'fill' | 'stroke') => HTMLImageElement | null
-) {
-  const sourceIds = new WeakMap<CanvasSource | HTMLImageElement, number>();
-  let nextSourceId = 0;
-  function identity(source: CanvasSource | HTMLImageElement) {
-    let sourceId = sourceIds.get(source);
-    if (!sourceId) {
-      sourceId = ++nextSourceId;
-      sourceIds.set(source, sourceId);
+export class ImageGlyphCache implements IImageGlyphCache {
+  static readonly #MAX_CACHE_BYTES = 64 * 1024 * 1024;
+
+  readonly #render: IImageGlyphRenderer['render'];
+  readonly #getPatternImage: Resources['getPatternImage'];
+  readonly #sourceIds = new WeakMap<CanvasSource | HTMLImageElement, number>();
+  readonly #entries = new Map<string, CacheEntry>();
+  #nextSourceId = 0;
+  #cachedBytes = 0;
+
+  constructor(render: IImageGlyphRenderer['render'], getPatternImage: Resources['getPatternImage']) {
+    this.#render = render;
+    this.#getPatternImage = getPatternImage;
+  }
+
+  #identity(source: CanvasSource | HTMLImageElement) {
+    let id = this.#sourceIds.get(source);
+    if (id === undefined) {
+      id = ++this.#nextSourceId;
+      this.#sourceIds.set(source, id);
     }
-    return sourceId;
-  }
-  function patternKey(target: 'fill' | 'stroke') {
-    const image = getPatternImage(target);
-    return image ? [identity(image), image.src] : null;
+    return id;
   }
 
-  const cache = new Map<string, CacheEntry>();
-  const MAX_CACHE_BYTES = 64 * 1024 * 1024;
-  let cachedBytes = 0;
+  #patternKey(target: 'fill' | 'stroke') {
+    const image = this.#getPatternImage(target);
+    return image ? [this.#identity(image), image.src] : null;
+  }
 
-  /** Share the same in-flight binary and display canvas between preview, mip packing and export. */
-  return function getImageGlyphPreview(
-    raw: CanvasSource,
-    flags: number,
-    style: StyleData,
-    scale = 1
-  ): Promise<RenderedImage> {
-    const key = JSON.stringify([
-      identity(raw),
+  #key(raw: CanvasSource, flags: number, style: StyleData, scale: number) {
+    return JSON.stringify([
+      this.#identity(raw),
       raw.width,
       raw.height,
       flags,
       scale,
-      flags & IMAGE_FILL ? style.fill : null,
-      flags & IMAGE_STROKE ? style.stroke : null,
-      flags & IMAGE_SHADOW ? style.shadow : null,
-      flags & IMAGE_INNER_SHADOW ? style.innerShadow : null,
-      flags & IMAGE_FILL && style.fill.type === 2 ? patternKey('fill') : null,
-      flags & IMAGE_STROKE && style.stroke.type === 2 ? patternKey('stroke') : null
+      flags & ImageEffectFlag.FILL ? style.fill : null,
+      flags & ImageEffectFlag.STROKE ? style.stroke : null,
+      flags & ImageEffectFlag.SHADOW ? style.shadow : null,
+      flags & ImageEffectFlag.INNER_SHADOW ? style.innerShadow : null,
+      flags & ImageEffectFlag.FILL && style.fill.type === FillType.IMAGE ? this.#patternKey('fill') : null,
+      flags & ImageEffectFlag.STROKE && style.stroke.type === FillType.IMAGE ? this.#patternKey('stroke') : null
     ]);
-    const hit = cache.get(key);
+  }
+
+  #evict() {
+    for (const [key, entry] of this.#entries) {
+      if (this.#cachedBytes <= ImageGlyphCache.#MAX_CACHE_BYTES) break;
+      this.#entries.delete(key);
+      this.#cachedBytes -= entry.bytes;
+    }
+  }
+
+  /** Share the same in-flight binary and display canvas between preview, mip packing and export. */
+  readonly getPreview = (raw: CanvasSource, flags: number, style: StyleData, scale = 1): Promise<RenderedImage> => {
+    const key = this.#key(raw, flags, style, scale);
+    const hit = this.#entries.get(key);
     if (hit) {
-      cache.delete(key);
-      cache.set(key, hit);
+      this.#entries.delete(key);
+      this.#entries.set(key, hit);
       return hit.task;
     }
-    const task = buildImageGlyphPreview(raw, flags, style, scale)
+    const task = this.#render(raw, flags, style, scale)
       .then((result) => {
-        const entry = cache.get(key);
+        const entry = this.#entries.get(key);
         if (entry?.task === task) {
           entry.bytes = result.canvas.width * result.canvas.height * 4 + result.binary.byteLength;
-          cachedBytes += entry.bytes;
-          for (const [oldest, item] of cache) {
-            if (cachedBytes <= MAX_CACHE_BYTES) break;
-            cache.delete(oldest);
-            cachedBytes -= item.bytes;
-          }
+          this.#cachedBytes += entry.bytes;
+          this.#evict();
         }
         return result;
       })
       .catch((error: unknown) => {
-        if (cache.get(key)?.task === task) cache.delete(key);
+        if (this.#entries.get(key)?.task === task) this.#entries.delete(key);
         throw error;
       });
-    cache.set(key, { task, bytes: 0 });
+    this.#entries.set(key, { task, bytes: 0 });
     return task;
   };
 }

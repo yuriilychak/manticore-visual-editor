@@ -1,4 +1,4 @@
-import { IMAGE_FILL, IMAGE_INNER_SHADOW, IMAGE_SHADOW, IMAGE_STROKE } from '@snowb/font-engine'
+import { ImageEffectFlag } from '@snowb/font-engine'
 import React, { FunctionComponent, useEffect, useState } from 'react'
 import UnitField from 'src/app/components/UnitField'
 import { darkBgPixel } from 'src/app/theme/bgPixel'
@@ -136,10 +136,10 @@ const ImageGlyph: FunctionComponent<ImageGlyphProps> = ({ index }) => {
       </Box>
       <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 0.5, mt: 2 }}>
         {([
-          ['Fill', IMAGE_FILL],
-          ['Outline', IMAGE_STROKE],
-          ['Shadow', IMAGE_SHADOW],
-          ['Inner Shadow', IMAGE_INNER_SHADOW],
+          ['Fill', ImageEffectFlag.FILL],
+          ['Outline', ImageEffectFlag.STROKE],
+          ['Shadow', ImageEffectFlag.SHADOW],
+          ['Inner Shadow', ImageEffectFlag.INNER_SHADOW],
         ] as const).map(([label, flag]) => (
           <FormControlLabel
             key={flag}

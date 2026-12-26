@@ -40,3 +40,20 @@ test('engine packages form an acyclic graph with declared dependencies and no UI
   }
   for (const name of packages) visit(name, []);
 });
+
+test('font-engine source modules have no cycles, including type-only imports', () => {
+  const src = join(ROOT, 'font-engine', 'src');
+  const checked = new Set<string>();
+  function visit(file: string, path: string[]) {
+    assert.ok(!path.includes(file), [...path, file].join(' -> '));
+    if (checked.has(file)) return;
+    const source = readFileSync(file, 'utf8');
+    for (const { fileName } of ts.preProcessFile(source).importedFiles) {
+      if (fileName.startsWith('.')) visit(resolve(dirname(file), fileName + '.ts'), [...path, file]);
+    }
+    checked.add(file);
+  }
+  for (const file of readdirSync(src, { recursive: true, encoding: 'utf8' })) {
+    if (file.endsWith('.ts') && !file.includes('__tests__')) visit(join(src, file), []);
+  }
+});

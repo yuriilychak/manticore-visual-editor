@@ -1,22 +1,39 @@
-import { expect, jest, test } from '@jest/globals';
+import assert from 'node:assert/strict';
+import test from 'node:test';
 
-import { FontWorkerPool, workerBudget } from '../../FontWorkerPool';
+import { FontWorkerPool } from '../FontWorkerPool';
+import type { FontJob } from '../types';
+import { workerBudget } from '../utils';
+
+class TestWorker {
+  readonly messages: FontJob[] = [];
+  terminations = 0;
+  onmessage?: (event: MessageEvent) => void;
+
+  postMessage(message: FontJob) {
+    this.messages.push(message);
+  }
+
+  terminate() {
+    this.terminations++;
+  }
+}
 
 function fixture(count = 2) {
-  const workers: Worker[] = [];
+  const workers: TestWorker[] = [];
   const module = {} as WebAssembly.Module;
   const pool = new FontWorkerPool(
     count,
     () => {
-      const worker = { postMessage: jest.fn(), terminate: jest.fn() } as unknown as Worker;
+      const worker = new TestWorker();
       workers.push(worker);
-      return worker;
+      return worker as unknown as Worker;
     },
     () => Promise.resolve(module)
   );
   function reply(index: number, data: unknown = {}) {
     const worker = workers[index];
-    worker.onmessage!.call(worker, new MessageEvent('message', { data }));
+    worker.onmessage!(new MessageEvent('message', { data }));
   }
   return { pool, workers, module, reply };
 }
@@ -24,22 +41,22 @@ function fixture(count = 2) {
 test('initializes once per worker, retains preview affinity and preserves results across out-of-order completion', async () => {
   const { pool, workers, module, reply } = fixture();
   const pages = Promise.all([pool.run('baked', []), pool.run('baked', [])]);
-  expect(workers[0].postMessage).not.toHaveBeenCalled();
+  assert.equal(workers[0].messages.length, 0);
   await Promise.resolve();
-  for (const worker of workers) expect(worker.postMessage).toHaveBeenCalledWith({ kind: 'init', input: module });
+  for (const worker of workers) assert.deepEqual(worker.messages.at(-1), { kind: 'init', input: module });
   reply(0);
   reply(1);
   reply(1, { result: 'second' });
   const source = pool.run('previewSource', { directory: new Uint8Array(), pages: [] });
-  expect(workers[1].postMessage).toHaveBeenCalledTimes(2);
+  assert.equal(workers[1].messages.length, 2);
   reply(0, { result: 'first' });
-  await expect(pages).resolves.toEqual(['first', 'second']);
-  expect(workers[0].postMessage).toHaveBeenCalledTimes(3);
+  assert.deepEqual(await pages, ['first', 'second']);
+  assert.equal(workers[0].messages.length, 3);
   reply(0);
   await source;
   pool.close();
   pool.close();
-  for (const worker of workers) expect(worker.terminate).toHaveBeenCalledTimes(1);
+  for (const worker of workers) assert.equal(worker.terminations, 1);
 });
 
 test('cancelled running work drains before the next task and a failed task leaves its slot usable', async () => {
@@ -51,17 +68,17 @@ test('cancelled running work drains before the next task and a failed task leave
   const queued = pool.run('baked', [], controller.signal);
   const current = pool.run('composite', []);
   controller.abort();
-  await expect(running).rejects.toMatchObject({ name: 'AbortError' });
-  await expect(queued).rejects.toMatchObject({ name: 'AbortError' });
-  expect(workers[0].postMessage).toHaveBeenCalledTimes(2);
+  await assert.rejects(running, { name: 'AbortError' });
+  await assert.rejects(queued, { name: 'AbortError' });
+  assert.equal(workers[0].messages.length, 2);
   reply(0, { result: 'stale' });
-  expect(workers[0].postMessage).toHaveBeenLastCalledWith({ kind: 'composite', input: [] });
+  assert.deepEqual(workers[0].messages.at(-1), { kind: 'composite', input: [] });
   reply(0, { error: 'atlas full' });
-  await expect(current).rejects.toThrow('atlas full');
+  await assert.rejects(current, /atlas full/);
   const next = pool.run('baked', []);
   reply(0, { result: null });
-  await expect(next).resolves.toBeNull();
-  expect(workers[0].terminate).not.toHaveBeenCalled();
+  assert.equal(await next, null);
+  assert.equal(workers[0].terminations, 0);
   pool.close();
 });
 
@@ -70,33 +87,33 @@ test('startup failure and modal close reject all outstanding work', async () => 
   const pending = pool.run('baked', []);
   await Promise.resolve();
   reply(0, { error: 'invalid WASM' });
-  await expect(pending).rejects.toThrow('invalid WASM');
-  await expect(pool.run('baked', [])).rejects.toThrow('invalid WASM');
-  for (const worker of workers) expect(worker.terminate).toHaveBeenCalledTimes(1);
+  await assert.rejects(pending, /invalid WASM/);
+  await assert.rejects(pool.run('baked', []), /invalid WASM/);
+  for (const worker of workers) assert.equal(worker.terminations, 1);
   const early = fixture(1);
   const task = early.pool.run('baked', []);
   early.pool.close();
-  await expect(task).rejects.toMatchObject({ name: 'AbortError' });
-  expect(early.workers[0].postMessage).not.toHaveBeenCalled();
+  await assert.rejects(task, { name: 'AbortError' });
+  assert.equal(early.workers[0].messages.length, 0);
 });
 
 test('registers each source buffer once on every slot before measurements', async () => {
   const { pool, workers, reply } = fixture();
   const bytes = new ArrayBuffer(8);
   const first = pool.register(bytes, 'Test');
-  expect(pool.register(bytes, 'Test')).toBe(first);
-  expect(workers).toHaveLength(0);
+  assert.equal(pool.register(bytes, 'Test'), first);
+  assert.equal(workers.length, 0);
   const work = Promise.all([pool.run('measure', {} as never), pool.run('measure', {} as never)]);
   await Promise.resolve();
   for (const [i, worker] of workers.entries()) {
     reply(i);
-    expect(worker.postMessage).toHaveBeenLastCalledWith({ kind: 'register', input: { bytes, family: 'Test', id: 0 } });
+    assert.deepEqual(worker.messages.at(-1), { kind: 'register', input: { bytes, family: 'Test', id: 0 } });
     reply(i);
   }
   reply(0);
   reply(1);
   await work;
-  await expect(first).resolves.toBe(0);
+  assert.equal(await first, 0);
   pool.close();
 });
 
@@ -112,7 +129,7 @@ test('interactive requests pass queued pages and keep their source order', async
   await Promise.resolve();
   reply(0);
   for (const kind of ['previewSource', 'preview', 'baked', 'composite']) {
-    expect(workers[0].postMessage).toHaveBeenLastCalledWith(expect.objectContaining({ kind }));
+    assert.equal(workers[0].messages.at(-1)?.kind, kind);
     reply(0);
   }
   await pending;
@@ -126,32 +143,40 @@ test('an idle slot takes a queued page from a busy slot', async () => {
   reply(0);
   reply(1);
   reply(1, { result: 2 });
-  expect(workers[1].postMessage).toHaveBeenLastCalledWith({ kind: 'composite', input: [] });
+  assert.deepEqual(workers[1].messages.at(-1), { kind: 'composite', input: [] });
   reply(1, { result: 3 });
   reply(0, { result: 1 });
-  await expect(pending).resolves.toEqual([1, 2, 3]);
+  assert.deepEqual(await pending, [1, 2, 3]);
   pool.close();
 });
 
-test.each([
+for (const [cores, expected] of [
   [undefined, 1],
   [1, 1],
   [2, 1],
   [4, 3],
   [8, 7],
   [16, 15]
-] as const)('bounds lazy work on %s logical processors', async (cores, expected) => {
-  const { pool, workers, reply } = fixture(workerBudget(cores));
-  expect(workers).toHaveLength(0);
-  const work = Promise.all(Array.from({ length: expected + 1 }, () => pool.run('baked', [])));
-  expect(workers).toHaveLength(expected);
-  await Promise.resolve();
-  workers.forEach((_, i) => reply(i));
-  workers.forEach((_, i) => reply(i));
-  reply(0);
-  await work;
-  const next = pool.run('baked', []);
-  expect(workers).toHaveLength(expected);
+] as const) {
+  test('bounds lazy work on ' + cores + ' logical processors', async () => {
+    const { pool, workers, reply } = fixture(workerBudget(cores));
+    assert.equal(workers.length, 0);
+    const work = Promise.all(Array.from({ length: expected + 1 }, () => pool.run('baked', [])));
+    assert.equal(workers.length, expected);
+    await Promise.resolve();
+    workers.forEach((_, i) => reply(i));
+    workers.forEach((_, i) => reply(i));
+    reply(0);
+    await work;
+    const next = pool.run('baked', []);
+    assert.equal(workers.length, expected);
+    pool.close();
+    await assert.rejects(next, { name: 'AbortError' });
+  });
+}
+
+test('create validates capacity and starts no workers before the first job', () => {
+  assert.throws(() => FontWorkerPool.create(0), RangeError);
+  const pool = FontWorkerPool.create(1);
   pool.close();
-  await expect(next).rejects.toMatchObject({ name: 'AbortError' });
 });
