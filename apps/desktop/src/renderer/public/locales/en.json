@@ -260,6 +260,8 @@
     "title": "New bitmap font",
     "editorTitle": "Bitmap font editor",
     "generateTitle": "Generate bitmap font",
+    "elapsed": "Elapsed: {{time}}",
+    "elapsedWithProgress": "Elapsed: {{time}} · {{progress}}%",
     "editorLoading": "Loading bitmap font editor…",
     "name": "Bitmap font name",
     "alreadyExists": "An item with this name already exists at this level.",

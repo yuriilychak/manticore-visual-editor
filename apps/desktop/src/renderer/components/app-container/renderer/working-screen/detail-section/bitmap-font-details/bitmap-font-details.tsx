@@ -56,7 +56,7 @@ const BitmapFontDetails: FC<{ item: ProjectContent }> = ({ item }) => {
   const startGeneration = () => {
     if (status?.hasProject) setDialog({ mode: 'generate', version: status.projectVersion });
   };
-  const closeDialog = () => setDialog(null);
+  const closeDialog = useCallback(() => setDialog(null), []);
 
   return (
     <Box display="flex" flexDirection="column" gap={2} mt={2}>

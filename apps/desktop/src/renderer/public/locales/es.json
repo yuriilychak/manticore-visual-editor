@@ -260,6 +260,8 @@
     "title": "Nueva fuente de mapa de bits",
     "editorTitle": "Editor de fuentes de mapa de bits",
     "generateTitle": "Generar fuente de mapa de bits",
+    "elapsed": "Tiempo transcurrido: {{time}}",
+    "elapsedWithProgress": "Tiempo transcurrido: {{time}} · {{progress}} %",
     "editorLoading": "Cargando el editor de fuentes de mapa de bits…",
     "name": "Nombre de la fuente de mapa de bits",
     "alreadyExists": "Ya existe un elemento con este nombre en este nivel.",

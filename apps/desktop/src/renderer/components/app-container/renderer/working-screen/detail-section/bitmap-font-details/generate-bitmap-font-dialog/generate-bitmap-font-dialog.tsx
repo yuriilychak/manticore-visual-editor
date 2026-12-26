@@ -1,4 +1,4 @@
-import { type FC, useState } from 'react';
+import { type FC, memo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Button, Dialog, DialogActions, DialogTitle } from '@mui/material';
@@ -15,12 +15,9 @@ const GenerateBitmapFontDialog: FC<BitmapFontDialogProps & { version: number }> 
 }) => {
   const { t } = useTranslation();
   const [isCloseEnabled, setCloseEnabled] = useState(false);
-  const closeDialog = () => {
-    if (isCloseEnabled) onClose();
-  };
 
   return (
-    <Dialog onClose={closeDialog} open fullWidth maxWidth="sm">
+    <Dialog disableEscapeKeyDown onClose={isCloseEnabled ? onClose : undefined} open fullWidth maxWidth="sm">
       <DialogTitle>{t('bitmapFont.generateTitle')}</DialogTitle>
       <GenerationContent
         item={item}
@@ -29,7 +26,7 @@ const GenerateBitmapFontDialog: FC<BitmapFontDialogProps & { version: number }> 
         onCloseEnabledChange={setCloseEnabled}
       />
       <DialogActions>
-        <Button disabled={!isCloseEnabled} onClick={closeDialog}>
+        <Button disabled={!isCloseEnabled} onClick={onClose}>
           {t('common.close')}
         </Button>
       </DialogActions>
@@ -37,4 +34,4 @@ const GenerateBitmapFontDialog: FC<BitmapFontDialogProps & { version: number }> 
   );
 };
 
-export default GenerateBitmapFontDialog;
+export default memo(GenerateBitmapFontDialog);
