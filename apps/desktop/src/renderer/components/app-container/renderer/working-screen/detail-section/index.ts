@@ -1,1 +1,1 @@
-export { default as DetailSection } from './DetailSection';
+export { default as DetailSection } from './detail-section';

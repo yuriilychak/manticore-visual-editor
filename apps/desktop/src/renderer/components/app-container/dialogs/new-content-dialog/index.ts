@@ -1,1 +1,1 @@
-export { default as NewContentDialog, type NewContentDialogData } from './NewContentDialog';
+export { default as NewContentDialog, type NewContentDialogData } from './new-content-dialog';

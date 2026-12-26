@@ -1,1 +1,1 @@
-export { default as DeleteContentDialog, type DeleteContentDialogData } from './DeleteContentDialog';
+export { default as DeleteContentDialog, type DeleteContentDialogData } from './delete-content-dialog';

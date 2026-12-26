@@ -2,7 +2,7 @@
 
 This directory contains the support packages migrated from `snowb-bmf` at commit `a463cd9a3f4199b60932e85175cbce9e228ff845`. The original code is licensed under MIT; see [LICENSE](LICENSE).
 
-The bitmap font GUI now lives in `apps/desktop/src/renderer/components/app-container/renderer/working-screen/detail-section/BitmapFontDetails/editor`. The desktop editor renders it directly in the bitmap font dialog, passing the asset's child font sources and saved `project.mbfp` data as props. The GUI saves updated project data through a callback to the desktop asset store.
+The bitmap font GUI now lives in `apps/desktop/src/renderer/components/app-container/renderer/working-screen/detail-section/bitmap-font-details/editor`. The desktop editor renders it directly in the bitmap font dialog, passing the asset's child font sources and saved `project.mbfp` data as props. The GUI saves updated project data through a callback to the desktop asset store.
 
 ## Package boundaries
 

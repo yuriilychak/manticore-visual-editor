@@ -1,5 +1,5 @@
 import { verifyVariableFont } from './profile';
-import { generationInput } from 'src/file/export/sharedFontFamily';
+import { generationInput } from 'src/file/export/shared-font-family';
 import { engine } from 'src/engine';
 import { packGlyphPixels } from '@snowb/export-core/packed-glyph-pixels';
 import {
@@ -10,7 +10,7 @@ import {
 } from '@snowb/export-core/compositor-wasm';
 import React, { createRef } from 'react';
 import { createRoot } from 'react-dom/client';
-import App from 'src/app/App';
+import App from 'src/app/app';
 import {
   addImages,
   applyImageGlyphConfig,
@@ -36,12 +36,9 @@ import {
   setGlyphGroups,
   setText,
   setPreviewText,
-  setPreviewTransform,
-  setShowBaselines,
-  packStyle,
-  uiStore$
+  packStyle
 } from 'src/store/legend';
-import { createGlyphGroup } from 'src/store/legend/glyphGroups';
+import { createGlyphGroup } from 'src/store/legend/glyph-groups';
 import fontUrl from '../../../../packages/project/src/import-asset-file-pool/__tests__/fixtures/NotoSansLycian-Regular.ttf?url';
 
 // Inspect straight RGBA before Chromium premultiplies it for the display surface.
@@ -122,7 +119,8 @@ async function run() {
     const groups = [createGlyphGroup('Latin', ' 𐊀𐊁'), { ...createGlyphGroup('Other', '𐊂★'), useOwnAtlas: true }];
     setGlyphGroups(groups);
     setText(' 𐊀𐊁𐊂★');
-    setShowBaselines(false);
+    const baselines = document.querySelector('[title="Toggle baselines"]');
+    baselines.click();
     setPreviewText('𐊀★');
     await applyEffects(composit);
     const rebuilding = performance.now();
@@ -134,7 +132,7 @@ async function run() {
     // Pattern loading and style setters can schedule a second group measurement.
     while (performance.now() < deadline) {
       await delay(100);
-      if (uiStore$.ui.packFailed.get()) throw new Error('Preview failed ' + document.body.innerText.slice(-500));
+      if (glyphStore$.packing.packFailed.get()) throw new Error('Preview failed ' + document.body.innerText.slice(-500));
       if (
         glyphStore$.packing.previewRevision.get() === pendingRevision ||
         getPackCanvases() === previousPages ||
@@ -181,9 +179,11 @@ async function run() {
     // Verify the visible canvas, including a zoom that switches to the smaller mip.
     const reference = await createPreviewRenderer(family.previewDirectory, family.atlasPixels);
     const source = { ...family, sizes };
+    let previewScale = 1;
     for (const level of [1, 0]) {
       const scale = size / sizes[level];
-      setPreviewTransform({ previewScale: 1 / scale, previewOffsetX: 0, previewOffsetY: 0 });
+      baselines.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaY: 1000 * Math.log(scale * previewScale) }));
+      previewScale = 1 / scale;
       setPreviewText('𐊁★');
       await delay(20);
       const text = level ? '𐊀★' : '𐊀★𐊂';

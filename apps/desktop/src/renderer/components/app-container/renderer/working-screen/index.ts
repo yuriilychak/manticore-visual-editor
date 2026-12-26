@@ -1,1 +1,1 @@
-export { default as WorkingScreen } from './WorkingScreen';
+export { default as WorkingScreen } from './working-screen';

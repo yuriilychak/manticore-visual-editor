@@ -1,1 +1,1 @@
-export { default as WelcomeSection } from './WelcomeSection';
+export { default as WelcomeSection } from './welcome-section';

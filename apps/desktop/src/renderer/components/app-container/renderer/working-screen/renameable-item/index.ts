@@ -1,1 +1,1 @@
-export { default as RenameableItem } from './RenameableItem';
+export { default as RenameableItem } from './renameable-item';

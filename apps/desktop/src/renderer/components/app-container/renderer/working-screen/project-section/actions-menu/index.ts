@@ -1,1 +1,1 @@
-export { default as ProjectActionsMenu } from './ProjectActionsMenu';
+export { default as ProjectActionsMenu } from './project-actions-menu';

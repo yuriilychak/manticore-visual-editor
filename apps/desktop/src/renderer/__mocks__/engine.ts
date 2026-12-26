@@ -1,5 +1,5 @@
 import { BitmapFontEngine } from '@snowb/font-engine';
-import { getPatternImage } from 'src/store/legend/stores/styleSetterFactory';
+import { getPatternImage } from 'src/store/legend/stores/style-setter-factory';
 
 let session: BitmapFontEngine | undefined;
 export function engine() {

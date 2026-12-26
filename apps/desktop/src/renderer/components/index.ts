@@ -1,1 +1,1 @@
-export { default as AppContainer } from './app-container/AppContainer';
+export { default as AppContainer } from './app-container/app-container';

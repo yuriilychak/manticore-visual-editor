@@ -1,5 +1,11 @@
 # Contributing
 
+## Desktop file and folder names
+
+Use kebab-case for source files and folders under `apps/desktop/src`, including components, hooks, helpers, and tests. For example, put the `TitleBar` component in `title-bar/title-bar.tsx` and the `useWindowControls` hook in `title-bar/use-window-controls.ts`.
+
+Keep React component names in PascalCase and hook names in camelCase. Preserve Jest's `__tests__`, `__mocks__`, and `__snapshots__` directories and leave generated asset names unchanged.
+
 ## TypeScript conventions
 
 Use `UPPER_SNAKE_CASE` for module-level constants. This applies to values declared outside React components or functions that do not change after module initialization. Keep component props, local variables, functions, and exported types in their usual `camelCase` or `PascalCase` forms.
@@ -36,6 +42,6 @@ Pass data to custom hooks as individual arguments, rather than as a props object
 
 ## Tests
 
-Place tests in a `__tests__` folder at the same directory level as the file under test. Test filenames must match the source filename with a `.test` suffix, such as `AppShell.test.tsx` for `AppShell.tsx`.
+Place tests in a `__tests__` folder at the same directory level as the file under test. Test filenames must match the source filename with a `.test` suffix, such as `app-shell.test.tsx` for `app-shell.tsx`.
 
 For required elements, call Testing Library's `getBy*` query directly; it already fails when the element is absent. Reserve assertions for values or behavior, and use `queryBy*` with an assertion when absence is expected.

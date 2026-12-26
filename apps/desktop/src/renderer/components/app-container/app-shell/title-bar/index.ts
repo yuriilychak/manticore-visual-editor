@@ -1,2 +1,2 @@
-export { default as TitleBar } from './TitleBar';
+export { default as TitleBar } from './title-bar';
 export type { WindowControlButton } from './types';
