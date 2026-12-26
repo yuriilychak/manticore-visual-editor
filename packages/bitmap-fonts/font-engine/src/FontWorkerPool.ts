@@ -1,18 +1,4 @@
-import type { JobInput, JobKind, JobResult } from './fontJobs';
-
-interface Task {
-  kind: JobKind;
-  input: unknown;
-  resolve: (value: unknown) => void;
-  reject: (error: Error) => void;
-  cleanup?: () => void;
-}
-interface Slot {
-  worker: Worker;
-  running?: Task;
-  registered: number;
-  initialized: boolean;
-}
+import type { JobInput, JobKind, JobResult, Slot, Task } from './types';
 
 export function workerBudget(concurrency?: number) {
   return Math.max(1, (concurrency || 2) - 1);

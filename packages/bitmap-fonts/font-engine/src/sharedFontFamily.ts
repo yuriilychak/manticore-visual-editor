@@ -10,22 +10,23 @@ import { type GlyphLayerCache, glyphLayerCache, type StoredGlyphLayerCache } fro
 import { prepareAtlasPage } from 'atlas-output-pipeline';
 import type { TextureAtlasSprite } from 'texture-atlas-clusterizer';
 
-import { buildFontFamily } from './buildFontFamily';
-import type { CanvasSource, GenerationInput, Operation } from './contracts';
-import type { Resources } from './resources';
-
-type Build = Awaited<ReturnType<typeof buildFontFamily>>;
-type FontFamily = Build & {
-  metricBinary: Uint8Array;
-  kerningBinary: Uint8Array;
-  previewDirectory: Uint8Array;
-  kerningByFirst: Awaited<ReturnType<typeof getRuntimeKerningWithRust>>;
-};
+import { FontFamilyBuilder } from './FontFamilyBuilder';
+import type {
+  AtlasReuse,
+  Build,
+  CanvasSource,
+  FontFamily,
+  GenerationInput,
+  Operation,
+  PreviewBuild,
+  Resources,
+  Snapshot
+} from './types';
 
 export function createFamilies(resources: Resources) {
   let restored: GlyphLayerCache | null = null;
   async function withRuntimeMetrics(
-    family: Build & { previewDirectory: Uint8Array },
+    family: PreviewBuild,
     project: ExportProjectData,
     input: GenerationInput
   ): Promise<FontFamily> {
@@ -75,13 +76,6 @@ export function createFamilies(resources: Resources) {
       return { ...level, runtimeKerning, runtimeMetrics };
     });
     return { ...family, kerningBinary, metricBinary: await encodeMetricDirectory(levels), kerningByFirst, levels };
-  }
-  type Reuse = { atlases: CanvasSource[]; pages: ReadonlySet<number> };
-
-  interface Snapshot {
-    key: string;
-    sources: CanvasSource[];
-    result: Promise<FontFamily>;
   }
 
   let snapshot: Snapshot | null = null;
@@ -214,8 +208,8 @@ export function createFamilies(resources: Resources) {
   }
 
   /** Share the in-flight or completed atlas build between preview, Save, and Generate. */
-  function generate(input: GenerationInput, reuse?: Reuse, options?: Operation): Promise<FontFamily> {
-    const { project, sizes, groups } = input;
+  function generate(input: GenerationInput, reuse?: AtlasReuse, options?: Operation): Promise<FontFamily> {
+    const { project, groups } = input;
     const key = snapshotKey(input);
     const sources = project.packCanvases ?? [];
     if (snapshot?.key === key && matchesSources(snapshot.sources, sources)) return snapshot.result;
@@ -223,7 +217,9 @@ export function createFamilies(resources: Resources) {
     const baked = !input.output.composit;
     const cache = restored;
     restored = null;
-    const result = buildFontFamily(project, sizes, input, resources, cache, reuse, options?.onProgress)
+    const builder = new FontFamilyBuilder(resources, input, options?.onProgress);
+    const result = builder
+      .build(cache, reuse)
       .then((family) => finishAtlasPages(family, groups))
       .then(async (family) => {
         if ('previewDirectory' in family) return withRuntimeMetrics(family, project, input);

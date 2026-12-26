@@ -1,21 +1,9 @@
-import type { ExportProjectData } from '@snowb/export-core';
 import { layoutGlyphPreview } from '@snowb/export-core/compositor-wasm';
 
 import type { FontWorkerPool } from './FontWorkerPool';
+import type { PreviewLayout, PreviewOutput, PreviewSource } from './types';
 
-export interface PreviewSource {
-  previewDirectory: Uint8Array;
-  atlasPixels: Uint8Array[];
-  levels: ExportProjectData[];
-  sizes: number[];
-  selectIndex: (size: number) => number;
-}
-export function previewGeometry(
-  font: PreviewSource | null,
-  fontSize: number,
-  zoom: number,
-  output: { size: number; lineHeight: number }
-) {
+export function previewGeometry(font: PreviewSource | null, fontSize: number, zoom: number, output: PreviewOutput) {
   const levelIndex = font?.selectIndex(fontSize * zoom) ?? 0;
   const sizeRatio = fontSize / output.size;
   const lineHeight = fontSize * (output.lineHeight / output.size);
@@ -32,16 +20,7 @@ export function createPreview(pool: FontWorkerPool) {
   let source: PreviewSource | undefined;
   let ready: Promise<void> | undefined;
   let upload: AbortController | undefined;
-  let lastLayout:
-    | {
-        level: ExportProjectData;
-        text: string;
-        layerScale: number;
-        lineHeight: number;
-        span: number;
-        data: Awaited<ReturnType<typeof layoutGlyphPreview>>;
-      }
-    | undefined;
+  let lastLayout: PreviewLayout | undefined;
   let pending: AbortController | undefined;
   return {
     async render(
@@ -106,5 +85,3 @@ export function createPreview(pool: FontWorkerPool) {
     }
   };
 }
-
-export type PreviewResult = Awaited<ReturnType<ReturnType<typeof createPreview>['render']>>;

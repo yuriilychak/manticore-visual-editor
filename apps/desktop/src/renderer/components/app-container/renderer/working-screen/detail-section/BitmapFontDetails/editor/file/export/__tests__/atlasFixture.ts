@@ -1,9 +1,11 @@
 import { jest } from '@jest/globals';
 import type { ExportProjectData } from '@snowb/export-core';
 import type { GlyphGroup } from '@snowb/export-core/glyphGroups';
-import { buildCompositAtlases as build } from '@snowb/font-engine/buildCompositAtlases';
-import { combineRetainedAtlases as combine } from '@snowb/font-engine/combineMipAtlases';
+import type { AtlasReuse } from '@snowb/font-engine';
+import { CompositeAtlasBuilder } from '@snowb/font-engine/CompositeAtlasBuilder';
+import { MipAtlasBuilder } from '@snowb/font-engine/MipAtlasBuilder';
 import { createResources } from '@snowb/font-engine/resources';
+import type { RetainedPreview } from '@snowb/font-engine/types';
 import { createStyleConfig, toGlyphRenderConfig } from 'src/store/legend/actions/packingActions';
 import { getGlyphList } from 'src/store/legend/glyphStore';
 import { getPatternImage } from 'src/store/legend/stores/styleSetterFactory';
@@ -16,27 +18,31 @@ export function buildCompositAtlases(
   groups: GlyphGroup[],
   size: number,
   baked = false,
-  reuse?: Parameters<typeof build>[6]
+  reuse?: AtlasReuse
 ) {
-  return build(
-    levels,
-    groups,
-    size,
+  return new CompositeAtlasBuilder(
     { ...RESOURCES, imagePreview: getImageGlyphPreview },
     {
+      groups,
       style: styleStore$.style.get(),
       images: getGlyphList('').filter((g) => g.type === 'image'),
       renderConfig: (group, scale, style) => toGlyphRenderConfig(createStyleConfig(group, scale, style))
-    },
-    baked,
-    reuse
-  );
+    }
+  ).build(levels, size, baked, reuse);
 }
 export function combineRetainedAtlases(
   levels: ExportProjectData[],
   groups: GlyphGroup[],
-  previews: Parameters<typeof combine>[2],
-  reuse?: Parameters<typeof combine>[4]
+  previews: Map<string, RetainedPreview>[],
+  reuse?: AtlasReuse
 ) {
-  return combine(levels, groups, previews, RESOURCES.pages, reuse);
+  const positioned = levels.map(({ glyphList }, level) => {
+    const entries = new Map<number, RetainedPreview>();
+    glyphList.forEach(({ letter }, index) => {
+      const preview = previews[level]?.get(letter);
+      if (preview) entries.set(index, preview);
+    });
+    return entries;
+  });
+  return new MipAtlasBuilder(RESOURCES.pages, groups).build(levels, positioned, reuse);
 }

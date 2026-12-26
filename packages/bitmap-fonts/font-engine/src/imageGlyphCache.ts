@@ -1,4 +1,3 @@
-import type { CanvasSource, StyleData } from './contracts';
 import {
   type createImageRenderer,
   IMAGE_FILL,
@@ -6,12 +5,12 @@ import {
   IMAGE_SHADOW,
   IMAGE_STROKE
 } from './imageGlyphEffects';
+import type { CacheEntry, CanvasSource, RenderedImage, StyleData } from './types';
 
 export function createImageCache(
   buildImageGlyphPreview: ReturnType<typeof createImageRenderer>,
   getPatternImage: (target: 'fill' | 'stroke') => HTMLImageElement | null
 ) {
-  type RenderedImage = Awaited<ReturnType<typeof buildImageGlyphPreview>>;
   const sourceIds = new WeakMap<CanvasSource | HTMLImageElement, number>();
   let nextSourceId = 0;
   function identity(source: CanvasSource | HTMLImageElement) {
@@ -25,10 +24,6 @@ export function createImageCache(
   function patternKey(target: 'fill' | 'stroke') {
     const image = getPatternImage(target);
     return image ? [identity(image), image.src] : null;
-  }
-  interface CacheEntry {
-    task: Promise<RenderedImage>;
-    bytes: number;
   }
 
   const cache = new Map<string, CacheEntry>();

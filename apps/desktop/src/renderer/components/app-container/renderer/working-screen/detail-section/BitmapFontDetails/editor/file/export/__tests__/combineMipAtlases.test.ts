@@ -30,12 +30,26 @@ test('sends each level and its crop directly to the retained packer', async () =
   );
   expect(result.levels.map((data) => data.glyphList[0].x + data.layout.padding)).toEqual([2, 5]);
 });
+test('keeps Unicode glyphs with matching low 16 bits distinct', async () => {
+  const letter = String.fromCodePoint(0x10041);
+  const glyphList = [...level.glyphList, { ...level.glyphList[0], letter }];
+  jest.mocked(packBakedGlyphLevels).mockResolvedValueOnce({
+    atlas,
+    placementData: new Uint8Array(),
+    placements: [{ ...placement, glyphId: 0x10041, x: 5 }, placement]
+  });
+  const result = await combineRetainedAtlases([{ ...level, glyphList }], [], [new Map(previews).set(letter, preview)]);
+  expect(result.levels[0].glyphList.map(({ x }) => x)).toEqual([0, 3]);
+});
+
 test.each([
   [],
   [{ ...placement, x: 0 }],
   [{ ...placement, width: 2 }],
   [{ ...placement, glyphId: 66 }],
-  [{ ...placement, level: 1 }]
+  [{ ...placement, level: 1 }],
+  [{ ...placement, level: 256 }],
+  [{ ...placement, glyphId: 0x1000041 }]
 ])('rejects malformed placement set %#', async (...placements) => {
   jest.mocked(packBakedGlyphLevels).mockResolvedValueOnce({ atlas, placementData: new Uint8Array(), placements });
   await expect(combineRetainedAtlases([level], [], [previews])).rejects.toThrow(/atlas/);

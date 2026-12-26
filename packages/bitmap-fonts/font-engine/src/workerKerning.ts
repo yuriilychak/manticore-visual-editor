@@ -1,12 +1,12 @@
-import type { KerningGroup, sourceKerningRows } from '@snowb/export-core';
+import type { KerningGroup } from '@snowb/export-core';
 
 import type { FontWorkerPool } from './FontWorkerPool';
+import type { KerningSource, Rows } from './types';
 
-type Rows = Promise<ReturnType<typeof sourceKerningRows>>;
 export function createKerning(pool: FontWorkerPool, fontWorkerCount: number) {
   const cache = new WeakMap<ArrayBuffer, Map<string, Rows>>();
   return function sourcePairs(
-    source: { font: ArrayBuffer; family: string },
+    source: KerningSource,
     { text, size, variationSettings }: Omit<KerningGroup, 'font'>
   ): Rows {
     const bytes = source.font;

@@ -3,9 +3,9 @@ import type { GlyphBuildSettings } from '@snowb/export-core/glyph-build-request'
 import { packGlyphPixels, unpackGlyphPixels } from '@snowb/export-core/packed-glyph-pixels';
 
 import type { FontWorkerPool } from './FontWorkerPool';
-import type { CanvasSource, StyleData } from './contracts';
 import { packTint } from './packedTint';
 import type { createPatternSettings } from './patternRaster';
+import type { CanvasSource, PatternImages, StyleData } from './types';
 
 export const IMAGE_FILL = 1;
 export const IMAGE_STROKE = 2;
@@ -85,7 +85,7 @@ export function createImageRenderer(
     flags: number,
     style: StyleData,
     scale = 1,
-    patterns?: { fill: ImageBitmap | null; stroke: ImageBitmap | null }
+    patterns?: PatternImages
   ) {
     if (
       !Number.isInteger(flags) ||

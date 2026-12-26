@@ -1,12 +1,7 @@
 import type { ExportProjectData } from '@snowb/export-core';
 import { type MipImageMetrics, scaleMipMetrics } from '@snowb/export-core/compositor-wasm';
 
-import type { CanvasSource, GenerationInput } from './contracts';
-
-export interface ImageMipSource {
-  canvas: CanvasSource;
-  padding: number;
-}
+import type { GenerationInput, ImageMipSource } from './types';
 
 export async function renderMipLevel(
   base: ExportProjectData,

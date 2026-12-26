@@ -3,7 +3,7 @@ import { blurGlyphPixels, getBakedGlyphPreview } from '@snowb/export-core/compos
 import { createGlyphFromSettings } from '@snowb/export-core/glyph-build-request';
 import { packGlyphPixels } from '@snowb/export-core/packed-glyph-pixels';
 
-import type { StyleData } from '../../contracts';
+import type { StyleData } from '../../types';
 import { IMAGE_FILL, IMAGE_INNER_SHADOW, IMAGE_SHADOW, IMAGE_STROKE } from '../../imageGlyphEffects';
 import { BitmapFontEngine } from '../../index';
 import { createPatternSettings } from '../../patternRaster';
@@ -351,13 +351,10 @@ test.each([0, 1, 2])('image outline type %i uses the Rust baked preview', async 
     }
   } as StyleData;
 
-  const result = await engine.renderImage(
-    new FakeCanvas(1, 1) as unknown as OffscreenCanvas,
-    IMAGE_STROKE,
-    style,
-    1,
-    { fill: null, stroke: {} as ImageBitmap }
-  );
+  const result = await engine.renderImage(new FakeCanvas(1, 1) as unknown as OffscreenCanvas, IMAGE_STROKE, style, 1, {
+    fill: null,
+    stroke: {} as ImageBitmap
+  });
 
   expect(createGlyphFromSettings).toHaveBeenCalledWith({
     glyphId: 0,

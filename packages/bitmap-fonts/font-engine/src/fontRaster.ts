@@ -1,25 +1,17 @@
 import { registerWorkerFace } from '@snowb/browser-core';
-import { type KerningGroup, sourceKerningRows } from '@snowb/export-core';
+import { sourceKerningRows } from '@snowb/export-core';
 import { extractSourceKerning, extractTextGrid } from '@snowb/export-core/compositor-wasm';
 import { FontkitFontAdapter } from '@snowb/font-core';
 import { type FontRenderConfig, type GlyphMetrics, GlyphRenderBuilder } from '@snowb/font-renderer';
 
-import type { GlyphRegion } from './contracts';
-import type { ChunkFont } from './fontChunks';
+import type { CharacterChunk, FontRegistration, GlyphRegion, KerningChunk, ParsedFont } from './types';
 
-const parsed = new Map<number, { bytes: ArrayBuffer; font: ReturnType<typeof FontkitFontAdapter.create> }>();
+const parsed = new Map<number, ParsedFont>();
 
-export async function register({ id, bytes, family }: { id: number; bytes: ArrayBuffer; family: string }) {
+export async function register({ id, bytes, family }: FontRegistration) {
   const font = FontkitFontAdapter.create(bytes);
   await registerWorkerFace(family, bytes);
   parsed.set(id, { bytes, font });
-}
-
-export interface CharacterChunk {
-  letters: string[];
-  start: number;
-  end: number;
-  font: ChunkFont;
 }
 
 export async function rasterize({ letters, font, start, end }: CharacterChunk, masks: boolean) {
@@ -63,12 +55,7 @@ export async function measure(chunk: CharacterChunk): Promise<Map<string, GlyphM
   return (await rasterize(chunk, false)).glyphs;
 }
 
-export async function kerning({
-  id,
-  start,
-  end,
-  ...group
-}: Omit<KerningGroup, 'font'> & { id: number; start: number; end: number }) {
+export async function kerning({ id, start, end, ...group }: KerningChunk) {
   const source = parsed.get(id);
   if (!source) throw new Error('Unregistered kerning source');
   const rows = await extractSourceKerning(source.bytes, group.text, start, end, group.variationSettings);

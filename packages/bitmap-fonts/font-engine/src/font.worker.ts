@@ -1,4 +1,5 @@
-import { type FontJob, handlers } from './fontJobs';
+import { handlers } from './fontJobs';
+import type { FontJob } from './types';
 
 // The pool sends one job at a time. Transfer only newly produced buffers.
 self.onmessage = async ({ data }: MessageEvent<FontJob>) => {

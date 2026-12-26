@@ -1,11 +1,7 @@
 import type { FontRenderConfig } from '@snowb/font-renderer';
 
 import type { FontWorkerPool } from './FontWorkerPool';
-import type { FontResource } from './contracts';
-
-export type ChunkFont = Omit<FontRenderConfig, 'fonts'> & {
-  fonts: { id: number; variationAxes?: { tag: string; defaultValue: number }[] }[];
-};
+import type { CharacterRange, ChunkFont, FontResource } from './types';
 
 export async function prepareFont(
   pool: FontWorkerPool,
@@ -33,7 +29,7 @@ export async function prepareFont(
 export function characterChunks(letters: string[], size: number, fontWorkerCount: number) {
   // Keep each glyph at the same canvas coordinates regardless of worker count.
   // Moving an outline between cells can change antialiased edge pixels in Chromium.
-  const chunks: { letters: string[]; start: number; end: number }[] = [];
+  const chunks: CharacterRange[] = [];
   const limit = Math.max(1, Math.min(128, Math.floor(4194304 / (3 * size) ** 2)));
   const grids = Math.ceil(letters.length / limit);
   for (let i = 0; i < grids; i++) {

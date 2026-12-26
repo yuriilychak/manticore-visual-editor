@@ -6,23 +6,15 @@ import {
   rasterizeTextOutlineAuto,
   scaleImageRaster
 } from '@snowb/export-core/compositor-wasm';
-import {
-  createCompositeGlyphFromSettings,
-  createGlyphFromSettings,
-  type GlyphBuildSettings,
-  type GlyphLevelBuildSettings
-} from '@snowb/export-core/glyph-build-request';
+import { createCompositeGlyphFromSettings, createGlyphFromSettings } from '@snowb/export-core/glyph-build-request';
 import { unpackGlyphPixels } from '@snowb/export-core/packed-glyph-pixels';
 import { pathDoSharp } from '@snowb/font-core';
-import { type FontRenderConfig, resolveGlyphFont } from '@snowb/font-renderer';
+import { resolveGlyphFont } from '@snowb/font-renderer';
 
-import type { StrokeRenderConfig } from './contracts';
-import { type CharacterChunk, rasterize } from './fontRaster';
+import { rasterize } from './fontRaster';
+import type { ImageJob, TextChunk, TextOutlineConfig } from './types';
 
-type Stroke = Pick<StrokeRenderConfig, 'strokeType' | 'width' | 'lineCap' | 'lineJoin'>;
-type TextChunk = CharacterChunk & { stroke?: Stroke; settings: Omit<GlyphLevelBuildSettings, 'basic' | 'textStroke'> };
-
-async function vectorTextOutlineMask(letter: string, config: { font: FontRenderConfig; stroke?: Stroke }) {
+async function vectorTextOutlineMask(letter: string, config: TextOutlineConfig) {
   if (!config.stroke || config.stroke.strokeType !== 0 || config.stroke.width <= 0) return null;
   const font = resolveGlyphFont(letter, config.font);
   if (!font) return null;
@@ -70,15 +62,7 @@ export async function text(chunk: TextChunk) {
   return records;
 }
 
-export async function image({
-  source,
-  scale,
-  settings
-}: {
-  source: Uint8Array;
-  scale: number;
-  settings: Omit<GlyphBuildSettings, 'basic'>;
-}) {
+export async function image({ source, scale, settings }: ImageJob) {
   const basic = scale === 1 ? source : await scaleImageRaster(source, scale);
   const { width, height, padding, canRetain } = await getImageGlyphBounds(
     unpackGlyphPixels(basic),

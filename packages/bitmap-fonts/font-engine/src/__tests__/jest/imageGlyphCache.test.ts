@@ -1,6 +1,6 @@
 import { expect, jest, test } from '@jest/globals';
 
-import type { StyleData } from '../../contracts';
+import type { StyleData } from '../../types';
 import { createImageCache } from '../../imageGlyphCache';
 import { type createImageRenderer, IMAGE_FILL } from '../../imageGlyphEffects';
 

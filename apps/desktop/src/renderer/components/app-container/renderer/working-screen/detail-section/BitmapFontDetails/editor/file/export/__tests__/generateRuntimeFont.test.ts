@@ -5,7 +5,7 @@ import {
   combineRuntimeKerning,
   writeRuntimeSnapshot
 } from '@snowb/export-core/compositor-wasm';
-import { buildFontFamily } from '@snowb/font-engine/buildFontFamily';
+import { FontFamilyBuilder } from '@snowb/font-engine/FontFamilyBuilder';
 import { engine } from 'src/engine';
 import { getExportProjectData } from 'src/store/legend';
 import { projectStore$ } from 'src/store/legend/projectStore';
@@ -49,9 +49,12 @@ jest.mock('src/store/legend/stores/styleStore', () => ({
 }));
 jest.mock('texture-atlas-clusterizer', () => ({ createTextureAtlasClusterizer: jest.fn() }), { virtual: true });
 jest.mock('@snowb/font-engine/atlasPageCache', () => ({
-  createPageCache: () => ({ hasFinishedPage: () => false, rememberFinishedPage: jest.fn(), pagePlacements })
+  PageCache: jest.fn(() => ({ hasFinishedPage: () => false, rememberFinishedPage: jest.fn(), pagePlacements }))
 }));
-jest.mock('@snowb/font-engine/buildFontFamily', () => ({ buildFontFamily: jest.fn() }));
+const mockBuild = jest.fn<FontFamilyBuilder['build']>();
+jest.mock('@snowb/font-engine/FontFamilyBuilder', () => ({
+  FontFamilyBuilder: jest.fn(() => ({ build: mockBuild }))
+}));
 
 const originalOffscreenCanvas = Object.getOwnPropertyDescriptor(globalThis, 'OffscreenCanvas');
 afterEach(() => {
@@ -126,11 +129,9 @@ test('exports main and side binaries and three textures per page across two size
     jest.mocked(pagePlacements).mockReturnValueOnce(placements(65)).mockReturnValueOnce(placements(1041));
   const atlasPixels = [new Uint8Array(256), new Uint8Array(256)];
   atlasPixels[0].set([111, 57, 128, 1], 4);
-  jest
-    .mocked(buildFontFamily)
-    .mockResolvedValue({ levels, atlases: levels[1].packCanvases, atlasPixels, tints: new Map() } as Awaited<
-      ReturnType<typeof buildFontFamily>
-    >);
+  mockBuild.mockResolvedValue({ levels, atlases: levels[1].packCanvases, atlasPixels, tints: new Map() } as Awaited<
+    ReturnType<FontFamilyBuilder['build']>
+  >);
   jest
     .mocked(calculateRuntimeGlyphMetrics)
     .mockImplementation(async (records) => records.map(({ level, glyph }) => getRuntimeGlyphMetrics(level, glyph)));
@@ -146,7 +147,7 @@ test('exports main and side binaries and three textures per page across two size
     >);
 
   await expect(generateRuntimeFont(42, jest.fn())).rejects.toThrow('current bitmap font preview');
-  expect(buildFontFamily).not.toHaveBeenCalled();
+  expect(mockBuild).not.toHaveBeenCalled();
   const preview = await getSharedFontFamily(
     levels[1],
     [4, 8],
@@ -159,7 +160,7 @@ test('exports main and side binaries and three textures per page across two size
   expect(calculateRuntimeGlyphMetrics).toHaveBeenCalledTimes(1);
 
   expect(preview.atlases).toHaveLength(2);
-  expect(buildFontFamily).toHaveBeenCalledTimes(1);
+  expect(mockBuild).toHaveBeenCalledTimes(1);
   expect(Canvas.drawnSources).toHaveLength(0);
   expect(atlasPixels[0].slice(0, 4)).toEqual(new Uint8Array(4));
   expect(preview.atlasPixels[0].slice(4, 8)).toEqual(new Uint8Array([111, 57, 128, 1]));
@@ -168,7 +169,7 @@ test('exports main and side binaries and three textures per page across two size
   expect(jobs[0].pixels.buffer).not.toBe(preview.atlasPixels[0].buffer);
   expect(jobs[0].pixels.slice(0, 8)).toEqual(new Uint8Array([91, 52, 27, 0, 111, 57, 128, 1]));
   expect(writeRuntimeSnapshot).toHaveBeenCalledTimes(1);
-  expect(jest.mocked(buildFontFamily).mock.calls[0][1]).toEqual([4, 8]);
+  expect(jest.mocked(FontFamilyBuilder).mock.calls[0][1].sizes).toEqual([4, 8]);
   expect(files.map((file) => file.name)).toEqual(['font.mbf', 'font-1.mbf']);
   expect(Array.from(files[0].data.subarray(0, 4))).toEqual([77, 66, 70, 49]);
   expect(Array.from(files[1].data.subarray(0, 4))).toEqual([77, 66, 70, 49]);
@@ -188,7 +189,7 @@ test('exports main and side binaries and three textures per page across two size
     [4, 8],
     groups as ReturnType<typeof projectStore$.glyphGroups.get>
   );
-  expect(buildFontFamily).toHaveBeenCalledTimes(2);
+  expect(mockBuild).toHaveBeenCalledTimes(2);
   const published = { ...levels[1], sourceRevision: 2, packCanvases: null };
   const previewGroups = groups as ReturnType<typeof projectStore$.glyphGroups.get>;
   await getSharedFontFamily(published, [4, 8], previewGroups);
@@ -197,7 +198,7 @@ test('exports main and side binaries and three textures per page across two size
     [4, 8],
     previewGroups
   );
-  expect(buildFontFamily).toHaveBeenCalledTimes(3);
+  expect(mockBuild).toHaveBeenCalledTimes(3);
   await getSharedFontFamily({ ...published, sourceRevision: 3 }, [4, 8], previewGroups);
-  expect(buildFontFamily).toHaveBeenCalledTimes(4);
+  expect(mockBuild).toHaveBeenCalledTimes(4);
 });

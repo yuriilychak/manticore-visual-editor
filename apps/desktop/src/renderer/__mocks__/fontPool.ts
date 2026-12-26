@@ -1,4 +1,5 @@
-import { handlers, type JobKind } from '@snowb/font-engine/fontJobs';
+import { handlers } from '@snowb/font-engine/fontJobs';
+import type { JobKind } from '@snowb/font-engine/types';
 
 export function createPool() {
   let nextId = 0;

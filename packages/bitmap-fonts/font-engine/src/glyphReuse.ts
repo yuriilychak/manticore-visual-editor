@@ -1,9 +1,4 @@
-import type { JobInput, JobResult } from './fontJobs';
-import type { CharacterChunk } from './fontRaster';
-
-type Metrics = JobResult<'measure'> extends Map<string, infer T> ? T : never;
-type RecordData = JobResult<'text'>[number];
-type Cell<T> = { value: T | undefined };
+import type { Cell, CharacterRange, GlyphCacheStyle, Metrics, RecordData } from './types';
 
 export class GlyphReuse<T> {
   readonly #rasterIds = new WeakMap<Uint8Array, number>();
@@ -31,11 +26,9 @@ export class GlyphReuse<T> {
   }
 
   async render(
-    chunks: Omit<CharacterChunk, 'font'>[],
-    style: Omit<JobInput<'text'>, 'letters' | 'start' | 'end' | 'settings'> & {
-      settings?: JobInput<'text'>['settings'];
-    },
-    run: (chunk: Omit<CharacterChunk, 'font'>) => Promise<Map<string, T>>
+    chunks: CharacterRange[],
+    style: GlyphCacheStyle,
+    run: (chunk: CharacterRange) => Promise<Map<string, T>>
   ) {
     const key = JSON.stringify(style, this.#keyFor);
     const cells = this.#styles.get(key) ?? new Map<string, Cell<T>>();
