@@ -1,15 +1,6 @@
-import type { PathCommand } from '@snowb/font-core';
+import type { TextOutlineRequest } from './types';
 
-export interface TextOutlineRequest {
-  width: number;
-  height: number;
-  strokeWidth: number;
-  lineCap: 'butt' | 'round' | 'square';
-  lineJoin: 'miter' | 'round' | 'bevel';
-  commands: PathCommand[];
-  translateX: number;
-  translateY: number;
-}
+export type { TextOutlineRequest } from './types';
 
 /** Encodes a snapped glyph path in local raster coordinates as GPTH v1. */
 export function encodeTextOutlineRequest(request: TextOutlineRequest): Uint8Array {

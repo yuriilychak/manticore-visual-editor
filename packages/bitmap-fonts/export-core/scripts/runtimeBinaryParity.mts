@@ -14,13 +14,15 @@ import {
 import { getRuntimeGlyphMetrics, getRuntimeKerning } from './fixtures/runtimeMetrics';
 import { getRuntimeKerningWithRust } from '../src/runtimeMetrics';
 import { writeRuntimeFont } from './fixtures/runtimeBinary';
-import { type RuntimeFont, type RuntimeGlyph, type RuntimeLayer } from '../src/runtimeBinary';
 import {
   CompositeGlyphEffect,
   CompositeGlyphLayer,
   type ExportGlyphData,
-  type ExportProjectData
-} from '../src/type';
+  type ExportProjectData,
+  type RuntimeFont,
+  type RuntimeGlyph,
+  type RuntimeLayer
+} from '../src/types';
 
 // Node does not fetch file: URLs; the browser and Vite use their normal fetch.
 globalThis.fetch = (async (input: RequestInfo | URL) => {

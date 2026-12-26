@@ -1,6 +1,6 @@
 import { assembleAtlasDirectory, isValidAtlasDirectory } from './compositorWasm';
-import { ATLAS_PADDING, getAtlasPageByLetter, type GlyphGroup } from './glyphGroups';
-import type { CompositeGlyphEffect, CompositeGlyphLayerData, ExportProjectData } from './type';
+import { ATLAS_PADDING, getAtlasPageByLetter } from './glyphGroups';
+import type { CompositeGlyphEffect, CompositeGlyphLayerData, ExportProjectData, GlyphGroup } from './types';
 
 /** MAQ1 carries compact glyph metadata and the untouched binary placements from each worker. */
 export function atlasDirectory(

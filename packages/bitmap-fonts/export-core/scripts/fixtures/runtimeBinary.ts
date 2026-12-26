@@ -1,6 +1,6 @@
 import { getMipSizes } from './mipLevels'
 
-import type { RuntimeFont, RuntimeFontBinaries, RuntimeGlyph, RuntimeLayerKind } from '../../src/runtimeBinary'
+import type { RuntimeFont, RuntimeFontBinaries, RuntimeGlyph, RuntimeLayerKind } from '../../src/types'
 
 const MAGIC = [0x4d, 0x42, 0x46, 0x31] // MBF1
 const FORMAT_VERSION = 1

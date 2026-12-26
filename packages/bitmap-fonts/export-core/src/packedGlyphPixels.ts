@@ -1,13 +1,8 @@
+import type { GlyphPixels, PackedGlyphPixels } from './types';
+
+export type { GlyphPixels, PackedGlyphPixels } from './types';
+
 export const MAX_GRADIENT_STOPS = 256;
-
-export interface GlyphPixels {
-  pixels: Uint8Array;
-  width: number;
-  height: number;
-}
-
-/** Four-byte little-endian width/height header followed by RGBA pixels. */
-export type PackedGlyphPixels = Uint8Array;
 
 export function packGlyphPixels(source: GlyphPixels): PackedGlyphPixels {
   const { width, height, pixels } = source;

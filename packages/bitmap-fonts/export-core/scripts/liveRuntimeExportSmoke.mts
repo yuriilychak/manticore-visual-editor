@@ -24,7 +24,7 @@ import { TextureAtlasClusterizer } from '../../../texture/texture-atlas-clusteri
 import { BrowserWorkerThread } from './browserWorkerThreadHost.mts';
 import { packGlyphPixels, unpackGlyphPixels } from '../src/packedGlyphPixels';
 import { writeRuntimeFont } from './fixtures/runtimeBinary';
-import { type RuntimeGlyph } from '../src/runtimeBinary';
+import { type RuntimeGlyph } from '../src/types';
 
 const FONT_PATH = process.env.MANTICORE_SMOKE_FONT ?? '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf';
 const PADDING = 2;

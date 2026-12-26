@@ -1,10 +1,4 @@
-type SpacedGlyph = {
-  type?: 'text' | 'image'
-  width: number
-  fontWidth: number
-  trimOffsetLeft: number
-  adjustMetric: { xOffset: number }
-}
+import type { SpacedGlyph } from '../../src/types';
 
 /** Keep a shifted image's right edge clear of the following glyph. */
 export function getGlyphBaseAdvance(glyph: SpacedGlyph): number {

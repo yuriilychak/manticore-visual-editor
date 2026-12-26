@@ -1,13 +1,6 @@
-export interface GlyphGroup {
-  pendingApply?: boolean;
-  name: string;
-  text: string;
-  fontSourceIndex: number | null;
-  size: number;
-  lineHeight: number;
-  sharp: number;
-  useOwnAtlas: boolean;
-}
+import type { GlyphGroup } from './types';
+
+export type { GlyphGroup } from './types';
 
 export const getOwnAtlasGroups = (groups: GlyphGroup[]): GlyphGroup[] =>
   groups.filter((group) => group.name !== 'Latin' && group.useOwnAtlas);

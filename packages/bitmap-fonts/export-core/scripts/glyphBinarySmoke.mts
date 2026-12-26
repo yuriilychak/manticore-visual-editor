@@ -14,7 +14,7 @@ import {
 import { packGlyphPixels, unpackGlyphPixels } from '../src/packedGlyphPixels';
 import { getRuntimeGlyphMetrics, getRuntimeKerning } from './fixtures/runtimeMetrics';
 import { getRuntimeKerningWithRust } from '../src/runtimeMetrics';
-import type { ExportGlyphData, ExportProjectData } from '../src/type';
+import type { ExportGlyphData, ExportProjectData } from '../src/types';
 
 // Node does not fetch file: URLs; the browser and Vite use their normal fetch.
 globalThis.fetch = (async (input: RequestInfo | URL) => {
@@ -975,7 +975,7 @@ const legacyGlyphBake = legacyModule.legacyGlyphBake ?? legacyModule.default?.le
 assert.ok(GlyphComposite);
 assert.ok(bakeGlyphComposites);
 assert.ok(legacyGlyphBake);
-const { CompositeGlyphEffect } = await import('../src/type');
+const { CompositeGlyphEffect } = await import('../src/types');
 const parityShadow = new Uint8Array(20);
 const parityShadowView = new DataView(parityShadow.buffer);
 parityShadowView.setFloat32(4, 2, true);

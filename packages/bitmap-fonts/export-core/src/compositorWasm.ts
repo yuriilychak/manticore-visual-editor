@@ -1,224 +1,49 @@
 import { loadCompositorBytes } from './compositorAsset';
-import { MAX_GRADIENT_STOPS, packGlyphPixels, unpackGlyphPixels, type PackedGlyphPixels } from './packedGlyphPixels';
-import type { RuntimeFont, RuntimeFontBinaries } from './runtimeBinary';
-import type { CompositeGlyphEffect, CompositeGlyphLayerData, ExportGlyphData, ExportProjectData } from './type';
+import { MAX_GRADIENT_STOPS, packGlyphPixels, unpackGlyphPixels } from './packedGlyphPixels';
+import type {
+  AppliedGlyphChange,
+  BakedGlyphAtlas,
+  BakedGlyphLevelAtlas,
+  CompositeBakeGlyph,
+  CompositeGlyphDrawLayer,
+  CompositeGlyphFillLayer,
+  CompositorExports,
+  ExportGlyphData,
+  ExportProjectData,
+  GlyphPreviewDrawCommand,
+  KerningTable,
+  MipImageMetrics,
+  PackedCompositeQuad,
+  PackedGlyphPixels,
+  PreviewFrameRequest,
+  RasterOriginInput,
+  RuntimeFont,
+  RuntimeFontBinaries,
+  RuntimeKerningPair,
+  ScalableShadow,
+  TextCell
+} from './types';
+
+export type {
+  AppliedGlyphChange,
+  AtlasSource,
+  BakedGlyphAtlas,
+  BakedGlyphLevelAtlas,
+  CompositeBakeGlyph,
+  CompositeBakeLayer,
+  CompositeGlyphDrawLayer,
+  CompositeGlyphFillLayer,
+  GlyphPreviewDrawCommand,
+  MipImageMetrics,
+  PackedGlyphPixels,
+  PreviewFrameRequest,
+  RasterOriginInput,
+  RuntimeKerningPair,
+  TextOutlineRequest
+} from './types';
 
 export { packGlyphPixels, unpackGlyphPixels } from './packedGlyphPixels';
-export type { PackedGlyphPixels } from './packedGlyphPixels';
 export { encodeTextOutlineAutoRequest, encodeTextOutlineRequest } from './textOutlineRequest';
-export type { TextOutlineRequest } from './textOutlineRequest';
-
-export interface AtlasSource {
-  pixels: Uint8Array;
-  width: number;
-  height: number;
-}
-
-export interface BakedGlyphAtlas {
-  atlas: PackedGlyphPixels;
-  placements: Array<{
-    glyphId: number;
-    x: number;
-    y: number;
-    xOffset: number;
-    yOffset: number;
-    width: number;
-    height: number;
-  }>;
-}
-
-export interface BakedGlyphLevelAtlas {
-  placementData: Uint8Array;
-  atlas: PackedGlyphPixels;
-  placements: Array<BakedGlyphAtlas['placements'][number] & { level: number }>;
-}
-
-interface CompositorExports extends WebAssembly.Exports {
-  memory: WebAssembly.Memory;
-  alloc: (length: number) => number;
-  dealloc: (pointer: number, length: number) => void;
-  select_font_mip: (packed: bigint, requested: number) => number;
-  font_mip_sizes: (base: number, min: number, max: number) => bigint;
-  scale_effects_packed: (pointer: number, length: number, ratio: number, flags: number) => number;
-  scale_mip_packed: (pointer: number, length: number, base: number, size: number, images: number) => number;
-  raster_origins_packed: (pointer: number, length: number, baked: number) => number;
-  calculate_runtime_metrics_packed: (
-    inputPointer: number,
-    inputLength: number,
-    outputPointer: number,
-    outputLength: number
-  ) => number;
-  combine_runtime_kerning_packed: CompositorExports['calculate_runtime_metrics_packed'];
-  source_kerning_packed: CompositorExports['calculate_runtime_metrics_packed'];
-  write_runtime_font_packed: (
-    inputPointer: number,
-    inputLength: number,
-    resultPointer: number,
-    resultLength: number
-  ) => number;
-  join_preview_levels_packed: CompositorExports['write_runtime_font_packed'];
-  assemble_atlas_directory_packed: CompositorExports['write_runtime_font_packed'];
-  pack_composite_page_packed: CompositorExports['write_runtime_font_packed'];
-  build_editor_font_packed: CompositorExports['write_runtime_font_packed'];
-  encode_atlas_png_packed: CompositorExports['write_runtime_font_packed'];
-  render_preview_packed: (
-    directory: number, directoryLength: number, pixels: number, pixelsLength: number,
-    request: number, requestLength: number, output: number, outputLength: number
-  ) => number;
-  layout_preview_packed: CompositorExports['write_runtime_font_packed'];
-  bake_composite_glyphs_packed: CompositorExports['write_runtime_font_packed'];
-  text_glyph_bounds: (input: number, length: number, left: number, top: number, output: number, capacity: number) => number;
-  image_glyph_bounds: (
-    width: number,
-    height: number,
-    stroke: number,
-    blur: number,
-    x: number,
-    y: number,
-    output: number,
-    length: number
-  ) => number;
-  scale_image_raster_packed: (
-    inputPointer: number,
-    inputLength: number,
-    factor: number,
-    resultPointer: number,
-    resultLength: number
-  ) => number;
-  create_basic_glyph_binary_packed: (
-    inputPointer: number,
-    inputLength: number,
-    glyphId: number,
-    resultPointer: number,
-    resultLength: number
-  ) => number;
-  extract_text_grid_packed: CompositorExports['write_runtime_font_packed'];
-  build_glyph_binary_packed: (
-    inputPointer: number,
-    inputLength: number,
-    resultPointer: number,
-    resultLength: number
-  ) => number;
-  validate_kerning_directory_packed: (pointer: number, length: number, base: number) => number;
-  validate_metric_directory_packed: (pointer: number, length: number) => number;
-  validate_atlas_directory_packed: (pointer: number, length: number) => number;
-  validate_glyph_binary_packed: (
-    inputPointer: number,
-    inputLength: number,
-    glyphId: number,
-    levels: number,
-    source: number
-  ) => number;
-  extract_baked_glyph_packed: (
-    inputPointer: number,
-    inputLength: number,
-    level: number,
-    resultPointer: number,
-    resultLength: number
-  ) => number;
-  extract_composite_layer_packed: (
-    inputPointer: number,
-    inputLength: number,
-    level: number,
-    kind: number,
-    resultPointer: number,
-    resultLength: number
-  ) => number;
-  extract_composite_effect_descriptor_packed: CompositorExports['extract_composite_layer_packed'];
-  rasterize_text_outline_packed: CompositorExports['write_runtime_font_packed'];
-  rasterize_text_outline_auto_packed: CompositorExports['write_runtime_font_packed'];
-  extract_composite_gradient_layer_packed: (
-    inputPointer: number,
-    inputLength: number,
-    level: number,
-    index: number,
-    resultPointer: number,
-    resultLength: number
-  ) => number;
-  extract_composite_gradient_layers_packed: CompositorExports['extract_baked_glyph_packed'];
-  extract_composite_fill_layers_packed: CompositorExports['extract_baked_glyph_packed'];
-  extract_composite_draw_layers_packed: CompositorExports['extract_baked_glyph_packed'];
-  extract_preview_draw_list_packed: (
-    inputPointer: number,
-    inputLength: number,
-    resultPointer: number,
-    resultLength: number
-  ) => number;
-  apply_glyph_changes_packed: (
-    inputPointer: number,
-    inputLength: number,
-    resultPointer: number,
-    resultLength: number
-  ) => number;
-  pack_baked_glyph_levels_packed: (
-    inputPointer: number,
-    inputLength: number,
-    resultPointer: number,
-    resultLength: number
-  ) => number;
-  pack_baked_glyphs_packed: CompositorExports['pack_baked_glyph_levels_packed'];
-  outline_rgba_packed: (
-    inputPointer: number,
-    inputLength: number,
-    width: number,
-    height: number,
-    outlineWidth: number,
-    outputPointer: number,
-    outputLength: number
-  ) => number;
-  blur_rgba_packed: CompositorExports['outline_rgba_packed'];
-  blur_composite_mask_packed: CompositorExports['outline_rgba_packed'];
-  inner_shadow_rgba_packed: (
-    inputPointer: number,
-    inputLength: number,
-    width: number,
-    height: number,
-    blur: number,
-    offsetX: number,
-    offsetY: number,
-    outputPointer: number,
-    outputLength: number
-  ) => number;
-  apply_inner_shadow_rgba_packed: (
-    inputPointer: number,
-    inputLength: number,
-    width: number,
-    height: number,
-    blur: number,
-    offsetX: number,
-    offsetY: number,
-    color: number,
-    outputPointer: number,
-    outputLength: number
-  ) => number;
-  fill_pattern_rgba_packed: (
-    maskPointer: number,
-    maskLength: number,
-    width: number,
-    height: number,
-    patternPointer: number,
-    patternLength: number,
-    patternWidth: number,
-    patternHeight: number,
-    scale: number,
-    repetition: number,
-    outputPointer: number,
-    outputLength: number
-  ) => number;
-  gradient_rgba_packed: (
-    inputPointer: number,
-    inputLength: number,
-    width: number,
-    height: number,
-    kind: number,
-    angle: number,
-    offsetsPointer: number,
-    offsetsLength: number,
-    index: number,
-    outputPointer: number,
-    outputLength: number
-  ) => number;
-}
 
 const RUNTIME_METRIC_FIELDS = [
   'width',
@@ -293,14 +118,6 @@ export async function scaleImageRaster(source: PackedGlyphPixels, factor: number
     wasm.dealloc(resultPointer, 8);
     wasm.dealloc(inputPointer, source.length);
   }
-}
-
-export interface MipImageMetrics {
-  width: number;
-  height: number;
-  trimOffsetLeft: number;
-  trimOffsetTop: number;
-  source?: { scale: number; padding: number };
 }
 
 async function scaleMipBlock<K, T>(
@@ -393,10 +210,6 @@ export async function scaleMipMetrics(
     return { outputFont, style, globalAdjustMetric, glyphFonts, glyphList, dimensions };
   });
 }
-
-export type RasterOriginInput =
-  | { kind: 'text'; trimLeft: number; trimTop: number; fillLeft: number; fillTop: number }
-  | { kind: 'image'; width: number; height: number; displayWidth: number; displayHeight: number; padding: number };
 
 /** Return basic raster draw origins for composite pages or source crop origins for baked pages. */
 export async function calculateRasterOrigins(records: readonly RasterOriginInput[], baked: boolean) {
@@ -630,13 +443,6 @@ export async function layoutGlyphPreview(
   }
 }
 
-export interface PreviewFrameRequest {
-  level: number;
-  scale: number;
-  drawYOffset: number;
-  layout: Pick<Awaited<ReturnType<typeof layoutGlyphPreview>>, 'width' | 'height' | 'xOffset' | 'yOffset' | 'list'>;
-}
-
 /** One owner per snapshot. Returned frames may be transferred without detaching WASM memory. */
 export async function createPreviewRenderer(directory: Uint8Array, pages: readonly Uint8Array[]) {
   if (!(await isValidAtlasDirectory(directory))) throw new RangeError('Invalid preview directory');
@@ -715,14 +521,6 @@ export async function createPreviewRenderer(directory: Uint8Array, pages: readon
     }
   };
 }
-
-export interface RuntimeKerningPair {
-  first: number;
-  target: number;
-  amount: number;
-}
-
-type KerningTable = Map<number, Array<{ target: number; amount: number }>>;
 
 async function validateKerningDirectory(bytes: Uint8Array, base: number) {
   if (!(bytes instanceof Uint8Array) || bytes.length < 12 || bytes.length > 16000012 ||
@@ -925,15 +723,6 @@ export async function createBasicGlyphBinary(glyphId: number, raster: PackedGlyp
   }
 }
 
-interface TextCell {
-  canvasX: number;
-  canvasY: number;
-  width: number;
-  height: number;
-  trimOffsetLeft: number;
-  trimOffsetTop: number;
-}
-
 /** One upload per active Canvas region. Returned masks share one owned buffer. */
 export async function extractTextGrid(
   region: Pick<ImageData, 'width' | 'height' | 'data'>,
@@ -1072,12 +861,6 @@ async function encodeEditorBuffer(
 
 export function assembleAtlasDirectory(input: Uint8Array) {
   return encodeEditorBuffer(input, 'assemble_atlas_directory_packed');
-}
-
-interface PackedCompositeQuad {
-  effect: CompositeGlyphEffect;
-  tint?: number;
-  layer: CompositeGlyphLayerData;
 }
 
 /** Retained sources in, one page and ordered MATL-compatible quads out. */
@@ -1357,8 +1140,6 @@ export async function isValidGlyphBinary(
     wasm.dealloc(pointer, binary.length);
   }
 }
-
-type ScalableShadow = { blur: number; offsetX: number; offsetY: number; scaleWithFont?: boolean };
 
 export async function scaleGlyphEffects(
   ratio: number,
@@ -1654,17 +1435,6 @@ export async function getCompositeGlyphGradientLayer(
   }
 }
 
-export interface CompositeGlyphFillLayer {
-  kind: 'gradient' | 'imageOverlay' | 'pattern';
-  index: number;
-  tint: number;
-  xOffset: number;
-  yOffset: number;
-  blend: 'source-over';
-  intrinsicColor: boolean;
-  pixels: PackedGlyphPixels;
-}
-
 async function readCompositeGlyphFillLayers(
   binary: Uint8Array,
   level: number,
@@ -1762,16 +1532,6 @@ export async function getCompositeGlyphGradientLayers(
 /** Reads a checked ordered fill list tagged as gradient, image overlay, or pattern. */
 export function getCompositeGlyphFillLayers(binary: Uint8Array, level: number): Promise<CompositeGlyphFillLayer[]> {
   return readCompositeGlyphFillLayers(binary, level, true);
-}
-
-export interface CompositeGlyphDrawLayer {
-  kind: 'outlineShadow' | 'shadow' | 'outline' | 'basic' | 'gradient' | 'imageOverlay' | 'pattern' | 'innerShadow';
-  index: number;
-  tint: number;
-  xOffset: number;
-  yOffset: number;
-  intrinsicColor: boolean;
-  pixels: PackedGlyphPixels;
 }
 
 /** Reads all retained layers in Rust bake order from one opaque glyph level. */
@@ -1875,14 +1635,6 @@ export async function getCompositeGlyphDrawLayers(
   }
 }
 
-export interface GlyphPreviewDrawCommand {
-  kind: 'basic' | 'outline' | 'shadow';
-  x: number;
-  y: number;
-  color: Uint8Array;
-  pixels: PackedGlyphPixels;
-}
-
 /** Returns ordered canvas draw commands without exposing glyph section offsets. */
 export async function getGlyphPreviewDrawList(binary: Uint8Array): Promise<GlyphPreviewDrawCommand[]> {
   const wasm = await getWasm();
@@ -1940,8 +1692,6 @@ export async function getGlyphPreviewDrawList(binary: Uint8Array): Promise<Glyph
     wasm.dealloc(inputPointer, binary.length);
   }
 }
-
-export type AppliedGlyphChange = { glyphId: number; binary: Uint8Array } | { glyphId: number; binary: null };
 
 /** Applies an outline setting to one opaque glyph through the versioned change batch. */
 export async function setGlyphOutline(
@@ -3186,23 +2936,6 @@ async function writeRuntimeRequest(input: Uint8Array, sideBinaryIds: readonly nu
     wasm.dealloc(resultPointer, 8);
     wasm.dealloc(inputPointer, input.length);
   }
-}
-
-export interface CompositeBakeLayer {
-  pixels: Uint8Array;
-  width: number;
-  height: number;
-  xOffset: number;
-  yOffset: number;
-  tint?: number;
-  sampleShadow?: boolean;
-}
-
-export interface CompositeBakeGlyph {
-  width: number;
-  height: number;
-  /** Layers in front-to-back drawing order. */
-  layers: readonly CompositeBakeLayer[];
 }
 
 /** Bakes multiple ordered glyph layer stacks in one Rust/WASM call. */

@@ -1,6 +1,6 @@
 import { getGlyphBaseAdvance } from './getGlyphBaseAdvance';
 import type { RuntimeKerningPair } from '../../src/compositorWasm';
-import type { ExportGlyphData, ExportProjectData } from '../../src/type';
+import type { ExportGlyphData, ExportProjectData } from '../../src/types';
 
 function collectKerning(project: ExportProjectData): { manual: RuntimeKerningPair[]; source: RuntimeKerningPair[] } {
   const manual: RuntimeKerningPair[] = [];

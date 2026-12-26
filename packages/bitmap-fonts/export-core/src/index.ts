@@ -1,4 +1,3 @@
-export * from './type';
 export {
   createGlyphFromSettings,
   createCompositeGlyphFromSettings,
@@ -7,13 +6,23 @@ export {
   encodeGlyphBuildRequest,
   encodeMultiLevelGlyphBuildRequest
 } from './glyphBuildRequest';
-export type { GlyphBuildSettings, GlyphLevelBuildSettings } from './glyphBuildRequest';
-export { getRuntimeKerningWithRust, sourceKerningRows, type KerningGroup } from './runtimeMetrics';
+export { getRuntimeKerningWithRust, sourceKerningRows } from './runtimeMetrics';
+export { CompositeGlyphEffect, CompositeGlyphLayer } from './types';
 export type {
+  BitmapFontFamily,
+  BitmapFontLevel,
+  CompositeGlyphLayerData,
+  ExportFontData,
+  ExportGlyphData,
+  ExportLayoutData,
+  ExportProjectData,
+  GlyphBuildSettings,
+  GlyphLevelBuildSettings,
+  KerningGroup,
+  MetricData,
   RuntimeFont,
   RuntimeFontBinaries,
   RuntimeGlyph,
   RuntimeGlyphLevel,
   RuntimeLayer
-} from './runtimeBinary';
-export type { BitmapFontFamily, BitmapFontLevel } from './mipLevels';
+} from './types';

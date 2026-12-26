@@ -1,13 +1,4 @@
-import type { RuntimeKerningPair } from './compositorWasm';
-import type { ExportProjectData } from './type';
-
-type SourceFont = NonNullable<ExportProjectData['style']['font']['opentype']>;
-export interface KerningGroup {
-  font: SourceFont;
-  text: string;
-  size: number;
-  variationSettings?: Record<string, number>;
-}
+import type { ExportProjectData, KerningGroup, RuntimeKerningPair } from './types';
 
 export function sourceKerningRows({ font, text, size, variationSettings }: KerningGroup, start = 0, end = Infinity) {
   const active =

@@ -1,30 +1,16 @@
 import { buildGlyphBinary } from './compositorWasm';
-import { MAX_GRADIENT_STOPS, unpackGlyphPixels, type PackedGlyphPixels } from './packedGlyphPixels';
+import { MAX_GRADIENT_STOPS, unpackGlyphPixels } from './packedGlyphPixels';
+import type {
+  Color,
+  CompositeSourceKind,
+  GlyphBuildSettings,
+  GlyphLevelBuildSettings,
+  Gradient,
+  Pattern,
+  Shadow
+} from './types';
 
-type Color = Uint8Array;
-type Shadow = { blur: number; offsetX: number; offsetY: number; color: Color };
-type Pattern = { scale: number; repetition: 0 | 1 | 2 | 3; raster: PackedGlyphPixels; imageOverlay?: boolean };
-type Gradient = {
-  kind: 0 | 1;
-  angle: number;
-  imageOverlay?: boolean;
-  stops: Array<{ offset: number; color: Color }>;
-};
-
-export interface GlyphBuildSettings {
-  glyphId: number;
-  basic: PackedGlyphPixels;
-  outline?: {
-    width: number;
-    color: Color;
-    gradient?: Omit<Gradient, 'imageOverlay'>;
-    pattern?: Omit<Pattern, 'imageOverlay'>;
-  };
-  shadow?: Shadow & { baseOnly?: boolean };
-  gradient?: Gradient;
-  innerShadow?: Shadow & { composed?: boolean };
-  pattern?: Pattern;
-}
+export type { GlyphBuildSettings, GlyphLevelBuildSettings } from './types';
 
 function validColor(color: Color): boolean {
   return color.length === 4;
@@ -146,17 +132,6 @@ export function createGlyphFromSettings(settings: GlyphBuildSettings): Promise<U
   return buildGlyphBinary(encodeGlyphBuildRequest(settings));
 }
 
-export type GlyphLevelBuildSettings = Omit<GlyphBuildSettings, 'glyphId'> & {
-  textStroke?: {
-    repairInterior?: boolean;
-    fillTrimLeft: number;
-    fillTrimTop: number;
-    trimOffsetLeft: number;
-    trimOffsetTop: number;
-    pixels: PackedGlyphPixels;
-  };
-};
-
 /** Builds the retained RGBA stack, including optional image overlays. */
 export function encodeMultiLevelGlyphBuildRequest(glyphId: number, levels: GlyphLevelBuildSettings[]): Uint8Array {
   if (levels.some((level) => level.textStroke)) throw new RangeError('Cropped strokes require text mask mode');
@@ -218,8 +193,6 @@ export function createMultiLevelGlyphFromSettings(
 ): Promise<Uint8Array> {
   return buildGlyphBinary(encodeMultiLevelGlyphBuildRequest(glyphId, levels));
 }
-
-type CompositeSourceKind = 'text' | 'image' | 'textMask';
 
 /** textMask uses basic coverage only. Legacy text requests keep the visible basic layer. */
 export function encodeCompositeGlyphBuildRequest(
