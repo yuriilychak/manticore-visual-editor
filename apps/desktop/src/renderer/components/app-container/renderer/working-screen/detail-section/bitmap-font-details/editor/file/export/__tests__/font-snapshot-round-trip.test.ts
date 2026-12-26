@@ -21,6 +21,7 @@ import { getPatternImage } from 'src/store/legend/stores/style-setter-factory';
 import { styleStore$ } from 'src/store/legend/stores/style-store';
 
 import { generateRuntimeFont } from '../generate-runtime-font';
+import { generateSavedFont } from '../generate-saved-font';
 import { generationInput } from '../shared-font-family';
 
 function getSharedFontFamily(
@@ -111,7 +112,7 @@ test.each([true, false])(
     }));
     const project = {
       name: 'Roundtrip',
-      outputFont,
+      outputFont: { size: outputFont.size, sizeRange: sizes, lineHeight: outputFont.lineHeight },
       style,
       layout: { padding: 2 },
       globalAdjustMetric: metric,
@@ -195,6 +196,25 @@ test.each([true, false])(
     const snapshot = glyphLayerCache.capture(family, sizes);
     await snapshot.capturePackedAtlas(family, project, groups, baked);
     const cache = snapshot.data;
+    const saved = projectCodec.encode({
+      name: project.name,
+      text: ' A★',
+      glyphs: { ' ': {}, A: {} },
+      glyphImages: [{ letter: '★', selected: true }],
+      style: { render: { mode: baked ? 0 : 1 } },
+      globalAdjustMetric: metric,
+      extensions: {
+        glyphLayerCache: cache,
+        glyphGroups: JSON.stringify(groups),
+        outputFontSize: 16,
+        outputLineHeight: 20,
+        minFontSize: 8,
+        maxFontSize: 16
+      }
+    });
+    const generated = await generateSavedFont(42, saved.buffer as ArrayBuffer, []);
+    expect(generated.files).toEqual(before.files);
+    expect(generated.jobs).toEqual(before.jobs);
     const renderFrames = async (directory: Uint8Array, data: typeof family) => {
       const renderer = await createPreviewRenderer(directory, data.atlasPixels);
       try {

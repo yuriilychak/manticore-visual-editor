@@ -1,7 +1,7 @@
 import { writeRuntimeSnapshot } from '@snowb/export-core/compositor-wasm';
 
 import type { SharedFontFamily } from './sharedFontFamily';
-import type { GenerationInput, Operation, RuntimeFile, RuntimeOutput } from './types';
+import type { FontFamily, GenerationInput, Operation, RuntimeFile, RuntimeOutput } from './types';
 
 export async function exportRuntime(
   input: GenerationInput,
@@ -9,19 +9,26 @@ export async function exportRuntime(
   { onProgress, signal }: Operation = {}
 ): Promise<RuntimeOutput> {
   signal?.throwIfAborted();
-  const {
-    project,
-    sizes,
-    output: { size, sizeRange, composit }
-  } = input;
-  onProgress?.(`Reading preview atlases for ${sizes.length} font sizes`, 0, 4);
-  const { levels, atlases, atlasPixels, previewDirectory, metricBinary, kerningBinary } =
-    await families.currentFamily(input);
+  onProgress?.(`Reading preview atlases for ${input.sizes.length} font sizes`, 0, 4);
+  const family = await families.currentFamily(input);
+  return writeRuntimeFamily(input.project.name, input.output, family, { onProgress, signal });
+}
+
+export async function writeRuntimeFamily(
+  name: string,
+  { size, sizeRange, composit }: GenerationInput['output'],
+  family: Pick<
+    FontFamily,
+    'levels' | 'atlases' | 'atlasPixels' | 'previewDirectory' | 'metricBinary' | 'kerningBinary'
+  >,
+  { onProgress, signal }: Operation = {}
+): Promise<RuntimeOutput> {
   signal?.throwIfAborted();
+  const { levels, atlases, atlasPixels, previewDirectory, metricBinary, kerningBinary } = family;
   const sideCount = atlases.length - 1;
   if (sideCount > 64) throw new Error('A runtime font supports at most 64 side atlases.');
   const font = await writeRuntimeSnapshot(
-    project.name,
+    name,
     composit,
     [size, ...sizeRange],
     levels.map((level) => level.outputFont?.lineHeight ?? 0),

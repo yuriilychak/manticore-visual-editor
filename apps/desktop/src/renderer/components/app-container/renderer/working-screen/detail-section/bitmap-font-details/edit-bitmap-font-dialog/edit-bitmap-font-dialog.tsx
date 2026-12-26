@@ -13,7 +13,7 @@ import { editReducer, INITIAL_STATE } from './reducer';
 const EditBitmapFontDialog: FC<BitmapFontDialogProps> = ({ item, onClose, onStatusChange }) => {
   const { t } = useTranslation();
   const [{ project, phase, error }, dispatch] = useReducer(editReducer, INITIAL_STATE);
-  const projectPath = useBitmapFontProject(item, false, dispatch);
+  const projectPath = useBitmapFontProject(item, dispatch);
   const editorReady = phase === 'ready';
   const saving = phase === 'saving';
   const appRef = useRef<BitmapFontAppHandle>(null);

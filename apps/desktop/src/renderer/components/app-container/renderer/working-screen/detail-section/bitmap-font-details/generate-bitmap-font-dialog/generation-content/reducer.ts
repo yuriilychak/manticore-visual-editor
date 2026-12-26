@@ -1,8 +1,4 @@
-import type { EmbeddedBitmapFontProject } from '../editor/app/app';
-import type { ProjectAction } from '../use-bitmap-font-project';
-
 type State = {
-  project: EmbeddedBitmapFontProject | null;
   error: string | null;
   isComplete: boolean;
   startedAt: number;
@@ -12,14 +8,13 @@ type State = {
 };
 
 type Action =
-  | ProjectAction
+  | { type: 'error'; message: string }
   | { type: 'tick'; now: number }
   | { type: 'progress'; stage: string; progress?: number }
   | { type: 'generated' };
 
 export function createGenerationState(startedAt: number): State {
   return {
-    project: null,
     error: null,
     isComplete: false,
     startedAt,
@@ -31,10 +26,6 @@ export function createGenerationState(startedAt: number): State {
 
 export function generationReducer(state: State, action: Action): State {
   switch (action.type) {
-    case 'loading':
-      return { ...state, project: null, error: null };
-    case 'loaded':
-      return { ...state, project: action.project };
     case 'error':
       return { ...state, error: action.message };
     case 'tick':

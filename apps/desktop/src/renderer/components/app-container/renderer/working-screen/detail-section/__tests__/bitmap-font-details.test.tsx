@@ -1,12 +1,16 @@
 import { expect, jest, test } from '@jest/globals';
 import type { ProjectContent } from '@manticore/project/types';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { StrictMode } from 'react';
 
 import { AssetType, type ProjectActionHandler } from '../../../../../../../types';
 import { ProjectStructureContext } from '../../../../project-structure-context';
 
 import BitmapFontDetails from '../bitmap-font-details/bitmap-font-details';
 
+jest.mock('src/file/export/generate-saved-font', () => ({
+  generateSavedFont: async () => ({ files: [{ name: 'font.mbf', data: new Uint8Array([1]) }], jobs: [] })
+}));
 jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 jest.mock('../bitmap-font-details/editor/app/app', () => {
   const React = jest.requireActual<typeof import('react')>('react');
@@ -18,11 +22,7 @@ jest.mock('../bitmap-font-details/editor/app/app', () => {
     onSave: (data: Uint8Array) => Promise<void>;
   }, ref) => {
     React.useImperativeHandle(ref, () => ({
-      save: () => onSave(new Uint8Array([5, 6])),
-      generate: async (_id: number, progress: (stage: string, done: number, total: number) => void) => {
-        progress('Encoding font textures', 2, 4);
-        return { files: [{ name: 'font.mbf', data: new Uint8Array([1]) }], jobs: [] };
-      }
+      save: () => onSave(new Uint8Array([5, 6]))
     }));
     React.useEffect(() => { if (embeddedProject) onReady(); }, [embeddedProject, onReady]);
     if (isLoading) return <div aria-label={loadingLabel} role="status" />;
@@ -197,12 +197,16 @@ test('generates saved bitmap font files and clears the outdated warning', async 
       isPasting: false, onAction: jest.fn<ProjectActionHandler>(), projectName: 'Project',
       projectPath: '/project', selection: [3], visibleProjectItems: []
     }}>
-      <BitmapFontDetails item={item} />
+      <StrictMode><BitmapFontDetails item={item} /></StrictMode>
     </ProjectStructureContext.Provider>
   );
   await waitFor(() => expect(screen.getByRole('button', { name: 'common.generate' })).toBeEnabled());
   fireEvent.click(screen.getByRole('button', { name: 'common.generate' }));
+  expect(screen.getByRole('button', { name: 'common.close' })).toBeDisabled();
+  expect(screen.queryByTestId('bitmap-font-app')).not.toBeInTheDocument();
   await waitFor(() => expect(saveBitmapFontGeneration).toHaveBeenCalledWith('/project', 3, 2, [{ name: 'font.mbf', data: new Uint8Array([1]) }], [], expect.any(Function)));
+  expect(loadBitmapFontData).toHaveBeenCalledTimes(1);
+  expect(saveBitmapFontGeneration).toHaveBeenCalledTimes(1);
   expect(screen.getByRole('dialog', { name: 'bitmapFont.generateTitle' })).toHaveTextContent('Generation complete');
   expect(screen.queryByText('details.bitmapFontOutdated')).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'common.close' }));

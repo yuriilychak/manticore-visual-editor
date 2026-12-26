@@ -10,6 +10,7 @@ import { SharedFontFamily } from './sharedFontFamily';
 import type { AtlasReuse, GenerationInput, Operation, Resources } from './types';
 
 export { FillType, GradientType, ImageEffectFlag } from './enums';
+export { writeRuntimeFamily } from './runtime';
 export { previewGeometry, scaleGlyphEffectStyle } from './utils';
 export type {
   AtlasReuse,

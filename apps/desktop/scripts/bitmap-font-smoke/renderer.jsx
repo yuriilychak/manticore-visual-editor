@@ -1,5 +1,7 @@
 import { verifyVariableFont } from './profile';
 import { generationInput } from 'src/file/export/shared-font-family';
+import { generateRuntimeFont } from 'src/file/export/generate-runtime-font';
+import { generateSavedFont } from 'src/file/export/generate-saved-font';
 import { engine } from 'src/engine';
 import { packGlyphPixels } from '@snowb/export-core/packed-glyph-pixels';
 import {
@@ -91,14 +93,13 @@ async function run() {
   observer.observe({ type: 'longtask' });
   const buffer = await (await fetch(fontUrl)).arrayBuffer();
   const fonts = [{ id: 1, name: 'NotoSansLycian-Regular.ttf', buffer }];
-  async function open(data, strictFonts, key) {
+  async function open(data, key) {
     await new Promise((resolve, reject) =>
       root.render(
         <App
           key={key}
           ref={ref}
           embeddedProject={{ name: 'Smoke', fonts, data }}
-          strictFonts={strictFonts}
           onReady={resolve}
           onError={reject}
           onSave={async (bytes) => {
@@ -110,7 +111,7 @@ async function run() {
   }
   for (const composit of [false, true]) {
     const opened = performance.now();
-    await open(null, false, 'edit' + composit);
+    await open(null, 'edit' + composit);
     console.log('PROFILE editor ready', composit, (performance.now() - opened).toFixed(1));
     const previousPages = getPackCanvases();
     const size = styleStore$.outputFont.size.get();
@@ -223,7 +224,7 @@ async function run() {
     }
 
     reference.dispose();
-    const before = await exportFiles(ref.current);
+    const before = await exportFiles(generateRuntimeFont);
     if (before.length !== 8) throw new Error('Incomplete export');
     for (const [index, page] of pages.entries()) {
       const png = before.find((file) => file.name === (index ? 'font-1.png' : 'font.png'));
@@ -265,8 +266,7 @@ async function run() {
     if (refreshed[1] !== initial[1]) throw new Error('Dirty group lost the clean page');
     console.log('PROFILE dirty group', composit, (performance.now() - dirty).toFixed(1));
 
-    await open(saved, true, 'generate' + composit);
-    const after = await exportFiles(ref.current);
+    const after = await exportFiles((id) => generateSavedFont(id, saved, fonts));
     if (after.length !== before.length) throw new Error('Missing files after restore');
     for (const [index, file] of before.entries()) {
       if (file.name !== after[index].name || (await digest(file.data)) !== (await digest(after[index].data)))
@@ -278,7 +278,7 @@ async function run() {
     const legacy = saved.slice(0);
     new Uint8Array(legacy)[4] = version;
     try {
-      await open(legacy, false, 'unsupported' + version);
+      await open(legacy, 'unsupported' + version);
       throw new Error('Editor opened a legacy project');
     } catch (error) {
       if (!error.message.includes('Expected MBFP version 3')) throw error;
@@ -295,9 +295,9 @@ run().then(
   (error) => console.error('SMOKE_FAIL ' + error.stack)
 );
 
-async function exportFiles(editor) {
+async function exportFiles(generate) {
   const { projectPath, id } = await fixture;
-  const { files, jobs } = await editor.generate(id, () => {});
+  const { files, jobs } = await generate(id, () => {});
   const progress = [];
   const status = await window.atlasSmoke.save(projectPath, id, 1, files, jobs, (event) => progress.push(event));
   if (status.generatedVersion !== 1 || progress.at(-1)?.completed !== jobs.length)

@@ -3,7 +3,6 @@ import type { StoredGlyphLayerCache } from '@snowb/project-core';
 import { SnackbarProvider } from 'notistack';
 import { forwardRef, useCallback, useEffect, useImperativeHandle } from 'react';
 import { engine, mountEngine } from 'src/engine';
-import { generateRuntimeFont } from 'src/file/export/generate-runtime-font';
 import { generationInput } from 'src/file/export/shared-font-family';
 import {
   addFont,
@@ -18,8 +17,7 @@ import {
   resetStyleStore,
   serializeProject,
   setInitializing,
-  setupAutoRunListeners,
-  styleStore$
+  setupAutoRunListeners
 } from 'src/store/legend';
 import { MAX_ATLAS_SIZE } from 'src/store/legend/atlas-limits';
 import { applyAllDrafts } from 'src/store/legend/pending-drafts';
@@ -41,7 +39,6 @@ export type EmbeddedBitmapFontProject = {
 
 export type BitmapFontAppHandle = {
   save: () => Promise<void>;
-  generate: typeof generateRuntimeFont;
   applyAll: () => void;
 };
 
@@ -51,24 +48,12 @@ type AppProps = {
   loadingLabel?: string;
   onReady?: () => void;
   onError?: (error: Error) => void;
-  onLoadingStage?: (stage: string) => void;
   onSave?: (data: Uint8Array, images?: BitmapFontImageAsset[]) => Promise<void>;
-  strictFonts?: boolean;
   waitingForProject?: boolean;
 };
 
 const App = forwardRef<BitmapFontAppHandle, AppProps>(function App(
-  {
-    embeddedProject,
-    isLoading,
-    loadingLabel,
-    onReady,
-    onError,
-    onLoadingStage,
-    onSave,
-    strictFonts,
-    waitingForProject
-  },
+  { embeddedProject, isLoading, loadingLabel, onReady, onError, onSave, waitingForProject },
   ref
 ): React.JSX.Element {
   const save = useCallback(async () => {
@@ -94,7 +79,7 @@ const App = forwardRef<BitmapFontAppHandle, AppProps>(function App(
     );
     await onSave(encoded, images);
   }, [onSave]);
-  useImperativeHandle(ref, () => ({ save, generate: generateRuntimeFont, applyAll: applyAllDrafts }), [save]);
+  useImperativeHandle(ref, () => ({ save, applyAll: applyAllDrafts }), [save]);
 
   useEffect(() => {
     if (waitingForProject || !embeddedProject) return;
@@ -116,53 +101,33 @@ const App = forwardRef<BitmapFontAppHandle, AppProps>(function App(
 
         resetStyleStore();
         if (data) {
-          if (strictFonts) onLoadingStage?.('Restoring saved font settings and glyphs');
           const decoded = session.project.open(data) as DecodedProject;
           savedLayerCache = decoded.extensions?.glyphLayerCache ?? null;
           if (decoded.style?.font) decoded.style.font.fonts = [];
           await deserializeProject(decoded);
           if (cancelled) return;
-          if (!strictFonts) await initializeImageGlyphSources();
+          await initializeImageGlyphSources();
         }
         if (cancelled) return;
-        for (const [index, { id, name: fontName, buffer }] of fonts.entries()) {
+        for (const { id, name: fontName, buffer } of fonts) {
           if (cancelled) return;
-          if (strictFonts) onLoadingStage?.(`Loading font source ${index + 1}/${fonts.length}: ${fontName}`);
           try {
             await addFont(buffer, { name: fontName, index: id });
           } catch (error) {
             console.error(`[App] Failed to load bitmap font source ${fontName}:`, error);
-            if (strictFonts) {
-              onError?.(
-                new Error(
-                  `Could not load font "${fontName}": ${error instanceof Error ? error.message : String(error)}`
-                )
-              );
-              return;
-            }
           }
         }
         if (cancelled) return;
-        if (strictFonts) {
-          onLoadingStage?.('Restoring saved bitmap font atlas pages');
-          const exported = getExportProjectData();
-          const { size, sizeRange } = styleStore$.outputFont.get();
-          const sizes = await session.mipSizes(size, sizeRange[0], sizeRange[1]);
-          if (cancelled) return;
-          await session.restore(savedLayerCache, generationInput(exported, sizes, projectStore$.glyphGroups.get()));
-        } else {
-          session.reset(savedLayerCache);
-          await packStyle();
-          if (cancelled) return;
-          setupAutoRunListeners();
-        }
+        session.reset(savedLayerCache);
+        await packStyle();
         if (cancelled) return;
+        setupAutoRunListeners();
         setInitializing(false);
         onReady?.();
       } catch (error) {
         if (cancelled) return;
         console.error('[App] Failed to initialize store:', error);
-        if (strictFonts || embeddedProject.data) {
+        if (embeddedProject.data) {
           onError?.(error instanceof Error ? error : new Error(String(error)));
           return;
         }
@@ -184,7 +149,7 @@ const App = forwardRef<BitmapFontAppHandle, AppProps>(function App(
       cleanupListeners();
       dispose();
     };
-  }, [embeddedProject, onReady, onError, onLoadingStage, strictFonts, waitingForProject]);
+  }, [embeddedProject, onReady, onError, waitingForProject]);
 
   return (
     <StyledEngineProvider injectFirst>
@@ -196,7 +161,7 @@ const App = forwardRef<BitmapFontAppHandle, AppProps>(function App(
             vertical: 'top'
           }}
         >
-          <Wrap isLoading={isLoading} loadingLabel={loadingLabel} renderEditor={!waitingForProject && !strictFonts} />
+          <Wrap isLoading={isLoading} loadingLabel={loadingLabel} renderEditor={!waitingForProject} />
         </SnackbarProvider>
       </ThemeProvider>
     </StyledEngineProvider>
