@@ -5,13 +5,13 @@ import { createBasicGlyphBinary } from '@snowb/export-core/compositor-wasm';
 import { packGlyphPixels } from '@snowb/export-core/packed-glyph-pixels';
 import { combineRetainedAtlases } from 'src/file/export/__tests__/atlas-fixture';
 
-import { ATLAS_PADDING } from '../bitmap-font-details/editor/store/legend/atlas-limits';
+import { ATLAS_PADDING } from '../bitmap-font-details/edit-bitmap-font-dialog/editor/store/legend/atlas-limits';
 import {
   createFontGlyph,
   getGlyphList,
   glyphStore$
-} from '../bitmap-font-details/editor/store/legend/glyph-store';
-import { layoutStore$ } from '../bitmap-font-details/editor/store/legend/stores/layout-store';
+} from '../bitmap-font-details/edit-bitmap-font-dialog/editor/store/legend/glyph-store';
+import { layoutStore$ } from '../bitmap-font-details/edit-bitmap-font-dialog/editor/store/legend/stores/layout-store';
 
 import { createImageGlyph } from './image-glyph-fixture';
 

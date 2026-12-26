@@ -9,7 +9,7 @@ import DetailSection from '../detail-section';
 import { getSelectedImageIds } from '../helpers';
 
 jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
-jest.mock('../bitmap-font-details/editor/app/app', () => ({ __esModule: true, default: () => null }));
+jest.mock('../bitmap-font-details/edit-bitmap-font-dialog/edit-content', () => ({ EditContent: () => null }));
 jest.mock('../image-details', () => ({ ImageDetails: ({ item }: { item: ProjectContent }) => <canvas aria-label="details.imagePreview" data-image-id={item.id} /> }));
 jest.mock('../image-details/multiple-image-details', () => ({ __esModule: true, default: ({ imageIds }: { imageIds: readonly number[] }) => <output aria-label="multiple-image-details">{imageIds.join(',')}</output> }));
 jest.mock('../atlas-preview', () => ({ AtlasPreview: ({ atlasIds }: { atlasIds: readonly number[] }) => <output aria-label="details.atlasPreview">{atlasIds.join(',')}</output> }));

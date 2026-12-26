@@ -3,7 +3,7 @@ import { generateSavedFont } from 'src/file/export/generate-saved-font';
 
 import { useProjectStructure } from '../../../../../../project-structure-context';
 
-import { type BitmapFontDialogProps, loadBitmapFontProject } from '../../use-bitmap-font-project';
+import { type BitmapFontDialogProps, loadBitmapFontProject } from '../../bitmap-font-project';
 
 import { createGenerationState, generationReducer } from './reducer';
 

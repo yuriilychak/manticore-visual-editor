@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 
 import { Alert, DialogContent, LinearProgress, Typography } from '@mui/material';
 
-import type { BitmapFontDialogProps } from '../../use-bitmap-font-project';
+import type { BitmapFontDialogProps } from '../../bitmap-font-project';
 
 import { useGenerationContent } from './use-generation-content';
 

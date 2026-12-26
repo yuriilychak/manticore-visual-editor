@@ -2,7 +2,7 @@ import { expect, jest, test } from '@jest/globals'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { addGlyphGroup } from 'src/store/legend'
 
-import Glyphs from '../bitmap-font-details/editor/app/layout/left-bar/components/glyphs'
+import Glyphs from '../bitmap-font-details/edit-bitmap-font-dialog/editor/app/layout/left-bar/components/glyphs'
 
 jest.mock('src/store/legend', () => {
   const makeGroup = (name: string, text = '') => ({

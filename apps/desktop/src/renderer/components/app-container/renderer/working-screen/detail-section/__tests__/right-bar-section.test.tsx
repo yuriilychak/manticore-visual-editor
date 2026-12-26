@@ -5,7 +5,7 @@ import { useState } from 'react';
 import FormControlLabel from '@mui/material/FormControlLabel';
 import Switch from '@mui/material/Switch';
 
-import RightBarSection from '../bitmap-font-details/editor/app/layout/right-bar/components/right-bar-section';
+import RightBarSection from '../bitmap-font-details/edit-bitmap-font-dialog/editor/app/layout/right-bar/components/right-bar-section';
 
 test('a section without a switch starts open and can be collapsed', () => {
   render(<RightBarSection title="Fill">Fill settings</RightBarSection>);

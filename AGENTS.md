@@ -7,7 +7,7 @@ This file applies to the whole repository. Read `README.md` for setup and `CONTR
 - `apps/desktop`: Electron main and preload processes, Vite/React renderer, and desktop tests.
 - `packages/project`: project data, asset import, and the asset worker.
 - `packages/texture`: texture pipeline. `adapter` packages expose TypeScript/browser APIs; `core` packages contain Rust/WASM algorithms. `atlas-packer` coordinates packing.
-- `packages/bitmap-fonts`: bitmap font support packages. The editor UI is in `apps/desktop/src/renderer/components/app-container/renderer/working-screen/detail-section/bitmap-font-details/editor`.
+- `packages/bitmap-fonts`: bitmap font support packages. The editor UI is in `apps/desktop/src/renderer/components/app-container/renderer/working-screen/detail-section/bitmap-font-details/edit-bitmap-font-dialog/editor`.
 - `lib/`, package `dist/` directories, and `apps/desktop/dist/` are build outputs. Do not hand-edit generated bundles or WASM artifacts.
 
 ## Working in this repo

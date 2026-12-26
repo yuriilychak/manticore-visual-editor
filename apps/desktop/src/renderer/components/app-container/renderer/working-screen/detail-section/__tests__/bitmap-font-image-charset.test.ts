@@ -1,4 +1,4 @@
-import { createGlyphGroup, getGroupsText, includeCharactersInLatin } from '../bitmap-font-details/editor/store/legend/glyph-groups'
+import { createGlyphGroup, getGroupsText, includeCharactersInLatin } from '../bitmap-font-details/edit-bitmap-font-dialog/editor/store/legend/glyph-groups'
 
 test('enabled image characters join the Latin charset when absent', () => {
   const groups = [createGlyphGroup('Latin', 'ABC'), createGlyphGroup('Symbols', '☆')]

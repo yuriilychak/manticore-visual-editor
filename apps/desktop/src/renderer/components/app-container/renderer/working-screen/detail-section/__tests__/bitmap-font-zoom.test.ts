@@ -1,4 +1,4 @@
-import { zoomAtPoint } from '../bitmap-font-details/editor/app/hooks/zoom-at-point'
+import { zoomAtPoint } from '../bitmap-font-details/edit-bitmap-font-dialog/editor/app/hooks/zoom-at-point'
 
 test('zoom keeps the canvas point under the pointer fixed', () => {
   const before = { scale: 2, offsetX: 13, offsetY: -7 }

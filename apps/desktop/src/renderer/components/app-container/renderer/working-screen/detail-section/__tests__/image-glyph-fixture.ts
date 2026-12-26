@@ -1,5 +1,5 @@
-import { generateImageGlyphUid } from '../bitmap-font-details/editor/store/legend/glyph-store'
-import type { ImageGlyphData } from '../bitmap-font-details/editor/store/legend/types'
+import { generateImageGlyphUid } from '../bitmap-font-details/edit-bitmap-font-dialog/editor/store/legend/glyph-store'
+import type { ImageGlyphData } from '../bitmap-font-details/edit-bitmap-font-dialog/editor/store/legend/types'
 
 export function createImageGlyph(letter: string): ImageGlyphData {
   return {

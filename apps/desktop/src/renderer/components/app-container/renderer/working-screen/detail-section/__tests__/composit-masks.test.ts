@@ -17,9 +17,9 @@ import { glyphCell } from 'src/file/export/__tests__/glyph-cell';
 import {
   createStyleConfig,
   toGlyphRenderConfig
-} from '../bitmap-font-details/editor/store/legend/actions/packing-actions';
-import { createGlyphGroup } from '../bitmap-font-details/editor/store/legend/glyph-groups';
-import { getGlyphList } from '../bitmap-font-details/editor/store/legend/glyph-store';
+} from '../bitmap-font-details/edit-bitmap-font-dialog/editor/store/legend/actions/packing-actions';
+import { createGlyphGroup } from '../bitmap-font-details/edit-bitmap-font-dialog/editor/store/legend/glyph-groups';
+import { getGlyphList } from '../bitmap-font-details/edit-bitmap-font-dialog/editor/store/legend/glyph-store';
 
 Object.defineProperty(globalThis, 'OffscreenCanvas', { value: createCanvas, configurable: true });
 Object.defineProperty(globalThis, 'TextEncoder', { value: TextEncoder, configurable: true });
@@ -29,7 +29,7 @@ const glyphLayers = (glyph: ExportGlyphData) =>
   Array.from(glyph.effects ?? [], ([effect, layers]) =>
     layers.map((layer) => ({ ...layer.toObject(), effect }))
   ).flat();
-jest.mock('../bitmap-font-details/editor/store/legend/actions/packing-actions', () => ({
+jest.mock('../bitmap-font-details/edit-bitmap-font-dialog/editor/store/legend/actions/packing-actions', () => ({
   createStyleConfig: jest.fn(),
   toGlyphRenderConfig: jest.fn()
 }));
@@ -165,7 +165,7 @@ async function queueImage(
 
 test('flood fill repairs weak outline interiors while preserving counters', async () => {
   const { fillOutlineInterior } =
-    await import('../bitmap-font-details/editor/file/export/__tests__/legacy-fill-outline-interior');
+    await import('../bitmap-font-details/edit-bitmap-font-dialog/editor/file/export/__tests__/legacy-fill-outline-interior');
   const outline = createCanvas(13, 13);
   const outlineCtx = outline.getContext('2d');
   outlineCtx.fillStyle = '#fff';

@@ -8,7 +8,7 @@ import { useGenerationContent } from '../use-generation-content';
 jest.mock('../../../../../../../project-structure-context', () => ({
   useProjectStructure: () => ({ projectPath: '/project', childrenIdsByParentId: {}, contentById: {} })
 }));
-jest.mock('../../../use-bitmap-font-project', () => ({
+jest.mock('../../../bitmap-font-project', () => ({
   loadBitmapFontProject: async () => ({ data: new ArrayBuffer(1), fonts: [] })
 }));
 jest.mock('src/file/export/generate-saved-font', () => ({ generateSavedFont: jest.fn() }));

@@ -10,9 +10,16 @@ import {
   createPreviewRenderer,
   layoutGlyphPreview
 } from '@snowb/export-core/compositor-wasm';
-import React, { createRef } from 'react';
+import { AssetType } from '@manticore/project/types';
+import i18n from 'i18next';
+import React from 'react';
+import { initReactI18next } from 'react-i18next';
+import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
-import App from 'src/app/app';
+import { CssBaseline, ThemeProvider } from '@mui/material';
+import { THEME } from '../../src/renderer/theme';
+import { ProjectStructureContext } from '../../src/renderer/components/app-container/project-structure-context';
+import { EditContent } from '../../src/renderer/components/app-container/renderer/working-screen/detail-section/bitmap-font-details/edit-bitmap-font-dialog/edit-content';
 import {
   addImages,
   applyImageGlyphConfig,
@@ -52,7 +59,6 @@ CanvasRenderingContext2D.prototype.putImageData = function (image, ...args) {
 };
 
 const root = createRoot(document.getElementById('root'));
-const ref = createRef();
 let saved;
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const digest = async (data) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', data))).join('.');
@@ -93,25 +99,59 @@ async function run() {
   observer.observe({ type: 'longtask' });
   const buffer = await (await fetch(fontUrl)).arrayBuffer();
   const fonts = [{ id: 1, name: 'NotoSansLycian-Regular.ttf', buffer }];
-  async function open(data, key) {
-    await new Promise((resolve, reject) =>
-      root.render(
-        <App
-          key={key}
-          ref={ref}
-          embeddedProject={{ name: 'Smoke', fonts, data }}
-          onReady={resolve}
-          onError={reject}
-          onSave={async (bytes) => {
-            saved = bytes.slice().buffer;
-          }}
-        />
-      )
+  await i18n.use(initReactI18next).init({ lng: 'en', resources: {} });
+  const { id, projectPath } = await fixture;
+  const item = { id, name: 'Smoke', type: AssetType.BitmapFont };
+  const structure = {
+    projectPath,
+    childrenIdsByParentId: { [id]: [1] },
+    contentById: { 1: { ...fonts[0], type: AssetType.Font } }
+  };
+  const documentStyles = () => [
+    getComputedStyle(document.documentElement).fontSize,
+    getComputedStyle(document.body).userSelect,
+    getComputedStyle(document.getElementById('root')).minWidth
+  ];
+  function renderDesktop(content) {
+    root.render(
+      <ThemeProvider theme={THEME}>
+        <CssBaseline />
+        {content}
+      </ThemeProvider>
     );
+  }
+  flushSync(() => renderDesktop(null));
+  const initialStyles = documentStyles();
+  let finishSave;
+  async function open(data, key) {
+    window.manticore = {
+      loadBitmapFontData: async () => data,
+      loadFontSource: async () => buffer,
+      saveBitmapFontData: async (_path, _id, bytes) => {
+        saved = bytes.slice().buffer;
+      }
+    };
+    await new Promise((resolve, reject) => {
+      const onLoadingChange = (loading) => {
+        if (loading) return;
+        const error = document.querySelector('[role="alert"]');
+        if (error) reject(new Error(error.textContent));
+        else resolve();
+      };
+      renderDesktop(
+        <ProjectStructureContext.Provider value={structure}>
+          <div style={{ display: 'flex', flexDirection: 'column', height: '100vh' }}>
+            <EditContent key={key} item={item} onLoadingChange={onLoadingChange} onClose={() => finishSave()} />
+          </div>
+        </ProjectStructureContext.Provider>
+      );
+    });
   }
   for (const composit of [false, true]) {
     const opened = performance.now();
     await open(null, 'edit' + composit);
+    if (documentStyles().some((value, index) => value !== initialStyles[index]))
+      throw new Error('Opening the font editor changed global styles');
     console.log('PROFILE editor ready', composit, (performance.now() - opened).toFixed(1));
     const previousPages = getPackCanvases();
     const size = styleStore$.outputFont.size.get();
@@ -170,7 +210,12 @@ async function run() {
       )
         throw new Error('Invalid empty glyph measurements');
     }
-    await ref.current.save();
+    await new Promise((resolve) => {
+      finishSave = resolve;
+      const save = Array.from(document.querySelectorAll('button')).find((button) => button.textContent === 'common.save');
+      if (!save || save.disabled) throw new Error('Save action unavailable');
+      save.click();
+    });
     if (
       (await engine().currentFamily(
         generationInput(getExportProjectData(), sizes, projectStore$.glyphGroups.get())

@@ -1,5 +1,5 @@
-import { applyEffectDraft, effectDraft$, fillDraftActions, resetEffectDraft, setEffectDraft, setEffectEnabled } from '../bitmap-font-details/editor/store/legend/stores/effect-draft-store'
-import { resetStyleStore, setFontSize, setFontSizeRange, setOutputFontSize, styleStore$ } from '../bitmap-font-details/editor/store/legend/stores/style-store'
+import { applyEffectDraft, effectDraft$, fillDraftActions, resetEffectDraft, setEffectDraft, setEffectEnabled } from '../bitmap-font-details/edit-bitmap-font-dialog/editor/store/legend/stores/effect-draft-store'
+import { resetStyleStore, setFontSize, setFontSizeRange, setOutputFontSize, styleStore$ } from '../bitmap-font-details/edit-bitmap-font-dialog/editor/store/legend/stores/style-store'
 
 jest.mock('@snowb/font-core', () => ({
   getFontBaselinesFromCanvas: () => ({ lineHeight: 1.25, middle: 0, hanging: 0, top: 0, alphabetic: 0, ideographic: 0, bottom: 0 }),

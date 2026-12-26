@@ -1,0 +1,95 @@
+import React, { type FC, useState } from 'react';
+import UnitField from 'src/app/components/unit-field';
+import { setPreviewText, usePreviewText } from 'src/store/legend';
+import { MAX_FONT_SIZE, MIN_FONT_SIZE } from 'src/store/legend/font-size-limits';
+
+import Box from '@mui/material/Box';
+import TextField from '@mui/material/TextField';
+import Typography from '@mui/material/Typography';
+
+import { useWorkspace } from '../../use-workspace';
+
+interface PreviewTextProps {
+  fontSize: number;
+  onFontSizeChange: (size: number) => void;
+  isDarkBg: boolean;
+  onToggleBackground: () => void;
+}
+
+const PreviewText: FC<PreviewTextProps> = ({ fontSize, onFontSizeChange, isDarkBg, onToggleBackground }) => {
+  const previewText = usePreviewText();
+  const [
+    {
+      preview: { scale: previewScale }
+    }
+  ] = useWorkspace();
+  const [composition, setComposition] = useState<string | null>(null);
+  const handleInput = (event: React.ChangeEvent<HTMLTextAreaElement>) => {
+    if (composition !== null) setComposition(event.target.value);
+    else setPreviewText(event.target.value);
+  };
+  const handleCompositionStart = () => setComposition(previewText);
+  const handleCompositionEnd = (event: React.CompositionEvent) => {
+    setComposition(null);
+    setPreviewText((event.target as HTMLTextAreaElement).value);
+  };
+  const changeSize = (size: number) =>
+    onFontSizeChange(Math.max(MIN_FONT_SIZE, Math.min(MAX_FONT_SIZE, Math.round(size))));
+
+  return (
+    <Box sx={{ display: 'flex', flex: 1, minHeight: 0, flexDirection: 'column' }}>
+      <Box paddingX={2} marginY={1}>
+        <Typography>Preview</Typography>
+      </Box>
+      <Box sx={{ px: 2, mt: 1, display: 'flex', alignItems: 'center', gap: 1 }}>
+        <Box sx={{ flex: '0 0 82px' }}>
+          <UnitField label="Font Size" value={fontSize} min={MIN_FONT_SIZE} max={MAX_FONT_SIZE} onChange={changeSize} />
+        </Box>
+        <Typography
+          variant="caption"
+          sx={{ minWidth: 38, textAlign: 'right', ml: 'auto' }}
+        >{`${Math.round(previewScale * 100)}%`}</Typography>
+        <Box
+          component="button"
+          type="button"
+          aria-label="Toggle preview checkerboard background"
+          title="Toggle preview checkerboard background"
+          onClick={onToggleBackground}
+          sx={{
+            width: 24,
+            height: 24,
+            flex: '0 0 auto',
+            borderRadius: '50%',
+            border: '2px solid rgba(133, 133, 133, 0.7)',
+            cursor: 'pointer',
+            backgroundColor: isDarkBg ? '#272727' : '#ececec'
+          }}
+        />
+      </Box>
+      <Box sx={{ display: 'flex', flex: 1, minHeight: 0, px: 2, mt: 2, mb: 1 }}>
+        <TextField
+          label="Glyphs"
+          size="small"
+          margin="none"
+          value={composition ?? previewText}
+          fullWidth
+          multiline
+          variant="outlined"
+          onChange={handleInput}
+          onCompositionStart={handleCompositionStart}
+          onCompositionEnd={handleCompositionEnd}
+          sx={{
+            flex: 1,
+            '& .MuiInputBase-root': { height: '100%', alignItems: 'stretch' },
+            '& textarea:not([aria-hidden])': { height: '100% !important', overflow: 'auto !important' }
+          }}
+          slotProps={{
+            htmlInput: { spellCheck: false }
+          }}
+        />
+      </Box>
+    </Box>
+  );
+};
+
+export default PreviewText;

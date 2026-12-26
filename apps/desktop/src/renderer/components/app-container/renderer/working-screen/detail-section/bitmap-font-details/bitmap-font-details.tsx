@@ -9,17 +9,16 @@ import { useProjectStructure } from '../../../../project-structure-context';
 
 import { FolderBundleDetails } from '../folder-bundle-details';
 
-import { EditBitmapFontDialog } from './edit-bitmap-font-dialog';
+import { EditBitmapFontButton } from './edit-bitmap-font-dialog';
 import { GenerateBitmapFontDialog } from './generate-bitmap-font-dialog';
 
 type SavedProject = { id: number; projectPath: string; status: BitmapFontGenerationStatus };
-type DialogState = { mode: 'edit' } | { mode: 'generate'; version: number };
 
 const BitmapFontDetails: FC<{ item: ProjectContent }> = ({ item }) => {
   const { t } = useTranslation();
   const { projectPath } = useProjectStructure();
   const [savedProject, setSavedProject] = useState<SavedProject | null>(null);
-  const [dialog, setDialog] = useState<DialogState | null>(null);
+  const [generationVersion, setGenerationVersion] = useState<number | null>(null);
   const status = savedProject?.id === item.id && savedProject.projectPath === projectPath ? savedProject.status : null;
   const hasSavedProject = status?.hasProject === true;
   const isOutdated =
@@ -52,11 +51,10 @@ const BitmapFontDetails: FC<{ item: ProjectContent }> = ({ item }) => {
     };
   }, [item.id, projectPath]);
 
-  const openEditor = () => setDialog({ mode: 'edit' });
   const startGeneration = () => {
-    if (status?.hasProject) setDialog({ mode: 'generate', version: status.projectVersion });
+    if (status?.hasProject) setGenerationVersion(status.projectVersion);
   };
-  const closeDialog = useCallback(() => setDialog(null), []);
+  const closeGeneration = useCallback(() => setGenerationVersion(null), []);
 
   return (
     <Box display="flex" flexDirection="column" gap={2} mt={2}>
@@ -78,11 +76,9 @@ const BitmapFontDetails: FC<{ item: ProjectContent }> = ({ item }) => {
         </Typography>
         {isOutdated && <Alert severity="warning">{t('details.bitmapFontOutdated')}</Alert>}
         <Box display="flex" gap={1} mt="auto">
-          <Button onClick={openEditor} size="small" variant="outlined">
-            {t('common.edit')}
-          </Button>
+          <EditBitmapFontButton key={`${projectPath}:${item.id}`} item={item} onStatusChange={updateStatus} />
           <Button
-            disabled={!hasSavedProject || dialog?.mode === 'generate'}
+            disabled={!hasSavedProject || generationVersion !== null}
             onClick={startGeneration}
             size="small"
             variant="outlined"
@@ -92,14 +88,11 @@ const BitmapFontDetails: FC<{ item: ProjectContent }> = ({ item }) => {
         </Box>
       </Box>
       <FolderBundleDetails item={item} />
-      {dialog?.mode === 'edit' && (
-        <EditBitmapFontDialog item={item} onClose={closeDialog} onStatusChange={updateStatus} />
-      )}
-      {dialog?.mode === 'generate' && (
+      {generationVersion !== null && (
         <GenerateBitmapFontDialog
           item={item}
-          version={dialog.version}
-          onClose={closeDialog}
+          version={generationVersion}
+          onClose={closeGeneration}
           onStatusChange={updateStatus}
         />
       )}

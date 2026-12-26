@@ -9,9 +9,9 @@ import { ImageEffectFlag } from '@snowb/font-engine/enums';
 import { scaleGlyphEffectStyle } from '@snowb/font-engine/utils';
 import { engine } from 'src/engine';
 
-import type { StyleData } from '../bitmap-font-details/editor/store/legend/stores/style-store';
+import type { StyleData } from '../bitmap-font-details/edit-bitmap-font-dialog/editor/store/legend/stores/style-store';
 
-jest.mock('../bitmap-font-details/editor/store/legend/stores/style-setter-factory', () => ({
+jest.mock('../bitmap-font-details/edit-bitmap-font-dialog/editor/store/legend/stores/style-setter-factory', () => ({
   getPatternImage: () => null
 }));
 
