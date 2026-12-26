@@ -1,81 +1,54 @@
-import { type FC, useEffect, useRef } from 'react';
-import { DARK_CHECKERBOARD, LIGHT_CHECKERBOARD } from 'src/app/checkerboard';
+import { type FC, useLayoutEffect, useRef } from 'react';
 import { useIsPacking, useIsRenderingGlyphs, usePackFailed } from 'src/store/legend';
 import { isAtlasRegenerating } from 'src/store/legend/actions/packing-actions';
-import { MAX_ATLAS_SIZE } from 'src/store/legend/atlas-limits';
 import type { CanvasSource } from 'src/store/legend/types';
-
-import Box from '@mui/material/Box';
 
 import { CanvasSpinner } from '../../canvas-spinner';
 import { useCanvasControls, useWorkspace } from '../../use-workspace';
 
+import { createAtlasRenderer } from './atlas-renderer';
+
 const PackCanvas: FC<{ atlas: CanvasSource | null; atlasName: string }> = ({ atlas, atlasName }) => {
-  const [
-    {
-      isDarkBg,
-      atlas: { scale, offsetX, offsetY }
-    }
-  ] = useWorkspace();
+  const [{ isDarkBg, atlas: transform }] = useWorkspace();
   const isPacking = useIsPacking();
   const isRenderingGlyphs = useIsRenderingGlyphs();
-  const atlasIsPacking = isPacking && isAtlasRegenerating(atlasName);
-  const atlasIsRendering = isRenderingGlyphs && isAtlasRegenerating(atlasName);
+  const isBusy = (isPacking || isRenderingGlyphs) && isAtlasRegenerating(atlasName);
   const packFailed = usePackFailed();
-  const packWidth = atlas?.width ?? 0;
-  const packHeight = atlas?.height ?? 0;
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const domRef = useRef<HTMLDivElement>(null);
-  const [isDragging, handleMouseDown] = useCanvasControls('atlas', domRef);
+  const renderer = useRef<ReturnType<typeof createAtlasRenderer> | null>(null);
+  const [isDragging, handleMouseDown] = useCanvasControls('atlas', canvasRef);
 
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas || !atlas || atlasIsPacking || packFailed || !packWidth || !packHeight) return;
-    canvas.width = packWidth;
-    canvas.height = packHeight;
-    canvas.getContext('2d')?.drawImage(atlas, 0, 0);
-  }, [atlas, atlasIsPacking, packFailed, packWidth, packHeight]);
+  useLayoutEffect(() => {
+    const instance = createAtlasRenderer(canvasRef.current!);
+    renderer.current = instance;
+    return () => {
+      instance.dispose();
+      renderer.current = null;
+    };
+  }, []);
+
+  useLayoutEffect(() => {
+    // Packing can refresh the pixels of an existing atlas in place.
+    if (!isBusy || packFailed || !atlas)
+      renderer.current?.update(packFailed ? null : atlas, { atlas: transform, isDarkBg });
+  }, [atlas, transform, isDarkBg, isBusy, packFailed]);
 
   return (
-    <Box
-      ref={domRef}
-      sx={{
-        position: 'relative',
-        width: '100%',
-        height: '100%',
-        overflow: 'hidden',
-        flex: 1,
-        minHeight: 0
-      }}
-      style={{
-        cursor: isDragging ? 'grabbing' : 'grab',
-        userSelect: 'none'
-      }}
-      onMouseDown={handleMouseDown}
-    >
-      {!packFailed && packWidth <= MAX_ATLAS_SIZE && (
-        <Box
-          aria-hidden
-          component="canvas"
-          ref={canvasRef}
-          sx={{
-            imageRendering: 'pixelated',
-            ...(isDarkBg ? DARK_CHECKERBOARD : LIGHT_CHECKERBOARD),
-            position: 'absolute',
-            left: '50%',
-            top: '50%'
-          }}
-          style={{
-            width: packWidth,
-            height: packHeight,
-            marginLeft: packWidth / -2,
-            marginTop: packHeight / -2,
-            transform: `scale(${scale}) translate(${offsetX}px,${offsetY}px)`
-          }}
-        />
-      )}
-      {(atlasIsPacking || atlasIsRendering) && <CanvasSpinner canvas="atlas" color="#fff" />}
-    </Box>
+    <>
+      <canvas
+        aria-label="Bitmap font atlas"
+        ref={canvasRef}
+        style={{
+          width: '100%',
+          flex: '1 1 0',
+          minHeight: 0,
+          cursor: isDragging ? 'grabbing' : 'grab',
+          userSelect: 'none'
+        }}
+        onMouseDown={handleMouseDown}
+      />
+      {isBusy && <CanvasSpinner canvas="atlas" color="#fff" />}
+    </>
   );
 };
 

@@ -1,22 +1,22 @@
-import electron from 'electron';
 import { build as bundle } from 'esbuild';
 import { spawn } from 'node:child_process';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import process from 'node:process';
 import { fileURLToPath, URL } from 'node:url';
 import { build } from 'vite';
 
+const electron: string = createRequire(import.meta.url)('electron');
 const root = fileURLToPath(new URL('.', import.meta.url));
 const profile = await mkdtemp(join(tmpdir(), 'bitmap-font-smoke-'));
 try {
   const packages = join(root, '../../../../packages');
   await bundle({
     entryPoints: {
-      project: join(packages, 'project/src/project.ts'),
-      output: join(packages, 'project/src/atlas-output.ts'),
-      preload: join(root, 'preload.cjs')
+      main: join(root, 'main.ts'),
+      preload: join(root, 'preload.ts')
     },
     outdir: profile,
     platform: 'node',
@@ -45,8 +45,8 @@ try {
     build: { outDir: join(profile, 'build'), emptyOutDir: false, minify: false },
     logLevel: 'warn'
   });
-  await new Promise((resolve, reject) => {
-    const child = spawn(electron, [join(root, 'main.mjs')], {
+  await new Promise<void>((resolve, reject) => {
+    const child = spawn(electron, [join(profile, 'main.js')], {
       env: { ...process.env, FONT_SMOKE_PROFILE: profile },
       stdio: 'inherit'
     });

@@ -1,71 +1,123 @@
-import { verifyVariableFont } from './profile';
-import { generationInput } from 'src/file/export/shared-font-family';
-import { generateRuntimeFont } from 'src/file/export/generate-runtime-font';
-import { generateSavedFont } from 'src/file/export/generate-saved-font';
-import { engine } from 'src/engine';
-import { packGlyphPixels } from '@snowb/export-core/packed-glyph-pixels';
+import { AssetType, type ProjectContent } from '@manticore/project/types';
 import {
-  encodeAtlasPng,
-  getFontMipSizes,
   createPreviewRenderer,
+  encodeAtlasPng,
+  getFontMipPlan,
   layoutGlyphPreview
 } from '@snowb/export-core/compositor-wasm';
-import { AssetType } from '@manticore/project/types';
+import { packGlyphPixels } from '@snowb/export-core/packed-glyph-pixels';
 import i18n from 'i18next';
 import React from 'react';
-import { initReactI18next } from 'react-i18next';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
-import { CssBaseline, ThemeProvider } from '@mui/material';
-import { THEME } from '../../src/renderer/theme';
-import { ProjectStructureContext } from '../../src/renderer/components/app-container/project-structure-context';
-import { EditContent } from '../../src/renderer/components/app-container/renderer/working-screen/detail-section/bitmap-font-details/edit-bitmap-font-dialog/edit-content';
+import { initReactI18next } from 'react-i18next';
+import { engine } from 'src/engine';
+import { generateRuntimeFont } from 'src/file/export/generate-runtime-font';
+import { generateSavedFont } from 'src/file/export/generate-saved-font';
+import { generationInput } from 'src/file/export/shared-font-family';
 import {
   addImages,
   applyImageGlyphConfig,
   clearAllImageGlyphs,
   FillType,
-  GradientType,
-  setUseStroke,
-  setUseShadow,
-  setUseInnerShadow,
-  setShadowOffset,
-  setInnerShadowOffset,
-  setStrokeFillType,
-  setStrokeGradientType,
-  setFillType,
-  setPatternImage,
   getExportProjectData,
-  projectStore$,
   getPackCanvases,
   glyphStore$,
-  setFontSizeRange,
+  GradientType,
+  packStyle,
+  projectStore$,
   setCompositFont,
-  styleStore$,
+  setFillType,
+  setFontSizeRange,
   setGlyphGroups,
-  setText,
+  setInnerShadowOffset,
+  setPatternImage,
   setPreviewText,
-  packStyle
+  setShadowOffset,
+  setStrokeFillType,
+  setStrokeGradientType,
+  setText,
+  setUseInnerShadow,
+  setUseShadow,
+  setUseStroke,
+  styleStore$
 } from 'src/store/legend';
 import { createGlyphGroup } from 'src/store/legend/glyph-groups';
+import type { CanvasSource } from 'src/store/legend/types';
+
+import { CssBaseline, ThemeProvider } from '@mui/material';
+
 import fontUrl from '../../../../packages/project/src/import-asset-file-pool/__tests__/fixtures/NotoSansLycian-Regular.ttf?url';
 
+import { ProjectStructureContext } from '../../src/renderer/components/app-container/project-structure-context';
+import { EditContent } from '../../src/renderer/components/app-container/renderer/working-screen/detail-section/bitmap-font-details/edit-bitmap-font-dialog/edit-content';
+import { THEME } from '../../src/renderer/theme';
+
+import type { SmokeBridge } from './bridge';
+import { verifyVariableFont } from './profile';
+
+declare const __VARIABLE_FONT__: string;
+
+declare global {
+  interface Window {
+    atlasSmoke: SmokeBridge;
+  }
+}
+
 // Inspect straight RGBA before Chromium premultiplies it for the display surface.
-const uploads = new WeakMap();
+const uploads = new WeakMap<HTMLCanvasElement, Uint8ClampedArray<ArrayBuffer>>();
 const putImageData = CanvasRenderingContext2D.prototype.putImageData;
-CanvasRenderingContext2D.prototype.putImageData = function (image, ...args) {
+CanvasRenderingContext2D.prototype.putImageData = function (image: ImageData, x: number, y: number, ...args: number[]) {
   if (this.canvas.matches('canvas[aria-label="Bitmap font preview"]')) uploads.set(this.canvas, image.data.slice());
-  return putImageData.call(this, image, ...args);
+  Reflect.apply(putImageData, this, [image, x, y, ...args]);
 };
 
-const root = createRoot(document.getElementById('root'));
-let saved;
-const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-const digest = async (data) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', data))).join('.');
-async function applyEffects(composit) {
+const root = createRoot(document.getElementById('root')!);
+let saved: ArrayBuffer;
+const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const digest = async (data: BufferSource) =>
+  Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', data))).join('.');
+
+async function checkAtlasViewport() {
+  const canvas = document.querySelector<HTMLCanvasElement>('canvas[aria-label="Bitmap font atlas"]')!;
+  const rect = canvas.getBoundingClientRect();
+  const nextPaint = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  const snapshot = async () => {
+    await nextPaint();
+    if (
+      !canvas.width ||
+      !canvas.height ||
+      Math.abs(canvas.width - rect.width * devicePixelRatio) > 1 ||
+      Math.abs(canvas.height - rect.height * devicePixelRatio) > 1 ||
+      getComputedStyle(canvas).transform !== 'none'
+    )
+      throw new Error('Atlas canvas must stay sized to its viewport');
+    const copy = new OffscreenCanvas(canvas.width, canvas.height).getContext('2d', { willReadFrequently: true })!;
+    copy.drawImage(canvas, 0, 0);
+    return digest(copy.getImageData(0, 0, canvas.width, canvas.height).data);
+  };
+  const light = await snapshot();
+  const background = document.querySelector<HTMLButtonElement>('button[aria-label="Toggle checkerboard background"]')!;
+  background.click();
+  if (light === (await snapshot())) throw new Error('Atlas checkerboard did not change');
+  background.click();
+  if (light !== (await snapshot())) throw new Error('Atlas checkerboard was not restored');
+
+  const center = { clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2, bubbles: true };
+  canvas.dispatchEvent(new WheelEvent('wheel', { ...center, deltaY: -1000 * Math.log(2) }));
+  const zoomed = await snapshot();
+  if (light === zoomed) throw new Error('Atlas zoom did not redraw the viewport');
+  canvas.dispatchEvent(new MouseEvent('mousedown', center));
+  await nextPaint();
+  window.dispatchEvent(new MouseEvent('mousemove', { ...center, clientX: center.clientX + 15 }));
+  window.dispatchEvent(new MouseEvent('mouseup', center));
+  if (zoomed === (await snapshot())) throw new Error('Atlas drag did not redraw the viewport');
+}
+
+async function applyEffects(composit: boolean) {
   clearAllImageGlyphs();
   const canvas = new OffscreenCanvas(12, 12);
-  const context = canvas.getContext('2d');
+  const context = canvas.getContext('2d')!;
   context.fillStyle = '#1477aaba';
   context.fillRect(1, 2, 9, 8);
   context.fillStyle = '#ffaa00';
@@ -92,7 +144,7 @@ async function applyEffects(composit) {
 const fixture = window.atlasSmoke.fixture();
 
 async function run() {
-  const longTasks = [];
+  const longTasks: number[] = [];
   const observer = new PerformanceObserver((list) =>
     longTasks.push(...list.getEntries().map((entry) => entry.duration))
   );
@@ -101,18 +153,24 @@ async function run() {
   const fonts = [{ id: 1, name: 'NotoSansLycian-Regular.ttf', buffer }];
   await i18n.use(initReactI18next).init({ lng: 'en', resources: {} });
   const { id, projectPath } = await fixture;
-  const item = { id, name: 'Smoke', type: AssetType.BitmapFont };
-  const structure = {
+  const item: ProjectContent = { id, name: 'Smoke', type: AssetType.BitmapFont, version: 0, parentId: 2 };
+  const structure: React.ContextType<typeof ProjectStructureContext> = {
+    projectName: 'Smoke',
+    selection: [id],
+    expandedItemIds: new Set(),
+    visibleProjectItems: [],
+    isPasting: false,
+    onAction: () => {},
     projectPath,
     childrenIdsByParentId: { [id]: [1] },
-    contentById: { 1: { ...fonts[0], type: AssetType.Font } }
+    contentById: { 1: { id: 1, name: fonts[0].name, type: AssetType.Font, parentId: id, version: 0 } }
   };
   const documentStyles = () => [
     getComputedStyle(document.documentElement).fontSize,
     getComputedStyle(document.body).userSelect,
-    getComputedStyle(document.getElementById('root')).minWidth
+    getComputedStyle(document.getElementById('root')!).minWidth
   ];
-  function renderDesktop(content) {
+  function renderDesktop(content: React.ReactNode) {
     root.render(
       <ThemeProvider theme={THEME}>
         <CssBaseline />
@@ -122,26 +180,35 @@ async function run() {
   }
   flushSync(() => renderDesktop(null));
   const initialStyles = documentStyles();
-  let finishSave;
-  async function open(data, key) {
-    window.manticore = {
+  let finishSave: () => void;
+  const closeEditor = () => finishSave();
+  const ignoreStatus = () => {};
+  async function open(data: ArrayBuffer | null, key: string) {
+    const bridge: Partial<NonNullable<Window['manticore']>> = {
       loadBitmapFontData: async () => data,
       loadFontSource: async () => buffer,
       saveBitmapFontData: async (_path, _id, bytes) => {
         saved = bytes.slice().buffer;
       }
     };
-    await new Promise((resolve, reject) => {
-      const onLoadingChange = (loading) => {
+    Object.assign(window, { manticore: bridge });
+    await new Promise<void>((resolve, reject) => {
+      const onLoadingChange = (loading: boolean) => {
         if (loading) return;
         const error = document.querySelector('[role="alert"]');
-        if (error) reject(new Error(error.textContent));
+        if (error) reject(new Error(error.textContent ?? 'Editor failed'));
         else resolve();
       };
       renderDesktop(
         <ProjectStructureContext.Provider value={structure}>
           <div style={{ display: 'flex', flexDirection: 'column', height: '100vh' }}>
-            <EditContent key={key} item={item} onLoadingChange={onLoadingChange} onClose={() => finishSave()} />
+            <EditContent
+              key={key}
+              item={item}
+              onLoadingChange={onLoadingChange}
+              onClose={closeEditor}
+              onStatusChange={ignoreStatus}
+            />
           </div>
         </ProjectStructureContext.Provider>
       );
@@ -160,7 +227,7 @@ async function run() {
     const groups = [createGlyphGroup('Latin', ' 𐊀𐊁'), { ...createGlyphGroup('Other', '𐊂★'), useOwnAtlas: true }];
     setGlyphGroups(groups);
     setText(' 𐊀𐊁𐊂★');
-    const baselines = document.querySelector('[title="Toggle baselines"]');
+    const baselines = document.querySelector<HTMLElement>('[title="Toggle baselines"]')!;
     baselines.click();
     setPreviewText('𐊀★');
     await applyEffects(composit);
@@ -168,12 +235,13 @@ async function run() {
     await Promise.all([packStyle(), packStyle(), packStyle()]);
     const pendingRevision = glyphStore$.packing.previewRevision.get();
     const deadline = performance.now() + 30000;
-    const sizes = await getFontMipSizes(size, ...styleStore$.outputFont.sizeRange.get());
+    const { sizes, selectIndex } = await getFontMipPlan(size, ...styleStore$.outputFont.sizeRange.get());
     let family;
     // Pattern loading and style setters can schedule a second group measurement.
     while (performance.now() < deadline) {
       await delay(100);
-      if (glyphStore$.packing.packFailed.get()) throw new Error('Preview failed ' + document.body.innerText.slice(-500));
+      if (glyphStore$.packing.packFailed.get())
+        throw new Error('Preview failed ' + document.body.innerText.slice(-500));
       if (
         glyphStore$.packing.previewRevision.get() === pendingRevision ||
         getPackCanvases() === previousPages ||
@@ -188,11 +256,12 @@ async function run() {
         );
         if (family.atlases === getPackCanvases()) break;
       } catch (error) {
-        if (!error.message.includes('preview')) throw error;
+        if (!(error instanceof Error) || !error.message.includes('preview')) throw error;
       }
     }
     if (!family) throw new Error('No matching preview was published');
     console.log('PROFILE rebuild including polling', composit, (performance.now() - rebuilding).toFixed(1));
+    if (!composit) await checkAtlasViewport();
     const pages = getPackCanvases();
     if (family.levels.length !== 2 || family.atlases !== pages) throw new Error('Missing shared multi-size preview');
     for (const level of family.levels) {
@@ -210,9 +279,11 @@ async function run() {
       )
         throw new Error('Invalid empty glyph measurements');
     }
-    await new Promise((resolve) => {
+    await new Promise<void>((resolve) => {
       finishSave = resolve;
-      const save = Array.from(document.querySelectorAll('button')).find((button) => button.textContent === 'common.save');
+      const save = Array.from(document.querySelectorAll('button')).find(
+        (button) => button.textContent === 'common.save'
+      );
       if (!save || save.disabled) throw new Error('Save action unavailable');
       save.click();
     });
@@ -224,11 +295,13 @@ async function run() {
       throw new Error('Snapshot replaced on save');
     // Verify the visible canvas, including a zoom that switches to the smaller mip.
     const reference = await createPreviewRenderer(family.previewDirectory, family.atlasPixels);
-    const source = { ...family, sizes };
+    const source = { ...family, sizes, selectIndex };
     let previewScale = 1;
     for (const level of [1, 0]) {
       const scale = size / sizes[level];
-      baselines.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaY: 1000 * Math.log(scale * previewScale) }));
+      baselines.dispatchEvent(
+        new WheelEvent('wheel', { bubbles: true, deltaY: 1000 * Math.log(scale * previewScale) })
+      );
       previewScale = 1 / scale;
       setPreviewText('𐊁★');
       await delay(20);
@@ -237,6 +310,7 @@ async function run() {
       const lineHeight = styleStore$.outputFont.lineHeight.get();
       const geometry = {
         levelIndex: level,
+        level: family.levels[level],
         layerScale: scale,
         lineHeight,
         sizeRatio: 1,
@@ -249,13 +323,13 @@ async function run() {
       const timeout = performance.now() + 5000;
       for (;;) {
         await delay(40);
-        const canvas = document.querySelector('canvas[aria-label="Bitmap font preview"]');
+        const canvas = document.querySelector<HTMLCanvasElement>('canvas[aria-label="Bitmap font preview"]');
         if (
           canvas &&
           canvas.width === frame.width &&
           canvas.height === frame.height &&
           uploads.has(canvas) &&
-          (await digest(uploads.get(canvas))) === expectedHash
+          (await digest(uploads.get(canvas)!)) === expectedHash
         )
           break;
         if (performance.now() > timeout)
@@ -273,17 +347,22 @@ async function run() {
     if (before.length !== 8) throw new Error('Incomplete export');
     for (const [index, page] of pages.entries()) {
       const png = before.find((file) => file.name === (index ? 'font-1.png' : 'font.png'));
+      if (!png) throw new Error('Missing atlas PNG');
       const expected = await encodeAtlasPng(
         packGlyphPixels({ width: page.width, height: page.height, pixels: family.atlasPixels[index] })
       );
-      if ((await digest(expected)) !== (await digest(png.data)))
+      if ((await digest(expected.slice())) !== (await digest(png.data)))
         throw new Error('Snapshot and PNG differ on page ' + index);
       const image = await createImageBitmap(new Blob([png.data], { type: 'image/png' }));
       const copy = new OffscreenCanvas(image.width, image.height);
-      const ctx = copy.getContext('2d');
+      const ctx = copy.getContext('2d')!;
       ctx.drawImage(image, 0, 0);
       image.close();
-      const rgba = (canvas) => canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+      const rgba = (canvas: CanvasSource) => {
+        const context = canvas.getContext('2d');
+        if (!context || !('getImageData' in context)) throw new Error('Missing atlas context');
+        return context.getImageData(0, 0, canvas.width, canvas.height).data;
+      };
       const pixels = rgba(page);
       const decoded = rgba(copy);
       // Canvas readback rounds premultiplied channels. The straight RGBA encoding above must match exactly.
@@ -326,7 +405,7 @@ async function run() {
       await open(legacy, 'unsupported' + version);
       throw new Error('Editor opened a legacy project');
     } catch (error) {
-      if (!error.message.includes('Expected MBFP version 3')) throw error;
+      if (!(error instanceof Error) || !error.message.includes('Expected MBFP version 3')) throw error;
     }
   }
   console.log('Legacy projects rejected');
@@ -340,12 +419,13 @@ run().then(
   (error) => console.error('SMOKE_FAIL ' + error.stack)
 );
 
-async function exportFiles(generate) {
+async function exportFiles(generate: typeof generateRuntimeFont) {
   const { projectPath, id } = await fixture;
   const { files, jobs } = await generate(id, () => {});
-  const progress = [];
-  const status = await window.atlasSmoke.save(projectPath, id, 1, files, jobs, (event) => progress.push(event));
-  if (status.generatedVersion !== 1 || progress.at(-1)?.completed !== jobs.length)
-    throw new Error('Missing atlas storage or progress');
+  let completed: number | undefined;
+  const status = await window.atlasSmoke.save(projectPath, id, 1, files, jobs, (event) => {
+    completed = event.completed;
+  });
+  if (status.generatedVersion !== 1 || completed !== jobs.length) throw new Error('Missing atlas storage or progress');
   return window.atlasSmoke.read();
 }

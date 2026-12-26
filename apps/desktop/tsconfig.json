@@ -40,6 +40,6 @@
       "maxrects-packer/rectangles": ["../../packages/texture/maxrects-packer/adapter/src/rectangles.ts"]
     }
   },
-  "include": ["src", "vite.config.ts", "rollup.config.mjs"],
+  "include": ["src", "scripts/bitmap-font-smoke", "vite.config.ts", "rollup.config.mjs"],
   "exclude": ["src/**/__tests__/**", "src/**/editor/**/*.test.ts", "src/**/editor/**/*.test.tsx", "src/**/editor/service-worker.ts"]
 }

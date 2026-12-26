@@ -1,20 +1,25 @@
 import { app, BrowserWindow, ipcMain } from 'electron';
 import console from 'node:console';
+import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { readFile, readdir } from 'node:fs/promises';
-import { createRequire } from 'node:module';
 import process from 'node:process';
 import { setTimeout } from 'node:timers';
-app.setPath('userData', process.env.FONT_SMOKE_PROFILE);
+
+import { registerAtlasOutput } from '../../../../packages/project/src/atlas-output';
+import {
+  createProject,
+  createProjectBitmapFont,
+  saveProjectBitmapFontData
+} from '../../../../packages/project/src/project';
+
+const profile = process.env.FONT_SMOKE_PROFILE;
+if (!profile) throw new Error('Missing smoke test profile directory');
+app.setPath('userData', profile);
 app.whenReady().then(async () => {
-  const profile = process.env.FONT_SMOKE_PROFILE;
-  const require = createRequire(import.meta.url);
-  const project = require(path.join(profile, 'project.js'));
-  const { registerAtlasOutput } = require(path.join(profile, 'output.js'));
   const projectPath = path.join(profile, 'project');
-  await project.createProject(projectPath, 'Smoke');
-  const { id } = await project.createProjectBitmapFont(projectPath, 2, 'Test');
-  await project.saveProjectBitmapFontData(projectPath, id, new Uint8Array([1]));
+  await createProject(projectPath, 'Smoke');
+  const { id } = await createProjectBitmapFont(projectPath, 2, 'Test');
+  await saveProjectBitmapFontData(projectPath, id, new Uint8Array([1]));
   const directory = path.join(projectPath, 'src/assets', String(id).padStart(5, '0'), 'generated');
   ipcMain.handle('smoke:fixture', () => ({ projectPath, id }));
   ipcMain.handle('smoke:read', async () =>
@@ -45,5 +50,5 @@ app.whenReady().then(async () => {
     console.error('Smoke test timed out');
     app.exit(1);
   }, 90000);
-  await win.loadFile(path.join(process.env.FONT_SMOKE_PROFILE, 'build/index.html'));
+  await win.loadFile(path.join(profile, 'build/index.html'));
 });

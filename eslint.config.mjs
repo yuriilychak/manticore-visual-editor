@@ -21,7 +21,7 @@ export default tseslint.config(
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
-    files: ['apps/desktop/**/*.{ts,tsx,mjs}'],
+    files: ['apps/desktop/**/*.{ts,tsx,mts,mjs}'],
     plugins: {
       'simple-import-sort': simpleImportSort
     },

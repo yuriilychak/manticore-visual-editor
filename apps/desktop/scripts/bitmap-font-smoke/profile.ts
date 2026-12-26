@@ -1,10 +1,9 @@
-/* global atob, Blob, console, crypto, performance */
 import { sourceKerningRows } from '@snowb/export-core';
 import { FontkitFontAdapter } from '@snowb/font-core';
 
 import { FontResources } from '../../../../packages/bitmap-fonts/font-engine/src/resources';
 
-export async function verifyVariableFont(encoded) {
+export async function verifyVariableFont(encoded: string) {
   const {
     pool,
     capacity: fontWorkerCount,
@@ -37,7 +36,7 @@ export async function verifyVariableFont(encoded) {
     const missing = String.fromCodePoint(0x10fffd);
     if (opentype.charToGlyphIndex(missing)) throw new Error('Expected a missing glyph');
     const settings = {
-      gradient: { kind: 0, angle: 0, stops: [{ offset: 0, color: new Uint8Array([255, 255, 255, 255]) }] }
+      gradient: { kind: 0 as const, angle: 0, stops: [{ offset: 0, color: new Uint8Array([255, 255, 255, 255]) }] }
     };
     let first;
     for (const wght of [axis.minValue, axis.maxValue]) {
@@ -63,8 +62,8 @@ export async function verifyVariableFont(encoded) {
       console.log('PROFILE warm text', wght, reused.toFixed(2), 'ms');
       const glyph = records.find((record) => record.letter === 'A');
       if (!glyph || records.length < letters.length / 2) throw new Error('Incomplete variable glyphs');
-      const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', glyph.binary)).join('.');
-      const all = await new Blob(records.map((record) => record.binary)).arrayBuffer();
+      const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', glyph.binary.slice())).join('.');
+      const all = await new Blob(records.map((record) => record.binary.slice())).arrayBuffer();
       const fingerprint = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', all)), (v) =>
         v.toString(16).padStart(2, '0')
       ).join('');
@@ -98,7 +97,7 @@ export async function verifyVariableFont(encoded) {
       'ms warm'
     );
     const reference = sourceKerningRows({ ...group, font: opentype });
-    const values = (rows) =>
+    const values = (rows: typeof pairs) =>
       rows.map(({ first, target, amount, unitsPerEm, size }) => [first, target, amount, unitsPerEm, size]);
     if (JSON.stringify(values(pairs)) !== JSON.stringify(values(reference)))
       throw new Error('Worker kerning differs from fontkit');

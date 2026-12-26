@@ -13,9 +13,9 @@
     "dist": "npm run build && electron-builder --linux --x64",
     "dist:dir": "npm run build && electron-builder --dir",
     "check": "tsc --noEmit",
-    "lint": "eslint src vite.config.ts rollup.config.mjs",
+    "lint": "eslint src scripts/bitmap-font-smoke vite.config.ts rollup.config.mjs",
     "pretest": "npm --workspace maxrects-packer-algo run build && npm --workspace @snowb/export-core run build:wasm",
-    "test:bitmap-font-editor": "node scripts/bitmap-font-smoke/run.mjs",
+    "test:bitmap-font-editor": "tsx scripts/bitmap-font-smoke/run.mts",
     "test": "jest --config jest.config.mjs --runInBand",
     "test:coverage": "jest --config jest.config.mjs --coverage --runInBand",
     "clean": "rimraf dist release"
@@ -75,6 +75,7 @@
     "rimraf": "^6.0.1",
     "rollup": "^4.48.1",
     "tslib": "^2.8.1",
+    "tsx": "^4.23.15",
     "typescript": "^5.9.2",
     "wait-on": "^8.0.3"
   },

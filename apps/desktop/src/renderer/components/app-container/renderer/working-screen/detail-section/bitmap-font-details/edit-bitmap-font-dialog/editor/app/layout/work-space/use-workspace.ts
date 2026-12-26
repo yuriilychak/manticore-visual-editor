@@ -13,7 +13,7 @@ export function useWorkspace() {
   return value;
 }
 
-export function useCanvasControls(canvas: 'atlas' | 'preview', ref: RefObject<HTMLDivElement | null>) {
+export function useCanvasControls(canvas: 'atlas' | 'preview', ref: RefObject<HTMLElement | null>) {
   const [, dispatch] = useWorkspace();
   useWheel(ref, (zoom) => dispatch({ type: 'zoom', canvas, ...zoom }));
   return useDrag((offset) => dispatch({ type: 'pan', canvas, ...offset }));
