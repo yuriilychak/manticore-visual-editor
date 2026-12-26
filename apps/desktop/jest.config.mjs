@@ -33,13 +33,14 @@ export default {
   testEnvironment: 'jsdom',
   roots: [
     '<rootDir>',
+    '<rootDir>/../../packages/bitmap-fonts/browser-core/src/__tests__/jest',
     '<rootDir>/../../packages/bitmap-fonts/font-core/src/__tests__/jest',
     '<rootDir>/../../packages/bitmap-fonts/font-engine/src/__tests__/jest',
     '<rootDir>/../../packages/bitmap-fonts/font-renderer/src/__tests__/jest'
   ],
   testMatch: [
     '<rootDir>/src/**/__tests__/**/*.test.ts?(x)',
-    '<rootDir>/../../packages/bitmap-fonts/{font-core,font-engine,font-renderer}/src/__tests__/jest/*.test.ts'
+    '<rootDir>/../../packages/bitmap-fonts/{browser-core,font-core,font-engine,font-renderer}/src/__tests__/jest/*.test.ts'
   ],
   transform: {
     '^.+\\.tsx?$': ['ts-jest', { tsconfig: '<rootDir>/tsconfig.test.json' }]

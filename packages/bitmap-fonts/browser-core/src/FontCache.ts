@@ -1,4 +1,4 @@
-import { repairLegacyTrueType } from './repairLegacyTrueType';
+import { LegacyTrueTypeBuilder } from './LegacyTrueTypeBuilder';
 
 export default class FontCache {
   readonly #fontFaces = new Map<string, FontFace>();
@@ -20,7 +20,7 @@ export default class FontCache {
     try {
       await face.load();
     } catch (error) {
-      const repaired = repairLegacyTrueType(bytes);
+      const repaired = new LegacyTrueTypeBuilder(bytes).build();
       if (!repaired) throw error;
       face = new FontFace(name, repaired, descriptors);
       await face.load();
