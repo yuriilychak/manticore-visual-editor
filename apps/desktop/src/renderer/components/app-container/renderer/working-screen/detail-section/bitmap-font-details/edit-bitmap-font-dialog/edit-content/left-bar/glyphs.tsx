@@ -1,3 +1,5 @@
+import PercentageField from '@bitmap-font/components/percentage-field'
+import SwitchField from '@bitmap-font/components/switch-field'
 import UnitField from '@bitmap-font/components/unit-field'
 import {
   addGlyphGroup,
@@ -11,23 +13,26 @@ import {
 } from '@bitmap-font/store'
 import { MAX_FONT_SIZE, MIN_FONT_SIZE } from '@bitmap-font/store/font-size-limits'
 import { registerPendingDraft } from '@bitmap-font/store/pending-drafts'
-import React, { FunctionComponent, useEffect, useRef, useState } from 'react'
+import { FunctionComponent, useEffect, useRef, useState } from 'react'
 
 import CheckIcon from '@mui/icons-material/Check'
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline'
 import Autocomplete from '@mui/material/Autocomplete'
 import Box from '@mui/material/Box'
 import Chip from '@mui/material/Chip'
-import FormControlLabel from '@mui/material/FormControlLabel'
 import IconButton from '@mui/material/IconButton'
-import Slider from '@mui/material/Slider'
-import Switch from '@mui/material/Switch'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 
 import ConfigSection from '../components/config-section'
 
+import CharactersField from './characters-field'
 import GlyphFontSelect from './glyph-font-select'
+
+type GlyphFieldChange =
+  | [value: number, id: 'fontSize' | 'lineHeight' | 'sharp']
+  | [value: string, id: 'characters']
+  | [value: boolean, id: 'useOwnAtlas']
 
 const GlyphGroupFields: FunctionComponent<{ group: GlyphGroup; focusOnAdd: boolean }> = ({ group, focusOnAdd }) => {
   const [draft, setDraft] = useState<GlyphGroup>(() => ({
@@ -67,13 +72,21 @@ const GlyphGroupFields: FunctionComponent<{ group: GlyphGroup; focusOnAdd: boole
     })
   }, [canApply, draft, group.name])
 
-  const handleInput = (event: React.ChangeEvent<HTMLTextAreaElement>): void => {
-    const value = event.target.value
-    setDraft((current) => ({ ...current, text: value }))
-  }
-
-  const handleCompositionEnd = (event: React.CompositionEvent<HTMLDivElement>): void => {
-    setDraft((current) => ({ ...current, text: (event.target as HTMLTextAreaElement).value }))
+  const handleFieldChange = (...[value, id]: GlyphFieldChange) => {
+    setDraft((current) => {
+      switch (id) {
+        case 'fontSize':
+          return { ...current, size: value }
+        case 'lineHeight':
+          return { ...current, lineHeight: value / Math.max(1, current.size) }
+        case 'useOwnAtlas':
+          return { ...current, useOwnAtlas: value }
+        case 'characters':
+          return { ...current, text: value }
+        case 'sharp':
+          return { ...current, sharp: value }
+      }
+    })
   }
 
   return (
@@ -94,39 +107,24 @@ const GlyphGroupFields: FunctionComponent<{ group: GlyphGroup; focusOnAdd: boole
           <DeleteOutlineIcon fontSize='small' />
         </IconButton>
       </Box>
-      <FormControlLabel
-        control={<Switch size='small' checked={draft.useOwnAtlas} disabled={group.name === 'Latin'} onChange={(event) => setDraft((current) => ({ ...current, useOwnAtlas: event.target.checked }))} />}
-        label='Use own atlas'
-        sx={{ mx: 0, mb: 2, '& .MuiFormControlLabel-label': { typography: 'body2' } }}
+      <SwitchField
+        id='useOwnAtlas'
+        value={draft.useOwnAtlas}
+        disabled={group.name === 'Latin'}
+        onChange={handleFieldChange}
       />
       <GlyphFontSelect sourceIndex={draft.fontSourceIndex} onChange={(fontSourceIndex) => setDraft((current) => ({ ...current, fontSourceIndex }))} />
       <Box sx={{ my: 3, display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 1 }}>
-        <UnitField id='fontSize' value={draft.size} min={MIN_FONT_SIZE} max={MAX_FONT_SIZE} onChange={(size) => setDraft((current) => ({ ...current, size }))} />
-        <UnitField id='lineHeight' value={Math.round(draft.lineHeight * draft.size)} min={1} onChange={(height) => setDraft((current) => ({ ...current, lineHeight: height / Math.max(1, current.size) }))} />
+        <UnitField id='fontSize' value={draft.size} min={MIN_FONT_SIZE} max={MAX_FONT_SIZE} onChange={handleFieldChange} />
+        <UnitField id='lineHeight' value={Math.round(draft.lineHeight * draft.size)} min={1} onChange={handleFieldChange} />
       </Box>
-      <Box sx={{ mb: 3 }}>
-        <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
-          <Typography variant='body2'>Sharp</Typography>
-          <Typography variant='body2'>{draft.sharp}%</Typography>
-        </Box>
-        <Slider size='small' value={draft.sharp} min={0} max={100} onChange={(_event, sharp) => setDraft((current) => ({ ...current, sharp: sharp as number }))} />
-      </Box>
-      <TextField
-        label='Characters'
+      <PercentageField id='sharp' value={draft.sharp} onChange={handleFieldChange} />
+      <CharactersField
+        id='characters'
         inputRef={charactersRef}
-        helperText={group.pendingApply ? 'Enter or paste characters, then apply the charset.' : undefined}
+        pendingApply={group.pendingApply}
         value={draft.text}
-        fullWidth
-        multiline
-        rows={4}
-        size='small'
-        onChange={handleInput}
-        onCompositionEnd={handleCompositionEnd}
-        sx={{
-          '& .MuiInputLabel-root': { fontSize: '0.75rem' },
-          '& .MuiInputBase-inputMultiline': { fontSize: '0.75rem' },
-        }}
-        slotProps={{ htmlInput: { spellCheck: false } }}
+        onChange={handleFieldChange}
       />
     </Box>
   )

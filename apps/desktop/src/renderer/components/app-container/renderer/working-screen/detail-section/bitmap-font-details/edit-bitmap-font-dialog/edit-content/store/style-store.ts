@@ -386,25 +386,8 @@ export function setInnerShadowOffset(offsetX: number, offsetY: number): void {
 // Global Adjust Metric Management
 // ============================================================================
 
-/**
- * Set global adjust metric xAdvance
- */
-export function setGlobalXAdvance(xAdvance: number): void {
-  styleStore$.globalAdjustMetric.xAdvance.set(xAdvance)
-}
-
-/**
- * Set global adjust metric xOffset
- */
-export function setGlobalXOffset(xOffset: number): void {
-  styleStore$.globalAdjustMetric.xOffset.set(xOffset)
-}
-
-/**
- * Set global adjust metric yOffset
- */
-export function setGlobalYOffset(yOffset: number): void {
-  styleStore$.globalAdjustMetric.yOffset.set(yOffset)
+export function setGlobalAdjustMetric(value: number, id: keyof MetricData): void {
+  styleStore$.globalAdjustMetric[id].set(value)
 }
 
 // ============================================================================

@@ -1,60 +1,42 @@
-import FormAdjustMetric from '@bitmap-font/forms/form-adjust-metric'
+import FormAdjustMetric from '@bitmap-font/forms/form-adjust-metric';
 import {
   findImageGlyphIndex,
   setGlyphAdjustMetric,
   setImageGlyphAdjustMetric,
-  useGlyphForLetter,
-} from '@bitmap-font/store'
-import type { MetricData } from '@snowb/font-engine'
-import { FunctionComponent, useMemo } from 'react'
+  useGlyphForLetter
+} from '@bitmap-font/store';
+import type { MetricData } from '@snowb/font-engine';
+import type { FunctionComponent } from 'react';
 
-import Box from '@mui/material/Box'
-import Typography from '@mui/material/Typography'
+import Box from '@mui/material/Box';
+import Typography from '@mui/material/Typography';
 
-import { useWorkspace } from '../use-workspace'
+import { useWorkspace } from '../use-workspace';
 
 const PreviewMetric: FunctionComponent = () => {
-  const [{ selectLetter }] = useWorkspace()
-  const glyph = useGlyphForLetter(selectLetter)
+  const [{ selectLetter }] = useWorkspace();
+  const glyph = useGlyphForLetter(selectLetter);
 
-  const setters = useMemo(() => {
-    if (!glyph) return null
-    const { letter, type } = glyph
-    const createSetter = (key: keyof MetricData) => (value: number) => {
-      if (type === 'image') {
-        const idx = findImageGlyphIndex(letter)
-        if (idx >= 0) setImageGlyphAdjustMetric(idx, { [key]: value })
-      } else {
-        setGlyphAdjustMetric(letter, { [key]: value })
-      }
-    }
-    return {
-      setXAdvance: createSetter('xAdvance'),
-      setXOffset: createSetter('xOffset'),
-      setYOffset: createSetter('yOffset'),
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- intentionally depend on letter/type only, not the full glyph object
-  }, [glyph?.letter, glyph?.type])
+  if (!glyph) return null;
 
-  if (!glyph || !setters) {
-    return null
-  }
+  const handleMetricChange = (value: number, id: keyof MetricData) => {
+    const patch = { [id]: value };
+    if (glyph.type === 'image') {
+      const index = findImageGlyphIndex(glyph.letter);
+      if (index >= 0) setImageGlyphAdjustMetric(index, patch);
+    } else {
+      setGlyphAdjustMetric(glyph.letter, patch);
+    }
+  };
 
   return (
     <>
       <Box paddingX={2} marginY={4}>
         <Typography>{`"${glyph.letter}" Adjustment`}</Typography>
       </Box>
-      <FormAdjustMetric
-        xAdvance={glyph.adjustMetric.xAdvance}
-        xOffset={glyph.adjustMetric.xOffset}
-        yOffset={glyph.adjustMetric.yOffset}
-        setXAdvance={setters.setXAdvance}
-        setXOffset={setters.setXOffset}
-        setYOffset={setters.setYOffset}
-      />
+      <FormAdjustMetric value={glyph.adjustMetric} onChange={handleMetricChange} />
     </>
-  )
-}
+  );
+};
 
-export default PreviewMetric
+export default PreviewMetric;
