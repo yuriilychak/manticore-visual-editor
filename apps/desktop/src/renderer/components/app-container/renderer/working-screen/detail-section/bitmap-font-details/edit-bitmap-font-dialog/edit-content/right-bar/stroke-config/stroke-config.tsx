@@ -1,7 +1,7 @@
 import UnitField from '@bitmap-font/components/unit-field';
 import FormFill from '@bitmap-font/forms/form-fill';
 import { applyEffect } from '@bitmap-font/store/effect-drafts';
-import { type FC, memo } from 'react';
+import { type ChangeEvent, type FC, memo } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import Box from '@mui/material/Box';
@@ -15,6 +15,7 @@ import type { EffectProps } from '../../effects';
 
 import { RightBarSection } from '../right-bar-section';
 import { useFillFields } from '../use-fill-fields';
+
 const RADIO_LABEL_SX = { mr: 1, ml: 0, '& .MuiFormControlLabel-label': { fontSize: '0.8rem' } };
 
 const StrokeConfig: FC<EffectProps<'stroke'>> = ({ draft, dispatch }) => {
@@ -23,12 +24,13 @@ const StrokeConfig: FC<EffectProps<'stroke'>> = ({ draft, dispatch }) => {
   const handleApply = () => applyEffect(draft, dispatch);
   const { enabled: useStrokeValue, value: stroke } = draft;
   const toggle = () => dispatch({ type: 'enableEffect', key: 'stroke', enabled: !useStrokeValue });
-  const changeWidth = (width: number) => dispatch({ type: 'changeStroke', patch: { width } });
-  const toggleScale = () => dispatch({ type: 'changeStroke', patch: { scaleWithFont: !stroke.scaleWithFont } });
-  const changeCap = (_: unknown, value: string) =>
-    dispatch({ type: 'changeStroke', patch: { lineCap: value as CanvasLineCap } });
-  const changeJoin = (_: unknown, value: string) =>
-    dispatch({ type: 'changeStroke', patch: { lineJoin: value as CanvasLineJoin } });
+  const changeStroke = (input: number | ChangeEvent<HTMLInputElement>, fieldOrValue: string | boolean) => {
+    // UnitField sends (value, id). MUI sends (event, value).
+    const [id, value] = typeof input === 'number' ? [fieldOrValue, input] : [input.target.name, fieldOrValue];
+    if (id === 'width' || id === 'scaleWithFont' || id === 'lineCap' || id === 'lineJoin') {
+      dispatch({ type: 'changeStroke', patch: { [id]: value } });
+    }
+  };
   const { width, lineJoin, lineCap, type, color, gradient, patternTexture } = stroke;
 
   return (
@@ -50,9 +52,11 @@ const StrokeConfig: FC<EffectProps<'stroke'>> = ({ draft, dispatch }) => {
         }
       >
         <Box sx={{ px: 2, my: 2, display: 'flex', alignItems: 'center', gap: 1 }}>
-          <UnitField id="width" value={width ?? 0} disabled={!useStrokeValue} min={0} onChange={changeWidth} />
+          <UnitField id="width" value={width ?? 0} disabled={!useStrokeValue} min={0} onChange={changeStroke} />
           <FormControlLabel
-            control={<Switch size="small" checked={stroke.scaleWithFont} onChange={toggleScale} />}
+            control={
+              <Switch name="scaleWithFont" size="small" checked={stroke.scaleWithFont} onChange={changeStroke} />
+            }
             label={t('bitmapFont.scale')}
             title={t('bitmapFont.scaleStroke')}
             sx={{ m: 0, flex: '0 0 auto', '& .MuiFormControlLabel-label': { fontSize: '0.75rem' } }}
@@ -61,7 +65,13 @@ const StrokeConfig: FC<EffectProps<'stroke'>> = ({ draft, dispatch }) => {
 
         <Box sx={{ px: 2, my: 4 }}>
           <Typography variant="body2">{t('bitmapFont.lineCap')}</Typography>
-          <RadioGroup row aria-label={t('bitmapFont.strokeLineCap')} value={lineCap} onChange={changeCap}>
+          <RadioGroup
+            row
+            aria-label={t('bitmapFont.strokeLineCap')}
+            name="lineCap"
+            value={lineCap}
+            onChange={changeStroke}
+          >
             <FormControlLabel
               value="butt"
               control={<Radio size="small" color="default" sx={{ p: 0.5 }} />}
@@ -85,7 +95,13 @@ const StrokeConfig: FC<EffectProps<'stroke'>> = ({ draft, dispatch }) => {
 
         <Box sx={{ px: 2, my: 4 }}>
           <Typography variant="body2">{t('bitmapFont.lineJoin')}</Typography>
-          <RadioGroup row aria-label={t('bitmapFont.strokeLineJoin')} value={lineJoin} onChange={changeJoin}>
+          <RadioGroup
+            row
+            aria-label={t('bitmapFont.strokeLineJoin')}
+            name="lineJoin"
+            value={lineJoin}
+            onChange={changeStroke}
+          >
             <FormControlLabel
               value="miter"
               control={<Radio size="small" color="default" sx={{ p: 0.5 }} />}
