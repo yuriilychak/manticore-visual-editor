@@ -6,15 +6,12 @@ import {
   useGlyphForLetter
 } from '@bitmap-font/store';
 import type { MetricData } from '@snowb/font-engine';
-import type { FunctionComponent } from 'react';
+import { type FC, memo } from 'react';
 
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 
-import { useWorkspace } from '../use-workspace';
-
-const PreviewMetric: FunctionComponent = () => {
-  const [{ selectLetter }] = useWorkspace();
+const PreviewMetric: FC<{ selectLetter: string }> = ({ selectLetter }) => {
   const glyph = useGlyphForLetter(selectLetter);
 
   if (!glyph) return null;
@@ -39,4 +36,4 @@ const PreviewMetric: FunctionComponent = () => {
   );
 };
 
-export default PreviewMetric;
+export default memo(PreviewMetric);

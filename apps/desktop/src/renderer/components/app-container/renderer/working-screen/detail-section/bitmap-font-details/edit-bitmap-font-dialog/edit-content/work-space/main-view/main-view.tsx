@@ -1,17 +1,20 @@
-import { useLayout, usePackFailed } from '@bitmap-font/store'
-import { MAX_ATLAS_SIZE } from '@bitmap-font/store/atlas-limits'
-import { FunctionComponent } from 'react'
+import { useLayout, usePackFailed } from '@bitmap-font/store';
+import { MAX_ATLAS_SIZE } from '@bitmap-font/store/atlas-limits';
+import { type FC, memo } from 'react';
 
-import ErrorOutlineIcon from '@mui/icons-material/ErrorOutline'
-import Box from '@mui/material/Box'
+import ErrorOutlineIcon from '@mui/icons-material/ErrorOutline';
+import Box from '@mui/material/Box';
 
-import PackView from '../pack-view'
+import PackView from '../pack-view';
+import type { AtlasControls } from '../reducer';
 
-import type { CombinedFontPreview } from './use-combined-font-preview'
+import type { CombinedFontPreview } from './use-combined-font-preview';
 
-const MainView: FunctionComponent<{ font: CombinedFontPreview | null; error: string | null; atlasIndex: number; atlasName: string }> = ({ font, error, atlasIndex, atlasName }) => {
-  const packFailed = usePackFailed()
-  const { packWidth } = useLayout()
+const MainView: FC<
+  AtlasControls & { font: CombinedFontPreview | null; error: string | null; atlasIndex: number; atlasName: string }
+> = ({ font, error, atlasIndex, atlasName, ...controls }) => {
+  const packFailed = usePackFailed();
+  const { packWidth } = useLayout();
 
   return (
     <Box
@@ -21,7 +24,7 @@ const MainView: FunctionComponent<{ font: CombinedFontPreview | null; error: str
         flex: 1,
         minHeight: 0,
         flexDirection: 'column',
-        bgcolor: 'background.default',
+        bgcolor: 'background.default'
       }}
     >
       {packFailed || error ? (
@@ -44,24 +47,25 @@ const MainView: FunctionComponent<{ font: CombinedFontPreview | null; error: str
             '@keyframes slideDown': {
               from: {
                 opacity: 0,
-                transform: 'translate(0, -100%)',
+                transform: 'translate(0, -100%)'
               },
               to: {
                 opacity: 1,
-                transform: 'translate(0, 0)',
-              },
-            },
+                transform: 'translate(0, 0)'
+              }
+            }
           }}
         >
-          <ErrorOutlineIcon sx={{ mr: '5px' }} fontSize='inherit' />
-          {error ?? (packWidth > MAX_ATLAS_SIZE
-            ? `Atlas exceeds ${MAX_ATLAS_SIZE} × ${MAX_ATLAS_SIZE} px. Split the font by glyphs or effects into additional atlases before saving.`
-            : 'Atlas packing failed.')}
+          <ErrorOutlineIcon sx={{ mr: '5px' }} fontSize="inherit" />
+          {error ??
+            (packWidth > MAX_ATLAS_SIZE
+              ? `Atlas exceeds ${MAX_ATLAS_SIZE} × ${MAX_ATLAS_SIZE} px. Split the font by glyphs or effects into additional atlases before saving.`
+              : 'Atlas packing failed.')}
         </Box>
       ) : null}
-      <PackView font={font} atlasIndex={atlasIndex} atlasName={atlasName} />
+      <PackView {...controls} font={font} atlasIndex={atlasIndex} atlasName={atlasName} />
     </Box>
-  )
-}
+  );
+};
 
-export default MainView
+export default memo(MainView);

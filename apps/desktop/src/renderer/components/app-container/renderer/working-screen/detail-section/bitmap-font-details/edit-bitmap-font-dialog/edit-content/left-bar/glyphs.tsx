@@ -1,6 +1,6 @@
 import { CHARSET_PRESETS, type GlyphGroup, MAX_ADDITIONAL_CHARSETS } from '@bitmap-font/store';
 import type { GlyphsProps } from '@bitmap-font/types';
-import { memo, type FC, useMemo } from 'react';
+import { type FC, memo, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import Autocomplete, { type AutocompleteProps } from '@mui/material/Autocomplete';

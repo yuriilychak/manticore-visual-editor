@@ -12,7 +12,7 @@ import Box from '@mui/material/Box';
 import IconButton from '@mui/material/IconButton';
 import Typography from '@mui/material/Typography';
 
-import { groupFields, type GroupPatch, type GroupAction } from '../glyph-drafts';
+import { type GroupAction, groupFields, type GroupPatch } from '../glyph-drafts';
 
 import CharactersField from './characters-field';
 import GlyphFontSelect from './glyph-font-select';

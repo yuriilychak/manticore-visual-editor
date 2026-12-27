@@ -1,4 +1,4 @@
-import { memo, type FC } from 'react';
+import { type FC, memo } from 'react';
 
 import type { ImageListProps } from '../glyph-drafts';
 import ImageGlyphList from '../work-space/image-glyph-list';

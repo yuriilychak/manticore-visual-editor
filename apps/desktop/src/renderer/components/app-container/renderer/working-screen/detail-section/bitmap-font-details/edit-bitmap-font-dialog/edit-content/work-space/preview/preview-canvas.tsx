@@ -1,4 +1,4 @@
-import { engine } from '@bitmap-font/engine'
+import { engine } from '@bitmap-font/engine';
 import {
   useFontBaselines,
   useImageGlyphs,
@@ -6,158 +6,167 @@ import {
   useIsRenderingGlyphs,
   useOutputFont,
   usePackFailed,
-  usePreviewText,
-} from '@bitmap-font/store'
-import { previewGeometry, type PreviewResult } from '@snowb/font-engine'
-import {
-  FunctionComponent,
-  useEffect,
-  useRef,
-  useState,
-} from 'react'
+  usePreviewText
+} from '@bitmap-font/store';
+import { previewGeometry, type PreviewResult } from '@snowb/font-engine';
+import { type FC, useEffect, useRef, useState } from 'react';
 
-import Box from '@mui/material/Box'
+import Box from '@mui/material/Box';
 
-import CanvasSpinner from '../canvas-spinner'
-import type { CombinedFontPreview } from '../main-view/use-combined-font-preview'
-import { useCanvasControls, useWorkspace } from '../use-workspace'
+import CanvasSpinner from '../canvas-spinner';
+import type { CombinedFontPreview } from '../main-view/use-combined-font-preview';
+import type { PreviewControls } from '../reducer';
+import { useCanvasControls } from '../use-canvas-controls';
 
-import LetterList from './letter-list'
-import PreviewCheckerboard from './preview-checkerboard'
+import LetterList from './letter-list';
+import PreviewCheckerboard from './preview-checkerboard';
 
-const PreviewCanvas: FunctionComponent<{ font: CombinedFontPreview | null; error: string | null; fontSize: number; isDarkBg: boolean }> = ({ font, error, fontSize, isDarkBg }) => {
-  const { size: outputSize, lineHeight: outputLineHeight } = useOutputFont()
-  const imageGlyphs = useImageGlyphs()
-  const { middle, hanging, top, alphabetic, ideographic, bottom } =
-    useFontBaselines()
-  const isPacking = useIsPacking()
-  const isRenderingGlyphs = useIsRenderingGlyphs()
-  const packFailed = usePackFailed()
-  const [{ preview: {
-    scale: previewScale,
-    offsetX: previewOffsetX,
-    offsetY: previewOffsetY,
-  }, showBaselines: isShowBaselines }, dispatch] = useWorkspace()
-  const previewText = usePreviewText()
-  const imagePreviewLetters = [...new Set(imageGlyphs
-    .filter((glyph) => glyph.selected && glyph.letter && !previewText.includes(glyph.letter))
-    .map((glyph) => glyph.letter))]
+const PreviewCanvas: FC<
+  Omit<PreviewControls, 'previewSize' | 'isPreviewDark'> & {
+    font: CombinedFontPreview | null;
+    error: string | null;
+    fontSize: number;
+    isDarkBg: boolean;
+  }
+> = ({
+  font,
+  error,
+  fontSize,
+  isDarkBg,
+  preview,
+  showBaselines: isShowBaselines,
+  selectLetter,
+  selectNextLetter,
+  dispatch
+}) => {
+  const { size: outputSize, lineHeight: outputLineHeight } = useOutputFont();
+  const imageGlyphs = useImageGlyphs();
+  const { middle, hanging, top, alphabetic, ideographic, bottom } = useFontBaselines();
+  const isPacking = useIsPacking();
+  const isRenderingGlyphs = useIsRenderingGlyphs();
+  const packFailed = usePackFailed();
+  const { scale: previewScale, offsetX: previewOffsetX, offsetY: previewOffsetY } = preview;
+  const previewText = usePreviewText();
+  const imagePreviewLetters = [
+    ...new Set(
+      imageGlyphs
+        .filter((glyph) => glyph.selected && glyph.letter && !previewText.includes(glyph.letter))
+        .map((glyph) => glyph.letter)
+    )
+  ];
   const displayText = imagePreviewLetters.length
     ? `${previewText}${previewText ? '\n' : ''}${imagePreviewLetters.join('')}`
-    : previewText
+    : previewText;
   const { level, layerScale, lineHeight, sizeRatio, drawYOffset } = previewGeometry(font, fontSize, previewScale, {
     size: outputSize,
-    lineHeight: outputLineHeight,
-  })
-  const [layout, setLayout] = useState<PreviewResult | null>(null)
-  const data = layout && layout.level === level && layout.text === displayText && layout.scale === layerScale && layout.lineHeight === lineHeight
-    ? layout.data : null
-  const [layoutError, setLayoutError] = useState<string | null>(null)
-  const canCompose = Boolean(font && level && data) && !isPacking && !isRenderingGlyphs
-  const isReady = canCompose && !error && !layoutError
-  const isLoading = !isReady && !packFailed && !error && !layoutError
+    lineHeight: outputLineHeight
+  });
+  const [layout, setLayout] = useState<PreviewResult | null>(null);
+  const data =
+    layout &&
+    layout.level === level &&
+    layout.text === displayText &&
+    layout.scale === layerScale &&
+    layout.lineHeight === lineHeight
+      ? layout.data
+      : null;
+  const [layoutError, setLayoutError] = useState<string | null>(null);
+  const canCompose = Boolean(font && level && data) && !isPacking && !isRenderingGlyphs;
+  const isReady = canCompose && !error && !layoutError;
+  const isLoading = !isReady && !packFailed && !error && !layoutError;
 
   // Calculate min/max baselines
-  const minBaseLine = Math.min(
-    middle,
-    hanging,
-    top,
-    alphabetic,
-    ideographic,
-    bottom,
-  )
-  const maxBaseLine = Math.max(
-    middle,
-    hanging,
-    top,
-    alphabetic,
-    ideographic,
-    bottom,
-  )
+  const minBaseLine = Math.min(middle, hanging, top, alphabetic, ideographic, bottom);
+  const maxBaseLine = Math.max(middle, hanging, top, alphabetic, ideographic, bottom);
 
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const domRef = useRef<HTMLDivElement>(null);
 
-  const canvasRef = useRef<HTMLCanvasElement>(null)
-  const domRef = useRef<HTMLDivElement>(null)
-
-  const [isDragging, handleMouseDown] = useCanvasControls('preview', domRef)
+  const [isDragging, handleMouseDown] = useCanvasControls('preview', domRef, dispatch);
 
   useEffect(() => {
-    if (!font) return
-    const controller = new AbortController()
-    const geometry = previewGeometry(font, fontSize, previewScale, { size: outputSize, lineHeight: outputLineHeight })
-    void engine().preview.render(font, geometry, displayText, maxBaseLine - minBaseLine, controller.signal)
-      .then(result => {
-        if (controller.signal.aborted) return
-        setLayout(result)
-        setLayoutError(null)
+    if (!font) return;
+    const controller = new AbortController();
+    const geometry = previewGeometry(font, fontSize, previewScale, { size: outputSize, lineHeight: outputLineHeight });
+    void engine()
+      .preview.render(font, geometry, displayText, maxBaseLine - minBaseLine, controller.signal)
+      .then((result) => {
+        if (controller.signal.aborted) return;
+        setLayout(result);
+        setLayoutError(null);
       })
       .catch((reason: unknown) => {
-        if (controller.signal.aborted || (reason instanceof DOMException && reason.name === 'AbortError')) return
-        setLayoutError(reason instanceof Error ? reason.message : String(reason))
-      })
-    return () => controller.abort()
-  }, [font, fontSize, previewScale, outputSize, outputLineHeight, displayText, maxBaseLine, minBaseLine])
+        if (controller.signal.aborted || (reason instanceof DOMException && reason.name === 'AbortError')) return;
+        setLayoutError(reason instanceof Error ? reason.message : String(reason));
+      });
+    return () => controller.abort();
+  }, [font, fontSize, previewScale, outputSize, outputLineHeight, displayText, maxBaseLine, minBaseLine]);
 
   // Draw canvas when data changes
   useEffect(() => {
-    const canvas = canvasRef.current
-    if (!canvas || !canCompose || !data || !layout) return
-    const ctx = canvas.getContext('2d')
-    if (!ctx) return
-    const lh = lineHeight
-    const { width, height, pixels } = layout.frame
-    canvas.width = width
-    canvas.height = height
-    canvas.style.width = `${data.width}px`
-    canvas.style.height = `${data.height}px`
-    ctx.putImageData(new ImageData(pixels, width, height), 0, 0)
+    const canvas = canvasRef.current;
+    if (!canvas || !canCompose || !data || !layout) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const lh = lineHeight;
+    const { width, height, pixels } = layout.frame;
+    canvas.width = width;
+    canvas.height = height;
+    canvas.style.width = `${data.width}px`;
+    canvas.style.height = `${data.height}px`;
+    ctx.putImageData(new ImageData(pixels, width, height), 0, 0);
     if (isShowBaselines) {
       for (let index = 0; index < data.lines; index += 1) {
-        ;[middle, hanging, top, alphabetic, ideographic, bottom].forEach(
-          (baseLine) => {
-            const baseY = Math.round(
-              (baseLine - minBaseLine) * sizeRatio + index * lh,
-            )
-            ctx.beginPath()
-            ctx.moveTo(-data.xOffset, baseY + 0.5 - data.yOffset + drawYOffset)
-            ctx.lineTo(data.width, baseY + 0.5 - data.yOffset + drawYOffset)
-            if (baseLine === minBaseLine || baseLine === maxBaseLine) {
-              ctx.strokeStyle = 'rgba(0,0,0,1)'
-              ctx.setLineDash([])
-            } else {
-              ctx.strokeStyle = 'rgba(0,0,0,0.5)'
-              ctx.setLineDash([10, 3, 2, 3])
-            }
-            ctx.stroke()
-          },
-        )
-        ctx.beginPath()
-        ctx.moveTo(-data.xOffset + 0.5, index * lh - data.yOffset + drawYOffset)
+        [middle, hanging, top, alphabetic, ideographic, bottom].forEach((baseLine) => {
+          const baseY = Math.round((baseLine - minBaseLine) * sizeRatio + index * lh);
+          ctx.beginPath();
+          ctx.moveTo(-data.xOffset, baseY + 0.5 - data.yOffset + drawYOffset);
+          ctx.lineTo(data.width, baseY + 0.5 - data.yOffset + drawYOffset);
+          if (baseLine === minBaseLine || baseLine === maxBaseLine) {
+            ctx.strokeStyle = 'rgba(0,0,0,1)';
+            ctx.setLineDash([]);
+          } else {
+            ctx.strokeStyle = 'rgba(0,0,0,0.5)';
+            ctx.setLineDash([10, 3, 2, 3]);
+          }
+          ctx.stroke();
+        });
+        ctx.beginPath();
+        ctx.moveTo(-data.xOffset + 0.5, index * lh - data.yOffset + drawYOffset);
         ctx.lineTo(
           -data.xOffset + 0.5,
-          index * lh -
-            data.yOffset +
-            (maxBaseLine - minBaseLine) * sizeRatio +
-            drawYOffset,
-        )
-        ctx.strokeStyle = 'rgba(0,0,0,1)'
-        ctx.setLineDash([])
-        ctx.stroke()
+          index * lh - data.yOffset + (maxBaseLine - minBaseLine) * sizeRatio + drawYOffset
+        );
+        ctx.strokeStyle = 'rgba(0,0,0,1)';
+        ctx.setLineDash([]);
+        ctx.stroke();
       }
     }
-
   }, [
-    alphabetic, bottom, data, layout, lineHeight, drawYOffset, hanging, ideographic,
-    canCompose, isShowBaselines, maxBaseLine, middle, minBaseLine, sizeRatio, top,
-  ])
+    alphabetic,
+    bottom,
+    data,
+    layout,
+    lineHeight,
+    drawYOffset,
+    hanging,
+    ideographic,
+    canCompose,
+    isShowBaselines,
+    maxBaseLine,
+    middle,
+    minBaseLine,
+    sizeRatio,
+    top
+  ]);
 
   const handleClearSelection = () => {
-    dispatch({ type: 'select-letter', letter: '', next: '' })
-  }
+    dispatch({ type: 'select-letter', letter: '', next: '' });
+  };
   const toggleBaselines = (event: React.MouseEvent) => {
-    event.stopPropagation()
-    dispatch({ type: 'toggle-baselines' })
-  }
+    event.stopPropagation();
+    dispatch({ type: 'toggle-baselines' });
+  };
 
   return (
     <Box
@@ -171,7 +180,7 @@ const PreviewCanvas: FunctionComponent<{ font: CombinedFontPreview | null; error
         overflow: 'hidden',
         isolation: 'isolate',
         cursor: isDragging ? 'grabbing' : 'grab',
-        userSelect: 'none',
+        userSelect: 'none'
       }}
       onMouseDown={handleMouseDown}
       onClick={handleClearSelection}
@@ -184,11 +193,11 @@ const PreviewCanvas: FunctionComponent<{ font: CombinedFontPreview | null; error
           right: 8,
           zIndex: 10,
           display: 'flex',
-          gap: 1,
+          gap: 1
         }}
       >
         <Box
-          title='Toggle baselines'
+          title="Toggle baselines"
           sx={{
             width: 24,
             height: 24,
@@ -203,7 +212,7 @@ const PreviewCanvas: FunctionComponent<{ font: CombinedFontPreview | null; error
             color: isShowBaselines ? '#fff' : '#888',
             backgroundColor: isShowBaselines ? '#272727' : '#ececec',
             transition: 'background-color 0.2s, color 0.2s',
-            userSelect: 'none',
+            userSelect: 'none'
           }}
           onClick={toggleBaselines}
         >
@@ -211,7 +220,7 @@ const PreviewCanvas: FunctionComponent<{ font: CombinedFontPreview | null; error
         </Box>
       </Box>
       {layoutError && <Box role="alert">{layoutError}</Box>}
-      {isLoading && <CanvasSpinner canvas='preview' color={isDarkBg ? '#fff' : '#333'} />}
+      {isLoading && <CanvasSpinner canvas="preview" color={isDarkBg ? '#fff' : '#333'} />}
       <Box
         sx={{
           visibility: isReady ? 'visible' : 'hidden',
@@ -227,20 +236,23 @@ const PreviewCanvas: FunctionComponent<{ font: CombinedFontPreview | null; error
           '& canvas': {
             width: '100%',
             height: '100%',
-            imageRendering: 'pixelated',
-          },
+            imageRendering: 'pixelated'
+          }
         }}
       >
         <canvas ref={canvasRef} aria-label="Bitmap font preview" />
         {data ? (
           <LetterList
+            selectLetter={selectLetter}
+            selectNextLetter={selectNextLetter}
+            dispatch={dispatch}
             data={data}
             drawYOffset={drawYOffset}
           />
         ) : null}
       </Box>
     </Box>
-  )
-}
+  );
+};
 
-export default PreviewCanvas
+export default PreviewCanvas;

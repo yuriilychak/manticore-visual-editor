@@ -124,7 +124,6 @@ export function useEditContent(
   const atCharsetLimit = names.filter((name) => name !== 'Latin').length >= MAX_ADDITIONAL_CHARSETS;
   const [state, dispatch] = useReducer(editReducer, INITIAL_STATE);
   const { phase, error, fontDraft, effects, workspace, focusGroup, groupDrafts, imageDrafts } = state;
-  const workspaceValue = useMemo((): [typeof workspace, typeof dispatch] => [workspace, dispatch], [workspace]);
   const isReady = phase === 'ready';
   const isLoading = phase === 'loading' || phase === 'saving';
 
@@ -250,7 +249,7 @@ export function useEditContent(
     effects,
     imageDrafts,
     dispatch,
-    workspace: workspaceValue,
+    workspace,
     fontConfig,
     globalMetric,
     glyphs,

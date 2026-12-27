@@ -1,5 +1,5 @@
 import type { CanvasSource } from '@bitmap-font/store/types';
-import { type FC, type MouseEvent as ReactMouseEvent, useState } from 'react';
+import { type FC, memo, type MouseEvent as ReactMouseEvent, useState } from 'react';
 
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
@@ -10,18 +10,16 @@ import Paper from '@mui/material/Paper';
 import Popper from '@mui/material/Popper';
 
 import PackSizeBar from './pack-view/pack-size-bar';
-import { useWorkspace } from './use-workspace';
+import type { Controls } from './reducer';
 
 const SCALE_PRESETS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 5, 10];
 
-const ControllerBar: FC<{ atlas: CanvasSource | null }> = ({ atlas }) => {
-  const [
-    {
-      atlas: { scale },
-      isDarkBg
-    },
-    dispatch
-  ] = useWorkspace();
+const ControllerBar: FC<Controls & { atlas: CanvasSource | null; scale: number; isDarkBg: boolean }> = ({
+  atlas,
+  scale,
+  isDarkBg,
+  dispatch
+}) => {
   const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
   const handleToggle = (event: ReactMouseEvent<HTMLButtonElement>) => setAnchor(anchor ? null : event.currentTarget);
   const handleClose = (event: MouseEvent | TouchEvent) => {
@@ -84,4 +82,4 @@ const ControllerBar: FC<{ atlas: CanvasSource | null }> = ({ atlas }) => {
   );
 };
 
-export default ControllerBar;
+export default memo(ControllerBar);

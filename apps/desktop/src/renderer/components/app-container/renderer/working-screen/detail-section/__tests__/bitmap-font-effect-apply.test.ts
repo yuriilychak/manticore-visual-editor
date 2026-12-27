@@ -1,5 +1,6 @@
 import { updateEffects } from '@bitmap-font/effects';
 import { applyEffect, readEffects } from '@bitmap-font/store/effect-drafts';
+
 import {
   resetStyleStore,
   setFontSize,

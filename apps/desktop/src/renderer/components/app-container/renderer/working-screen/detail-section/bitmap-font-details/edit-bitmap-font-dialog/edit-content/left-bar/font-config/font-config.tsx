@@ -2,7 +2,7 @@ import ConfigSection from '@bitmap-font/components/config-section';
 import UnitField from '@bitmap-font/components/unit-field';
 import { MAX_FONT_SIZE, MIN_FONT_SIZE } from '@bitmap-font/store/font-size-limits';
 import type { FontConfigProps } from '@bitmap-font/types';
-import { memo, type FC } from 'react';
+import { type FC, memo } from 'react';
 
 import Box from '@mui/material/Box';
 

@@ -1,20 +1,31 @@
-import { FunctionComponent } from 'react'
+import { type FC, memo } from 'react';
 
-import Box from '@mui/material/Box'
+import Box from '@mui/material/Box';
 
-import ControllerBar from '../controller-bar'
-import type { CombinedFontPreview } from '../main-view/use-combined-font-preview'
+import ControllerBar from '../controller-bar';
+import type { CombinedFontPreview } from '../main-view/use-combined-font-preview';
+import type { AtlasControls } from '../reducer';
 
-import PackCanvas from './pack-canvas'
+import PackCanvas from './pack-canvas';
 
-const PackView: FunctionComponent<{ font: CombinedFontPreview | null; atlasIndex: number; atlasName: string }> = ({ font, atlasIndex, atlasName }) => {
-  const atlas = font?.atlases[atlasIndex] ?? null
+const PackView: FC<AtlasControls & { font: CombinedFontPreview | null; atlasIndex: number; atlasName: string }> = ({
+  font,
+  atlasIndex,
+  atlasName,
+  ...controls
+}) => {
+  const atlas = font?.atlases[atlasIndex] ?? null;
   return (
     <Box sx={{ display: 'flex', flex: 1, minHeight: 0, flexDirection: 'column' }}>
-      <PackCanvas atlas={atlas} atlasName={atlasName} />
-      <ControllerBar atlas={atlas} />
+      <PackCanvas {...controls} atlas={atlas} atlasName={atlasName} />
+      <ControllerBar
+        dispatch={controls.dispatch}
+        scale={controls.transform.scale}
+        isDarkBg={controls.isDarkBg}
+        atlas={atlas}
+      />
     </Box>
-  )
-}
+  );
+};
 
-export default PackView
+export default memo(PackView);

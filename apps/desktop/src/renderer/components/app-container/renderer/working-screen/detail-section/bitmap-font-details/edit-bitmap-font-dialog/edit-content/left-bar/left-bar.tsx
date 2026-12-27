@@ -1,6 +1,6 @@
 import { Sidebar } from '@bitmap-font/components/sidebar';
 import type { FontConfigProps, GlyphsProps, SectionProps } from '@bitmap-font/types';
-import { memo, type ComponentProps, type FC } from 'react';
+import { type ComponentProps, type FC, memo } from 'react';
 
 import { FontConfig } from './font-config';
 import GlobalMetric from './global-metric';

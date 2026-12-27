@@ -1,28 +1,28 @@
 import UnitField from '@bitmap-font/components/unit-field';
 import { setPreviewText, usePreviewText } from '@bitmap-font/store';
 import { MAX_FONT_SIZE, MIN_FONT_SIZE } from '@bitmap-font/store/font-size-limits';
-import React, { type FC, useState } from 'react';
+import React, { type FC, memo, useState } from 'react';
 
 import Box from '@mui/material/Box';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 
-import { useWorkspace } from '../use-workspace';
-
 interface PreviewTextProps {
+  previewScale: number;
   fontSize: number;
   onFontSizeChange: (size: number) => void;
   isDarkBg: boolean;
   onToggleBackground: () => void;
 }
 
-const PreviewText: FC<PreviewTextProps> = ({ fontSize, onFontSizeChange, isDarkBg, onToggleBackground }) => {
+const PreviewText: FC<PreviewTextProps> = ({
+  previewScale,
+  fontSize,
+  onFontSizeChange,
+  isDarkBg,
+  onToggleBackground
+}) => {
   const previewText = usePreviewText();
-  const [
-    {
-      preview: { scale: previewScale }
-    }
-  ] = useWorkspace();
   const [composition, setComposition] = useState<string | null>(null);
   const handleInput = (event: React.ChangeEvent<HTMLTextAreaElement>) => {
     if (composition !== null) setComposition(event.target.value);
@@ -92,4 +92,4 @@ const PreviewText: FC<PreviewTextProps> = ({ fontSize, onFontSizeChange, isDarkB
   );
 };
 
-export default PreviewText;
+export default memo(PreviewText);

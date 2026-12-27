@@ -4,19 +4,25 @@ import type { CanvasSource } from '@bitmap-font/store/types';
 import { type FC, useLayoutEffect, useRef } from 'react';
 
 import CanvasSpinner from '../canvas-spinner';
-import { useCanvasControls, useWorkspace } from '../use-workspace';
+import type { AtlasControls } from '../reducer';
+import { useCanvasControls } from '../use-canvas-controls';
 
 import { createAtlasRenderer } from './atlas-renderer';
 
-const PackCanvas: FC<{ atlas: CanvasSource | null; atlasName: string }> = ({ atlas, atlasName }) => {
-  const [{ isDarkBg, atlas: transform }] = useWorkspace();
+const PackCanvas: FC<AtlasControls & { atlas: CanvasSource | null; atlasName: string }> = ({
+  atlas,
+  atlasName,
+  isDarkBg,
+  transform,
+  dispatch
+}) => {
   const isPacking = useIsPacking();
   const isRenderingGlyphs = useIsRenderingGlyphs();
   const isBusy = (isPacking || isRenderingGlyphs) && isAtlasRegenerating(atlasName);
   const packFailed = usePackFailed();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const renderer = useRef<ReturnType<typeof createAtlasRenderer> | null>(null);
-  const [isDragging, handleMouseDown] = useCanvasControls('atlas', canvasRef);
+  const [isDragging, handleMouseDown] = useCanvasControls('atlas', canvasRef, dispatch);
 
   useLayoutEffect(() => {
     const instance = createAtlasRenderer(canvasRef.current!);

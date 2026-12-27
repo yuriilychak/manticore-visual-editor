@@ -4,11 +4,11 @@ import ImageGlyphConfig from '@bitmap-font/right-bar/image-glyph-config';
 import ShadowConfig from '@bitmap-font/right-bar/shadow-config';
 import StrokeConfig from '@bitmap-font/right-bar/stroke-config';
 import type { SectionProps } from '@bitmap-font/types';
-import { memo, type Dispatch, type FC } from 'react';
+import { type Dispatch, type FC, memo } from 'react';
 
 import Box from '@mui/material/Box';
 
-import type { Effects, EffectAction } from '../effects';
+import type { EffectAction, Effects } from '../effects';
 import type { ImageAction, ImageListProps } from '../glyph-drafts';
 
 type Props = SectionProps & {

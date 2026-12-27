@@ -1,37 +1,32 @@
-import type { PreviewResult } from '@snowb/font-engine'
-import React, { FunctionComponent } from 'react'
+import type { PreviewResult } from '@snowb/font-engine';
+import React, { type FC, memo } from 'react';
 
-import Box from '@mui/material/Box'
+import Box from '@mui/material/Box';
 
-import { useWorkspace } from '../use-workspace'
+import type { Controls, Selection } from '../reducer';
 
-interface LetterListProps {
-  data: PreviewResult['data']
-  drawYOffset: number
+interface LetterListProps extends Controls, Selection {
+  data: PreviewResult['data'];
+  drawYOffset: number;
 }
 
-const LetterList: FunctionComponent<LetterListProps> = (
-  props: LetterListProps,
-) => {
+const LetterList: FC<LetterListProps> = (props: LetterListProps) => {
   const {
     data: { xOffset, yOffset, list },
-    drawYOffset,
-  } = props
-  const [{ selectLetter, selectNextLetter }, dispatch] = useWorkspace()
+    drawYOffset
+  } = props;
+  const { selectLetter, selectNextLetter, dispatch } = props;
 
-  const handleSelect = (
-    e: React.MouseEvent<HTMLDivElement, MouseEvent>,
-    letter: string,
-    next: string,
-  ) => {
-    e.stopPropagation()
-    dispatch({ type: 'select-letter', letter, next })
-  }
+  const handleSelect = (e: React.MouseEvent<HTMLDivElement, MouseEvent>, letter: string, next: string) => {
+    e.stopPropagation();
+    dispatch({ type: 'select-letter', letter, next });
+  };
   return (
     <>
       {/* Items lack unique IDs; letter+index is used since the same letter can appear multiple times */}
       {list.map((item, idx) => {
-        const key = `${item.letter}${idx}`
+        const key = `${item.letter}${idx}`;
+        const select = (event: React.MouseEvent<HTMLDivElement>) => handleSelect(event, item.letter, item.next);
         return (
           <Box
             aria-hidden
@@ -43,24 +38,24 @@ const LetterList: FunctionComponent<LetterListProps> = (
               top: `${item.y - yOffset + drawYOffset}px`,
               '&:hover': {
                 background: 'rgba(0, 0, 0, 0.2)',
-                outline: '1px solid #000',
+                outline: '1px solid #000'
               },
               ...(item.letter === selectLetter && {
                 background: 'rgba(0, 0, 0, 0.2)',
-                outline: '1px solid #000',
+                outline: '1px solid #000'
               }),
               ...(item.letter === selectNextLetter && {
                 background: 'rgba(0, 0, 0, 0.1)',
-                outline: '1px dashed #666',
-              }),
+                outline: '1px dashed #666'
+              })
             }}
             key={key}
-            onClick={(e) => handleSelect(e, item.letter, item.next)}
+            onClick={select}
           />
-        )
+        );
       })}
     </>
-  )
-}
+  );
+};
 
-export default LetterList
+export default memo(LetterList);

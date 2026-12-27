@@ -8,13 +8,23 @@ import Tabs from '@mui/material/Tabs';
 import MainView from './main-view';
 import { useCombinedFontPreview } from './main-view/use-combined-font-preview';
 import Preview from './preview';
-import { useWorkspace } from './use-workspace';
+import type { Controls, Workspace } from './reducer';
 
-type Props = { groups: GlyphGroup[] };
+type Props = Controls & { groups: GlyphGroup[]; workspace: Workspace };
 
-const WorkSpaceView: FC<Props> = ({ groups }) => {
+const WorkSpaceView: FC<Props> = ({ groups, workspace, dispatch }) => {
   const { font, error } = useCombinedFontPreview(groups);
-  const [{ selectedAtlas }, dispatch] = useWorkspace();
+  const {
+    selectedAtlas,
+    atlas,
+    isDarkBg,
+    preview,
+    showBaselines,
+    selectLetter,
+    selectNextLetter,
+    previewSize,
+    isPreviewDark
+  } = workspace;
   const selectAtlas = (_: unknown, name: string) => dispatch({ type: 'select-atlas', name });
   const atlasNames = getAtlasNames(groups);
   const activeAtlas = atlasNames.includes(selectedAtlas) ? selectedAtlas : 'Latin';
@@ -45,9 +55,27 @@ const WorkSpaceView: FC<Props> = ({ groups }) => {
             />
           ))}
         </Tabs>
-        <MainView font={font} error={error} atlasIndex={Math.max(0, atlasIndex)} atlasName={activeAtlas} />
+        <MainView
+          transform={atlas}
+          isDarkBg={isDarkBg}
+          dispatch={dispatch}
+          font={font}
+          error={error}
+          atlasIndex={Math.max(0, atlasIndex)}
+          atlasName={activeAtlas}
+        />
       </Box>
-      <Preview font={font} error={error} />
+      <Preview
+        preview={preview}
+        showBaselines={showBaselines}
+        selectLetter={selectLetter}
+        selectNextLetter={selectNextLetter}
+        previewSize={previewSize}
+        isPreviewDark={isPreviewDark}
+        dispatch={dispatch}
+        font={font}
+        error={error}
+      />
     </>
   );
 };
