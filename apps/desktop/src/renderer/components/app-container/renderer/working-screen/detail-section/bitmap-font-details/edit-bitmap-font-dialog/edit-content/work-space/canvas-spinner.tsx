@@ -1,12 +1,16 @@
-import type { FC } from 'react';
+import { type FC, useContext } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Box, CircularProgress } from '@mui/material';
 
-type Props = { canvas: 'atlas' | 'preview'; color?: string };
+import { SavingContext } from './saving-context';
 
-const CanvasSpinner: FC<Props> = ({ canvas, color = 'text.primary' }) => {
+type Props = { loading?: boolean; canvas: 'atlas' | 'preview'; color?: string };
+
+const CanvasSpinner: FC<Props> = ({ canvas, loading = true, color = 'text.primary' }) => {
   const { t } = useTranslation();
+  const isSaving = useContext(SavingContext);
+  if (!loading && !isSaving) return null;
   return (
     <Box
       aria-label={t(canvas === 'atlas' ? 'bitmapFont.regeneratingAtlas' : 'bitmapFont.regeneratingPreview')}

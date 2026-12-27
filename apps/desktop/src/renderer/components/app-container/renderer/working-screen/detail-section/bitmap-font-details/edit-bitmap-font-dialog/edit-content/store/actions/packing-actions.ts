@@ -36,7 +36,6 @@ let glyphRenderingAbortController: AbortController | null = null
 const pendingRenderGroups = new Set<string>()
 let fullRenderRequired = true
 let pendingGroupChanges: Set<string> | null = null
-let packIsScheduled = false
 let regeneratingAtlasNames: Set<string> | null = null
 let applyingBatch = false
 let deferredFullRender = false
@@ -58,11 +57,7 @@ export function applyPackingBatch(apply: () => void): void {
     else if (deferredGroups.size === 1) void packStyle(deferredGroups.values().next().value)
     else if (deferredImageIndices.size) {
       const indices = new Set(deferredImageIndices)
-      void refreshImageGlyphEffects(indices).then(() => {
-        if ([...indices].some((index) => glyphStore$.imageGlyphs[index]?.selected.get())) throttlePack()
-      }).catch((error: unknown) => {
-        console.error('[Packing] Failed to render image glyphs:', error)
-      })
+      void refreshImagesAndPack(indices)
     } else if (deferredPack) throttlePack()
     deferredFullRender = false
     deferredGroups.clear()
@@ -86,6 +81,8 @@ export function isAtlasRegenerating(name: string): boolean {
 function pack(changedGroups: ReadonlySet<string> | null = null): void {
   regeneratingAtlasNames = changedGroups ? atlasNamesForGroups(changedGroups, projectStore$.glyphGroups.get()) : null
   batch(() => {
+    setPackingState(true)
+    glyphStore$.packing.packScheduled.set(false)
     setPackFailed(false)
     glyphStore$.packing.previewRevision.set(value => value + 1)
   })
@@ -227,6 +224,7 @@ export async function packStyle(changedGroupName?: string): Promise<void> {
   } catch (error) {
     if (!signal.aborted) {
       glyphStore$.packing.previewRevision.set(0)
+      setPackingState(false)
       setPackFailed(true)
       console.error('[Packing] Failed to render glyphs:', error)
     }
@@ -281,8 +279,20 @@ export async function refreshImageGlyph(index: number): Promise<void> {
     deferredImageIndices.add(index)
     return
   }
-  await refreshImageGlyphEffects(new Set([index]))
-  if (glyphStore$.imageGlyphs[index]?.selected.get()) throttlePack()
+  await refreshImagesAndPack(new Set([index]))
+}
+
+async function refreshImagesAndPack(indices: Set<number>): Promise<void> {
+  const pending = glyphStore$.packing.pendingImages
+  pending.set(count => count + 1)
+  try {
+    await refreshImageGlyphEffects(indices)
+    if ([...indices].some((index) => glyphStore$.imageGlyphs[index]?.selected.get())) throttlePack()
+  } catch (error) {
+    console.error('[Packing] Failed to render image glyphs:', error)
+  } finally {
+    pending.set(count => Math.max(0, count - 1))
+  }
 }
 
 const THROTTLE_INTERVAL = 300
@@ -294,10 +304,10 @@ export function throttlePack(changedGroups?: ReadonlySet<string>): void {
     if (changedGroups) changedGroups.forEach((name) => deferredGroups.add(name))
     return
   }
-  if (!packIsScheduled) pendingGroupChanges = changedGroups ? new Set(changedGroups) : null
+  if (!glyphStore$.packing.packScheduled.peek()) pendingGroupChanges = changedGroups ? new Set(changedGroups) : null
   else if (!changedGroups) pendingGroupChanges = null
   else changedGroups.forEach((name) => pendingGroupChanges?.add(name))
-  packIsScheduled = true
+  glyphStore$.packing.packScheduled.set(true)
   const currentTimer = getPackTimer()
   if (currentTimer) {
     window.clearTimeout(currentTimer)
@@ -311,7 +321,6 @@ export function throttlePack(changedGroups?: ReadonlySet<string>): void {
       setPackLastExecuteTime(Date.now())
       const changedGroups = pendingGroupChanges
       pendingGroupChanges = null
-      packIsScheduled = false
       pack(changedGroups)
     }, 0)
     setPackTimer(timer)
@@ -321,7 +330,6 @@ export function throttlePack(changedGroups?: ReadonlySet<string>): void {
       setPackLastExecuteTime(Date.now())
       const changedGroups = pendingGroupChanges
       pendingGroupChanges = null
-      packIsScheduled = false
       pack(changedGroups)
     }, DEBOUNCE_DELAY)
     setPackTimer(timer)
@@ -333,7 +341,7 @@ export function cancelAllOperations(): void {
   glyphStore$.packing.previewRevision.set(0)
   clearPackTimer()
   pendingGroupChanges = null
-  packIsScheduled = false
+  glyphStore$.packing.packScheduled.set(false)
   imageRenderTasks.clear()
   pendingRenderGroups.clear()
   fullRenderRequired = true

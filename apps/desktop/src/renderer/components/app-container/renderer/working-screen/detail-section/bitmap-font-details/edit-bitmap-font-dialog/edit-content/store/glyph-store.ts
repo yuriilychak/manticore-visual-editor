@@ -38,6 +38,9 @@ export const glyphStore$ = observable({
   // Packing state
   packing: {
     isPacking: false,
+    stylePending: false,
+    packScheduled: false,
+    pendingImages: 0,
     packFailed: false,
     isRenderingGlyphs: false,
     packCanvasesVersion: 0,
@@ -252,6 +255,9 @@ export function resetGlyphStore(): void {
     glyphStore$.imageGlyphs.set([])
     glyphStore$.packing.previewRevision.set(0)
     glyphStore$.packing.isPacking.set(false)
+    glyphStore$.packing.stylePending.set(false)
+    glyphStore$.packing.packScheduled.set(false)
+    glyphStore$.packing.pendingImages.set(0)
     glyphStore$.packing.isRenderingGlyphs.set(false)
     glyphStore$.packing.packCanvasesVersion.set(
       glyphStore$.packing.packCanvasesVersion.get() + 1,

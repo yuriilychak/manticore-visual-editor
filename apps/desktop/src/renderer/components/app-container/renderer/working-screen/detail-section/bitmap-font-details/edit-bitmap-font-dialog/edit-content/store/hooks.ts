@@ -2,6 +2,7 @@ import { useSelector } from '@legendapp/state/react'
 
 import { glyphStore$ } from './glyph-store'
 import { type LayoutData, layoutStore$ } from './layout-store'
+import { isGlyphRenderPending } from './packing-state'
 import { projectStore$ } from './project-store'
 import {
   styleStore$,
@@ -50,7 +51,7 @@ export function useIsPacking(): boolean {
 }
 
 export function useIsRenderingGlyphs(): boolean {
-  return useSelector(() => glyphStore$.packing.isRenderingGlyphs.get())
+  return useSelector(() => isGlyphRenderPending(glyphStore$.packing))
 }
 
 export function usePreviewRevision(): number {

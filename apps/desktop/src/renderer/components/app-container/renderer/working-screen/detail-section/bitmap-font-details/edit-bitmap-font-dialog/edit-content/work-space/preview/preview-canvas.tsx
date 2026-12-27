@@ -226,7 +226,7 @@ const PreviewCanvas: FC<
         </Box>
       </Box>
       {layoutError && <Box role="alert">{layoutError}</Box>}
-      {isLoading && <CanvasSpinner canvas="preview" color={isDarkBg ? '#fff' : '#333'} />}
+      <CanvasSpinner loading={isLoading} canvas="preview" color={isDarkBg ? '#fff' : '#333'} />
       <Box
         sx={{
           visibility: isReady ? 'visible' : 'hidden',

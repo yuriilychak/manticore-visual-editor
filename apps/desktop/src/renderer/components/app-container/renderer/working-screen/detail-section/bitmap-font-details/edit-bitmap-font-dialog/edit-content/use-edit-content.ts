@@ -22,6 +22,7 @@ import {
 import { MAX_ATLAS_SIZE } from '@bitmap-font/store/atlas-limits';
 import { readEffects } from '@bitmap-font/store/effect-drafts';
 import { applyFontDraft, readFontDraft } from '@bitmap-font/store/font-draft';
+import { isGlyphRenderPending } from '@bitmap-font/store/packing-state';
 import { applyAllDrafts } from '@bitmap-font/store/pending-drafts';
 import type { DecodedProject } from '@bitmap-font/store/persistence';
 import { deserializeProject, initializeImageGlyphSources } from '@bitmap-font/store/persistence';
@@ -76,12 +77,16 @@ async function initializeEditor({ name, fonts, data }: EditorProject, signal: Ab
   }
 }
 
+function isApplyingChanges() {
+  const packing = glyphStore$.packing;
+  return isGlyphRenderPending(packing) || packing.isPacking.get();
+}
+
 async function saveEditor(projectPath: string, id: number) {
   if (!window.manticore?.saveBitmapFontData) throw new Error(t('bitmapFont.saveUnavailable'));
   if (
     isInitializing() ||
-    glyphStore$.packing.isPacking.get() ||
-    glyphStore$.packing.isRenderingGlyphs.get() ||
+    isApplyingChanges() ||
     glyphStore$.packing.packFailed.get() ||
     layoutStore$.layout.packWidth.get() > MAX_ATLAS_SIZE
   ) {
@@ -127,7 +132,8 @@ export function useEditContent(
   const [state, dispatch] = useReducer(editReducer, INITIAL_STATE);
   const { phase, error, fontDraft, effects, workspace, focusGroup, groupDrafts, imageDrafts } = state;
   const effectConfigs = useEffectConfigs(effects, dispatch);
-  const isReady = phase === 'ready';
+  const isApplying = useSelector(isApplyingChanges);
+  const isReady = phase === 'ready' && !isApplying;
   const isLoading = phase === 'loading' || phase === 'saving';
 
   useLayoutEffect(() => {

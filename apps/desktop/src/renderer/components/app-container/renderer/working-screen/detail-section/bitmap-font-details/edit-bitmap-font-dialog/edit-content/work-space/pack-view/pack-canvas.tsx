@@ -55,7 +55,7 @@ const PackCanvas: FC<AtlasControls & { atlas: CanvasSource | null; atlasName: st
         }}
         onMouseDown={handleMouseDown}
       />
-      {isBusy && <CanvasSpinner canvas="atlas" color="#fff" />}
+      <CanvasSpinner loading={isBusy} canvas="atlas" color="#fff" />
     </>
   );
 };

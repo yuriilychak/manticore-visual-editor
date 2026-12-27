@@ -176,9 +176,11 @@ function debouncedStyleChange(): void {
   if (styleDebounceTimer) {
     window.clearTimeout(styleDebounceTimer)
   }
+  glyphStore$.packing.stylePending.set(true)
   styleDebounceTimer = window.setTimeout(() => {
     packStyle()
     styleDebounceTimer = null
+    glyphStore$.packing.stylePending.set(false)
   }, 50)
 }
 
@@ -190,6 +192,7 @@ export function cleanupListeners(): void {
   if (styleDebounceTimer) {
     window.clearTimeout(styleDebounceTimer)
     styleDebounceTimer = null
+    glyphStore$.packing.stylePending.set(false)
   }
 }
 

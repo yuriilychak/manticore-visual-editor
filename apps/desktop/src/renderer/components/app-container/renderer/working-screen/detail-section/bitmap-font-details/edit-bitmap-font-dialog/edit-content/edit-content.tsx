@@ -35,12 +35,14 @@ const EditContent: FC<Props> = ({ item, onClose, onLoadingChange, onStatusChange
       <DialogContent
         role={isLoading ? 'status' : undefined}
         aria-label={isLoading ? t('bitmapFont.editorLoading') : undefined}
-        aria-busy={isLoading}
+        aria-busy={isLoading || (phase === 'ready' && !isReady)}
         sx={STYLES.content}
       >
-        <LeftBar fontConfig={fontConfig} globalMetric={globalMetric} glyphs={glyphs} phase={phase} />
-        <WorkSpace dispatch={dispatch} workspace={workspace} groups={glyphs.groups} phase={phase} />
-        <RightBar imageDrafts={imageDrafts} effectConfigs={effectConfigs} dispatch={dispatch} phase={phase} />
+        <fieldset disabled={!isReady} inert={!isReady} style={{ display: 'contents' }}>
+          <LeftBar fontConfig={fontConfig} globalMetric={globalMetric} glyphs={glyphs} phase={phase} />
+          <WorkSpace dispatch={dispatch} workspace={workspace} groups={glyphs.groups} phase={phase} />
+          <RightBar imageDrafts={imageDrafts} effectConfigs={effectConfigs} dispatch={dispatch} phase={phase} />
+        </fieldset>
       </DialogContent>
       <DialogActions sx={STYLES.actions}>
         {error && (
@@ -53,7 +55,7 @@ const EditContent: FC<Props> = ({ item, onClose, onLoadingChange, onStatusChange
             key={id}
             disabled={!isReady}
             id={id}
-            loading={isLoading}
+            loading={phase === 'loading'}
             onClick={handleActionClick}
             variant={id === 'save' ? 'contained' : 'text'}
           >
