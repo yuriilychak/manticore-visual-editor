@@ -50,19 +50,19 @@ const ShadowConfig: FunctionComponent = () => {
       >
         <Box sx={{ px: 2, my: 2, display: 'flex', alignItems: 'center', gap: 1 }}>
           <UnitField
-            label='X'
+            id='offsetX'
             value={shadow?.offsetX ?? 0}
             disabled={!shadowEnabled}
             onChange={(value) => setEffectDraft('shadow', { offsetX: value })}
           />
           <UnitField
-            label='Y'
+            id='offsetY'
             value={shadow?.offsetY ?? 0}
             disabled={!shadowEnabled}
             onChange={(value) => setEffectDraft('shadow', { offsetY: value })}
           />
           <UnitField
-            label='Blur'
+            id='blur'
             value={shadow?.blur ?? 0}
             disabled={!shadowEnabled}
             min={0}

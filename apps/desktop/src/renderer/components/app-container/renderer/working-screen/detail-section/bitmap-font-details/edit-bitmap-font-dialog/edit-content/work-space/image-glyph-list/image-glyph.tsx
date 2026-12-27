@@ -119,11 +119,11 @@ const ImageGlyph: FunctionComponent<ImageGlyphProps> = ({ index }) => {
                 '& .MuiInputBase-input': { boxSizing: 'border-box', height: 24, px: 1, py: 0, fontSize: '0.75rem' },
               }}
             />
-            <UnitField label='X offset' unit='' value={draft.xOffset} onChange={(value) => setDraft((previous) => ({ ...previous, xOffset: value }))} />
-            <UnitField label='Y offset' unit='' value={draft.yOffset} onChange={(value) => setDraft((previous) => ({ ...previous, yOffset: value }))} />
+            <UnitField id='xOffset' unit='' value={draft.xOffset} onChange={(value) => setDraft((previous) => ({ ...previous, xOffset: value }))} />
+            <UnitField id='yOffset' unit='' value={draft.yOffset} onChange={(value) => setDraft((previous) => ({ ...previous, yOffset: value }))} />
           </Box>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
-            <UnitField label='Scale' value={Math.round(draft.scale * 100)} min={1} max={1000} unit='%' onChange={(value) => setDraft((previous) => ({ ...previous, scale: value / 100 }))} />
+            <UnitField id='scale' value={Math.round(draft.scale * 100)} min={1} max={1000} unit='%' onChange={(value) => setDraft((previous) => ({ ...previous, scale: value / 100 }))} />
             <FormControlLabel
               control={<Switch checked={draft.selected} size='small' onChange={handleSelectChange} />}
               label='Enabled'

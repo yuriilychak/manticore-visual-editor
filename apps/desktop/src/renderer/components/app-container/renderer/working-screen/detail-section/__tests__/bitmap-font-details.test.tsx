@@ -16,8 +16,7 @@ jest.mock('@bitmap-font/export/generate-saved-font', () => ({
 }));
 jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 jest.mock('@bitmap-font/left-bar/font-config', () => ({
-  __esModule: true,
-  default: () => <input aria-label="Font settings" />
+  FontConfig: () => <input aria-label="Font settings" />
 }));
 jest.mock('@bitmap-font/left-bar/global-metric', () => () => null);
 jest.mock('@bitmap-font/left-bar/glyphs', () => () => null);

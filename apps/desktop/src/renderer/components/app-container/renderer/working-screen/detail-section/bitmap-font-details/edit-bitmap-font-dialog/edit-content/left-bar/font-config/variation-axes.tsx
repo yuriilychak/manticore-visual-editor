@@ -1,88 +1,75 @@
-import {
-  useFontResources,
-} from '@bitmap-font/store'
-import { setFontDraft, useFontDraft } from '@bitmap-font/store/font-draft-store'
-import { FunctionComponent, useCallback, useMemo } from 'react'
+import type { FontResource } from '@bitmap-font/store/style-store';
+import type { FieldProps } from '@bitmap-font/types';
+import { type FC, useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 
-import Box from '@mui/material/Box'
-import MenuItem from '@mui/material/MenuItem'
-import Slider from '@mui/material/Slider'
-import TextField from '@mui/material/TextField'
-import Typography from '@mui/material/Typography'
+import Box from '@mui/material/Box';
+import MenuItem from '@mui/material/MenuItem';
+import Slider from '@mui/material/Slider';
+import TextField from '@mui/material/TextField';
+import Typography from '@mui/material/Typography';
 
-const VariationAxes: FunctionComponent = () => {
-  const fonts = useFontResources()
-  const { variationSettings } = useFontDraft()
+type VariationAxesProps = FieldProps<Record<string, number>, 'variationSettings'> & {
+  variationAxes: NonNullable<FontResource['variationAxes']>;
+  variationInstances?: FontResource['variationInstances'];
+};
 
-  const mainFont = fonts.length > 0 ? fonts[0] : null
-  const axes = mainFont?.variationAxes
-  const instances = mainFont?.variationInstances
+const VariationAxes: FC<VariationAxesProps> = ({
+  id,
+  value,
+  onChange,
+  variationAxes: axes,
+  variationInstances: instances
+}) => {
+  const { t } = useTranslation();
 
-  const handleAxisChange = useCallback(
-    (tag: string) => (_event: Event, value: number | number[]) => {
-      setFontDraft({ variationSettings: { ...variationSettings, [tag]: value as number } })
-    },
-    [variationSettings],
-  )
+  const handleAxisChange = (tag: string) => (_event: Event, next: number | number[]) => {
+    if (typeof next === 'number') onChange({ ...value, [tag]: next }, id);
+  };
 
-  const handleInstanceSelect = useCallback(
-    (value: string) => {
-      const idx = Number(value)
-      if (instances && instances[idx]) {
-        setFontDraft({ variationSettings: { ...instances[idx].coordinates } })
-      }
-    },
-    [instances],
-  )
+  const handleInstanceSelect = (index: string) => {
+    const instance = instances?.[Number(index)];
+    if (instance) onChange({ ...instance.coordinates }, id);
+  };
 
-  // Find current matching instance index (if any)
   const currentInstanceIdx = useMemo(
     () =>
       instances?.findIndex((inst) =>
-        Object.entries(inst.coordinates).every(
-          ([tag, val]) => Math.abs((variationSettings[tag] ?? 0) - val) < 0.001,
-        ),
+        Object.entries(inst.coordinates).every(([tag, val]) => Math.abs((value[tag] ?? 0) - val) < 0.001)
       ),
-    [instances, variationSettings],
-  )
-
-  if (!axes || axes.length === 0) {
-    return null
-  }
+    [instances, value]
+  );
 
   return (
-    <Box>
+    <Box sx={{ px: 2, my: 4 }}>
       {instances && instances.length > 0 && (
         <Box sx={{ mb: 2 }}>
           <TextField
             select
             fullWidth
-            label='Instance'
-            size='small'
-            variant='outlined'
-            value={
-              currentInstanceIdx !== undefined && currentInstanceIdx >= 0
-                ? String(currentInstanceIdx)
-                : ''
-            }
+            name={id}
+            label={t(`bitmapFont.${id}`)}
+            size="small"
+            variant="outlined"
+            value={currentInstanceIdx !== undefined && currentInstanceIdx >= 0 ? String(currentInstanceIdx) : ''}
             onChange={(event) => handleInstanceSelect(event.target.value)}
             sx={{
               '& .MuiOutlinedInput-root': { height: 24 },
               '& .MuiInputLabel-root': { fontSize: '0.75rem' },
               '& .MuiInputLabel-sizeSmall:not(.MuiInputLabel-shrink)': {
-                transform: 'translate(9px, 4px) scale(1)',
+                transform: 'translate(9px, 4px) scale(1)'
               },
-              '& .MuiSelect-select': { px: 1, py: 0, fontSize: '0.75rem' },
+              '& .MuiSelect-select': { px: 1, py: 0, fontSize: '0.75rem' }
             }}
           >
-            <MenuItem value='' disabled>
-              <Typography variant='body2' color='text.secondary'>
-                Custom
+            <MenuItem value="" disabled>
+              <Typography variant="body2" color="text.secondary">
+                {t(`bitmapFont.${id}Custom`)}
               </Typography>
             </MenuItem>
             {instances.map((inst, idx) => (
               <MenuItem key={idx} value={String(idx)}>
-                {inst.name || `Instance ${idx + 1}`}
+                {inst.name || t(`bitmapFont.${id}Fallback`, { index: idx + 1 })}
               </MenuItem>
             ))}
           </TextField>
@@ -91,25 +78,22 @@ const VariationAxes: FunctionComponent = () => {
       {axes.map((axis) => (
         <Box key={axis.tag} sx={{ mb: 2 }}>
           <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
-            <Typography variant='body2'>{axis.name}</Typography>
-            <Typography variant='body2'>
-              {Math.round(variationSettings[axis.tag] ?? axis.defaultValue)}
-            </Typography>
+            <Typography variant="body2">{axis.name}</Typography>
+            <Typography variant="body2">{Math.round(value[axis.tag] ?? axis.defaultValue)}</Typography>
           </Box>
           <Slider
-            size='small'
-            value={variationSettings[axis.tag] ?? axis.defaultValue}
+            aria-label={axis.name}
+            size="small"
+            value={value[axis.tag] ?? axis.defaultValue}
             min={axis.minValue}
             max={axis.maxValue}
-            step={
-              axis.tag === 'ital' ? 1 : (axis.maxValue - axis.minValue) / 100
-            }
+            step={axis.tag === 'ital' ? 1 : (axis.maxValue - axis.minValue) / 100}
             onChange={handleAxisChange(axis.tag)}
           />
         </Box>
       ))}
     </Box>
-  )
-}
+  );
+};
 
-export default VariationAxes
+export default VariationAxes;

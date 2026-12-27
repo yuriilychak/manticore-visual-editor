@@ -24,9 +24,9 @@ const FormAdjustMetric: FunctionComponent<FormAdjustMetricProps> = (
 
   return (
     <Box sx={{ px: 2, my: 4, display: 'flex', gap: 1 }}>
-      <UnitField label='xAdvance' value={xAdvance} onChange={setXAdvance} />
-      <UnitField label='xOffset' value={xOffset} onChange={setXOffset} />
-      <UnitField label='yOffset' value={yOffset} onChange={setYOffset} />
+      <UnitField id='xAdvance' value={xAdvance} onChange={setXAdvance} />
+      <UnitField id='xOffset' value={xOffset} onChange={setXOffset} />
+      <UnitField id='yOffset' value={yOffset} onChange={setYOffset} />
     </Box>
   )
 }

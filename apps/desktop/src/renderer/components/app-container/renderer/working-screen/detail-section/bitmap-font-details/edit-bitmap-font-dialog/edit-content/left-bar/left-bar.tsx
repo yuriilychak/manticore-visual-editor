@@ -2,7 +2,7 @@ import { Sidebar } from '@bitmap-font/components/sidebar';
 import type { SectionProps } from '@bitmap-font/types';
 import type { FC } from 'react';
 
-import FontConfig from './font-config';
+import { FontConfig } from './font-config';
 import GlobalMetric from './global-metric';
 import Glyphs from './glyphs';
 

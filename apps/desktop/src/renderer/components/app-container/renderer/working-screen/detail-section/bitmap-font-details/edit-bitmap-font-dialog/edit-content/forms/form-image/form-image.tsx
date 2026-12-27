@@ -41,7 +41,7 @@ const FormImage: FunctionComponent<FormImageProps> = ({
         sx={{ display: 'flex', flex: '1 1 0', minWidth: 0, flexDirection: 'column', gap: 1 }}
       >
         <UnitField
-          label='Scale'
+          id='scale'
           value={scale}
           min={0.01}
           step={0.1}

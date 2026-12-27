@@ -53,7 +53,7 @@ const PreviewKerning: FunctionComponent = () => {
         <Typography>{`"${glyph.letter}" - "${selectNextLetter}" Kerning`}</Typography>
       </Box>
       <Box sx={{ px: 2, my: 4, display: 'flex', gap: 1 }}>
-        <UnitField label='Amount' value={currentKerning + offset} onChange={handleChange} />
+        <UnitField id='amount' value={currentKerning + offset} onChange={handleChange} />
       </Box>
     </>
   )

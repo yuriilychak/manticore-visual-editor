@@ -50,19 +50,19 @@ const InnerShadowConfig: FunctionComponent = () => {
       >
         <Box sx={{ px: 2, my: 2, display: 'flex', alignItems: 'center', gap: 1 }}>
           <UnitField
-            label='X'
+            id='offsetX'
             value={innerShadow?.offsetX ?? 0}
             disabled={!innerShadowEnabled}
             onChange={(value) => setEffectDraft('innerShadow', { offsetX: value })}
           />
           <UnitField
-            label='Y'
+            id='offsetY'
             value={innerShadow?.offsetY ?? 0}
             disabled={!innerShadowEnabled}
             onChange={(value) => setEffectDraft('innerShadow', { offsetY: value })}
           />
           <UnitField
-            label='Blur'
+            id='blur'
             value={innerShadow?.blur ?? 0}
             disabled={!innerShadowEnabled}
             min={0}

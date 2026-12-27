@@ -64,7 +64,7 @@ const StrokeConfig: FunctionComponent = () => {
       >
         <Box sx={{ px: 2, my: 2, display: 'flex', alignItems: 'center', gap: 1 }}>
           <UnitField
-            label='Width'
+            id='width'
             value={width ?? 0}
             disabled={!useStrokeValue}
             min={0}

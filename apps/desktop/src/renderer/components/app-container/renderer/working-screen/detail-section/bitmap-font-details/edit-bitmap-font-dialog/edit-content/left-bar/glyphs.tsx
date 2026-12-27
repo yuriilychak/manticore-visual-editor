@@ -101,8 +101,8 @@ const GlyphGroupFields: FunctionComponent<{ group: GlyphGroup; focusOnAdd: boole
       />
       <GlyphFontSelect sourceIndex={draft.fontSourceIndex} onChange={(fontSourceIndex) => setDraft((current) => ({ ...current, fontSourceIndex }))} />
       <Box sx={{ my: 3, display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 1 }}>
-        <UnitField label='Font Size' value={draft.size} min={MIN_FONT_SIZE} max={MAX_FONT_SIZE} onChange={(size) => setDraft((current) => ({ ...current, size }))} />
-        <UnitField label='Line Height' value={Math.round(draft.lineHeight * draft.size)} min={1} onChange={(height) => setDraft((current) => ({ ...current, lineHeight: height / Math.max(1, current.size) }))} />
+        <UnitField id='fontSize' value={draft.size} min={MIN_FONT_SIZE} max={MAX_FONT_SIZE} onChange={(size) => setDraft((current) => ({ ...current, size }))} />
+        <UnitField id='lineHeight' value={Math.round(draft.lineHeight * draft.size)} min={1} onChange={(height) => setDraft((current) => ({ ...current, lineHeight: height / Math.max(1, current.size) }))} />
       </Box>
       <Box sx={{ mb: 3 }}>
         <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>

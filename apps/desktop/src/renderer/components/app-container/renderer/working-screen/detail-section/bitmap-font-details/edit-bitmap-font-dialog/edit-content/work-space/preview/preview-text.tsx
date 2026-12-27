@@ -43,7 +43,7 @@ const PreviewText: FC<PreviewTextProps> = ({ fontSize, onFontSizeChange, isDarkB
       </Box>
       <Box sx={{ px: 2, mt: 1, display: 'flex', alignItems: 'center', gap: 1 }}>
         <Box sx={{ flex: '0 0 82px' }}>
-          <UnitField label="Font Size" value={fontSize} min={MIN_FONT_SIZE} max={MAX_FONT_SIZE} onChange={changeSize} />
+          <UnitField id="fontSize" value={fontSize} min={MIN_FONT_SIZE} max={MAX_FONT_SIZE} onChange={changeSize} />
         </Box>
         <Typography
           variant="caption"
