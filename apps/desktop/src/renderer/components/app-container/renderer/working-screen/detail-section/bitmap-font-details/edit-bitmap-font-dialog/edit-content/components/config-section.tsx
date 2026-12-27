@@ -29,7 +29,12 @@ const ConfigSection: FC<ConfigSectionProps> = ({ section, children, onApply, app
       disableGutters
       elevation={0}
       square
-      sx={{ bgcolor: 'transparent', '&:before': { display: 'none' } }}
+      sx={{
+        bgcolor: 'transparent',
+        flexShrink: section === 'glyphs' ? 1 : 0,
+        maxHeight: section === 'font' ? '45%' : undefined,
+        '&:before': { display: 'none' }
+      }}
     >
       <Box component="span" sx={{ display: 'flex', alignItems: 'center' }}>
         <AccordionSummary

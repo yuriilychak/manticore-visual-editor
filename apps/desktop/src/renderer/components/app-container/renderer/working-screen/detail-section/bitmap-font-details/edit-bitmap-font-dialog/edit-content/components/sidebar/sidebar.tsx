@@ -28,11 +28,26 @@ const Sidebar: FC<Props> = ({ sidebar, width, phase, children }) => {
 
   return (
     <Box sx={{ bgcolor: 'background.paper', overflow: 'hidden', width, display: 'flex', flexDirection: 'column' }}>
-      <Box sx={{ boxShadow: 2, p: 1 }}>
+      <Box sx={{ boxShadow: 2, p: 1, flexShrink: 0 }}>
         <Typography variant="body1">{sectionTitle(t, sidebar)}</Typography>
       </Box>
       <SectionContent phase={phase} skeleton={skeleton}>
-        <Box>
+        <Box
+          sx={{
+            display: 'flex',
+            flexDirection: 'column',
+            height: '100%',
+            gap: sidebar === 'styleConfig' ? '8px' : 0,
+            '& > .MuiAccordion-root': {
+              display: 'flex',
+              flexDirection: 'column',
+              '&.Mui-expanded': { minHeight: 72 },
+              '&:not(.Mui-expanded)': { flexShrink: 0 },
+              '& > .MuiAccordion-heading': { flexShrink: 0 },
+              '& > .MuiCollapse-entered': { overflowY: 'auto' }
+            }
+          }}
+        >
           {controls.map((child, index) => (
             <Fragment key={index}>
               {child}
