@@ -1,7 +1,7 @@
 import ColorInput from '@bitmap-font/components/color-input';
 import UnitField from '@bitmap-font/components/unit-field';
 import { applyEffect } from '@bitmap-font/store/effect-drafts';
-import { type FC, memo, type SyntheticEvent } from 'react';
+import { type FC, memo } from 'react';
 
 import Box from '@mui/material/Box';
 import FormControlLabel from '@mui/material/FormControlLabel';
@@ -12,7 +12,6 @@ import type { EffectProps } from '../effects';
 
 import RightBarSection from './right-bar-section';
 
-const stopPropagation = (event: SyntheticEvent) => event.stopPropagation();
 const ShadowConfig: FC<EffectProps<'shadow' | 'innerShadow'>> = ({ draft, dispatch }) => {
   const effect = draft.key;
   const handleApply = () => applyEffect(draft, dispatch);
@@ -29,17 +28,8 @@ const ShadowConfig: FC<EffectProps<'shadow' | 'innerShadow'>> = ({ draft, dispat
       enabled={shadowEnabled}
       onApply={handleApply}
       applyDisabled={!draft.dirty}
-      applyLabel={label}
-      title={
-        <FormControlLabel
-          onClick={stopPropagation}
-          onKeyDown={stopPropagation}
-          control={<Switch size="small" checked={shadowEnabled} onChange={toggle} />}
-          label={label}
-          labelPlacement="start"
-          sx={{ m: 0, gap: 1 }}
-        />
-      }
+      title={label}
+      onToggle={toggle}
     >
       <Box
         sx={

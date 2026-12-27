@@ -1,7 +1,7 @@
 import UnitField from '@bitmap-font/components/unit-field';
 import FormFill from '@bitmap-font/forms/form-fill';
 import { applyEffect } from '@bitmap-font/store/effect-drafts';
-import { type FC, memo, type SyntheticEvent } from 'react';
+import { type FC, memo } from 'react';
 
 import Box from '@mui/material/Box';
 import FormControlLabel from '@mui/material/FormControlLabel';
@@ -14,7 +14,6 @@ import type { EffectProps } from '../effects';
 
 import RightBarSection from './right-bar-section';
 import { useFillFields } from './use-fill-fields';
-const stopPropagation = (event: SyntheticEvent) => event.stopPropagation();
 const RADIO_LABEL_SX = { mr: 1, ml: 0, '& .MuiFormControlLabel-label': { fontSize: '0.8rem' } };
 
 const StrokeConfig: FC<EffectProps<'stroke'>> = ({ draft, dispatch }) => {
@@ -35,17 +34,8 @@ const StrokeConfig: FC<EffectProps<'stroke'>> = ({ draft, dispatch }) => {
       enabled={useStrokeValue}
       onApply={handleApply}
       applyDisabled={!draft.dirty}
-      applyLabel="Outline"
-      title={
-        <FormControlLabel
-          onClick={stopPropagation}
-          onKeyDown={stopPropagation}
-          control={<Switch size="small" checked={useStrokeValue} onChange={toggle} />}
-          label="Outline"
-          labelPlacement="start"
-          sx={{ m: 0, gap: 1 }}
-        />
-      }
+      title="Outline"
+      onToggle={toggle}
     >
       <Box
         sx={
