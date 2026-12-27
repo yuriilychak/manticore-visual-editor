@@ -56,24 +56,38 @@ function updateFont(draft: FontDraft, [value, id]: FontFieldChange): FontDraft {
   }
 }
 
+// Reverting a field releases its override so subsequent engine edits stay visible.
+function updateRow<T extends object>(rows: ReadonlyMap<string, T>, id: string, change: { base: T; patch: T } | null) {
+  const next = new Map(rows);
+  if (!change) {
+    next.delete(id);
+    return next;
+  }
+  const patch = { ...rows.get(id), ...change.patch };
+  for (const key in patch) {
+    if (Object.is(patch[key], change.base[key])) delete patch[key];
+  }
+  if (Object.keys(patch).length) next.set(id, patch);
+  else next.delete(id);
+  return next;
+}
+
 export function editReducer(state: EditState, action: EditAction): EditState {
   switch (action.type) {
     case 'loaded':
       return { ...state, phase: 'ready', fontDraft: action.fontDraft, effects: action.effects };
     case 'changeGroup':
-    case 'clearGroup': {
-      const groupDrafts = new Map(state.groupDrafts);
-      if (action.type === 'clearGroup') groupDrafts.delete(action.name);
-      else groupDrafts.set(action.name, { ...groupDrafts.get(action.name), ...action.patch });
-      return { ...state, groupDrafts };
-    }
+    case 'clearGroup':
+      return {
+        ...state,
+        groupDrafts: updateRow(state.groupDrafts, action.name, action.type === 'clearGroup' ? null : action)
+      };
     case 'changeImage':
-    case 'clearImage': {
-      const imageDrafts = new Map(state.imageDrafts);
-      if (action.type === 'clearImage') imageDrafts.delete(action.uid);
-      else imageDrafts.set(action.uid, { ...imageDrafts.get(action.uid), ...action.patch });
-      return { ...state, imageDrafts };
-    }
+    case 'clearImage':
+      return {
+        ...state,
+        imageDrafts: updateRow(state.imageDrafts, action.uid, action.type === 'clearImage' ? null : action)
+      };
     case 'changeFill':
     case 'changeStroke':
     case 'changeShadow':

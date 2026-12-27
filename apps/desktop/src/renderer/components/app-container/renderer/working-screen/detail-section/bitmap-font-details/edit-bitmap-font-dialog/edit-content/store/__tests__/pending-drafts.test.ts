@@ -26,9 +26,18 @@ test('Apply All commits valid rows in one batch using current image IDs and prev
   const image = { ...createImageGlyph('★'), pendingApply: true };
   const invalid = createImageGlyph('X');
   glyphStore$.imageGlyphs.set([invalid, image]);
-  let state = editReducer(INITIAL_STATE, { type: 'changeGroup', name: 'Latin', patch: { size: 0 } });
-  state = editReducer(state, { type: 'changeImage', uid: image.uid, patch: { xOffset: 9 } });
-  state = editReducer(state, { type: 'changeImage', uid: invalid.uid, patch: { scale: 11 } });
+  let state = editReducer(INITIAL_STATE, {
+    type: 'changeGroup',
+    name: 'Latin',
+    base: { size: 24 },
+    patch: { size: 0 }
+  });
+  state = editReducer(state, { type: 'changeImage', uid: image.uid, base: { xOffset: 0 }, patch: { xOffset: 9 } });
+  state = editReducer(state, { type: 'changeImage', uid: invalid.uid, base: { scale: 1 }, patch: { scale: 11 } });
+  for (const yOffset of [7, 0]) {
+    state = editReducer(state, { type: 'changeImage', uid: image.uid, base: { yOffset: 0 }, patch: { yOffset } });
+  }
+  expect(state.imageDrafts.get(image.uid)).toEqual({ xOffset: 9 });
   glyphStore$.imageGlyphs.set([image, invalid]);
   glyphStore$.imageGlyphs[0].adjustMetric.yOffset.set(3);
 

@@ -32,7 +32,7 @@ type Props = {
 };
 
 const GlyphGroupFields: FC<Props> = ({ patch, dispatch, group, fonts, focusOnAdd }) => {
-  const { draft, canApply } = groupFields(group, patch);
+  const { base, draft, canApply } = groupFields(group, patch);
   const fieldsetRef = useRef<HTMLFieldSetElement>(null);
   const charactersRef = useRef<HTMLTextAreaElement>(null);
 
@@ -50,7 +50,7 @@ const GlyphGroupFields: FC<Props> = ({ patch, dispatch, group, fonts, focusOnAdd
     dispatch({ type: 'clearGroup', name: group.name });
   };
   const handleFieldChange = (...[value, id]: GlyphFieldChange) => {
-    const change = (patch: GroupPatch) => dispatch({ type: 'changeGroup', name: group.name, patch });
+    const change = (patch: GroupPatch) => dispatch({ type: 'changeGroup', name: group.name, base, patch });
     switch (id) {
       case 'fontSourceIndex':
         return change({ fontSourceIndex: value });

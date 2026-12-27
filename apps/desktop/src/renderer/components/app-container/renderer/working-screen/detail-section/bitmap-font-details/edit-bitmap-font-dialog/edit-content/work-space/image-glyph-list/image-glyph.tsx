@@ -22,8 +22,8 @@ const ImageGlyph: FC<ImageGlyphProps> = ({ index, patch, dispatch }) => {
   const [isIME, setIME] = useState(false);
   if (!glyph) return null;
   const { uid } = glyph;
-  const { draft, canApply } = imageFields(glyph, patch);
-  const change = (patch: ImagePatch) => dispatch({ type: 'changeImage', uid, patch });
+  const { base, draft, canApply } = imageFields(glyph, patch);
+  const change = (patch: ImagePatch) => dispatch({ type: 'changeImage', uid, base, patch });
   const handleApply = () => {
     applyImageGlyphConfig(index, draft);
     dispatch({ type: 'clearImage', uid });
