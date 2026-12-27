@@ -1,11 +1,5 @@
 import UnitField from '@bitmap-font/components/unit-field';
-import {
-  type PatternTextureData,
-  Repetition,
-  setPatternImage,
-  setPatternRepetition,
-  setPatternScale
-} from '@bitmap-font/store';
+import type { PatternTextureData, Repetition } from '@snowb/font-engine';
 import { FunctionComponent } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -17,10 +11,9 @@ import FileSelector from './file-selector';
 
 interface FormImageProps {
   patternTexture: PatternTextureData;
-  // Optional action overrides (for stroke mode)
-  onImageChange?: (buffer: ArrayBuffer) => void;
-  onRepetitionChange?: (repetition: Repetition) => void;
-  onScaleChange?: (scale: number) => void;
+  onImageChange: (buffer: ArrayBuffer) => void;
+  onRepetitionChange: (repetition: Repetition) => void;
+  onScaleChange: (scale: number) => void;
 }
 
 const FormImage: FunctionComponent<FormImageProps> = ({
@@ -32,15 +25,10 @@ const FormImage: FunctionComponent<FormImageProps> = ({
   const { t } = useTranslation();
   const { scale, src, repetition } = patternTexture;
 
-  // Use provided callbacks or default to fill actions
-  const handleImageChange = onImageChange || setPatternImage;
-  const handleRepetitionChange = onRepetitionChange || setPatternRepetition;
-  const handleScaleChange = onScaleChange || setPatternScale;
-
   return (
     <Box sx={{ px: 2, my: 4, display: 'flex', alignItems: 'stretch', gap: 1 }}>
       <Box sx={{ display: 'flex', flex: '1 1 0', minWidth: 0, flexDirection: 'column', gap: 1 }}>
-        <UnitField id="scale" value={scale} min={0.01} step={0.1} unit="" onChange={handleScaleChange} />
+        <UnitField id="scale" value={scale} min={0.01} step={0.1} unit="" onChange={onScaleChange} />
         <TextField
           select
           fullWidth
@@ -48,7 +36,7 @@ const FormImage: FunctionComponent<FormImageProps> = ({
           size="small"
           variant="outlined"
           value={repetition}
-          onChange={(e) => handleRepetitionChange(e.target.value as Repetition)}
+          onChange={(e) => onRepetitionChange(e.target.value as Repetition)}
           sx={{
             '& .MuiOutlinedInput-root': { height: 24 },
             '& .MuiInputLabel-root': { fontSize: '0.75rem' },
@@ -64,7 +52,7 @@ const FormImage: FunctionComponent<FormImageProps> = ({
           <MenuItem value="no-repeat">{t('bitmapFont.noRepeat')}</MenuItem>
         </TextField>
       </Box>
-      <FileSelector src={src} onChange={handleImageChange} />
+      <FileSelector src={src} onChange={onImageChange} />
     </Box>
   );
 };

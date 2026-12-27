@@ -1,35 +1,34 @@
 import { expect, jest, test } from '@jest/globals';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, renderHook, screen, within } from '@testing-library/react';
 
-import type { Effects } from '../../../effects';
+import { readEffects } from '../../../store/effect-drafts';
+import { useEffectConfigs } from '../../../use-effect-configs';
 
 import StrokeConfig from '../stroke-config';
 
 import '@bitmap-font/__tests__/editor-i18n';
 
 jest.mock('@bitmap-font/forms/form-fill', () => () => null);
-jest.mock('@bitmap-font/store/effect-drafts', () => ({ applyEffect: jest.fn() }));
-jest.mock('../../use-fill-fields', () => ({ useFillFields: () => ({}) }));
+jest.mock('@snowb/font-core', () => ({
+  getFontBaselinesFromCanvas: () => ({
+    lineHeight: 1,
+    middle: 0,
+    hanging: 0,
+    top: 0,
+    alphabetic: 0,
+    ideographic: 0,
+    bottom: 0
+  })
+}));
 
 test('stroke controls dispatch a single patch with the field name and typed value', () => {
   const dispatch = jest.fn();
-  const draft: Effects['stroke'] = {
-    key: 'stroke',
-    enabled: true,
-    dirty: false,
-    value: {
-      width: 1,
-      scaleWithFont: false,
-      lineCap: 'butt',
-      lineJoin: 'miter',
-      strokeType: 0,
-      type: 0,
-      color: '#000000',
-      gradient: { type: 0, angle: 0, palette: [] },
-      patternTexture: { buffer: new ArrayBuffer(0), src: '', repetition: 'repeat', scale: 1 }
-    }
-  };
-  render(<StrokeConfig draft={draft} dispatch={dispatch} />);
+  const effects = readEffects();
+  effects.stroke.enabled = effects.stroke.expanded = true;
+  effects.stroke.value.lineCap = 'butt';
+  effects.stroke.value.lineJoin = 'miter';
+  const { result } = renderHook(() => useEffectConfigs(effects, dispatch));
+  render(<StrokeConfig {...result.current!.stroke} />);
 
   fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '2.5' } });
   fireEvent.click(screen.getByLabelText('Scale'));

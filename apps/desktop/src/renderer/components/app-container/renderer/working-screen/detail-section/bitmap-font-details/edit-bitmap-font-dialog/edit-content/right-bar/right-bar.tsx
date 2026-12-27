@@ -4,8 +4,8 @@ import { type Dispatch, type FC, memo } from 'react';
 
 import Box from '@mui/material/Box';
 
-import type { EffectAction, Effects } from '../effects';
 import type { ImageAction, ImageListProps } from '../glyph-drafts';
+import type { EffectConfigs } from '../use-effect-configs';
 
 import { FillConfig } from './fill-config';
 import { ImageGlyphConfig } from './image-glyph-config';
@@ -13,21 +13,21 @@ import { ShadowConfig } from './shadow-config';
 import { StrokeConfig } from './stroke-config';
 
 type Props = SectionProps & {
-  effects: Effects | null;
+  effectConfigs: EffectConfigs | null;
   imageDrafts: ImageListProps['drafts'];
-  dispatch: Dispatch<EffectAction | ImageAction>;
+  dispatch: Dispatch<ImageAction>;
 };
-const RightBar: FC<Props> = ({ phase, effects, imageDrafts, dispatch }) => {
+const RightBar: FC<Props> = ({ phase, effectConfigs, imageDrafts, dispatch }) => {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', width: '300px', minHeight: 0, gap: '4px' }}>
       <Box sx={{ display: 'flex', flex: 1, minHeight: 0 }}>
         <Sidebar phase={phase} sidebar="styleConfig" width="100%">
-          {effects && (
+          {effectConfigs && (
             <>
-              <FillConfig draft={effects.fill} dispatch={dispatch} />
-              <StrokeConfig draft={effects.stroke} dispatch={dispatch} />
-              <ShadowConfig draft={effects.shadow} dispatch={dispatch} />
-              <ShadowConfig draft={effects.innerShadow} dispatch={dispatch} />
+              <FillConfig {...effectConfigs.fill} />
+              <StrokeConfig {...effectConfigs.stroke} />
+              <ShadowConfig {...effectConfigs.shadow} />
+              <ShadowConfig {...effectConfigs.innerShadow} />
             </>
           )}
         </Sidebar>

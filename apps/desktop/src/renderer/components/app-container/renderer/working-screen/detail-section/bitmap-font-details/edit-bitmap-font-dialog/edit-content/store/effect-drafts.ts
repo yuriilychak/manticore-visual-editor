@@ -18,10 +18,28 @@ function cloneFill<T extends FillData>(fill: T): T {
 export function readEffects(): Effects {
   const style = styleStore$.style.get();
   return {
-    fill: { key: 'fill', value: cloneFill(style.fill), enabled: true, dirty: false },
-    stroke: { key: 'stroke', value: cloneFill(style.stroke), enabled: style.useStroke, dirty: false },
-    shadow: { key: 'shadow', value: { ...style.shadow }, enabled: style.useShadow, dirty: false },
-    innerShadow: { key: 'innerShadow', value: { ...style.innerShadow }, enabled: style.useInnerShadow, dirty: false }
+    fill: { key: 'fill', value: cloneFill(style.fill), enabled: true, expanded: true, dirty: false },
+    stroke: {
+      key: 'stroke',
+      value: cloneFill(style.stroke),
+      enabled: style.useStroke,
+      expanded: style.useStroke,
+      dirty: false
+    },
+    shadow: {
+      key: 'shadow',
+      value: { ...style.shadow },
+      enabled: style.useShadow,
+      expanded: style.useShadow,
+      dirty: false
+    },
+    innerShadow: {
+      key: 'innerShadow',
+      value: { ...style.innerShadow },
+      enabled: style.useInnerShadow,
+      expanded: style.useInnerShadow,
+      dirty: false
+    }
   };
 }
 

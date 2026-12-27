@@ -18,7 +18,7 @@ test('loading and ready sections share their localized titles after a language c
         <ConfigSection section="globalMetric">Metrics</ConfigSection>
       </Sidebar>
       <Sidebar sidebar="styleConfig" phase={phase} width="300px">
-        <RightBarSection section="stroke" onApply={apply}>
+        <RightBarSection expanded onExpand={jest.fn()} section="stroke" onApply={apply}>
           Stroke
         </RightBarSection>
       </Sidebar>

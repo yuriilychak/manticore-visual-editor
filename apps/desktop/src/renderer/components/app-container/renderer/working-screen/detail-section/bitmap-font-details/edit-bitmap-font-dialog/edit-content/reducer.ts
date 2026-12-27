@@ -91,6 +91,7 @@ export function editReducer(state: EditState, action: EditAction): EditState {
     case 'changeFill':
     case 'changeStroke':
     case 'changeShadow':
+    case 'expandEffect':
     case 'enableEffect':
     case 'applyEffect':
       return state.effects ? { ...state, effects: updateEffects(state.effects, action) } : state;

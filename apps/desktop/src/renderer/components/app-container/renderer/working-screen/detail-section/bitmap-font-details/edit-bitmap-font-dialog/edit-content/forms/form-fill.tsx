@@ -5,7 +5,7 @@ import {
   type GradientPaletteItem,
   type PatternTextureData,
   type Repetition
-} from '@bitmap-font/store';
+} from '@snowb/font-engine';
 import { FunctionComponent } from 'react';
 
 import Box from '@mui/material/Box';
@@ -25,15 +25,13 @@ interface FormFillProps {
   radioGroupName: string;
   onTypeChange: (type: FillType) => void;
   onColorChange: (color: string) => void;
-  // Gradient action overrides (for stroke mode)
-  onGradientTypeChange?: (type: number) => void;
-  onGradientAngleChange?: (angle: number) => void;
-  onGradientColorAdd?: (offset: number, color: string) => void;
-  onGradientPaletteUpdate?: (palette: GradientPaletteItem[]) => void;
-  // Pattern texture action overrides (for stroke mode)
-  onPatternImageChange?: (buffer: ArrayBuffer) => void;
-  onPatternRepetitionChange?: (repetition: Repetition) => void;
-  onPatternScaleChange?: (scale: number) => void;
+  onGradientTypeChange: (type: number) => void;
+  onGradientAngleChange: (angle: number) => void;
+  onGradientColorAdd: (offset: number, color: string) => void;
+  onGradientPaletteUpdate: (palette: GradientPaletteItem[]) => void;
+  onPatternImageChange: (buffer: ArrayBuffer) => void;
+  onPatternRepetitionChange: (repetition: Repetition) => void;
+  onPatternScaleChange: (scale: number) => void;
 }
 
 const FormFill: FunctionComponent<FormFillProps> = ({

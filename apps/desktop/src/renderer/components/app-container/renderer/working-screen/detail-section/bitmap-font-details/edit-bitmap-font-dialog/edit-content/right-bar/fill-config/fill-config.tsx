@@ -1,17 +1,13 @@
 import FormFill from '@bitmap-font/forms/form-fill';
-import { applyEffect } from '@bitmap-font/store/effect-drafts';
 import { type FC, memo } from 'react';
 
-import type { EffectProps } from '../../effects';
+import type { EffectConfigs } from '../../use-effect-configs';
 
 import { RightBarSection } from '../right-bar-section';
-import { useFillFields } from '../use-fill-fields';
-const FillConfig: FC<EffectProps<'fill'>> = ({ draft, dispatch }) => {
-  const fields = useFillFields('fill', dispatch);
-  const handleApply = () => applyEffect(draft, dispatch);
-  const { type, color, gradient, patternTexture } = draft.value;
+const FillConfig: FC<EffectConfigs['fill']> = ({ controls, value, fields }) => {
+  const { type, color, gradient, patternTexture } = value;
   return (
-    <RightBarSection section={draft.key} onApply={handleApply} applyDisabled={!draft.dirty}>
+    <RightBarSection {...controls}>
       <FormFill
         type={type}
         radioLabelKey="type"

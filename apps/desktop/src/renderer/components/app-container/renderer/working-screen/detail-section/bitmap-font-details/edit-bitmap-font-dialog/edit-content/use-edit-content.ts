@@ -36,6 +36,7 @@ import { type BitmapFontDialogProps, loadBitmapFontProject } from '../../bitmap-
 
 import { editReducer, INITIAL_STATE } from './reducer';
 import type { FontFieldChange, GlyphsProps } from './types';
+import { useEffectConfigs } from './use-effect-configs';
 
 type EditorProject = Awaited<ReturnType<typeof loadBitmapFontProject>>;
 
@@ -125,6 +126,7 @@ export function useEditContent(
   const atCharsetLimit = names.filter((name) => name !== 'Latin').length >= MAX_ADDITIONAL_CHARSETS;
   const [state, dispatch] = useReducer(editReducer, INITIAL_STATE);
   const { phase, error, fontDraft, effects, workspace, focusGroup, groupDrafts, imageDrafts } = state;
+  const effectConfigs = useEffectConfigs(effects, dispatch);
   const isReady = phase === 'ready';
   const isLoading = phase === 'loading' || phase === 'saving';
 
@@ -247,7 +249,7 @@ export function useEditContent(
     isLoading,
     phase,
     error,
-    effects,
+    effectConfigs,
     imageDrafts,
     dispatch,
     workspace,

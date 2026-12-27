@@ -1,14 +1,25 @@
 import { expect, jest, test } from '@jest/globals';
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useState } from 'react';
+import { type ComponentProps, useState } from 'react';
 
 import RightBarSection from '../right-bar-section';
 
 import '@bitmap-font/__tests__/editor-i18n';
 
+function ControlledSection(props: Omit<ComponentProps<typeof RightBarSection>, 'expanded' | 'onExpand'>) {
+  const [expanded, setExpanded] = useState(props.enabled ?? true);
+  const onToggle =
+    props.onToggle &&
+    (() => {
+      setExpanded(!props.enabled);
+      props.onToggle?.();
+    });
+  return <RightBarSection {...props} onToggle={onToggle} expanded={expanded} onExpand={setExpanded} />;
+}
+
 test('a section without a switch starts open and can be collapsed', () => {
-  render(<RightBarSection section="fill">Fill settings</RightBarSection>);
+  render(<ControlledSection section="fill">Fill settings</ControlledSection>);
 
   const summary = screen.getByRole('button', { name: 'Fill' });
   expect(summary).toHaveAttribute('aria-expanded', 'true');
@@ -21,9 +32,9 @@ test('Apply is independent of the summary for mouse and keyboard users', async (
   const user = userEvent.setup();
   const onApply = jest.fn();
   const section = (disabled: boolean) => (
-    <RightBarSection section="fill" onApply={onApply} applyDisabled={disabled}>
+    <ControlledSection section="fill" onApply={onApply} applyDisabled={disabled}>
       Fill settings
-    </RightBarSection>
+    </ControlledSection>
   );
   const { rerender } = render(section(true));
   const summary = screen.getByRole('button', { name: 'Fill' });
@@ -49,9 +60,9 @@ test('a switched section can be opened while disabled and follows toggle changes
     const [isEnabled, setEnabled] = useState(false);
     const toggle = () => setEnabled(!isEnabled);
     return (
-      <RightBarSection section="shadow" enabled={isEnabled} onToggle={toggle}>
+      <ControlledSection section="shadow" enabled={isEnabled} onToggle={toggle}>
         Shadow settings
-      </RightBarSection>
+      </ControlledSection>
     );
   };
 

@@ -1,6 +1,6 @@
 import { sectionTitle } from '@bitmap-font/section-title';
 import type { SidebarSectionId } from '@bitmap-font/types';
-import { type FC, type ReactNode, type SyntheticEvent, useState } from 'react';
+import type { FC, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import CheckIcon from '@mui/icons-material/Check';
@@ -15,6 +15,8 @@ import Typography from '@mui/material/Typography';
 
 interface RightBarSectionProps {
   section: SidebarSectionId<'styleConfig'>;
+  expanded: boolean;
+  onExpand: (expanded: boolean) => void;
   enabled?: boolean;
   onToggle?: () => void;
   children: ReactNode;
@@ -25,6 +27,8 @@ interface RightBarSectionProps {
 const RightBarSection: FC<RightBarSectionProps> = ({
   section,
   children,
+  expanded,
+  onExpand,
   enabled,
   onToggle,
   onApply,
@@ -32,17 +36,11 @@ const RightBarSection: FC<RightBarSectionProps> = ({
 }) => {
   const { t } = useTranslation();
   const title = sectionTitle(t, section);
-  const [isOpen, setOpen] = useState(enabled ?? true);
-  const handleExpand = (_: SyntheticEvent, expanded: boolean) => setOpen(expanded);
-  const handleToggle = () => {
-    setOpen(!enabled);
-    onToggle?.();
-  };
 
   return (
     <Accordion
-      expanded={isOpen}
-      onChange={handleExpand}
+      expanded={expanded}
+      onChange={(_, next) => onExpand(next)}
       disableGutters
       elevation={0}
       square
@@ -65,12 +63,7 @@ const RightBarSection: FC<RightBarSectionProps> = ({
           </Typography>
         </AccordionSummary>
         {onToggle && (
-          <Switch
-            size="small"
-            checked={enabled}
-            onChange={handleToggle}
-            slotProps={{ input: { 'aria-label': title } }}
-          />
+          <Switch size="small" checked={enabled} onChange={onToggle} slotProps={{ input: { 'aria-label': title } }} />
         )}
         {onApply && (
           <IconButton
