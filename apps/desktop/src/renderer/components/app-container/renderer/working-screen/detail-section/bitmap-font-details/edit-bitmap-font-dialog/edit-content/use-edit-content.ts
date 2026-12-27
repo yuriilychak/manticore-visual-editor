@@ -1,5 +1,5 @@
 import { engine, mountEngine } from '@bitmap-font/engine';
-import { generationInput } from '@bitmap-font/export/shared-font-family';
+import { GenerationInput } from '@bitmap-font/export/generation-input';
 import {
   addFont,
   addGlyphGroup,
@@ -91,7 +91,7 @@ async function saveEditor(projectPath: string, id: number) {
   const session = engine();
   const sizes = await session.mipSizes(size, sizeRange![0], sizeRange![1]);
   const groups = projectStore$.glyphGroups.get();
-  const encoded = await session.project.save(project, generationInput(exported, sizes, groups));
+  const encoded = await session.project.save(project, new GenerationInput(exported, sizes, groups));
   const images = project.glyphImages.flatMap((glyph) =>
     glyph.buffer && glyph.buffer.length > 0 ? [{ fileName: glyph.fileName || 'image', buffer: glyph.buffer }] : []
   );

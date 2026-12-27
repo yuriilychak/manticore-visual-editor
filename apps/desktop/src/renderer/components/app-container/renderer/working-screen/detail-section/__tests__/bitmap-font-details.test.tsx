@@ -34,7 +34,7 @@ jest.mock('@bitmap-font/engine', () => {
   };
   return { engine: () => session, mountEngine: jest.fn(() => jest.fn()) };
 });
-jest.mock('@bitmap-font/export/shared-font-family', () => ({ generationInput: jest.fn() }));
+jest.mock('@bitmap-font/export/generation-input', () => ({ GenerationInput: jest.fn() }));
 jest.mock('@bitmap-font/store', () => ({
   addFont: jest.fn(),
   addGlyphGroup: jest.fn(),

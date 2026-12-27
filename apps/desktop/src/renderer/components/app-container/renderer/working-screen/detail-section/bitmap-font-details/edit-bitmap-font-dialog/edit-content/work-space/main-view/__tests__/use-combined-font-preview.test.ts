@@ -1,5 +1,5 @@
 import { engine } from '@bitmap-font/engine';
-import { generationInput } from '@bitmap-font/export/shared-font-family';
+import { GenerationInput } from '@bitmap-font/export/generation-input';
 import { setPackCanvases, setPackFailed, setPackingState, setPackSize, usePreviewRevision } from '@bitmap-font/store';
 import { createGlyphGroup } from '@bitmap-font/store/glyph-groups';
 import { expect, jest, test } from '@jest/globals';
@@ -11,7 +11,7 @@ jest.mock('@bitmap-font/engine', () => {
   const session = { generate: jest.fn(), mipPlan: async () => ({ sizes: [8], selectIndex: () => 0 }) };
   return { engine: () => session };
 });
-jest.mock('@bitmap-font/export/shared-font-family', () => ({ generationInput: jest.fn() }));
+jest.mock('@bitmap-font/export/generation-input', () => ({ GenerationInput: jest.fn() }));
 jest.mock('@bitmap-font/store', () => {
   return {
     useGlyphDataVersion: () => 1,
@@ -54,7 +54,7 @@ test('publishes only the latest packed revision and reuses its pages after failu
   revision.mockReturnValue(1);
   rerender();
   await waitFor(() => expect(build).toHaveBeenCalledTimes(1));
-  expect(jest.mocked(generationInput).mock.calls[0][2]).toBe(groups);
+  expect(jest.mocked(GenerationInput).mock.calls[0][2]).toBe(groups);
   revision.mockReturnValue(2);
   rerender();
   await waitFor(() => expect(result.current.font?.atlas).toBe(current.atlas));

@@ -1,5 +1,5 @@
 import { engine } from '@bitmap-font/engine';
-import { generationInput } from '@bitmap-font/export/shared-font-family';
+import { GenerationInput } from '@bitmap-font/export/generation-input';
 import {
   getExportProjectData,
   layoutStore$,
@@ -91,7 +91,7 @@ export function useCombinedFontPreview(groups: GlyphGroup[]): {
       // The page cache checks every retained record, crop and sprite ID before reuse.
       const project = getExportProjectData();
       const result = await session.generate(
-        generationInput(project, sizes, groups),
+        new GenerationInput(project, sizes, groups),
         canReuse ? { atlases: previous.font.atlases, pages: new Set(names.keys()) } : undefined
       );
       if (cancelled) return;

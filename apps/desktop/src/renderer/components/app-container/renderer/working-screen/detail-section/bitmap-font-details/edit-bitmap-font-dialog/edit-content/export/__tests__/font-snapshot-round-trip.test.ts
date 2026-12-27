@@ -22,15 +22,15 @@ import { createHash } from 'node:crypto';
 
 import { generateRuntimeFont } from '../generate-runtime-font';
 import { generateSavedFont } from '../generate-saved-font';
-import { generationInput } from '../shared-font-family';
+import { GenerationInput } from '../generation-input';
 
 function getSharedFontFamily(
   ...[project, sizes, groups, reuse]: [
-    ...Parameters<typeof generationInput>,
+    ...ConstructorParameters<typeof GenerationInput>,
     Parameters<ReturnType<typeof engine>['generate']>[1]?
   ]
 ) {
-  return engine().generate(generationInput(project, sizes, groups), reuse);
+  return engine().generate(new GenerationInput(project, sizes, groups), reuse);
 }
 
 jest.mock('@snowb/export-core/compositor-wasm', () => {
@@ -261,11 +261,11 @@ test.each([true, false])(
     const badMetrics = restored.metricBinary!.slice();
     new DataView(badMetrics.buffer).setFloat64(20, NaN, true);
     await expect(
-      engine().restore({ ...restored, metricBinary: badMetrics }, generationInput(project, sizes, groups))
+      engine().restore({ ...restored, metricBinary: badMetrics }, new GenerationInput(project, sizes, groups))
     ).rejects.toThrow('Invalid metric directory');
     const invalid = restored.kerningBinary!.slice(0, -1);
     await expect(
-      engine().restore({ ...restored, kerningBinary: invalid }, generationInput(project, sizes, groups))
+      engine().restore({ ...restored, kerningBinary: invalid }, new GenerationInput(project, sizes, groups))
     ).rejects.toThrow('Invalid kerning directory');
     const reopenedFont = jest.fn(() => {
       throw new Error('Unexpected font access');
@@ -273,7 +273,7 @@ test.each([true, false])(
     project.style.font.opentype = { charToGlyphIndex: reopenedFont, unitsPerEm: 1000 } as never;
     engine().reset();
     jest.clearAllMocks();
-    await engine().restore(restored, generationInput(project, sizes, groups));
+    await engine().restore(restored, new GenerationInput(project, sizes, groups));
     const reopened = await getSharedFontFamily(project, sizes, groups);
     expect(await display(reopened)).toEqual(positions);
     expect(await renderFrames(restored.packed!.directory!, reopened)).toEqual(frames);

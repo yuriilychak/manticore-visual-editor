@@ -15,15 +15,15 @@ import { createTextureAtlasClusterizer } from 'texture-atlas-clusterizer';
 import { getRuntimeGlyphMetrics } from '../../../../../../../../../../../../../../packages/bitmap-fonts/export-core/scripts/fixtures/runtimeMetrics';
 
 import { generateRuntimeFont } from '../generate-runtime-font';
-import { generationInput } from '../shared-font-family';
+import { GenerationInput } from '../generation-input';
 
 function getSharedFontFamily(
   ...[project, sizes, groups, reuse]: [
-    ...Parameters<typeof generationInput>,
+    ...ConstructorParameters<typeof GenerationInput>,
     Parameters<ReturnType<typeof engine>['generate']>[1]?
   ]
 ) {
-  return engine().generate(generationInput(project, sizes, groups), reuse);
+  return engine().generate(new GenerationInput(project, sizes, groups), reuse);
 }
 
 const pagePlacements = jest.fn<() => Uint8Array>();

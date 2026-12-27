@@ -1,7 +1,7 @@
 import { engine } from '@bitmap-font/engine';
 import { generateRuntimeFont } from '@bitmap-font/export/generate-runtime-font';
 import { generateSavedFont } from '@bitmap-font/export/generate-saved-font';
-import { generationInput } from '@bitmap-font/export/shared-font-family';
+import { GenerationInput } from '@bitmap-font/export/generation-input';
 import {
   addImages,
   applyImageGlyphConfig,
@@ -284,7 +284,7 @@ async function run() {
         continue;
       try {
         family = await engine().currentFamily(
-          generationInput(getExportProjectData(), sizes, projectStore$.glyphGroups.get())
+          new GenerationInput(getExportProjectData(), sizes, projectStore$.glyphGroups.get())
         );
         if (family.atlases === getPackCanvases()) break;
       } catch (error) {
@@ -324,7 +324,7 @@ async function run() {
     });
     if (
       (await engine().currentFamily(
-        generationInput(getExportProjectData(), sizes, projectStore$.glyphGroups.get())
+        new GenerationInput(getExportProjectData(), sizes, projectStore$.glyphGroups.get())
       )) !== family
     )
       throw new Error('Snapshot replaced on save');
