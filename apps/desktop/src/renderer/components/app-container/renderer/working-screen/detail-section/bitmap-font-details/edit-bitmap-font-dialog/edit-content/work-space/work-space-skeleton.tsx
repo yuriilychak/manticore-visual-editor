@@ -1,3 +1,4 @@
+import { STYLES } from '@bitmap-font/constants';
 import { sectionTitle } from '@bitmap-font/section-title';
 import type { FC } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -18,13 +19,13 @@ const WorkSpaceSkeleton: FC = () => {
           <CanvasSpinner canvas="atlas" />
         </Box>
       </Box>
-      <Box sx={{ bgcolor: 'background.paper', display: 'flex', flex: '0 0 160px', minHeight: 0 }}>
-        <Box sx={{ borderColor: 'divider', borderRight: 1, flex: '0 0 300px', p: 2 }}>
+      <Box sx={{ ...STYLES.previewRow, flex: '0 0 160px' }}>
+        <Box sx={{ bgcolor: 'background.paper', flex: '0 0 300px', px: 2, py: '8px' }}>
           <Typography>{sectionTitle(t, 'preview')}</Typography>
           <Skeleton height={32} />
           <Skeleton height={60} variant="rectangular" />
         </Box>
-        <Box sx={{ position: 'relative', flex: 1, minWidth: 0 }}>
+        <Box sx={{ position: 'relative', bgcolor: 'background.paper', flex: 1, minWidth: 0 }}>
           <CanvasSpinner canvas="preview" />
         </Box>
       </Box>

@@ -21,14 +21,15 @@ jest.mock('@bitmap-font/store', () => ({
 
 test('preview groups the selected glyph metrics and pair kerning under their legends', () => {
   const props = { ...INITIAL_WORKSPACE, selectLetter: 'A', font: null, error: null, dispatch: jest.fn() };
-  const { rerender } = render(<Preview {...props} selectNextLetter="V" />);
+  const { container, rerender } = render(<Preview {...props} selectNextLetter="V" />);
+  expect(container.firstElementChild).toHaveStyle({ display: 'flex', gap: '8px' });
   const glyphs = screen.getByRole('textbox', { name: 'Glyphs' });
   expect(glyphs.parentElement).toHaveStyle({
     paddingTop: '4px',
     paddingBottom: '4px',
     paddingLeft: '8px',
     paddingRight: '8px',
-    fontSize: '1rem'
+    fontSize: '0.75rem'
   });
   const adjustment = screen.getByRole('group', { name: '"A" Adjustment' });
   expect(within(adjustment).getAllByRole('spinbutton')).toHaveLength(3);

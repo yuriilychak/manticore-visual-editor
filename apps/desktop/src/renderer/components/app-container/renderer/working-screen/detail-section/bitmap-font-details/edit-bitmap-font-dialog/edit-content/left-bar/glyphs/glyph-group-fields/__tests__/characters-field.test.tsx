@@ -27,7 +27,7 @@ test.each(['en', 'es'] as const)('reports typed and composed characters with the
     paddingBottom: '4px',
     paddingLeft: '8px',
     paddingRight: '8px',
-    fontSize: '1rem'
+    fontSize: '0.75rem'
   });
   expect(input).toHaveAccessibleDescription(translation.bitmapFont.charactersHelp);
   fireEvent.change(input, { target: { value: 'A' } });

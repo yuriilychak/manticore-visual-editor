@@ -1,3 +1,4 @@
+import { STYLES } from '@bitmap-font/constants';
 import { useGlyphDataVersion, useImageGlyphs, useOutputFont, usePreviewText } from '@bitmap-font/store';
 import { type FC, memo, useCallback, useEffect, useRef } from 'react';
 
@@ -51,7 +52,7 @@ const Preview: FC<PreviewControls & { font: CombinedFontPreview | null; error: s
   }, [outputSize, dispatch]);
 
   return (
-    <Box sx={{ display: 'flex', flex: `0 0 ${previewHeight}px`, minHeight: 0, bgcolor: 'background.paper' }}>
+    <Box sx={{ ...STYLES.previewRow, flex: `0 0 ${previewHeight}px` }}>
       <Box
         sx={{
           flex: '0 0 300px',
@@ -63,8 +64,7 @@ const Preview: FC<PreviewControls & { font: CombinedFontPreview | null; error: s
           gap: '8px',
           px: 2,
           py: '8px',
-          borderRight: 1,
-          borderColor: 'divider'
+          bgcolor: 'background.paper'
         }}
       >
         <PreviewText

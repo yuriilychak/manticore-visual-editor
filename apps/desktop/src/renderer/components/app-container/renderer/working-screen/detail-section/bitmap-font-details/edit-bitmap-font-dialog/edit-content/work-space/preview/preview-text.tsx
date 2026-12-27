@@ -81,6 +81,7 @@ const PreviewText: FC<PreviewTextProps> = ({
         onCompositionEnd={handleCompositionEnd}
         sx={{
           flex: '1 0 60px',
+          '& .MuiInputLabel-root': { fontSize: '0.75rem' },
           '& textarea:not([aria-hidden])': { height: '100% !important', overflow: 'auto !important' }
         }}
         slotProps={{
