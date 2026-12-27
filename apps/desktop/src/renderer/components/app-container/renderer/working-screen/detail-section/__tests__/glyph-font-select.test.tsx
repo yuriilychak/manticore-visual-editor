@@ -1,23 +1,20 @@
-import { expect, jest, test } from '@jest/globals'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { expect, jest, test } from '@jest/globals';
+import { fireEvent, render, screen } from '@testing-library/react';
 
-import GlyphFontSelect from '../bitmap-font-details/edit-bitmap-font-dialog/edit-content/left-bar/glyph-font-select'
-
-jest.mock('@bitmap-font/store', () => ({
-  useFontResources: () => [
-    { family: 'First Family', sourceName: 'First attached font', sourceIndex: 0 },
-    { family: 'Second Family', sourceName: 'Second attached font', sourceIndex: 1 },
-  ],
-}), { virtual: true })
+import GlyphFontSelect from '../bitmap-font-details/edit-bitmap-font-dialog/edit-content/left-bar/glyph-font-select';
 
 test('selects the first attached font and allows choosing another for the charset', () => {
-  const onChange = jest.fn<(index: number) => void>()
-  render(<GlyphFontSelect sourceIndex={0} onChange={onChange} />)
+  const fonts = [
+    { family: 'First Family', sourceName: 'First attached font', sourceIndex: 0 },
+    { family: 'Second Family', sourceName: 'Second attached font', sourceIndex: 1 }
+  ];
+  const onChange = jest.fn();
+  render(<GlyphFontSelect fonts={fonts} id="fontSourceIndex" value={0} onChange={onChange} />);
 
-  const dropdown = screen.getByRole('combobox', { name: 'Font for charset' })
-  expect(dropdown).toHaveTextContent('First attached font')
+  const dropdown = screen.getByRole('combobox', { name: 'Font for charset' });
+  expect(dropdown).toHaveTextContent('First attached font');
 
-  fireEvent.mouseDown(dropdown)
-  fireEvent.click(screen.getByRole('option', { name: 'Second attached font' }))
-  expect(onChange).toHaveBeenCalledWith(1)
-})
+  fireEvent.mouseDown(dropdown);
+  fireEvent.click(screen.getByRole('option', { name: 'Second attached font' }));
+  expect(onChange).toHaveBeenCalledWith(1, 'fontSourceIndex');
+});

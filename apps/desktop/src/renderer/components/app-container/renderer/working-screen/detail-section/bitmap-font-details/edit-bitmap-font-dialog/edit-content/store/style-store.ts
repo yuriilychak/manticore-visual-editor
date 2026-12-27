@@ -383,14 +383,6 @@ export function setInnerShadowOffset(offsetX: number, offsetY: number): void {
 }
 
 // ============================================================================
-// Global Adjust Metric Management
-// ============================================================================
-
-export function setGlobalAdjustMetric(value: number, id: keyof MetricData): void {
-  styleStore$.globalAdjustMetric[id].set(value)
-}
-
-// ============================================================================
 // Store Initialization / Reset
 // ============================================================================
 

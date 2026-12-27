@@ -1,5 +1,7 @@
 import { engine } from '@bitmap-font/engine';
+import { generationInput } from '@bitmap-font/export/shared-font-family';
 import { setPackCanvases, setPackFailed, setPackingState, setPackSize, usePreviewRevision } from '@bitmap-font/store';
+import { createGlyphGroup } from '@bitmap-font/store/glyph-groups';
 import { expect, jest, test } from '@jest/globals';
 import { act, renderHook, waitFor } from '@testing-library/react';
 
@@ -11,9 +13,7 @@ jest.mock('@bitmap-font/engine', () => {
 });
 jest.mock('@bitmap-font/export/shared-font-family', () => ({ generationInput: jest.fn() }));
 jest.mock('@bitmap-font/store', () => {
-  const groups: never[] = [];
   return {
-    useGlyphGroups: () => groups,
     useGlyphDataVersion: () => 1,
     usePreviewRevision: jest.fn(),
     useIsRenderingGlyphs: () => false,
@@ -48,11 +48,13 @@ test('publishes only the latest packed revision and reuses its pages after failu
     .mockRejectedValueOnce(new Error('atlas full'))
     .mockResolvedValueOnce(current);
   revision.mockReturnValue(0);
-  const { result, rerender } = renderHook(useCombinedFontPreview);
+  const groups = [createGlyphGroup('Latin')];
+  const { result, rerender } = renderHook(() => useCombinedFontPreview(groups));
   expect(build).not.toHaveBeenCalled();
   revision.mockReturnValue(1);
   rerender();
   await waitFor(() => expect(build).toHaveBeenCalledTimes(1));
+  expect(jest.mocked(generationInput).mock.calls[0][2]).toBe(groups);
   revision.mockReturnValue(2);
   rerender();
   await waitFor(() => expect(result.current.font?.atlas).toBe(current.atlas));

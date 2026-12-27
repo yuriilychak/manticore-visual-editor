@@ -1,5 +1,4 @@
-import { useGlyphGroups } from '@bitmap-font/store';
-import { getAtlasNames } from '@bitmap-font/store/glyph-groups';
+import { getAtlasNames, type GlyphGroup } from '@bitmap-font/store/glyph-groups';
 import type { FC } from 'react';
 
 import Box from '@mui/material/Box';
@@ -11,9 +10,10 @@ import { useCombinedFontPreview } from './main-view/use-combined-font-preview';
 import Preview from './preview';
 import { useWorkspace } from './use-workspace';
 
-const WorkSpaceView: FC = () => {
-  const { font, error } = useCombinedFontPreview();
-  const groups = useGlyphGroups();
+type Props = { groups: GlyphGroup[] };
+
+const WorkSpaceView: FC<Props> = ({ groups }) => {
+  const { font, error } = useCombinedFontPreview(groups);
   const [{ selectedAtlas }, dispatch] = useWorkspace();
   const selectAtlas = (_: unknown, name: string) => dispatch({ type: 'select-atlas', name });
   const atlasNames = getAtlasNames(groups);

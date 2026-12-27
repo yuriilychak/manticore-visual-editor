@@ -1,9 +1,10 @@
 import { engine, mountEngine } from '@bitmap-font/engine';
-import { addFont, cleanupListeners, initializeProject } from '@bitmap-font/store';
+import { addFont, addGlyphGroup, cleanupListeners, initializeProject, styleStore$ } from '@bitmap-font/store';
+import { applyFontDraft } from '@bitmap-font/store/font-draft';
 import { applyAllDrafts } from '@bitmap-font/store/pending-drafts';
 import { expect, jest, test } from '@jest/globals';
 import type { ProjectContent } from '@manticore/project/types';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { StrictMode } from 'react';
 
 import { AssetType, type ProjectActionHandler } from '../../../../../../../types';
@@ -15,11 +16,6 @@ jest.mock('@bitmap-font/export/generate-saved-font', () => ({
   generateSavedFont: async () => ({ files: [{ name: 'font.mbf', data: new Uint8Array([1]) }], jobs: [] })
 }));
 jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
-jest.mock('@bitmap-font/left-bar/font-config', () => ({
-  FontConfig: () => <input aria-label="Font settings" />
-}));
-jest.mock('@bitmap-font/left-bar/global-metric', () => () => null);
-jest.mock('@bitmap-font/left-bar/glyphs', () => () => null);
 jest.mock('@bitmap-font/right-bar/fill-config', () => () => null);
 jest.mock('@bitmap-font/right-bar/stroke-config', () => () => null);
 jest.mock('@bitmap-font/right-bar/shadow-config', () => () => null);
@@ -40,6 +36,13 @@ jest.mock('@bitmap-font/engine', () => {
 jest.mock('@bitmap-font/export/shared-font-family', () => ({ generationInput: jest.fn() }));
 jest.mock('@bitmap-font/store', () => ({
   addFont: jest.fn(),
+  addGlyphGroup: jest.fn(),
+  CHARSET_PRESETS: { Latin: 'ABC' },
+  MAX_ADDITIONAL_CHARSETS: 64,
+  styleStore$: jest.requireActual<typeof import('@legendapp/state')>('@legendapp/state').observable({
+    style: { font: { fonts: [] } },
+    globalAdjustMetric: { xAdvance: 12, xOffset: 3, yOffset: 4 }
+  }),
   cleanupListeners: jest.fn(),
   getExportProjectData: () => ({ outputFont: { size: 16, sizeRange: [16, 16] } }),
   glyphStore$: { packing: { isPacking: { get: () => false }, isRenderingGlyphs: { get: () => false }, packFailed: { get: () => false } } },
@@ -53,7 +56,11 @@ jest.mock('@bitmap-font/store', () => ({
   setInitializing: jest.fn(),
   setupAutoRunListeners: jest.fn()
 }));
-jest.mock('@bitmap-font/store/pending-drafts', () => ({ applyAllDrafts: jest.fn() }));
+jest.mock('@bitmap-font/store/font-draft', () => ({
+  readFontDraft: () => ({ size: 16, lineHeight: 20, sizeRange: [16, 16], composit: false, variationSettings: {}, dirty: false }),
+  applyFontDraft: jest.fn()
+}));
+jest.mock('@bitmap-font/store/pending-drafts', () => ({ applyAllDrafts: jest.fn((applyFont: () => void) => applyFont()) }));
 jest.mock('@bitmap-font/store/persistence', () => ({ deserializeProject: jest.fn(), initializeImageGlyphSources: jest.fn() }));
 
 function expectEditorCloseBlocked() {
@@ -103,12 +110,12 @@ test('mounts the editor panels while font sources are pending and defers project
 
   const headers = ['Font Config', 'Style Config', 'Image Glyphs'].map((title) => screen.getByText(title));
   expect(within(screen.getByRole('status')).getAllByRole('progressbar', { hidden: true })).toHaveLength(2);
-  expect(screen.queryByLabelText('Font settings')).not.toBeInTheDocument();
+  expect(screen.queryByLabelText('bitmapFont.fontSize')).not.toBeInTheDocument();
   resolveSource(new Uint8Array([1, 2]).buffer);
   await screen.findByTestId('editor-workspace');
   headers.forEach((header) => expect(header).toBeVisible());
   expect(screen.queryByRole('progressbar', { hidden: true })).not.toBeInTheDocument();
-  expect(screen.getByLabelText('Font settings')).toBeVisible();
+  expect(screen.getByLabelText('bitmapFont.fontSize')).toBeVisible();
   expect(addFont).toHaveBeenCalledTimes(1);
   await waitFor(() => expect(screen.queryByRole('status', { name: 'bitmapFont.editorLoading' })).not.toBeInTheDocument());
   expect(screen.getByRole('button', { name: 'common.save' })).toBeEnabled();
@@ -147,7 +154,32 @@ test('opens the bitmap font editor from the preview and initializes once per ope
   expect(initializeProject).toHaveBeenCalledWith({ name: 'UI bitmap', deferPack: true });
   rerender(details({ ...item, version: 1 }));
   expect(initializeProject).toHaveBeenCalledTimes(1);
+  const offset = screen.getByLabelText('bitmapFont.xOffset');
+  expect(offset).toHaveValue(3);
+  fireEvent.change(offset, { target: { value: '-5' } });
+  expect(styleStore$.globalAdjustMetric.xOffset.get()).toBe(-5);
+  expect(offset).toHaveValue(-5);
+  act(() => {
+    styleStore$.globalAdjustMetric.xOffset.set(3);
+  });
+  expect(offset).toHaveValue(3);
+  const charsets = screen.getByRole('combobox', { name: 'Charsets' });
+  fireEvent.change(charsets, { target: { value: ' Smiles ' } });
+  fireEvent.keyDown(charsets, { key: 'Enter' });
+  expect(addGlyphGroup).toHaveBeenCalledWith('Smiles');
+  const size = screen.getByLabelText('bitmapFont.fontSize');
+  const apply = screen.getByRole('button', { name: 'Apply Font changes' });
+  expect(size).toHaveValue(16);
+  expect(apply).toBeDisabled();
+  fireEvent.change(size, { target: { value: '32' } });
+  expect(applyFontDraft).not.toHaveBeenCalled();
+  fireEvent.click(apply);
+  expect(applyFontDraft).toHaveBeenCalledWith(expect.objectContaining({ size: 32, sizeRange: [32, 32] }));
+  expect(apply).toBeDisabled();
+  fireEvent.change(screen.getByLabelText('bitmapFont.minSize'), { target: { value: '12' } });
   fireEvent.click(screen.getByRole('button', { name: 'common.applyAll' }));
+  expect(applyFontDraft).toHaveBeenLastCalledWith(expect.objectContaining({ sizeRange: [12, 32] }));
+  expect(apply).toBeDisabled();
   expect(applyAllDrafts).toHaveBeenCalledTimes(1);
   expect(screen.queryByTitle('UI bitmap')).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'common.close' }));
@@ -368,7 +400,7 @@ test('releases the close guard after load and save failures and allows a save re
     spinners.forEach((spinner) => expect(spinner).toBeInTheDocument());
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
     expect(screen.queryByTestId('editor-workspace')).not.toBeInTheDocument();
-    expect(screen.queryByLabelText('Font settings')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('bitmapFont.fontSize')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'common.close' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'common.cancel' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'common.applyAll' })).toBeDisabled();
@@ -378,8 +410,8 @@ test('releases the close guard after load and save failures and allows a save re
 
     fireEvent.click(screen.getByRole('button', { name: 'common.edit' }));
     const workspace = await screen.findByTestId('editor-workspace');
-    const settings = screen.getByLabelText('Font settings');
-    fireEvent.change(settings, { target: { value: 'draft' } });
+    const settings = screen.getByLabelText('bitmapFont.fontSize');
+    fireEvent.change(settings, { target: { value: '24' } });
     fireEvent.click(screen.getByRole('button', { name: 'common.save' }));
     expectEditorCloseBlocked();
     screen.getByRole('status', { name: 'bitmapFont.editorLoading' });
@@ -392,7 +424,7 @@ test('releases the close guard after load and save failures and allows a save re
     await screen.findByText('Save failed');
     expect(workspace).toBeVisible();
     expect(settings).toBeVisible();
-    expect(settings).toHaveValue('draft');
+    expect(settings).toHaveValue(24);
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'common.cancel' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'common.close' })).toBeEnabled();

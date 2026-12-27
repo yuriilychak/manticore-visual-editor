@@ -2,23 +2,29 @@ import { engine, mountEngine } from '@bitmap-font/engine';
 import { generationInput } from '@bitmap-font/export/shared-font-family';
 import {
   addFont,
+  addGlyphGroup,
   cleanupListeners,
   getExportProjectData,
   glyphStore$,
   initializeProject,
   isInitializing,
   layoutStore$,
+  MAX_ADDITIONAL_CHARSETS,
   packStyle,
   projectStore$,
+  removeGlyphGroup,
   resetStyleStore,
   serializeProject,
   setInitializing,
-  setupAutoRunListeners
+  setupAutoRunListeners,
+  styleStore$
 } from '@bitmap-font/store';
 import { MAX_ATLAS_SIZE } from '@bitmap-font/store/atlas-limits';
+import { applyFontDraft, readFontDraft } from '@bitmap-font/store/font-draft';
 import { applyAllDrafts } from '@bitmap-font/store/pending-drafts';
 import type { DecodedProject } from '@bitmap-font/store/persistence';
 import { deserializeProject, initializeImageGlyphSources } from '@bitmap-font/store/persistence';
+import { useSelector } from '@legendapp/state/react';
 import type { StoredGlyphLayerCache } from '@snowb/project-core';
 import { type MouseEventHandler, useEffect, useLayoutEffect, useReducer, useState } from 'react';
 
@@ -27,6 +33,7 @@ import { useProjectStructure } from '../../../../../../project-structure-context
 import { type BitmapFontDialogProps, loadBitmapFontProject } from '../../bitmap-font-project';
 
 import { editReducer, INITIAL_STATE } from './reducer';
+import type { FontFieldChange, GlyphsProps } from './types';
 
 type EditorProject = Awaited<ReturnType<typeof loadBitmapFontProject>>;
 
@@ -100,7 +107,12 @@ export function useEditContent(
   const { projectPath, childrenIdsByParentId, contentById } = useProjectStructure();
   // A tree refresh must not reload the project over unsaved edits.
   const [request] = useState(() => ({ item, structure: { projectPath, childrenIdsByParentId, contentById } }));
-  const [{ phase, error }, dispatch] = useReducer(editReducer, INITIAL_STATE);
+  const fonts = useSelector(() => styleStore$.style.font.fonts.get());
+  const globalAdjustMetric = useSelector(() => styleStore$.globalAdjustMetric.get());
+  const groups = useSelector(() => projectStore$.glyphGroups.get());
+  const names = groups.map((group) => group.name);
+  const atCharsetLimit = names.filter((name) => name !== 'Latin').length >= MAX_ADDITIONAL_CHARSETS;
+  const [{ phase, error, fontDraft, focusGroup }, dispatch] = useReducer(editReducer, INITIAL_STATE);
   const isReady = phase === 'ready';
   const isLoading = phase === 'loading' || phase === 'saving';
 
@@ -125,7 +137,7 @@ export function useEditContent(
         if (signal.aborted) return;
         dispose = mountEngine();
         await initializeEditor(project, signal);
-        if (!signal.aborted) dispatch({ type: 'ready' });
+        if (!signal.aborted) dispatch({ type: 'loaded', fontDraft: readFontDraft() });
       } catch (error) {
         if (signal.aborted) return;
         cleanup();
@@ -155,13 +167,45 @@ export function useEditContent(
     }
   };
 
+  const handleGlobalMetricChange = (value: number, id: keyof typeof globalAdjustMetric) => {
+    styleStore$.globalAdjustMetric[id].set(value);
+  };
+
+  const handleFontChange = (...change: FontFieldChange) => {
+    dispatch({ type: 'changeFont', change });
+  };
+
+  const handleFontApply = () => {
+    if (!fontDraft?.dirty) return;
+    applyFontDraft(fontDraft);
+    dispatch({ type: 'applyFont' });
+  };
+
+  const getOptionDisabled = () => atCharsetLimit;
+
+  const handleCharsetsChange: GlyphsProps['onChange'] = (_event, selected) => {
+    for (const name of names) {
+      if (name !== 'Latin' && !selected.includes(name)) removeGlyphGroup(name);
+    }
+    let remaining =
+      MAX_ADDITIONAL_CHARSETS - names.filter((name) => name !== 'Latin' && selected.includes(name)).length;
+    for (const name of selected) {
+      const trimmed = name.trim();
+      if (!trimmed || names.some((existing) => existing.toLowerCase() === trimmed.toLowerCase())) continue;
+      if (remaining <= 0) break;
+      addGlyphGroup(trimmed);
+      dispatch({ type: 'focusGroup', name: trimmed });
+      remaining--;
+    }
+  };
+
   const handleActionClick: MouseEventHandler<HTMLButtonElement> = ({ currentTarget }) => {
     switch (currentTarget.id) {
       case 'cancel':
         onClose();
         break;
       case 'applyAll':
-        applyAllDrafts();
+        applyAllDrafts(handleFontApply);
         break;
       case 'save':
         void saveAndCloseEditor();
@@ -174,6 +218,17 @@ export function useEditContent(
     isLoading,
     phase,
     error,
+    fontConfig: fontDraft && { draft: fontDraft, font: fonts[0], onChange: handleFontChange, onApply: handleFontApply },
+    globalMetric: { value: globalAdjustMetric, onChange: handleGlobalMetricChange },
+    glyphs: {
+      groups,
+      names,
+      fonts,
+      atCharsetLimit,
+      focusGroup,
+      getOptionDisabled,
+      onChange: handleCharsetsChange
+    },
     handleActionClick
   };
 }

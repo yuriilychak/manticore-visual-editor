@@ -1,12 +1,9 @@
 import { useSelector } from '@legendapp/state/react'
 
-import type { GlyphGroup } from './glyph-groups'
 import { glyphStore$ } from './glyph-store'
 import { type LayoutData, layoutStore$ } from './layout-store'
 import { projectStore$ } from './project-store'
 import {
-  type FontResource,
-  type MetricData,
   styleStore$,
   type StyleStoreState,
 } from './style-store'
@@ -70,10 +67,6 @@ export function useCurrentProject(): {
   return useSelector(() => projectStore$.current.get())
 }
 
-export function useGlyphGroups(): GlyphGroup[] {
-  return useSelector(() => projectStore$.glyphGroups.get())
-}
-
 // Combined Hooks
 
 export function useGlyphForLetter(
@@ -123,14 +116,6 @@ export function useFontSize(): number {
 
 export function useOutputFont(): StyleStoreState['outputFont'] {
   return useSelector(() => styleStore$.outputFont.get())
-}
-
-export function useFontResources(): FontResource[] {
-  return useSelector(() => styleStore$.style.font.fonts.get())
-}
-
-export function useGlobalAdjustMetric(): MetricData {
-  return useSelector(() => styleStore$.globalAdjustMetric.get())
 }
 
 // Layout Hooks

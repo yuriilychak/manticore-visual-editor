@@ -9,3 +9,27 @@ test('a failed save keeps the loaded editor ready for another attempt', () => {
   expect(failed).toEqual({ ...ready, error: 'Save failed' });
   expect(editReducer(failed, { type: 'save' })).toEqual(saving);
 });
+
+test('font edits accumulate until applied without changing the loaded draft', () => {
+  const loaded = editReducer(INITIAL_STATE, {
+    type: 'loaded',
+    fontDraft: { size: 16, lineHeight: 20, sizeRange: [12, 24], composit: false, variationSettings: {}, dirty: false }
+  });
+  const resized = editReducer(loaded, { type: 'changeFont', change: [32, 'fontSize'] });
+  expect(resized.fontDraft?.sizeRange).toEqual([32, 32]);
+  const min = editReducer(resized, { type: 'changeFont', change: [18, 'minSize'] });
+  const max = editReducer(min, { type: 'changeFont', change: [48, 'maxSize'] });
+  const height = editReducer(max, { type: 'changeFont', change: [36, 'lineHeight'] });
+  const composit = editReducer(height, { type: 'changeFont', change: [true, 'composit'] });
+  const edited = editReducer(composit, { type: 'changeFont', change: [{ wght: 500 }, 'variationSettings'] });
+  expect(edited.fontDraft).toEqual({
+    size: 32,
+    lineHeight: 36,
+    sizeRange: [18, 48],
+    composit: true,
+    variationSettings: { wght: 500 },
+    dirty: true
+  });
+  expect(editReducer(edited, { type: 'applyFont' }).fontDraft).toEqual({ ...edited.fontDraft, dirty: false });
+  expect(loaded.fontDraft?.sizeRange).toEqual([12, 24]);
+});

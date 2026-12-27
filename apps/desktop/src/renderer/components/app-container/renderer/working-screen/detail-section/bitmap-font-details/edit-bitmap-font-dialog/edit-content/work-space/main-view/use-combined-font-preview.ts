@@ -9,12 +9,11 @@ import {
   setPackSize,
   useCurrentProject,
   useGlyphDataVersion,
-  useGlyphGroups,
   useIsRenderingGlyphs,
   useOutputFont,
   usePreviewRevision
 } from '@bitmap-font/store';
-import { getAtlasNames } from '@bitmap-font/store/glyph-groups';
+import { getAtlasNames, type GlyphGroup } from '@bitmap-font/store/glyph-groups';
 import type { CanvasSource } from '@bitmap-font/store/types';
 import type { CompositeGlyphEffect, ExportProjectData } from '@snowb/export-core';
 import { useEffect, useRef, useState } from 'react';
@@ -31,12 +30,14 @@ export interface CombinedFontPreview {
   selectIndex: (requested: number) => number;
 }
 
-export function useCombinedFontPreview(): { font: CombinedFontPreview | null; error: string | null } {
+export function useCombinedFontPreview(groups: GlyphGroup[]): {
+  font: CombinedFontPreview | null;
+  error: string | null;
+} {
   const { size, sizeRange, composit } = useOutputFont();
   const [minSize, maxSize] = sizeRange;
   const revision = usePreviewRevision();
   const isRenderingGlyphs = useIsRenderingGlyphs();
-  const groups = useGlyphGroups();
   const glyphDataVersion = useGlyphDataVersion();
   const projectId = useCurrentProject().id;
   const [font, setFont] = useState<CombinedFontPreview | null>(null);
