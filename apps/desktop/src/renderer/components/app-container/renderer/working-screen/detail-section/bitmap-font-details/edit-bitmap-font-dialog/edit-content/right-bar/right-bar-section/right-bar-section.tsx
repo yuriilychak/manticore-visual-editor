@@ -1,6 +1,6 @@
 import { sectionTitle } from '@bitmap-font/section-title';
 import type { SidebarSectionId } from '@bitmap-font/types';
-import type { FC, ReactNode } from 'react';
+import { type FC, type ReactNode, useId } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import CheckIcon from '@mui/icons-material/Check';
@@ -35,6 +35,7 @@ const RightBarSection: FC<RightBarSectionProps> = ({
   applyDisabled
 }) => {
   const { t } = useTranslation();
+  const summaryId = useId();
   const title = sectionTitle(t, section);
 
   return (
@@ -46,22 +47,15 @@ const RightBarSection: FC<RightBarSectionProps> = ({
       square
       sx={{ bgcolor: 'transparent', '&:before': { display: 'none' } }}
     >
-      <Box component="span" sx={{ display: 'flex', alignItems: 'center' }}>
-        <AccordionSummary
-          expandIcon={<ExpandMoreIcon />}
-          sx={{
-            flex: 1,
-            px: 2,
-            minHeight: 32,
-            '&.Mui-expanded': { minHeight: 32 },
-            '& .MuiAccordionSummary-content': { my: 0 },
-            '& .MuiAccordionSummary-content.Mui-expanded': { my: 0 }
-          }}
+      <Box component="span" sx={{ display: 'flex', alignItems: 'center', px: 2 }}>
+        <Typography
+          component="label"
+          htmlFor={summaryId}
+          variant="subtitle2"
+          sx={{ flex: 1, cursor: 'pointer', lineHeight: '32px' }}
         >
-          <Typography component="span" variant="subtitle2">
-            {title}
-          </Typography>
-        </AccordionSummary>
+          {title}
+        </Typography>
         {onToggle && (
           <Switch size="small" checked={enabled} onChange={onToggle} slotProps={{ input: { 'aria-label': title } }} />
         )}
@@ -72,11 +66,23 @@ const RightBarSection: FC<RightBarSectionProps> = ({
             title={t('bitmapFont.applyEffectChanges')}
             disabled={applyDisabled}
             onClick={onApply}
-            sx={{ mr: 2 }}
           >
             <CheckIcon fontSize="small" />
           </IconButton>
         )}
+        <AccordionSummary
+          id={summaryId}
+          aria-label={title}
+          expandIcon={<ExpandMoreIcon />}
+          sx={{
+            width: 32,
+            minHeight: 32,
+            p: 0,
+            justifyContent: 'center',
+            '&.Mui-expanded': { minHeight: 32 },
+            '& .MuiAccordionSummary-content': { display: 'none' }
+          }}
+        />
       </Box>
       <AccordionDetails
         sx={{

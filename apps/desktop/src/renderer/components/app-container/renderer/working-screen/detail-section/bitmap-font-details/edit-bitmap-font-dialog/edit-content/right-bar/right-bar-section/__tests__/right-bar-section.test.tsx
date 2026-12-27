@@ -24,7 +24,7 @@ test('a section without a switch starts open and can be collapsed', () => {
   const summary = screen.getByRole('button', { name: 'Fill' });
   expect(summary).toHaveAttribute('aria-expanded', 'true');
 
-  fireEvent.click(summary);
+  fireEvent.click(screen.getByText('Fill'));
   expect(summary).toHaveAttribute('aria-expanded', 'false');
 });
 
@@ -47,10 +47,12 @@ test('Apply is independent of the summary for mouse and keyboard users', async (
   expect(summary).toHaveAttribute('aria-expanded', 'true');
   await user.click(summary);
   expect(onApply).toHaveBeenCalledTimes(1);
-  await user.tab();
+  await user.tab({ shift: true });
   expect(apply).toHaveFocus();
   await user.keyboard('{Enter}');
   expect(onApply).toHaveBeenCalledTimes(2);
+  await user.tab();
+  expect(summary).toHaveFocus();
   expect(summary).toHaveAttribute('aria-expanded', 'false');
 });
 
