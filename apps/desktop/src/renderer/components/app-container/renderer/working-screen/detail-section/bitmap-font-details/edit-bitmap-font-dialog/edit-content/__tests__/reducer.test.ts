@@ -33,3 +33,10 @@ test('font edits accumulate until applied without changing the loaded draft', ()
   expect(editReducer(edited, { type: 'applyFont' }).fontDraft).toEqual({ ...edited.fontDraft, dirty: false });
   expect(loaded.fontDraft?.sizeRange).toEqual([12, 24]);
 });
+
+test('workspace actions preserve sidebar state and charset focus preserves the viewport', () => {
+  const moved = editReducer(INITIAL_STATE, { type: 'pan', canvas: 'atlas', offsetX: 10, offsetY: 0 });
+  expect(moved.workspace.atlas.offsetX).toBe(10);
+  expect(moved.workspace.preview).toBe(INITIAL_STATE.workspace.preview);
+  expect(editReducer(moved, { type: 'focusGroup', name: 'Latin' }).workspace).toBe(moved.workspace);
+});

@@ -1,6 +1,6 @@
 import ConfigSection from '@bitmap-font/components/config-section';
 import FormAdjustMetric from '@bitmap-font/forms/form-adjust-metric';
-import type { ComponentProps, FC } from 'react';
+import { memo, type ComponentProps, type FC } from 'react';
 
 const GlobalMetric: FC<ComponentProps<typeof FormAdjustMetric>> = (props) => (
   <ConfigSection title="Global Metric Adjustments">
@@ -8,4 +8,4 @@ const GlobalMetric: FC<ComponentProps<typeof FormAdjustMetric>> = (props) => (
   </ConfigSection>
 );
 
-export default GlobalMetric;
+export default memo(GlobalMetric);

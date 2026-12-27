@@ -1,8 +1,8 @@
-import WorkSpaceView from '@bitmap-font/work-space/work-space-view';
 import { engine, mountEngine } from '@bitmap-font/engine';
 import { addFont, addGlyphGroup, cleanupListeners, initializeProject, styleStore$ } from '@bitmap-font/store';
 import { applyFontDraft } from '@bitmap-font/store/font-draft';
 import { applyAllDrafts } from '@bitmap-font/store/pending-drafts';
+import WorkSpaceView from '@bitmap-font/work-space/work-space-view';
 import { expect, jest, test } from '@jest/globals';
 import type { ProjectContent } from '@manticore/project/types';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -51,7 +51,7 @@ jest.mock('@bitmap-font/store', () => ({
   isInitializing: () => false,
   layoutStore$: { layout: { packWidth: { get: () => 128 } } },
   packStyle: jest.fn(),
-  projectStore$: { glyphGroups: { get: () => [] } },
+  projectStore$: jest.requireActual<typeof import('@legendapp/state')>('@legendapp/state').observable({ glyphGroups: [] }),
   resetStyleStore: jest.fn(),
   serializeProject: () => ({ glyphImages: [] }),
   setInitializing: jest.fn(),
@@ -174,7 +174,7 @@ test('opens the bitmap font editor from the preview and initializes once per ope
   expect(apply).toBeDisabled();
   jest.mocked(WorkSpaceView).mockClear();
   fireEvent.change(size, { target: { value: '32' } });
-  expect(WorkSpaceView).toHaveBeenCalledTimes(1);
+  expect(WorkSpaceView).not.toHaveBeenCalled();
   expect(applyFontDraft).not.toHaveBeenCalled();
   fireEvent.click(apply);
   expect(applyFontDraft).toHaveBeenCalledWith(expect.objectContaining({ size: 32, sizeRange: [32, 32] }));

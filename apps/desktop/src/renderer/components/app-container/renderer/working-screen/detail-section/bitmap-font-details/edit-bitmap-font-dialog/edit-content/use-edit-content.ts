@@ -26,7 +26,7 @@ import type { DecodedProject } from '@bitmap-font/store/persistence';
 import { deserializeProject, initializeImageGlyphSources } from '@bitmap-font/store/persistence';
 import { useSelector } from '@legendapp/state/react';
 import type { StoredGlyphLayerCache } from '@snowb/project-core';
-import { type MouseEventHandler, useEffect, useLayoutEffect, useReducer, useState } from 'react';
+import { type MouseEventHandler, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useState } from 'react';
 
 import { useProjectStructure } from '../../../../../../project-structure-context';
 
@@ -108,11 +108,21 @@ export function useEditContent(
   // A tree refresh must not reload the project over unsaved edits.
   const [request] = useState(() => ({ item, structure: { projectPath, childrenIdsByParentId, contentById } }));
   const fonts = useSelector(() => styleStore$.style.font.fonts.get());
-  const globalAdjustMetric = useSelector(() => styleStore$.globalAdjustMetric.get());
+  const { xAdvance, xOffset, yOffset } = useSelector(() => styleStore$.globalAdjustMetric.get());
+  const globalMetric = useMemo(
+    () => ({
+      value: { xAdvance, xOffset, yOffset },
+      onChange(value: number, id: 'xAdvance' | 'xOffset' | 'yOffset') {
+        styleStore$.globalAdjustMetric[id].set(value);
+      }
+    }),
+    [xAdvance, xOffset, yOffset]
+  );
   const groups = useSelector(() => projectStore$.glyphGroups.get());
-  const names = groups.map((group) => group.name);
+  const names = useMemo(() => groups.map((group) => group.name), [groups]);
   const atCharsetLimit = names.filter((name) => name !== 'Latin').length >= MAX_ADDITIONAL_CHARSETS;
-  const [{ phase, error, fontDraft, focusGroup }, dispatch] = useReducer(editReducer, INITIAL_STATE);
+  const [{ phase, error, fontDraft, workspace, focusGroup }, dispatch] = useReducer(editReducer, INITIAL_STATE);
+  const workspaceValue = useMemo((): [typeof workspace, typeof dispatch] => [workspace, dispatch], [workspace]);
   const isReady = phase === 'ready';
   const isLoading = phase === 'loading' || phase === 'saving';
 
@@ -167,37 +177,41 @@ export function useEditContent(
     }
   };
 
-  const handleGlobalMetricChange = (value: number, id: keyof typeof globalAdjustMetric) => {
-    styleStore$.globalAdjustMetric[id].set(value);
-  };
-
-  const handleFontChange = (...change: FontFieldChange) => {
+  const handleFontChange = useCallback((...change: FontFieldChange) => {
     dispatch({ type: 'changeFont', change });
-  };
+  }, []);
 
-  const handleFontApply = () => {
+  const handleFontApply = useCallback(() => {
     if (!fontDraft?.dirty) return;
     applyFontDraft(fontDraft);
     dispatch({ type: 'applyFont' });
-  };
+  }, [fontDraft]);
 
-  const getOptionDisabled = () => atCharsetLimit;
+  const fontConfig = useMemo(
+    () => fontDraft && { draft: fontDraft, font: fonts[0], onChange: handleFontChange, onApply: handleFontApply },
+    [fontDraft, fonts, handleFontChange, handleFontApply]
+  );
+  const glyphs = useMemo<GlyphsProps>(() => {
+    const getOptionDisabled = () => atCharsetLimit;
 
-  const handleCharsetsChange: GlyphsProps['onChange'] = (_event, selected) => {
-    for (const name of names) {
-      if (name !== 'Latin' && !selected.includes(name)) removeGlyphGroup(name);
-    }
-    let remaining =
-      MAX_ADDITIONAL_CHARSETS - names.filter((name) => name !== 'Latin' && selected.includes(name)).length;
-    for (const name of selected) {
-      const trimmed = name.trim();
-      if (!trimmed || names.some((existing) => existing.toLowerCase() === trimmed.toLowerCase())) continue;
-      if (remaining <= 0) break;
-      addGlyphGroup(trimmed);
-      dispatch({ type: 'focusGroup', name: trimmed });
-      remaining--;
-    }
-  };
+    const handleCharsetsChange: GlyphsProps['onChange'] = (_event, selected) => {
+      for (const name of names) {
+        if (name !== 'Latin' && !selected.includes(name)) removeGlyphGroup(name);
+      }
+      let remaining =
+        MAX_ADDITIONAL_CHARSETS - names.filter((name) => name !== 'Latin' && selected.includes(name)).length;
+      for (const name of selected) {
+        const trimmed = name.trim();
+        if (!trimmed || names.some((existing) => existing.toLowerCase() === trimmed.toLowerCase())) continue;
+        if (remaining <= 0) break;
+        addGlyphGroup(trimmed);
+        dispatch({ type: 'focusGroup', name: trimmed });
+        remaining--;
+      }
+    };
+
+    return { groups, names, fonts, atCharsetLimit, focusGroup, getOptionDisabled, onChange: handleCharsetsChange };
+  }, [groups, names, fonts, atCharsetLimit, focusGroup]);
 
   const handleActionClick: MouseEventHandler<HTMLButtonElement> = ({ currentTarget }) => {
     switch (currentTarget.id) {
@@ -218,17 +232,10 @@ export function useEditContent(
     isLoading,
     phase,
     error,
-    fontConfig: fontDraft && { draft: fontDraft, font: fonts[0], onChange: handleFontChange, onApply: handleFontApply },
-    globalMetric: { value: globalAdjustMetric, onChange: handleGlobalMetricChange },
-    glyphs: {
-      groups,
-      names,
-      fonts,
-      atCharsetLimit,
-      focusGroup,
-      getOptionDisabled,
-      onChange: handleCharsetsChange
-    },
+    workspace: workspaceValue,
+    fontConfig,
+    globalMetric,
+    glyphs,
     handleActionClick
   };
 }

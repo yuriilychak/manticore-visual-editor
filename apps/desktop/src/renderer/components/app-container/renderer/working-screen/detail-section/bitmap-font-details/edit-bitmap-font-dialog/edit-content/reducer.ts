@@ -1,6 +1,8 @@
 import type { EditorPhase, FontDraft, FontFieldChange } from './types';
+import { INITIAL_WORKSPACE, type WorkspaceAction, workspaceReducer } from './work-space/reducer';
 
 type State = {
+  workspace: typeof INITIAL_WORKSPACE;
   error: string | null;
   phase: EditorPhase;
   fontDraft: FontDraft | null;
@@ -8,6 +10,7 @@ type State = {
 };
 
 type Action =
+  | WorkspaceAction
   | { type: 'loaded'; fontDraft: FontDraft }
   | { type: 'changeFont'; change: FontFieldChange }
   | { type: 'applyFont' }
@@ -16,7 +19,13 @@ type Action =
   | { type: 'save' }
   | { type: 'error'; message: string };
 
-export const INITIAL_STATE: State = { phase: 'loading', error: null, fontDraft: null, focusGroup: null };
+export const INITIAL_STATE: State = {
+  workspace: INITIAL_WORKSPACE,
+  phase: 'loading',
+  error: null,
+  fontDraft: null,
+  focusGroup: null
+};
 
 function updateFont(draft: FontDraft, [value, id]: FontFieldChange): FontDraft {
   const next = { ...draft, dirty: true };
@@ -53,4 +62,5 @@ export function editReducer(state: State, action: Action): State {
     case 'error':
       return { ...state, error: action.message, phase: state.phase === 'loading' ? 'failed' : 'ready' };
   }
+  return { ...state, workspace: workspaceReducer(state.workspace, action) };
 }

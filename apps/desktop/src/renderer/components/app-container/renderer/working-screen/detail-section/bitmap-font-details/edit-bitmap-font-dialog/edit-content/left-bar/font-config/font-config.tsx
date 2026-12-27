@@ -2,7 +2,7 @@ import ConfigSection from '@bitmap-font/components/config-section';
 import UnitField from '@bitmap-font/components/unit-field';
 import { MAX_FONT_SIZE, MIN_FONT_SIZE } from '@bitmap-font/store/font-size-limits';
 import type { FontConfigProps } from '@bitmap-font/types';
-import type { FC } from 'react';
+import { memo, type FC } from 'react';
 
 import Box from '@mui/material/Box';
 
@@ -36,4 +36,4 @@ const FontConfig: FC<FontConfigProps> = ({ draft, font, onChange, onApply }) => 
   );
 };
 
-export default FontConfig;
+export default memo(FontConfig);

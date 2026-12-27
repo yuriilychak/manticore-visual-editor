@@ -5,7 +5,7 @@ import InnerShadowConfig from '@bitmap-font/right-bar/inner-shadow-config';
 import ShadowConfig from '@bitmap-font/right-bar/shadow-config';
 import StrokeConfig from '@bitmap-font/right-bar/stroke-config';
 import type { SectionProps } from '@bitmap-font/types';
-import type { FC } from 'react';
+import { memo, type FC } from 'react';
 
 import Box from '@mui/material/Box';
 
@@ -34,4 +34,4 @@ const RightBar: FC<SectionProps> = ({ phase }) => {
   );
 };
 
-export default RightBar;
+export default memo(RightBar);

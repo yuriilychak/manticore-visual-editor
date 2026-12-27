@@ -1,6 +1,6 @@
 import { Sidebar } from '@bitmap-font/components/sidebar';
 import type { FontConfigProps, GlyphsProps, SectionProps } from '@bitmap-font/types';
-import type { ComponentProps, FC } from 'react';
+import { memo, type ComponentProps, type FC } from 'react';
 
 import { FontConfig } from './font-config';
 import GlobalMetric from './global-metric';
@@ -22,4 +22,4 @@ const LeftBar: FC<Props> = ({ fontConfig, globalMetric, glyphs, phase }) => {
   );
 };
 
-export default LeftBar;
+export default memo(LeftBar);

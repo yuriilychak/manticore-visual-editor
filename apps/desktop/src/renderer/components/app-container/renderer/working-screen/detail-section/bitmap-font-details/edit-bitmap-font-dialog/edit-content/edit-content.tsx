@@ -15,12 +15,8 @@ type Props = BitmapFontDialogProps & { onLoadingChange: (loading: boolean) => vo
 
 const EditContent: FC<Props> = ({ item, onClose, onLoadingChange, onStatusChange }) => {
   const { t } = useTranslation();
-  const { isReady, isLoading, phase, error, fontConfig, globalMetric, glyphs, handleActionClick } = useEditContent(
-    item,
-    onClose,
-    onStatusChange,
-    onLoadingChange
-  );
+  const { isReady, isLoading, phase, error, workspace, fontConfig, globalMetric, glyphs, handleActionClick } =
+    useEditContent(item, onClose, onStatusChange, onLoadingChange);
 
   return (
     <>
@@ -31,7 +27,7 @@ const EditContent: FC<Props> = ({ item, onClose, onLoadingChange, onStatusChange
         sx={STYLES.content}
       >
         <LeftBar fontConfig={fontConfig} globalMetric={globalMetric} glyphs={glyphs} phase={phase} />
-        <WorkSpace groups={glyphs.groups} phase={phase} />
+        <WorkSpace workspace={workspace} groups={glyphs.groups} phase={phase} />
         <RightBar phase={phase} />
       </DialogContent>
       <DialogActions sx={STYLES.actions}>
