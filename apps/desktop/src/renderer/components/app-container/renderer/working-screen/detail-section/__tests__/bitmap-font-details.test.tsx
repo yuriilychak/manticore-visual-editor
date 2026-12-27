@@ -1,3 +1,4 @@
+import WorkSpaceView from '@bitmap-font/work-space/work-space-view';
 import { engine, mountEngine } from '@bitmap-font/engine';
 import { addFont, addGlyphGroup, cleanupListeners, initializeProject, styleStore$ } from '@bitmap-font/store';
 import { applyFontDraft } from '@bitmap-font/store/font-draft';
@@ -23,7 +24,7 @@ jest.mock('@bitmap-font/right-bar/inner-shadow-config', () => () => null);
 jest.mock('@bitmap-font/right-bar/image-glyph-config', () => () => null);
 jest.mock('@bitmap-font/work-space/work-space-view', () => ({
   __esModule: true,
-  default: () => <div data-testid="editor-workspace" />
+  default: jest.fn(() => <div data-testid="editor-workspace" />)
 }));
 jest.mock('@bitmap-font/engine', () => {
   const session = {
@@ -171,7 +172,9 @@ test('opens the bitmap font editor from the preview and initializes once per ope
   const apply = screen.getByRole('button', { name: 'Apply Font changes' });
   expect(size).toHaveValue(16);
   expect(apply).toBeDisabled();
+  jest.mocked(WorkSpaceView).mockClear();
   fireEvent.change(size, { target: { value: '32' } });
+  expect(WorkSpaceView).toHaveBeenCalledTimes(1);
   expect(applyFontDraft).not.toHaveBeenCalled();
   fireEvent.click(apply);
   expect(applyFontDraft).toHaveBeenCalledWith(expect.objectContaining({ size: 32, sizeRange: [32, 32] }));
