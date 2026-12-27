@@ -1,4 +1,5 @@
 import UnitField from '@bitmap-font/components/unit-field';
+import { STYLES } from '@bitmap-font/constants';
 import { sectionTitle } from '@bitmap-font/section-title';
 import { setPreviewText, usePreviewText } from '@bitmap-font/store';
 import { MAX_FONT_SIZE, MIN_FONT_SIZE } from '@bitmap-font/store/font-size-limits';
@@ -40,17 +41,15 @@ const PreviewText: FC<PreviewTextProps> = ({
     onFontSizeChange(Math.max(MIN_FONT_SIZE, Math.min(MAX_FONT_SIZE, Math.round(size))));
 
   return (
-    <Box sx={{ display: 'flex', flex: 1, minHeight: 0, flexDirection: 'column' }}>
-      <Box paddingX={2} marginY={1}>
-        <Typography>{sectionTitle(t, 'preview')}</Typography>
-      </Box>
-      <Box sx={{ px: 2, mt: 1, display: 'flex', alignItems: 'center', gap: 1 }}>
+    <>
+      <Typography>{sectionTitle(t, 'preview')}</Typography>
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
         <Box sx={{ flex: '0 0 82px' }}>
           <UnitField id="fontSize" value={fontSize} min={MIN_FONT_SIZE} max={MAX_FONT_SIZE} onChange={changeSize} />
         </Box>
         <Typography
           variant="caption"
-          sx={{ minWidth: 38, textAlign: 'right', ml: 'auto' }}
+          sx={{ minWidth: 38, textAlign: 'right', flex: 1 }}
         >{`${Math.round(previewScale * 100)}%`}</Typography>
         <Box
           component="button"
@@ -69,29 +68,27 @@ const PreviewText: FC<PreviewTextProps> = ({
           }}
         />
       </Box>
-      <Box sx={{ display: 'flex', flex: 1, minHeight: 0, px: 2, mt: 2, mb: 1 }}>
-        <TextField
-          label={sectionTitle(t, 'glyphs')}
-          size="small"
-          margin="none"
-          value={composition ?? previewText}
-          fullWidth
-          multiline
-          variant="outlined"
-          onChange={handleInput}
-          onCompositionStart={handleCompositionStart}
-          onCompositionEnd={handleCompositionEnd}
-          sx={{
-            flex: 1,
-            '& .MuiInputBase-root': { height: '100%', alignItems: 'stretch' },
-            '& textarea:not([aria-hidden])': { height: '100% !important', overflow: 'auto !important' }
-          }}
-          slotProps={{
-            htmlInput: { spellCheck: false }
-          }}
-        />
-      </Box>
-    </Box>
+      <TextField
+        label={sectionTitle(t, 'glyphs')}
+        size="small"
+        margin="none"
+        value={composition ?? previewText}
+        fullWidth
+        multiline
+        variant="outlined"
+        onChange={handleInput}
+        onCompositionStart={handleCompositionStart}
+        onCompositionEnd={handleCompositionEnd}
+        sx={{
+          flex: '1 0 60px',
+          '& textarea:not([aria-hidden])': { height: '100% !important', overflow: 'auto !important' }
+        }}
+        slotProps={{
+          input: { sx: { ...STYLES.glyphTextInput, height: '100%', alignItems: 'stretch' } },
+          htmlInput: { spellCheck: false }
+        }}
+      />
+    </>
   );
 };
 

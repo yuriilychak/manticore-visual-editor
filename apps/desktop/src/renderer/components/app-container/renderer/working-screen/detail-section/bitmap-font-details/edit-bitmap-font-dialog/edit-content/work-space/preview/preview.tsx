@@ -60,19 +60,20 @@ const Preview: FC<PreviewControls & { font: CombinedFontPreview | null; error: s
           display: 'flex',
           flexDirection: 'column',
           overflow: 'auto',
+          gap: '8px',
+          px: 2,
+          py: '8px',
           borderRight: 1,
           borderColor: 'divider'
         }}
       >
-        <Box sx={{ display: 'flex', flex: 1, minHeight: '100%' }}>
-          <PreviewText
-            previewScale={preview.scale}
-            fontSize={fontSize}
-            onFontSizeChange={setFontSize}
-            isDarkBg={isDarkBg}
-            onToggleBackground={toggleBackground}
-          />
-        </Box>
+        <PreviewText
+          previewScale={preview.scale}
+          fontSize={fontSize}
+          onFontSizeChange={setFontSize}
+          isDarkBg={isDarkBg}
+          onToggleBackground={toggleBackground}
+        />
         <PreviewMetric selectLetter={selectLetter} />
         <PreviewKerning selectLetter={selectLetter} selectNextLetter={selectNextLetter} />
       </Box>

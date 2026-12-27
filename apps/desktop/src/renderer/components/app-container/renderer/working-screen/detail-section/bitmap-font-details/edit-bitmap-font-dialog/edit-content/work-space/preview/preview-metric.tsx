@@ -1,3 +1,4 @@
+import FieldGroup from '@bitmap-font/components/field-group';
 import FormAdjustMetric from '@bitmap-font/forms/form-adjust-metric';
 import {
   findImageGlyphIndex,
@@ -8,9 +9,6 @@ import {
 import type { MetricData } from '@snowb/font-engine';
 import { type FC, memo } from 'react';
 import { useTranslation } from 'react-i18next';
-
-import Box from '@mui/material/Box';
-import Typography from '@mui/material/Typography';
 
 const PreviewMetric: FC<{ selectLetter: string }> = ({ selectLetter }) => {
   const { t } = useTranslation();
@@ -29,12 +27,9 @@ const PreviewMetric: FC<{ selectLetter: string }> = ({ selectLetter }) => {
   };
 
   return (
-    <>
-      <Box paddingX={2} marginY={4}>
-        <Typography>{t('bitmapFont.adjustment', { letter: glyph.letter })}</Typography>
-      </Box>
+    <FieldGroup title={t('bitmapFont.adjustment', { letter: glyph.letter })}>
       <FormAdjustMetric value={glyph.adjustMetric} onChange={handleMetricChange} />
-    </>
+    </FieldGroup>
   );
 };
 

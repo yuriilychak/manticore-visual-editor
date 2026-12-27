@@ -10,7 +10,7 @@ interface FormAdjustMetricProps {
 }
 
 const FormAdjustMetric: FC<FormAdjustMetricProps> = ({ value, onChange }) => (
-  <Box sx={{ px: 2, my: 4, display: 'flex', gap: 1 }}>
+  <Box sx={{ display: 'flex', gap: '8px' }}>
     <UnitField id="xAdvance" value={value.xAdvance} onChange={onChange} />
     <UnitField id="xOffset" value={value.xOffset} onChange={onChange} />
     <UnitField id="yOffset" value={value.yOffset} onChange={onChange} />
