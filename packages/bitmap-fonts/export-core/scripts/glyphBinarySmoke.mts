@@ -964,13 +964,13 @@ gradientView.setFloat32(24, 0, true);
 await assert.rejects(applyGlyphChanges([wideGlyph], oneChange(71, 6, gradientPayload)), RangeError);
 
 const referenceModule =
-  await import('../../../../apps/desktop/src/renderer/components/app-container/renderer/working-screen/detail-section/bitmap-font-details/edit-bitmap-font-dialog/editor/file/export/__tests__/glyph-composite');
+  await import('../../../../apps/desktop/src/renderer/components/app-container/renderer/working-screen/detail-section/bitmap-font-details/edit-bitmap-font-dialog/edit-content/export/__tests__/glyph-composite');
 const GlyphComposite = referenceModule.GlyphComposite ?? referenceModule.default?.GlyphComposite;
 const bakeModule =
-  await import('../../../../apps/desktop/src/renderer/components/app-container/renderer/working-screen/detail-section/bitmap-font-details/edit-bitmap-font-dialog/editor/file/export/__tests__/bake-glyph-composites');
+  await import('../../../../apps/desktop/src/renderer/components/app-container/renderer/working-screen/detail-section/bitmap-font-details/edit-bitmap-font-dialog/edit-content/export/__tests__/bake-glyph-composites');
 const bakeGlyphComposites = bakeModule.bakeGlyphComposites ?? bakeModule.default?.bakeGlyphComposites;
 const legacyModule =
-  await import('../../../../apps/desktop/src/renderer/components/app-container/renderer/working-screen/detail-section/bitmap-font-details/edit-bitmap-font-dialog/editor/file/export/__tests__/legacy-glyph-bake');
+  await import('../../../../apps/desktop/src/renderer/components/app-container/renderer/working-screen/detail-section/bitmap-font-details/edit-bitmap-font-dialog/edit-content/export/__tests__/legacy-glyph-bake');
 const legacyGlyphBake = legacyModule.legacyGlyphBake ?? legacyModule.default?.legacyGlyphBake;
 assert.ok(GlyphComposite);
 assert.ok(bakeGlyphComposites);
@@ -2241,7 +2241,7 @@ globalThis.OffscreenCanvas = class {
   }
 } as typeof OffscreenCanvas;
 const { fillOutlineInterior } =
-  await import('../../../../apps/desktop/src/renderer/components/app-container/renderer/working-screen/detail-section/bitmap-font-details/edit-bitmap-font-dialog/editor/file/export/__tests__/legacy-fill-outline-interior');
+  await import('../../../../apps/desktop/src/renderer/components/app-container/renderer/working-screen/detail-section/bitmap-font-details/edit-bitmap-font-dialog/edit-content/export/__tests__/legacy-fill-outline-interior');
 const compositeParityResults: string[] = [];
 for (const mip of [
   { size: 1, outline: 0.5, blur: 0.5, offset: 1 },

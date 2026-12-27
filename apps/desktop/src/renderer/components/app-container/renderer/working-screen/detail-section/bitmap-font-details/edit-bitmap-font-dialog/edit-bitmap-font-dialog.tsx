@@ -8,12 +8,14 @@ import type { BitmapFontDialogProps } from '../bitmap-font-project';
 
 import { EditContent } from './edit-content';
 
-const EditBitmapFontDialog: FC<BitmapFontDialogProps> = ({ item, onClose, onStatusChange }) => {
+type Props = BitmapFontDialogProps & { open: boolean };
+
+const EditBitmapFontDialog: FC<Props> = ({ item, open, onClose, onStatusChange }) => {
   const { t } = useTranslation();
   const [isLoading, setLoading] = useState(true);
 
   return (
-    <Dialog disableEscapeKeyDown={isLoading} fullScreen onClose={isLoading ? undefined : onClose} open>
+    <Dialog disableEscapeKeyDown={isLoading} fullScreen onClose={isLoading ? undefined : onClose} open={open}>
       <DialogTitle sx={{ alignItems: 'center', display: 'flex', justifyContent: 'space-between' }}>
         {t('bitmapFont.editorTitle')}
         <IconButton aria-label={t('common.close')} disabled={isLoading} onClick={onClose}>

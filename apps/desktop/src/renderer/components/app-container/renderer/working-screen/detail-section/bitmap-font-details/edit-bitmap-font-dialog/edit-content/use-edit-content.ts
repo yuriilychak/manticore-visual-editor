@@ -1,7 +1,5 @@
-import type { StoredGlyphLayerCache } from '@snowb/project-core';
-import { useEffect, useLayoutEffect, useReducer, useState } from 'react';
-import { engine, mountEngine } from 'src/engine';
-import { generationInput } from 'src/file/export/shared-font-family';
+import { engine, mountEngine } from '@bitmap-font/engine';
+import { generationInput } from '@bitmap-font/export/shared-font-family';
 import {
   addFont,
   cleanupListeners,
@@ -16,12 +14,14 @@ import {
   serializeProject,
   setInitializing,
   setupAutoRunListeners
-} from 'src/store/legend';
-import { MAX_ATLAS_SIZE } from 'src/store/legend/atlas-limits';
-import { applyAllDrafts } from 'src/store/legend/pending-drafts';
-import type { DecodedProject } from 'src/store/legend/persistence';
-import { deserializeProject, initializeImageGlyphSources } from 'src/store/legend/persistence';
-import { loadGradientPresets } from 'src/store/legend/stores/gradient-preset-store';
+} from '@bitmap-font/store';
+import { MAX_ATLAS_SIZE } from '@bitmap-font/store/atlas-limits';
+import { loadGradientPresets } from '@bitmap-font/store/gradient-preset-store';
+import { applyAllDrafts } from '@bitmap-font/store/pending-drafts';
+import type { DecodedProject } from '@bitmap-font/store/persistence';
+import { deserializeProject, initializeImageGlyphSources } from '@bitmap-font/store/persistence';
+import type { StoredGlyphLayerCache } from '@snowb/project-core';
+import { useEffect, useLayoutEffect, useReducer, useState } from 'react';
 
 import { useProjectStructure } from '../../../../../../project-structure-context';
 

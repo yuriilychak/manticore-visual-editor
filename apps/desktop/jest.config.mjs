@@ -5,7 +5,7 @@ export default {
   coverageDirectory: 'coverage',
   setupFilesAfterEnv: ['<rootDir>/src/renderer/setup-tests.ts'],
   moduleNameMapper: {
-    '^src/engine$': '<rootDir>/src/renderer/__mocks__/engine.ts',
+    '^@bitmap-font/engine$': '<rootDir>/src/renderer/__mocks__/engine.ts',
     '^\\./FontWorkerPool$': '<rootDir>/src/renderer/__mocks__/font-pool.ts',
     '^atlas-output-pipeline$': '<rootDir>/../../packages/texture/atlas-output-pipeline/src/index.ts',
     '^\\./compositorAsset$': '<rootDir>/src/renderer/__mocks__/compositor-asset.ts',
@@ -25,8 +25,8 @@ export default {
     '^@snowb/export-core/packed-glyph-pixels$':
       '<rootDir>/../../packages/bitmap-fonts/export-core/src/packedGlyphPixels.ts',
     '^maxrects-packer/rectangles$': '<rootDir>/../../packages/texture/maxrects-packer/adapter/src/rectangles.ts',
-    '^src/(.*)$':
-      '<rootDir>/src/renderer/components/app-container/renderer/working-screen/detail-section/bitmap-font-details/edit-bitmap-font-dialog/editor/$1',
+    '^@bitmap-font/(.*)$':
+      '<rootDir>/src/renderer/components/app-container/renderer/working-screen/detail-section/bitmap-font-details/edit-bitmap-font-dialog/edit-content/$1',
     '^image-polygonizer$': '<rootDir>/src/renderer/__mocks__/image-polygonizer.ts',
     '^image-polygonizer/alpha-bounds$': '<rootDir>/../../packages/texture/image-polygonizer/adapter/src/alpha-bounds.ts'
   },

@@ -7,7 +7,7 @@ Object.defineProperty(globalThis, 'TextEncoder', { configurable: true, value: Te
 Object.defineProperty(globalThis, 'TextDecoder', { configurable: true, value: TextDecoder });
 
 // Jest runs the editor without Vite's import.meta.env.
-jest.mock('src/store/legend/config', () => ({
+jest.mock('@bitmap-font/store/config', () => ({
   DEBUG_CONFIG: { logBatchUpdates: false },
   PERFORMANCE_THRESHOLDS: { BATCH_UPDATE_WARN: 100 }
 }));

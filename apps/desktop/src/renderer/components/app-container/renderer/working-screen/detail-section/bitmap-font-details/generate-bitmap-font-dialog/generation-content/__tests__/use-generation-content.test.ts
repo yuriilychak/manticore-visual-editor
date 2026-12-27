@@ -1,7 +1,7 @@
+import { generateSavedFont } from '@bitmap-font/export/generate-saved-font';
 import { expect, jest, test } from '@jest/globals';
 import { AssetType } from '@manticore/project/types';
 import { act, renderHook } from '@testing-library/react';
-import { generateSavedFont } from 'src/file/export/generate-saved-font';
 
 import { useGenerationContent } from '../use-generation-content';
 
@@ -11,7 +11,7 @@ jest.mock('../../../../../../../project-structure-context', () => ({
 jest.mock('../../../bitmap-font-project', () => ({
   loadBitmapFontProject: async () => ({ data: new ArrayBuffer(1), fonts: [] })
 }));
-jest.mock('src/file/export/generate-saved-font', () => ({ generateSavedFont: jest.fn() }));
+jest.mock('@bitmap-font/export/generate-saved-font', () => ({ generateSavedFont: jest.fn() }));
 
 test('formats elapsed time and switches to determinate progress when generation reports work', async () => {
   const item = { id: 3, name: 'UI', parentId: 2, type: AssetType.BitmapFont, version: 0 } as const;

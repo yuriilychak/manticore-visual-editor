@@ -1,6 +1,6 @@
 import { expect, test } from '@jest/globals'
 
-import { addGroup, CHARSET_PRESETS, createGlyphGroup, getAtlasNames, getAtlasPageByLetter, getGroupsText, MAX_ADDITIONAL_CHARSETS, normalizeGroups, parseGlyphGroups, updateGroupText } from '../bitmap-font-details/edit-bitmap-font-dialog/editor/store/legend/glyph-groups'
+import { addGroup, CHARSET_PRESETS, createGlyphGroup, getAtlasNames, getAtlasPageByLetter, getGroupsText, MAX_ADDITIONAL_CHARSETS, normalizeGroups, parseGlyphGroups, updateGroupText } from '../bitmap-font-details/edit-bitmap-font-dialog/edit-content/store/glyph-groups'
 
 test('preset and custom groups own each character only once', () => {
   const latin = createGlyphGroup('Latin', 'ABC')

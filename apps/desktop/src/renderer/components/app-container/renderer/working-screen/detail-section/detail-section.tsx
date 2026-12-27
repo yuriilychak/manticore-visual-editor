@@ -69,7 +69,9 @@ const DetailSection: FC = () => {
             >#{selectedItem.id}</Link>
           : <Typography color="text.secondary" variant="caption">#{selectedItem.id}</Typography>)}
       </Box>
-      {DetailsComponent && selectedItem && <DetailsComponent item={selectedItem} />}
+      {DetailsComponent && selectedItem && (
+        <DetailsComponent key={selectedItem.type === AssetType.BitmapFont ? folderKey : undefined} item={selectedItem} />
+      )}
       {Boolean(selectedAtlasIds.length) && <AtlasPreview atlasIds={selectedAtlasIds} />}
       {selectedImageIds.length > 1 && <MultipleImageDetails imageIds={selectedImageIds} key={selectedImageIds.join('-')} />}
     </Box>

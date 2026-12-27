@@ -1,9 +1,9 @@
 import { expect, jest, test } from '@jest/globals'
 import { fireEvent, render, screen } from '@testing-library/react'
 
-import GlyphFontSelect from '../bitmap-font-details/edit-bitmap-font-dialog/editor/app/layout/left-bar/components/glyph-font-select'
+import GlyphFontSelect from '../bitmap-font-details/edit-bitmap-font-dialog/edit-content/left-bar/glyph-font-select'
 
-jest.mock('src/store/legend', () => ({
+jest.mock('@bitmap-font/store', () => ({
   useFontResources: () => [
     { family: 'First Family', sourceName: 'First attached font', sourceIndex: 0 },
     { family: 'Second Family', sourceName: 'Second attached font', sourceIndex: 1 },

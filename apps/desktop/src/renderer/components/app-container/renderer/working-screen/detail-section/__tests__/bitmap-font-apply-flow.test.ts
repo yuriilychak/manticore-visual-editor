@@ -2,18 +2,18 @@ import { jest } from '@jest/globals'
 import { createCanvas } from '@napi-rs/canvas'
 import { TrimInfo } from '@snowb/browser-core'
 
-import { addImages, applyImageGlyphConfig } from '../bitmap-font-details/edit-bitmap-font-dialog/editor/store/legend/actions/glyph-actions'
-import { addGlyphGroup, applyGlyphGroup } from '../bitmap-font-details/edit-bitmap-font-dialog/editor/store/legend/actions/glyph-group-actions'
-import { packStyle, throttlePack } from '../bitmap-font-details/edit-bitmap-font-dialog/editor/store/legend/actions/packing-actions'
-import { createGlyphGroup } from '../bitmap-font-details/edit-bitmap-font-dialog/editor/store/legend/glyph-groups'
-import { glyphStore$ } from '../bitmap-font-details/edit-bitmap-font-dialog/editor/store/legend/glyph-store'
-import { projectStore$ } from '../bitmap-font-details/edit-bitmap-font-dialog/editor/store/legend/project-store'
+import { addImages, applyImageGlyphConfig } from '../bitmap-font-details/edit-bitmap-font-dialog/edit-content/store/actions/glyph-actions'
+import { addGlyphGroup, applyGlyphGroup } from '../bitmap-font-details/edit-bitmap-font-dialog/edit-content/store/actions/glyph-group-actions'
+import { packStyle, throttlePack } from '../bitmap-font-details/edit-bitmap-font-dialog/edit-content/store/actions/packing-actions'
+import { createGlyphGroup } from '../bitmap-font-details/edit-bitmap-font-dialog/edit-content/store/glyph-groups'
+import { glyphStore$ } from '../bitmap-font-details/edit-bitmap-font-dialog/edit-content/store/glyph-store'
+import { projectStore$ } from '../bitmap-font-details/edit-bitmap-font-dialog/edit-content/store/project-store'
 
 import { createImageGlyph } from './image-glyph-fixture'
 
 jest.mock('@snowb/browser-core', () => ({ TrimInfo: jest.fn() }))
-jest.mock('../bitmap-font-details/edit-bitmap-font-dialog/editor/store/legend/actions/packing-actions', () => ({ packStyle: jest.fn(), throttlePack: jest.fn() }))
-jest.mock('../bitmap-font-details/edit-bitmap-font-dialog/editor/store/legend/stores/style-store', () => ({ setFontSizeRange: jest.fn() }))
+jest.mock('../bitmap-font-details/edit-bitmap-font-dialog/edit-content/store/actions/packing-actions', () => ({ packStyle: jest.fn(), throttlePack: jest.fn() }))
+jest.mock('../bitmap-font-details/edit-bitmap-font-dialog/edit-content/store/style-store', () => ({ setFontSizeRange: jest.fn() }))
 
 beforeEach(() => {
   jest.clearAllMocks()

@@ -1,3 +1,4 @@
+import { engine } from '@bitmap-font/engine';
 import { createCanvas } from '@napi-rs/canvas';
 import {
   getBakedGlyphPreview,
@@ -7,11 +8,10 @@ import {
 import { packGlyphPixels, unpackGlyphPixels } from '@snowb/export-core/packed-glyph-pixels';
 import { ImageEffectFlag } from '@snowb/font-engine/enums';
 import { scaleGlyphEffectStyle } from '@snowb/font-engine/utils';
-import { engine } from 'src/engine';
 
-import type { StyleData } from '../bitmap-font-details/edit-bitmap-font-dialog/editor/store/legend/stores/style-store';
+import type { StyleData } from '../bitmap-font-details/edit-bitmap-font-dialog/edit-content/store/style-store';
 
-jest.mock('../bitmap-font-details/edit-bitmap-font-dialog/editor/store/legend/stores/style-setter-factory', () => ({
+jest.mock('../bitmap-font-details/edit-bitmap-font-dialog/edit-content/store/style-setter-factory', () => ({
   getPatternImage: () => null
 }));
 

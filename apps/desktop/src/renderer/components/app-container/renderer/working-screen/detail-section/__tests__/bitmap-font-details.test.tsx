@@ -1,36 +1,36 @@
+import { engine, mountEngine } from '@bitmap-font/engine';
+import { addFont, cleanupListeners, initializeProject } from '@bitmap-font/store';
+import { applyAllDrafts } from '@bitmap-font/store/pending-drafts';
 import { expect, jest, test } from '@jest/globals';
 import type { ProjectContent } from '@manticore/project/types';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { StrictMode } from 'react';
-import { engine, mountEngine } from 'src/engine';
-import { addFont, cleanupListeners, initializeProject } from 'src/store/legend';
-import { applyAllDrafts } from 'src/store/legend/pending-drafts';
 
 import { AssetType, type ProjectActionHandler } from '../../../../../../../types';
 import { ProjectStructureContext } from '../../../../project-structure-context';
 
 import BitmapFontDetails from '../bitmap-font-details/bitmap-font-details';
 
-jest.mock('src/file/export/generate-saved-font', () => ({
+jest.mock('@bitmap-font/export/generate-saved-font', () => ({
   generateSavedFont: async () => ({ files: [{ name: 'font.mbf', data: new Uint8Array([1]) }], jobs: [] })
 }));
 jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
-jest.mock('src/app/layout/left-bar/components/font-config', () => ({
+jest.mock('@bitmap-font/left-bar/font-config', () => ({
   __esModule: true,
   default: () => <input aria-label="Font settings" />
 }));
-jest.mock('src/app/layout/left-bar/components/global-metric', () => () => null);
-jest.mock('src/app/layout/left-bar/components/glyphs', () => () => null);
-jest.mock('src/app/layout/right-bar/components/fill-config', () => () => null);
-jest.mock('src/app/layout/right-bar/components/stroke-config', () => () => null);
-jest.mock('src/app/layout/right-bar/components/shadow-config', () => () => null);
-jest.mock('src/app/layout/right-bar/components/inner-shadow-config', () => () => null);
-jest.mock('src/app/layout/right-bar/components/image-glyph-config', () => () => null);
-jest.mock('src/app/layout/work-space/work-space-view', () => ({
+jest.mock('@bitmap-font/left-bar/global-metric', () => () => null);
+jest.mock('@bitmap-font/left-bar/glyphs', () => () => null);
+jest.mock('@bitmap-font/right-bar/fill-config', () => () => null);
+jest.mock('@bitmap-font/right-bar/stroke-config', () => () => null);
+jest.mock('@bitmap-font/right-bar/shadow-config', () => () => null);
+jest.mock('@bitmap-font/right-bar/inner-shadow-config', () => () => null);
+jest.mock('@bitmap-font/right-bar/image-glyph-config', () => () => null);
+jest.mock('@bitmap-font/work-space/work-space-view', () => ({
   __esModule: true,
-  WorkSpaceView: () => <div data-testid="editor-workspace" />
+  default: () => <div data-testid="editor-workspace" />
 }));
-jest.mock('src/engine', () => {
+jest.mock('@bitmap-font/engine', () => {
   const session = {
     reset: jest.fn(),
     mipSizes: async () => [16],
@@ -38,8 +38,8 @@ jest.mock('src/engine', () => {
   };
   return { engine: () => session, mountEngine: jest.fn(() => jest.fn()) };
 });
-jest.mock('src/file/export/shared-font-family', () => ({ generationInput: jest.fn() }));
-jest.mock('src/store/legend', () => ({
+jest.mock('@bitmap-font/export/shared-font-family', () => ({ generationInput: jest.fn() }));
+jest.mock('@bitmap-font/store', () => ({
   addFont: jest.fn(),
   cleanupListeners: jest.fn(),
   getExportProjectData: () => ({ outputFont: { size: 16, sizeRange: [16, 16] } }),
@@ -54,9 +54,9 @@ jest.mock('src/store/legend', () => ({
   setInitializing: jest.fn(),
   setupAutoRunListeners: jest.fn()
 }));
-jest.mock('src/store/legend/pending-drafts', () => ({ applyAllDrafts: jest.fn() }));
-jest.mock('src/store/legend/persistence', () => ({ deserializeProject: jest.fn(), initializeImageGlyphSources: jest.fn() }));
-jest.mock('src/store/legend/stores/gradient-preset-store', () => ({ loadGradientPresets: jest.fn() }));
+jest.mock('@bitmap-font/store/pending-drafts', () => ({ applyAllDrafts: jest.fn() }));
+jest.mock('@bitmap-font/store/persistence', () => ({ deserializeProject: jest.fn(), initializeImageGlyphSources: jest.fn() }));
+jest.mock('@bitmap-font/store/gradient-preset-store', () => ({ loadGradientPresets: jest.fn() }));
 
 function expectEditorCloseBlocked() {
   const dialog = screen.getByRole('dialog', { name: 'bitmapFont.editorTitle' });
@@ -110,16 +110,16 @@ test('mounts the editor panels while font sources are pending and defers project
   await waitFor(() => expect(screen.queryByRole('status', { name: 'bitmapFont.editorLoading' })).not.toBeInTheDocument());
   expect(screen.getByRole('button', { name: 'common.save' })).toBeEnabled();
   fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
-  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   Object.defineProperty(window, 'manticore', { configurable: true, value: undefined });
 });
 
-test('shows a bitmap font preview panel with an edit button', async () => {
+test('opens the bitmap font editor from the preview and initializes once per opening', async () => {
   const item: ProjectContent = { id: 3, name: 'UI bitmap', parentId: 2, type: AssetType.BitmapFont, version: 0 };
-  render(
+  const details = (font: ProjectContent) => (
     <ProjectStructureContext.Provider value={{
       childrenIdsByParentId: { 3: [] },
-      contentById: { 3: item },
+      contentById: { 3: font },
       expandedItemIds: new Set(),
       isPasting: false,
       onAction: jest.fn<ProjectActionHandler>(),
@@ -128,10 +128,12 @@ test('shows a bitmap font preview panel with an edit button', async () => {
       selection: [3],
       visibleProjectItems: []
     }}>
-      <BitmapFontDetails item={item} />
+      <BitmapFontDetails item={font} />
     </ProjectStructureContext.Provider>
   );
 
+  const { rerender } = render(details(item));
+  expect(initializeProject).not.toHaveBeenCalled();
   const preview = screen.getByRole('region', { name: 'details.bitmapFontPreview' });
   expect(preview).toHaveTextContent('details.bitmapFontPreviewUnavailable');
   expect(screen.getByRole('button', { name: 'common.edit' })).toBeEnabled();
@@ -140,11 +142,18 @@ test('shows a bitmap font preview panel with an edit button', async () => {
   expect(screen.getByRole('dialog', { name: 'bitmapFont.editorTitle' })).toBeInTheDocument();
   await screen.findByTestId('editor-workspace');
   expect(initializeProject).toHaveBeenCalledWith({ name: 'UI bitmap', deferPack: true });
+  rerender(details({ ...item, version: 1 }));
+  expect(initializeProject).toHaveBeenCalledTimes(1);
   fireEvent.click(screen.getByRole('button', { name: 'Apply All' }));
   expect(applyAllDrafts).toHaveBeenCalledTimes(1);
   expect(screen.queryByTitle('UI bitmap')).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'common.close' }));
+  expect(screen.queryByRole('button', { name: 'common.edit' })).not.toBeInTheDocument();
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  fireEvent.click(screen.getByRole('button', { name: 'common.edit' }));
+  expectEditorCloseBlocked();
+  await screen.findByTestId('editor-workspace');
+  expect(initializeProject).toHaveBeenCalledTimes(2);
 });
 
 test('passes child fonts and saved settings to the editor and saves updates', async () => {
@@ -268,6 +277,13 @@ test('generates saved bitmap font files and clears the outdated warning', async 
   expect(screen.queryByText('details.bitmapFontOutdated')).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'common.close' }));
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+  fireEvent.click(screen.getByRole('button', { name: 'common.generate' }));
+  expect(screen.getByRole('button', { name: 'common.close' })).toBeDisabled();
+  await screen.findByText('Generation complete');
+  expect(screen.getByRole('button', { name: 'common.close' })).toBeEnabled();
+  expect(loadBitmapFontData).toHaveBeenCalledTimes(2);
+  expect(saveBitmapFontGeneration).toHaveBeenCalledTimes(2);
 });
 
 test('a generation failure does not prevent editing with the available fonts', async () => {
@@ -307,6 +323,7 @@ test('a generation failure does not prevent editing with the available fonts', a
     await screen.findByText('Could not load the saved bitmap font and all its font sources.');
     expect(api.saveBitmapFontGeneration).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'common.close' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 
     fireEvent.click(screen.getByRole('button', { name: 'common.edit' }));
     await screen.findByTestId('editor-workspace');
@@ -344,6 +361,7 @@ test('releases the close guard after load and save failures and allows a save re
     await screen.findByText('Load failed');
     expect(screen.getByRole('button', { name: 'common.save' })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: 'common.close' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 
     fireEvent.click(screen.getByRole('button', { name: 'common.edit' }));
     const workspace = await screen.findByTestId('editor-workspace');

@@ -1,4 +1,4 @@
-import { type FC, memo, useState } from 'react';
+import { type FC, memo, useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Button, Dialog, DialogActions, DialogTitle } from '@mui/material';
@@ -7,17 +7,24 @@ import type { BitmapFontDialogProps } from '../bitmap-font-project';
 
 import { GenerationContent } from './generation-content';
 
-const GenerateBitmapFontDialog: FC<BitmapFontDialogProps & { version: number }> = ({
-  item,
-  version,
-  onClose,
-  onStatusChange
-}) => {
+type Props = BitmapFontDialogProps & { open: boolean; version?: number };
+
+const GenerateBitmapFontDialog: FC<Props> = ({ item, open, version, onClose, onStatusChange }) => {
   const { t } = useTranslation();
   const [isCloseEnabled, setCloseEnabled] = useState(false);
+  const resetCloseGuard = useCallback(() => setCloseEnabled(false), []);
+
+  if (version === undefined) return null;
 
   return (
-    <Dialog disableEscapeKeyDown onClose={isCloseEnabled ? onClose : undefined} open fullWidth maxWidth="sm">
+    <Dialog
+      disableEscapeKeyDown
+      fullWidth
+      maxWidth="sm"
+      onClose={isCloseEnabled ? onClose : undefined}
+      onTransitionExited={resetCloseGuard}
+      open={open}
+    >
       <DialogTitle>{t('bitmapFont.generateTitle')}</DialogTitle>
       <GenerationContent
         item={item}

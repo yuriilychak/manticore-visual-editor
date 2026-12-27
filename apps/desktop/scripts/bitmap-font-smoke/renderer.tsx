@@ -1,20 +1,7 @@
-import { AssetType, type ProjectContent } from '@manticore/project/types';
-import {
-  createPreviewRenderer,
-  encodeAtlasPng,
-  getFontMipPlan,
-  layoutGlyphPreview
-} from '@snowb/export-core/compositor-wasm';
-import { packGlyphPixels } from '@snowb/export-core/packed-glyph-pixels';
-import i18n from 'i18next';
-import React from 'react';
-import { flushSync } from 'react-dom';
-import { createRoot } from 'react-dom/client';
-import { initReactI18next } from 'react-i18next';
-import { engine } from 'src/engine';
-import { generateRuntimeFont } from 'src/file/export/generate-runtime-font';
-import { generateSavedFont } from 'src/file/export/generate-saved-font';
-import { generationInput } from 'src/file/export/shared-font-family';
+import { engine } from '@bitmap-font/engine';
+import { generateRuntimeFont } from '@bitmap-font/export/generate-runtime-font';
+import { generateSavedFont } from '@bitmap-font/export/generate-saved-font';
+import { generationInput } from '@bitmap-font/export/shared-font-family';
 import {
   addImages,
   applyImageGlyphConfig,
@@ -41,9 +28,22 @@ import {
   setUseShadow,
   setUseStroke,
   styleStore$
-} from 'src/store/legend';
-import { createGlyphGroup } from 'src/store/legend/glyph-groups';
-import type { CanvasSource } from 'src/store/legend/types';
+} from '@bitmap-font/store';
+import { createGlyphGroup } from '@bitmap-font/store/glyph-groups';
+import type { CanvasSource } from '@bitmap-font/store/types';
+import { AssetType, type ProjectContent } from '@manticore/project/types';
+import {
+  createPreviewRenderer,
+  encodeAtlasPng,
+  getFontMipPlan,
+  layoutGlyphPreview
+} from '@snowb/export-core/compositor-wasm';
+import { packGlyphPixels } from '@snowb/export-core/packed-glyph-pixels';
+import i18n from 'i18next';
+import React from 'react';
+import { flushSync } from 'react-dom';
+import { createRoot } from 'react-dom/client';
+import { initReactI18next } from 'react-i18next';
 
 import { CssBaseline, ThemeProvider } from '@mui/material';
 

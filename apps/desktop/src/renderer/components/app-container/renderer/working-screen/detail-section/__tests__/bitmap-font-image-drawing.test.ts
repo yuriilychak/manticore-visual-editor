@@ -1,11 +1,11 @@
+import { combineRetainedAtlases } from '@bitmap-font/export/__tests__/atlas-fixture';
 import { expect, test } from '@jest/globals';
 import { createCanvas } from '@napi-rs/canvas';
 import type { ExportProjectData } from '@snowb/export-core';
 import { createBasicGlyphBinary } from '@snowb/export-core/compositor-wasm';
 import { packGlyphPixels } from '@snowb/export-core/packed-glyph-pixels';
-import { combineRetainedAtlases } from 'src/file/export/__tests__/atlas-fixture';
 
-import { createGlyphGroup } from '../bitmap-font-details/edit-bitmap-font-dialog/editor/store/legend/glyph-groups';
+import { createGlyphGroup } from '../bitmap-font-details/edit-bitmap-font-dialog/edit-content/store/glyph-groups';
 
 Object.defineProperty(globalThis, 'OffscreenCanvas', { value: createCanvas, configurable: true });
 const groups = [createGlyphGroup('Latin', 'A '), { ...createGlyphGroup('Symbols', '★'), useOwnAtlas: true }];

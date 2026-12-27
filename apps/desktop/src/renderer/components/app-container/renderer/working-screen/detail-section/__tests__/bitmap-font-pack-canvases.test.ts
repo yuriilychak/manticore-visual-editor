@@ -3,7 +3,7 @@ import {
   glyphStore$,
   resetGlyphStore,
   setPackCanvases
-} from '../bitmap-font-details/edit-bitmap-font-dialog/editor/store/legend/glyph-store';
+} from '../bitmap-font-details/edit-bitmap-font-dialog/edit-content/store/glyph-store';
 
 afterEach(() => {
   resetGlyphStore();

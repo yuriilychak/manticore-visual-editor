@@ -5,11 +5,10 @@ import { Alert, Button, DialogActions, DialogContent } from '@mui/material';
 
 import type { BitmapFontDialogProps } from '../../bitmap-font-project';
 
-import LeftBar from '../editor/app/layout/left-bar';
-import RightBar from '../editor/app/layout/right-bar';
-import WorkSpace from '../editor/app/layout/work-space';
-
+import LeftBar from './left-bar';
+import RightBar from './right-bar';
 import { useEditContent } from './use-edit-content';
+import WorkSpace from './work-space';
 
 type Props = BitmapFontDialogProps & { onLoadingChange: (loading: boolean) => void };
 

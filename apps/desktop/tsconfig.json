@@ -12,7 +12,7 @@
     "types": ["node", "vite/client"],
     "baseUrl": ".",
     "paths": {
-      "src/*": ["src/renderer/components/app-container/renderer/working-screen/detail-section/bitmap-font-details/edit-bitmap-font-dialog/editor/*"],
+      "@bitmap-font/*": ["src/renderer/components/app-container/renderer/working-screen/detail-section/bitmap-font-details/edit-bitmap-font-dialog/edit-content/*"],
       "@manticore/project": ["../../packages/project/src/index.ts"],
       "@manticore/project/types": ["../../packages/project/src/types.ts"],
       "@manticore/project/constants": ["../../packages/project/src/constants.ts"],
@@ -41,5 +41,5 @@
     }
   },
   "include": ["src", "scripts/bitmap-font-smoke", "vite.config.ts", "rollup.config.mjs"],
-  "exclude": ["src/**/__tests__/**", "src/**/editor/**/*.test.ts", "src/**/editor/**/*.test.tsx", "src/**/editor/service-worker.ts"]
+  "exclude": ["src/**/__tests__/**"]
 }

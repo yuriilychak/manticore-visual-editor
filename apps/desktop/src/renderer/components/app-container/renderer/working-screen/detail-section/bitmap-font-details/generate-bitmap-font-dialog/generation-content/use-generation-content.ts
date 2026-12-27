@@ -1,5 +1,5 @@
+import { generateSavedFont } from '@bitmap-font/export/generate-saved-font';
 import { useEffect, useReducer, useState } from 'react';
-import { generateSavedFont } from 'src/file/export/generate-saved-font';
 
 import { useProjectStructure } from '../../../../../../project-structure-context';
 

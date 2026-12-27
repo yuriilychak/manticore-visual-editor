@@ -1,0 +1,37 @@
+import { Sidebar } from '@bitmap-font/components/sidebar';
+import FillConfig from '@bitmap-font/right-bar/fill-config';
+import ImageGlyphConfig from '@bitmap-font/right-bar/image-glyph-config';
+import InnerShadowConfig from '@bitmap-font/right-bar/inner-shadow-config';
+import ShadowConfig from '@bitmap-font/right-bar/shadow-config';
+import StrokeConfig from '@bitmap-font/right-bar/stroke-config';
+import type { SectionProps } from '@bitmap-font/types';
+import type { FC } from 'react';
+
+import Box from '@mui/material/Box';
+
+const RightBar: FC<SectionProps> = ({ phase }) => {
+  return (
+    <Box sx={{ display: 'flex', flexDirection: 'column', width: '300px', minHeight: 0, gap: '4px' }}>
+      <Box sx={{ display: 'flex', flex: 1, minHeight: 0 }}>
+        <Sidebar
+          phase={phase}
+          title="Style Config"
+          width="100%"
+          sections={['Fill', 'Outline', 'Shadow', 'Inner Shadow']}
+        >
+          <FillConfig />
+          <StrokeConfig />
+          <ShadowConfig />
+          <InnerShadowConfig />
+        </Sidebar>
+      </Box>
+      <Box sx={{ display: 'flex', flex: 1, minHeight: 0 }}>
+        <Sidebar phase={phase} title="Image Glyphs" width="100%">
+          <ImageGlyphConfig />
+        </Sidebar>
+      </Box>
+    </Box>
+  );
+};
+
+export default RightBar;

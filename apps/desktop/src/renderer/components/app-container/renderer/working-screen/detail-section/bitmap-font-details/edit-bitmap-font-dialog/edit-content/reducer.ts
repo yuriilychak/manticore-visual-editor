@@ -1,4 +1,4 @@
-import type { EditorPhase } from '../editor/app/layout/types';
+import type { EditorPhase } from './types';
 
 type State = {
   error: string | null;
