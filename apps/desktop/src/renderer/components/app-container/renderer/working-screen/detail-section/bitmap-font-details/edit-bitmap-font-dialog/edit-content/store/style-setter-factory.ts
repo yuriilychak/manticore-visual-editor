@@ -23,13 +23,9 @@ import type {
 const _patternImages: {
   fill: HTMLImageElement | null
   stroke: HTMLImageElement | null
-  draftFill: HTMLImageElement | null
-  draftStroke: HTMLImageElement | null
 } = {
   fill: null,
   stroke: null,
-  draftFill: null,
-  draftStroke: null,
 }
 
 /**
@@ -38,18 +34,13 @@ const _patternImages: {
  * "[legend-state] Set an HTMLElement into state" warnings.
  */
 export function getPatternImage(
-  type: 'fill' | 'stroke' | 'draftFill' | 'draftStroke',
+  type: 'fill' | 'stroke',
 ): HTMLImageElement | null {
   return _patternImages[type]
 }
 
-export function commitDraftPatternImage(type: 'fill' | 'stroke'): void {
-  _patternImages[type] = _patternImages[type === 'fill' ? 'draftFill' : 'draftStroke']
-}
-
-export function resetDraftPatternImages(): void {
-  _patternImages.draftFill = _patternImages.fill
-  _patternImages.draftStroke = _patternImages.stroke
+export function setPatternResource(type: 'fill' | 'stroke', image: HTMLImageElement): void {
+  _patternImages[type] = image
 }
 
 /**
@@ -58,8 +49,6 @@ export function resetDraftPatternImages(): void {
 export function resetPatternImages(): void {
   _patternImages.fill = null
   _patternImages.stroke = null
-  _patternImages.draftFill = null
-  _patternImages.draftStroke = null
 }
 
 /**
@@ -85,8 +74,7 @@ interface FillSetters {
  */
 export function createFillSetters(
   fill$: Observable<FillData>,
-  label: 'fill' | 'stroke' | 'draftFill' | 'draftStroke',
-  onPatternLoaded?: () => void,
+  label: 'fill' | 'stroke',
 ): FillSetters {
   // Monotonically increasing counter to handle race conditions when
   // setPatternImage is called rapidly in succession. Only the most
@@ -135,7 +123,7 @@ export function createFillSetters(
           return
         }
         const oldSrc = fill$.patternTexture.src.get()
-        if (oldSrc && label !== 'draftFill' && label !== 'draftStroke') {
+        if (oldSrc) {
           URL.revokeObjectURL(oldSrc)
         }
         _patternImages[label] = img
@@ -143,7 +131,6 @@ export function createFillSetters(
           fill$.patternTexture.buffer.set(opaqueObject(buffer))
           fill$.patternTexture.src.set(src)
         })
-        onPatternLoaded?.()
         img.onload = null
         img.onerror = null
       }

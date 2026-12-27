@@ -3,7 +3,8 @@ import { FillType, type GradientPaletteItem } from '@snowb/font-engine';
 import { projectCodec } from '@snowb/project-core';
 import { fireEvent, render, screen } from '@testing-library/react';
 
-import { applyEffectDraft, fillDraftActions } from '../../store/effect-draft-store';
+import { updateEffects } from '../../effects';
+import { applyEffect, readEffects } from '../../store/effect-drafts';
 import { type DecodedProject, deserializeProject } from '../../store/persistence/deserialize';
 import { serializeProject } from '../../store/persistence/serialize';
 import { resetStyleStore, styleStore$ } from '../../store/style-store';
@@ -49,15 +50,26 @@ test('each application gives Fill and Stroke independent editable copies of the 
 });
 
 test('the saved font restores an edited palette without a preset library', async () => {
-  fillDraftActions.setType(FillType.GRADIENT);
-  render(<GradientPresetPicker onApply={fillDraftActions.updateGradientPalette} />);
+  let effects = readEffects();
+  const updatePalette = (palette: GradientPaletteItem[]) => {
+    effects = updateEffects(effects, {
+      type: 'changeFill',
+      key: 'fill',
+      update: ({ gradient }) => ({ type: FillType.GRADIENT, gradient: { ...gradient, palette } })
+    });
+  };
+  render(<GradientPresetPicker onApply={updatePalette} />);
   fireEvent.click(screen.getByRole('button', { name: 'Ocean' }));
-  applyEffectDraft('fill');
+  applyEffect(effects.fill, (action) => {
+    effects = updateEffects(effects, action);
+  });
   const edited = styleStore$.style.fill.gradient.palette
     .get()
     .map((stop, index) => (index === 1 ? { ...stop, color: '#123456', offset: 0.3 } : stop));
-  fillDraftActions.updateGradientPalette(edited);
-  applyEffectDraft('fill');
+  updatePalette(edited);
+  applyEffect(effects.fill, (action) => {
+    effects = updateEffects(effects, action);
+  });
 
   // Omit the unrelated default image texture so jsdom does not need to decode a blob URL.
   styleStore$.style.fill.patternTexture.buffer.set(new ArrayBuffer(0));

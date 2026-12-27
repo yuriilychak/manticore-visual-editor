@@ -1,34 +1,28 @@
-import FormFill from '@bitmap-font/forms/form-fill'
-import { applyEffectDraft, fillDraftActions, useEffectDirty, useEffectDraft } from '@bitmap-font/store/effect-draft-store'
-import { FunctionComponent } from 'react'
+import FormFill from '@bitmap-font/forms/form-fill';
+import { applyEffect } from '@bitmap-font/store/effect-drafts';
+import { type FC, memo } from 'react';
 
-import RightBarSection from './right-bar-section'
+import type { EffectProps } from '../effects';
 
-const FillConfig: FunctionComponent = () => {
-  const { type, color, gradient, patternTexture } = useEffectDraft('fill')
-  const dirty = useEffectDirty('fill')
-
+import RightBarSection from './right-bar-section';
+import { useFillFields } from './use-fill-fields';
+const FillConfig: FC<EffectProps<'fill'>> = ({ draft, dispatch }) => {
+  const fields = useFillFields('fill', dispatch);
+  const handleApply = () => applyEffect(draft, dispatch);
+  const { type, color, gradient, patternTexture } = draft.value;
   return (
-    <RightBarSection title='Fill' onApply={() => applyEffectDraft('fill')} applyDisabled={!dirty}>
+    <RightBarSection title="Fill" onApply={handleApply} applyDisabled={!draft.dirty}>
       <FormFill
         type={type}
-        radioLabel='Type'
-        radioGroupName='fill-type'
+        radioLabel="Type"
+        radioGroupName="fill-type"
         color={color}
         gradient={gradient}
         patternTexture={patternTexture}
-        onTypeChange={fillDraftActions.setType}
-        onColorChange={fillDraftActions.setColor}
-        onGradientTypeChange={fillDraftActions.setGradientType}
-        onGradientAngleChange={fillDraftActions.setGradientAngle}
-        onGradientColorAdd={fillDraftActions.addGradientColor}
-        onGradientPaletteUpdate={fillDraftActions.updateGradientPalette}
-        onPatternImageChange={fillDraftActions.setPatternImage}
-        onPatternRepetitionChange={fillDraftActions.setPatternRepetition}
-        onPatternScaleChange={fillDraftActions.setPatternScale}
+        {...fields}
       />
     </RightBarSection>
-  )
-}
+  );
+};
 
-export default FillConfig
+export default memo(FillConfig);

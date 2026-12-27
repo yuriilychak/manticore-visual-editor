@@ -1,15 +1,17 @@
 import { Sidebar } from '@bitmap-font/components/sidebar';
 import FillConfig from '@bitmap-font/right-bar/fill-config';
 import ImageGlyphConfig from '@bitmap-font/right-bar/image-glyph-config';
-import InnerShadowConfig from '@bitmap-font/right-bar/inner-shadow-config';
 import ShadowConfig from '@bitmap-font/right-bar/shadow-config';
 import StrokeConfig from '@bitmap-font/right-bar/stroke-config';
 import type { SectionProps } from '@bitmap-font/types';
-import { memo, type FC } from 'react';
+import { memo, type Dispatch, type FC } from 'react';
 
 import Box from '@mui/material/Box';
 
-const RightBar: FC<SectionProps> = ({ phase }) => {
+import type { Effects, EffectAction } from '../effects';
+
+type Props = SectionProps & { effects: Effects | null; dispatch: Dispatch<EffectAction> };
+const RightBar: FC<Props> = ({ phase, effects, dispatch }) => {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', width: '300px', minHeight: 0, gap: '4px' }}>
       <Box sx={{ display: 'flex', flex: 1, minHeight: 0 }}>
@@ -19,10 +21,14 @@ const RightBar: FC<SectionProps> = ({ phase }) => {
           width="100%"
           sections={['Fill', 'Outline', 'Shadow', 'Inner Shadow']}
         >
-          <FillConfig />
-          <StrokeConfig />
-          <ShadowConfig />
-          <InnerShadowConfig />
+          {effects && (
+            <>
+              <FillConfig draft={effects.fill} dispatch={dispatch} />
+              <StrokeConfig draft={effects.stroke} dispatch={dispatch} />
+              <ShadowConfig draft={effects.shadow} dispatch={dispatch} />
+              <ShadowConfig draft={effects.innerShadow} dispatch={dispatch} />
+            </>
+          )}
         </Sidebar>
       </Box>
       <Box sx={{ display: 'flex', flex: 1, minHeight: 0 }}>

@@ -1,7 +1,9 @@
+import { type EffectAction, type Effects, updateEffects } from './effects';
 import type { EditorPhase, FontDraft, FontFieldChange } from './types';
 import { INITIAL_WORKSPACE, type WorkspaceAction, workspaceReducer } from './work-space/reducer';
 
 type State = {
+  effects: Effects | null;
   workspace: typeof INITIAL_WORKSPACE;
   error: string | null;
   phase: EditorPhase;
@@ -11,7 +13,8 @@ type State = {
 
 type Action =
   | WorkspaceAction
-  | { type: 'loaded'; fontDraft: FontDraft }
+  | EffectAction
+  | { type: 'loaded'; fontDraft: FontDraft; effects: Effects | null }
   | { type: 'changeFont'; change: FontFieldChange }
   | { type: 'applyFont' }
   | { type: 'focusGroup'; name: string }
@@ -20,6 +23,7 @@ type Action =
   | { type: 'error'; message: string };
 
 export const INITIAL_STATE: State = {
+  effects: null,
   workspace: INITIAL_WORKSPACE,
   phase: 'loading',
   error: null,
@@ -48,7 +52,13 @@ function updateFont(draft: FontDraft, [value, id]: FontFieldChange): FontDraft {
 export function editReducer(state: State, action: Action): State {
   switch (action.type) {
     case 'loaded':
-      return { ...state, phase: 'ready', fontDraft: action.fontDraft };
+      return { ...state, phase: 'ready', fontDraft: action.fontDraft, effects: action.effects };
+    case 'changeFill':
+    case 'changeStroke':
+    case 'changeShadow':
+    case 'enableEffect':
+    case 'applyEffect':
+      return state.effects ? { ...state, effects: updateEffects(state.effects, action) } : state;
     case 'changeFont':
       return state.fontDraft ? { ...state, fontDraft: updateFont(state.fontDraft, action.change) } : state;
     case 'applyFont':

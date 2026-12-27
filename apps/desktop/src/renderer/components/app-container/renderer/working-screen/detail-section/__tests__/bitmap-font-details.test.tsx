@@ -20,7 +20,7 @@ jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) =>
 jest.mock('@bitmap-font/right-bar/fill-config', () => () => null);
 jest.mock('@bitmap-font/right-bar/stroke-config', () => () => null);
 jest.mock('@bitmap-font/right-bar/shadow-config', () => () => null);
-jest.mock('@bitmap-font/right-bar/inner-shadow-config', () => () => null);
+jest.mock('@bitmap-font/store/effect-drafts', () => ({readEffects:()=>({}),applyEffect:jest.fn()}));
 jest.mock('@bitmap-font/right-bar/image-glyph-config', () => () => null);
 jest.mock('@bitmap-font/work-space/work-space-view', () => ({
   __esModule: true,

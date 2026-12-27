@@ -20,6 +20,7 @@ import {
   styleStore$
 } from '@bitmap-font/store';
 import { MAX_ATLAS_SIZE } from '@bitmap-font/store/atlas-limits';
+import { applyEffect, readEffects } from '@bitmap-font/store/effect-drafts';
 import { applyFontDraft, readFontDraft } from '@bitmap-font/store/font-draft';
 import { applyAllDrafts } from '@bitmap-font/store/pending-drafts';
 import type { DecodedProject } from '@bitmap-font/store/persistence';
@@ -121,7 +122,10 @@ export function useEditContent(
   const groups = useSelector(() => projectStore$.glyphGroups.get());
   const names = useMemo(() => groups.map((group) => group.name), [groups]);
   const atCharsetLimit = names.filter((name) => name !== 'Latin').length >= MAX_ADDITIONAL_CHARSETS;
-  const [{ phase, error, fontDraft, workspace, focusGroup }, dispatch] = useReducer(editReducer, INITIAL_STATE);
+  const [{ phase, error, fontDraft, effects, workspace, focusGroup }, dispatch] = useReducer(
+    editReducer,
+    INITIAL_STATE
+  );
   const workspaceValue = useMemo((): [typeof workspace, typeof dispatch] => [workspace, dispatch], [workspace]);
   const isReady = phase === 'ready';
   const isLoading = phase === 'loading' || phase === 'saving';
@@ -147,7 +151,7 @@ export function useEditContent(
         if (signal.aborted) return;
         dispose = mountEngine();
         await initializeEditor(project, signal);
-        if (!signal.aborted) dispatch({ type: 'loaded', fontDraft: readFontDraft() });
+        if (!signal.aborted) dispatch({ type: 'loaded', fontDraft: readFontDraft(), effects: readEffects() });
       } catch (error) {
         if (signal.aborted) return;
         cleanup();
@@ -219,7 +223,11 @@ export function useEditContent(
         onClose();
         break;
       case 'applyAll':
-        applyAllDrafts(handleFontApply);
+        applyAllDrafts(() => {
+          handleFontApply();
+          if (effects)
+            for (const key of ['fill', 'stroke', 'shadow', 'innerShadow'] as const) applyEffect(effects[key], dispatch);
+        });
         break;
       case 'save':
         void saveAndCloseEditor();
@@ -232,6 +240,8 @@ export function useEditContent(
     isLoading,
     phase,
     error,
+    effects,
+    dispatch,
     workspace: workspaceValue,
     fontConfig,
     globalMetric,

@@ -2,7 +2,6 @@ import type { ExportGlyphData, ExportProjectData } from '@snowb/export-core'
 
 import { MAX_ATLAS_SIZE } from '../atlas-limits'
 import { DEBUG_CONFIG } from '../config'
-import { resetEffectDraft } from '../effect-draft-store'
 import { CHARSET_PRESETS, createGlyphGroup } from '../glyph-groups'
 import { getGlyphList, glyphStore$ } from '../glyph-store'
 import { layoutStore$ } from '../layout-store'
@@ -96,7 +95,6 @@ let styleDebounceTimer: number | null = null
 
 export function setupAutoRunListeners(): void {
   cleanupListeners()
-  resetEffectDraft()
 
   // Font changes - requires glyph regeneration
   const unsubscribeFontSize = styleStore$.style.font.size.onChange(() => {

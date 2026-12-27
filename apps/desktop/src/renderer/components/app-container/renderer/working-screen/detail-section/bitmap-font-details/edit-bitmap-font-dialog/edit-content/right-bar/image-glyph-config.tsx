@@ -1,9 +1,7 @@
-import { FunctionComponent } from 'react'
+import { memo, type FC } from 'react';
 
-import ImageGlyphList from '../work-space/image-glyph-list'
+import ImageGlyphList from '../work-space/image-glyph-list';
 
-const ImageGlyphConfig: FunctionComponent = () => (
-  <ImageGlyphList />
-)
+const ImageGlyphConfig: FC = () => <ImageGlyphList />;
 
-export default ImageGlyphConfig
+export default memo(ImageGlyphConfig);

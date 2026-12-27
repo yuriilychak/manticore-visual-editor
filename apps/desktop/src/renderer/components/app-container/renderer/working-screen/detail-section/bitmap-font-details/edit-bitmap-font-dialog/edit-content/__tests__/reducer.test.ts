@@ -13,6 +13,7 @@ test('a failed save keeps the loaded editor ready for another attempt', () => {
 test('font edits accumulate until applied without changing the loaded draft', () => {
   const loaded = editReducer(INITIAL_STATE, {
     type: 'loaded',
+    effects: null,
     fontDraft: { size: 16, lineHeight: 20, sizeRange: [12, 24], composit: false, variationSettings: {}, dirty: false }
   });
   const resized = editReducer(loaded, { type: 'changeFont', change: [32, 'fontSize'] });
