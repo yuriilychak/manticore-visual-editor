@@ -3,7 +3,7 @@ import { expect, jest, test } from '@jest/globals';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import i18n from 'i18next';
 
-import Glyphs from '../bitmap-font-details/edit-bitmap-font-dialog/edit-content/left-bar/glyphs';
+import Glyphs from '../glyphs';
 
 import '@bitmap-font/__tests__/editor-i18n';
 

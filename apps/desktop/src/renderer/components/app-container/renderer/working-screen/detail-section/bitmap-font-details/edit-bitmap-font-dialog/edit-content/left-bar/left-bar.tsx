@@ -3,8 +3,8 @@ import type { FontConfigProps, GlyphsProps, SectionProps } from '@bitmap-font/ty
 import { type ComponentProps, type FC, memo } from 'react';
 
 import { FontConfig } from './font-config';
-import GlobalMetric from './global-metric';
-import Glyphs from './glyphs';
+import { GlobalMetric } from './global-metric';
+import { Glyphs } from './glyphs';
 
 type Props = SectionProps & {
   fontConfig: FontConfigProps | null;

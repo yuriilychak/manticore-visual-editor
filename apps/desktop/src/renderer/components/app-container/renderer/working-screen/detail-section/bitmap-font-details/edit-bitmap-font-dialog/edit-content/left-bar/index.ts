@@ -1,1 +1,1 @@
-export { default } from './left-bar'
+export { default as LeftBar } from './left-bar';

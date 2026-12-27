@@ -9,10 +9,10 @@ import Chip from '@mui/material/Chip';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 
-import { charsetLabel } from '../charset-label';
-import ConfigSection from '../components/config-section';
+import { charsetLabel } from '../../charset-label';
+import ConfigSection from '../../components/config-section';
 
-import GlyphGroupFields from './glyph-group-fields';
+import { GlyphGroupFields } from './glyph-group-fields';
 
 type CharsetAutocompleteProps = AutocompleteProps<string, true, false, boolean>;
 

@@ -1,7 +1,7 @@
 import { expect, jest, test } from '@jest/globals';
 import { fireEvent, render, screen } from '@testing-library/react';
 
-import GlyphFontSelect from '../bitmap-font-details/edit-bitmap-font-dialog/edit-content/left-bar/glyph-font-select';
+import GlyphFontSelect from '../glyph-font-select';
 
 import '@bitmap-font/__tests__/editor-i18n';
 

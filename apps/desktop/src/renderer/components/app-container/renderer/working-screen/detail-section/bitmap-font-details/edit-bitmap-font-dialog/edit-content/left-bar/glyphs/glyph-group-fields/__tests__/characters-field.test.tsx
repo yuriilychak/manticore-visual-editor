@@ -3,8 +3,8 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { createInstance } from 'i18next';
 import { I18nextProvider } from 'react-i18next';
 
-import en from '../../../../../../../../../../public/locales/en.json';
-import es from '../../../../../../../../../../public/locales/es.json';
+import en from '../../../../../../../../../../../../public/locales/en.json';
+import es from '../../../../../../../../../../../../public/locales/es.json';
 
 import CharactersField from '../characters-field';
 
