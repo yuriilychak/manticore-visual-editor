@@ -8,6 +8,8 @@ import PreviewCanvas from '../preview/preview-canvas';
 import { INITIAL_WORKSPACE, workspaceReducer } from '../reducer';
 import WorkSpaceView from '../work-space-view';
 
+import '@bitmap-font/__tests__/editor-i18n';
+
 jest.mock('../main-view/use-combined-font-preview', () => ({
   useCombinedFontPreview: () => ({ font: null, error: null })
 }));

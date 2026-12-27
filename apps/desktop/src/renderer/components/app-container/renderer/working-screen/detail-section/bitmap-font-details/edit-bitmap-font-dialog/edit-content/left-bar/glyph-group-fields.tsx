@@ -5,6 +5,7 @@ import { applyGlyphGroup, type GlyphGroup, removeGlyphGroup } from '@bitmap-font
 import { MAX_FONT_SIZE, MIN_FONT_SIZE } from '@bitmap-font/store/font-size-limits';
 import type { GlyphFont } from '@bitmap-font/types';
 import { type Dispatch, type FC, memo, useEffect, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import CheckIcon from '@mui/icons-material/Check';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
@@ -12,6 +13,7 @@ import Box from '@mui/material/Box';
 import IconButton from '@mui/material/IconButton';
 import Typography from '@mui/material/Typography';
 
+import { charsetLabel } from '../charset-label';
 import { type GroupAction, groupFields, type GroupPatch } from '../glyph-drafts';
 
 import CharactersField from './characters-field';
@@ -32,6 +34,8 @@ type Props = {
 };
 
 const GlyphGroupFields: FC<Props> = ({ patch, dispatch, group, fonts, focusOnAdd }) => {
+  const { t } = useTranslation();
+  const name = charsetLabel(t, group.name);
   const { base, draft, canApply } = groupFields(group, patch);
   const fieldsetRef = useRef<HTMLFieldSetElement>(null);
   const charactersRef = useRef<HTMLTextAreaElement>(null);
@@ -75,12 +79,12 @@ const GlyphGroupFields: FC<Props> = ({ patch, dispatch, group, fonts, focusOnAdd
     >
       <Box component="legend" sx={{ pl: 0.5, width: '100%', display: 'flex', alignItems: 'center' }}>
         <Typography component="span" variant="body2" noWrap sx={{ flex: 1, minWidth: 0 }}>
-          {group.name}
+          {name}
         </Typography>
         <IconButton
           size="small"
-          aria-label={`Apply ${group.name} group`}
-          title="Apply charset changes"
+          aria-label={t('bitmapFont.applyGroup', { name })}
+          title={t('bitmapFont.applyCharset')}
           disabled={!canApply}
           onClick={handleApply}
         >
@@ -88,7 +92,7 @@ const GlyphGroupFields: FC<Props> = ({ patch, dispatch, group, fonts, focusOnAdd
         </IconButton>
         <IconButton
           size="small"
-          aria-label={`Remove ${group.name} group`}
+          aria-label={t('bitmapFont.removeGroup', { name })}
           disabled={group.name === 'Latin'}
           onClick={handleRemove}
         >

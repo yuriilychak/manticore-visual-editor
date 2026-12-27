@@ -113,7 +113,7 @@ test('mounts the editor panels while font sources are pending and defers project
   expect(screen.getByRole('button', { name: 'common.save' })).toBeDisabled();
   expect(screen.queryByTestId('editor-workspace')).not.toBeInTheDocument();
 
-  const headers = ['Font Config', 'Style Config', 'Image Glyphs'].map((title) => screen.getByText(title));
+  const headers = ['bitmapFont.sections.fontConfig', 'bitmapFont.sections.styleConfig', 'bitmapFont.sections.imageGlyphs'].map((title) => screen.getByText(title));
   expect(within(screen.getByRole('status')).getAllByRole('progressbar', { hidden: true })).toHaveLength(2);
   expect(screen.queryByLabelText('bitmapFont.fontSize')).not.toBeInTheDocument();
   resolveSource(new Uint8Array([1, 2]).buffer);
@@ -168,12 +168,12 @@ test('opens the bitmap font editor from the preview and initializes once per ope
     styleStore$.globalAdjustMetric.xOffset.set(3);
   });
   expect(offset).toHaveValue(3);
-  const charsets = screen.getByRole('combobox', { name: 'Charsets' });
+  const charsets = screen.getByRole('combobox', { name: 'bitmapFont.charsets' });
   fireEvent.change(charsets, { target: { value: ' Smiles ' } });
   fireEvent.keyDown(charsets, { key: 'Enter' });
   expect(addGlyphGroup).toHaveBeenCalledWith('Smiles');
   const size = screen.getByLabelText('bitmapFont.fontSize');
-  const apply = screen.getByRole('button', { name: 'Apply Font changes' });
+  const apply = screen.getByRole('button', { name: 'bitmapFont.applySectionChanges' });
   expect(size).toHaveValue(16);
   expect(apply).toBeDisabled();
   jest.mocked(WorkSpaceView).mockClear();
@@ -400,7 +400,7 @@ test('releases the close guard after load and save failures and allows a save re
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'common.edit' }));
-    const headers = ['Font Config', 'Style Config', 'Image Glyphs'].map((title) => screen.getByText(title));
+    const headers = ['bitmapFont.sections.fontConfig', 'bitmapFont.sections.styleConfig', 'bitmapFont.sections.imageGlyphs'].map((title) => screen.getByText(title));
     const spinners = within(screen.getByRole('status')).getAllByRole('progressbar', { hidden: true });
     await screen.findByText('Load failed');
     headers.forEach((header) => expect(header).toBeVisible());

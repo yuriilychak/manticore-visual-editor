@@ -11,6 +11,8 @@ import { resetStyleStore, styleStore$ } from '../../store/style-store';
 
 import GradientPresetPicker from '../gradient-preset-picker';
 
+import '@bitmap-font/__tests__/editor-i18n';
+
 jest.mock('@snowb/font-core', () => ({
   getFontBaselinesFromCanvas: () => ({
     lineHeight: 1,

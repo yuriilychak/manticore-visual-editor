@@ -1,4 +1,5 @@
 import { BitmapFontEngine } from '@snowb/font-engine';
+import { t } from 'i18next';
 
 import { getPatternImage } from './store/style-setter-factory';
 
@@ -14,6 +15,6 @@ export function mountEngine() {
   };
 }
 export function engine() {
-  if (!active) throw new Error('Font editor is closed');
+  if (!active) throw new Error(t('bitmapFont.editorClosed'));
   return active;
 }

@@ -10,6 +10,7 @@ import {
 } from '@bitmap-font/store';
 import { previewGeometry, type PreviewResult } from '@snowb/font-engine';
 import { type FC, useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import Box from '@mui/material/Box';
 
@@ -39,6 +40,7 @@ const PreviewCanvas: FC<
   selectNextLetter,
   dispatch
 }) => {
+  const { t } = useTranslation();
   const { size: outputSize, lineHeight: outputLineHeight } = useOutputFont();
   const imageGlyphs = useImageGlyphs();
   const { middle, hanging, top, alphabetic, ideographic, bottom } = useFontBaselines();
@@ -197,7 +199,11 @@ const PreviewCanvas: FC<
         }}
       >
         <Box
-          title="Toggle baselines"
+          component="button"
+          type="button"
+          aria-label={t('bitmapFont.toggleBaselines')}
+          aria-pressed={isShowBaselines}
+          title={t('bitmapFont.toggleBaselines')}
           sx={{
             width: 24,
             height: 24,
@@ -216,7 +222,7 @@ const PreviewCanvas: FC<
           }}
           onClick={toggleBaselines}
         >
-          L
+          {t('bitmapFont.baselineSymbol')}
         </Box>
       </Box>
       {layoutError && <Box role="alert">{layoutError}</Box>}
@@ -240,7 +246,7 @@ const PreviewCanvas: FC<
           }
         }}
       >
-        <canvas ref={canvasRef} aria-label="Bitmap font preview" />
+        <canvas ref={canvasRef} aria-label={t('details.bitmapFontPreview')} />
         {data ? (
           <LetterList
             selectLetter={selectLetter}

@@ -1,32 +1,34 @@
-import { SWATCH_CHECKERBOARD } from '@bitmap-font/checkerboard'
-import React, { FunctionComponent } from 'react'
+import { SWATCH_CHECKERBOARD } from '@bitmap-font/checkerboard';
+import React, { FunctionComponent } from 'react';
+import { useTranslation } from 'react-i18next';
 
-import Box from '@mui/material/Box'
+import Box from '@mui/material/Box';
 
 interface FileSelectorProps {
-  src: string
-  onChange(image: ArrayBuffer): void
+  src: string;
+  onChange(image: ArrayBuffer): void;
 }
 
-const FileSelector: FunctionComponent<FileSelectorProps> = (
-  props: FileSelectorProps,
-) => {
-  const { src, onChange } = props
+const FileSelector: FunctionComponent<FileSelectorProps> = (props: FileSelectorProps) => {
+  const { t } = useTranslation();
+  const { src, onChange } = props;
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>): void => {
-    if (!e.target.files) return
+    if (!e.target.files) return;
     if (e.target.files.length > 0) {
-      e.target.files[0].arrayBuffer()
+      e.target.files[0]
+        .arrayBuffer()
         .then(onChange)
         .catch((error) => {
-          console.error('Failed to read file:', error)
-        })
+          console.error('Failed to read file:', error);
+        });
     }
-  }
+  };
 
   return (
     <Box
-      component='label'
+      component="label"
+      title={t('bitmapFont.selectPattern')}
       sx={{
         width: 60,
         height: 60,
@@ -38,21 +40,21 @@ const FileSelector: FunctionComponent<FileSelectorProps> = (
         border: '1px solid',
         borderColor: 'primary.main',
         cursor: 'pointer',
-        ...SWATCH_CHECKERBOARD,
+        ...SWATCH_CHECKERBOARD
       }}
     >
-      <input hidden type='file' accept='image/*' onChange={handleChange} />
+      <input aria-label={t('bitmapFont.selectPattern')} hidden type="file" accept="image/*" onChange={handleChange} />
       <img
         style={{
           maxWidth: '100%',
           maxHeight: '100%',
-          pointerEvents: 'none',
+          pointerEvents: 'none'
         }}
         src={src}
-        alt=''
+        alt=""
       />
     </Box>
-  )
-}
+  );
+};
 
-export default FileSelector
+export default FileSelector;

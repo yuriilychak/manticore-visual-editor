@@ -13,7 +13,7 @@ const FontConfig: FC<FontConfigProps> = ({ draft, font, onChange, onApply }) => 
   const { size, lineHeight, sizeRange, composit, variationSettings, dirty } = draft;
 
   return (
-    <ConfigSection title="Font" onApply={onApply} applyDisabled={!dirty}>
+    <ConfigSection section="font" onApply={onApply} applyDisabled={!dirty}>
       <Box sx={{ px: 2, my: 4, display: 'flex', gap: 1 }}>
         <UnitField id="fontSize" value={size} min={MIN_FONT_SIZE} max={MAX_FONT_SIZE} onChange={onChange} />
         <UnitField id="lineHeight" value={lineHeight} min={1} onChange={onChange} />

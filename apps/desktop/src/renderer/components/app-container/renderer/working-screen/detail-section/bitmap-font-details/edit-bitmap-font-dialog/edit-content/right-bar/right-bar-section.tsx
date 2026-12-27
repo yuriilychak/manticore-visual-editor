@@ -1,4 +1,7 @@
+import { sectionTitle } from '@bitmap-font/section-title';
+import type { SidebarSectionId } from '@bitmap-font/types';
 import { type FC, type ReactNode, type SyntheticEvent, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import CheckIcon from '@mui/icons-material/Check';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
@@ -11,7 +14,7 @@ import Switch from '@mui/material/Switch';
 import Typography from '@mui/material/Typography';
 
 interface RightBarSectionProps {
-  title: string;
+  section: SidebarSectionId<'styleConfig'>;
   enabled?: boolean;
   onToggle?: () => void;
   children: ReactNode;
@@ -19,7 +22,16 @@ interface RightBarSectionProps {
   applyDisabled?: boolean;
 }
 
-const RightBarSection: FC<RightBarSectionProps> = ({ title, children, enabled, onToggle, onApply, applyDisabled }) => {
+const RightBarSection: FC<RightBarSectionProps> = ({
+  section,
+  children,
+  enabled,
+  onToggle,
+  onApply,
+  applyDisabled
+}) => {
+  const { t } = useTranslation();
+  const title = sectionTitle(t, section);
   const [isOpen, setOpen] = useState(enabled ?? true);
   const handleExpand = (_: SyntheticEvent, expanded: boolean) => setOpen(expanded);
   const handleToggle = () => {
@@ -63,8 +75,8 @@ const RightBarSection: FC<RightBarSectionProps> = ({ title, children, enabled, o
         {onApply && (
           <IconButton
             size="small"
-            aria-label={`Apply ${title}`}
-            title="Apply effect changes"
+            aria-label={t('bitmapFont.applyEffect', { title })}
+            title={t('bitmapFont.applyEffectChanges')}
             disabled={applyDisabled}
             onClick={onApply}
             sx={{ mr: 2 }}

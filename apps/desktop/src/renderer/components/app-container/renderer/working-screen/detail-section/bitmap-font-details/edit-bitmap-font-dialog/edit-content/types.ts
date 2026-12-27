@@ -1,10 +1,16 @@
 import type { Dispatch, SyntheticEvent } from 'react';
 
+import type { SIDEBAR_SECTIONS } from './constants';
 import type { GroupAction, GroupPatch } from './glyph-drafts';
 import type { GlyphGroup } from './store/glyph-groups';
 import type { FontResource } from './store/style-store';
 
 export type EditorPhase = 'loading' | 'ready' | 'saving' | 'failed';
+
+export type SidebarId = keyof typeof SIDEBAR_SECTIONS;
+export type SidebarSectionId<Bar extends SidebarId = SidebarId> = (typeof SIDEBAR_SECTIONS)[Bar][number];
+
+export type SectionId = SidebarId | SidebarSectionId | 'imageGlyphList' | 'preview';
 
 export type SectionProps = { phase: EditorPhase };
 

@@ -1,10 +1,12 @@
 import { CheckerboardBuilder } from '@bitmap-font/checkerboard-builder';
 import type { CanvasSource } from '@bitmap-font/store/types';
 import { type FC, useLayoutEffect, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
 
 const SIZE = 64;
 
 const ImageGlyphThumbnail: FC<{ source: CanvasSource | null; fileName?: string }> = ({ source, fileName }) => {
+  const { t } = useTranslation();
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useLayoutEffect(() => {
@@ -27,7 +29,7 @@ const ImageGlyphThumbnail: FC<{ source: CanvasSource | null; fileName?: string }
     <canvas
       ref={canvasRef}
       role="img"
-      aria-label={fileName || 'Image'}
+      aria-label={fileName || t('bitmapFont.image')}
       style={{ width: SIZE, height: SIZE, flexShrink: 0 }}
     />
   );

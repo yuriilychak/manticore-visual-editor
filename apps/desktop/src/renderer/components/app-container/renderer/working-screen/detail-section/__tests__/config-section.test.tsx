@@ -3,8 +3,10 @@ import { fireEvent, render, screen } from '@testing-library/react';
 
 import ConfigSection from '../bitmap-font-details/edit-bitmap-font-dialog/edit-content/components/config-section';
 
+import '@bitmap-font/__tests__/editor-i18n';
+
 test('font settings can be collapsed and expanded', () => {
-  render(<ConfigSection title="Font">Font settings</ConfigSection>);
+  render(<ConfigSection section="font">Font settings</ConfigSection>);
 
   const summary = screen.getByRole('button', { name: 'Font' });
   expect(summary).toHaveAttribute('aria-expanded', 'true');
@@ -19,7 +21,7 @@ test('font settings can be collapsed and expanded', () => {
 test('Apply is a separate button and does not toggle the font settings', () => {
   const onApply = jest.fn();
   const section = (disabled: boolean) => (
-    <ConfigSection title="Font" onApply={onApply} applyDisabled={disabled}>
+    <ConfigSection section="font" onApply={onApply} applyDisabled={disabled}>
       Font settings
     </ConfigSection>
   );

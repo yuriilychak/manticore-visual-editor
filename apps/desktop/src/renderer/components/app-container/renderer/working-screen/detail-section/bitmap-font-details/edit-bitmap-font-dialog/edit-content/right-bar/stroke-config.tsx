@@ -2,6 +2,7 @@ import UnitField from '@bitmap-font/components/unit-field';
 import FormFill from '@bitmap-font/forms/form-fill';
 import { applyEffect } from '@bitmap-font/store/effect-drafts';
 import { type FC, memo } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import Box from '@mui/material/Box';
 import FormControlLabel from '@mui/material/FormControlLabel';
@@ -17,6 +18,7 @@ import { useFillFields } from './use-fill-fields';
 const RADIO_LABEL_SX = { mr: 1, ml: 0, '& .MuiFormControlLabel-label': { fontSize: '0.8rem' } };
 
 const StrokeConfig: FC<EffectProps<'stroke'>> = ({ draft, dispatch }) => {
+  const { t } = useTranslation();
   const fields = useFillFields('stroke', dispatch);
   const handleApply = () => applyEffect(draft, dispatch);
   const { enabled: useStrokeValue, value: stroke } = draft;
@@ -34,7 +36,7 @@ const StrokeConfig: FC<EffectProps<'stroke'>> = ({ draft, dispatch }) => {
       enabled={useStrokeValue}
       onApply={handleApply}
       applyDisabled={!draft.dirty}
-      title="Outline"
+      section={draft.key}
       onToggle={toggle}
     >
       <Box
@@ -51,62 +53,62 @@ const StrokeConfig: FC<EffectProps<'stroke'>> = ({ draft, dispatch }) => {
           <UnitField id="width" value={width ?? 0} disabled={!useStrokeValue} min={0} onChange={changeWidth} />
           <FormControlLabel
             control={<Switch size="small" checked={stroke.scaleWithFont} onChange={toggleScale} />}
-            label="Scale"
-            title="Scale outline width with font size"
+            label={t('bitmapFont.scale')}
+            title={t('bitmapFont.scaleStroke')}
             sx={{ m: 0, flex: '0 0 auto', '& .MuiFormControlLabel-label': { fontSize: '0.75rem' } }}
           />
         </Box>
 
         <Box sx={{ px: 2, my: 4 }}>
-          <Typography variant="body2">Line Cap</Typography>
-          <RadioGroup row aria-label="Stroke line cap" value={lineCap} onChange={changeCap}>
+          <Typography variant="body2">{t('bitmapFont.lineCap')}</Typography>
+          <RadioGroup row aria-label={t('bitmapFont.strokeLineCap')} value={lineCap} onChange={changeCap}>
             <FormControlLabel
               value="butt"
               control={<Radio size="small" color="default" sx={{ p: 0.5 }} />}
-              label="Butt"
+              label={t('bitmapFont.butt')}
               sx={RADIO_LABEL_SX}
             />
             <FormControlLabel
               value="round"
               control={<Radio size="small" color="default" sx={{ p: 0.5 }} />}
-              label="Round"
+              label={t('bitmapFont.round')}
               sx={RADIO_LABEL_SX}
             />
             <FormControlLabel
               value="square"
               control={<Radio size="small" color="default" sx={{ p: 0.5 }} />}
-              label="Square"
+              label={t('bitmapFont.square')}
               sx={RADIO_LABEL_SX}
             />
           </RadioGroup>
         </Box>
 
         <Box sx={{ px: 2, my: 4 }}>
-          <Typography variant="body2">Line Join</Typography>
-          <RadioGroup row aria-label="Stroke line join" value={lineJoin} onChange={changeJoin}>
+          <Typography variant="body2">{t('bitmapFont.lineJoin')}</Typography>
+          <RadioGroup row aria-label={t('bitmapFont.strokeLineJoin')} value={lineJoin} onChange={changeJoin}>
             <FormControlLabel
               value="miter"
               control={<Radio size="small" color="default" sx={{ p: 0.5 }} />}
-              label="Miter"
+              label={t('bitmapFont.miter')}
               sx={RADIO_LABEL_SX}
             />
             <FormControlLabel
               value="round"
               control={<Radio size="small" color="default" sx={{ p: 0.5 }} />}
-              label="Round"
+              label={t('bitmapFont.round')}
               sx={RADIO_LABEL_SX}
             />
             <FormControlLabel
               value="bevel"
               control={<Radio size="small" color="default" sx={{ p: 0.5 }} />}
-              label="Bevel"
+              label={t('bitmapFont.bevel')}
               sx={RADIO_LABEL_SX}
             />
           </RadioGroup>
         </Box>
         <FormFill
           type={type}
-          radioLabel="Fill Type"
+          radioLabel={t('bitmapFont.fillType')}
           radioGroupName="stroke-fill-type"
           color={color}
           gradient={gradient}

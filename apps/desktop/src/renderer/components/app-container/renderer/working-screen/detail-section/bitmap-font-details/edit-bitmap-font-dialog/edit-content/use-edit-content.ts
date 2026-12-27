@@ -27,6 +27,7 @@ import type { DecodedProject } from '@bitmap-font/store/persistence';
 import { deserializeProject, initializeImageGlyphSources } from '@bitmap-font/store/persistence';
 import { useSelector } from '@legendapp/state/react';
 import type { StoredGlyphLayerCache } from '@snowb/project-core';
+import { t } from 'i18next';
 import { type MouseEventHandler, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useState } from 'react';
 
 import { useProjectStructure } from '../../../../../../project-structure-context';
@@ -75,7 +76,7 @@ async function initializeEditor({ name, fonts, data }: EditorProject, signal: Ab
 }
 
 async function saveEditor(projectPath: string, id: number) {
-  if (!window.manticore?.saveBitmapFontData) throw new Error('Bitmap font saving is unavailable.');
+  if (!window.manticore?.saveBitmapFontData) throw new Error(t('bitmapFont.saveUnavailable'));
   if (
     isInitializing() ||
     glyphStore$.packing.isPacking.get() ||
@@ -83,7 +84,7 @@ async function saveEditor(projectPath: string, id: number) {
     glyphStore$.packing.packFailed.get() ||
     layoutStore$.layout.packWidth.get() > MAX_ATLAS_SIZE
   ) {
-    throw new Error('Wait for atlas packing to finish before saving.');
+    throw new Error(t('bitmapFont.waitForPacking'));
   }
   const project = serializeProject();
   const exported = getExportProjectData();
@@ -173,7 +174,7 @@ export function useEditContent(
     } catch (error) {
       dispatch({
         type: 'error',
-        message: error instanceof Error ? error.message : 'Could not save bitmap font settings.'
+        message: error instanceof Error ? error.message : t('bitmapFont.saveError')
       });
     }
   };

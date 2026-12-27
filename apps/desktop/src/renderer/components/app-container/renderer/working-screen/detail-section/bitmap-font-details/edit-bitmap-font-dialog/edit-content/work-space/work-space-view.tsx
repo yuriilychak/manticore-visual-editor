@@ -1,9 +1,12 @@
 import { getAtlasNames, type GlyphGroup } from '@bitmap-font/store/glyph-groups';
 import type { FC } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import Box from '@mui/material/Box';
 import Tab from '@mui/material/Tab';
 import Tabs from '@mui/material/Tabs';
+
+import { charsetLabel } from '../charset-label';
 
 import MainView from './main-view';
 import { useCombinedFontPreview } from './main-view/use-combined-font-preview';
@@ -13,6 +16,7 @@ import type { Controls, Workspace } from './reducer';
 type Props = Controls & { groups: GlyphGroup[]; workspace: Workspace };
 
 const WorkSpaceView: FC<Props> = ({ groups, workspace, dispatch }) => {
+  const { t } = useTranslation();
   const { font, error } = useCombinedFontPreview(groups);
   const {
     selectedAtlas,
@@ -44,7 +48,7 @@ const WorkSpaceView: FC<Props> = ({ groups, workspace, dispatch }) => {
             <Tab
               key={name}
               value={name}
-              label={name}
+              label={charsetLabel(t, name)}
               sx={{
                 minHeight: 34,
                 minWidth: 80,

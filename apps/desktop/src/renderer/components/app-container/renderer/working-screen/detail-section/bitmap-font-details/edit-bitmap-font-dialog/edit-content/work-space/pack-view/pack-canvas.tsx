@@ -2,6 +2,7 @@ import { useIsPacking, useIsRenderingGlyphs, usePackFailed } from '@bitmap-font/
 import { isAtlasRegenerating } from '@bitmap-font/store/actions/packing-actions';
 import type { CanvasSource } from '@bitmap-font/store/types';
 import { type FC, useLayoutEffect, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import CanvasSpinner from '../canvas-spinner';
 import type { AtlasControls } from '../reducer';
@@ -16,6 +17,7 @@ const PackCanvas: FC<AtlasControls & { atlas: CanvasSource | null; atlasName: st
   transform,
   dispatch
 }) => {
+  const { t } = useTranslation();
   const isPacking = useIsPacking();
   const isRenderingGlyphs = useIsRenderingGlyphs();
   const isBusy = (isPacking || isRenderingGlyphs) && isAtlasRegenerating(atlasName);
@@ -42,7 +44,7 @@ const PackCanvas: FC<AtlasControls & { atlas: CanvasSource | null; atlasName: st
   return (
     <>
       <canvas
-        aria-label="Bitmap font atlas"
+        aria-label={t('bitmapFont.atlasCanvas')}
         ref={canvasRef}
         style={{
           width: '100%',

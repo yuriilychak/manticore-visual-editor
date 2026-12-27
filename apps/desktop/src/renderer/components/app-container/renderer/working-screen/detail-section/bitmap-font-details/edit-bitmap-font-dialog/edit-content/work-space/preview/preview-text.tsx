@@ -1,7 +1,9 @@
 import UnitField from '@bitmap-font/components/unit-field';
+import { sectionTitle } from '@bitmap-font/section-title';
 import { setPreviewText, usePreviewText } from '@bitmap-font/store';
 import { MAX_FONT_SIZE, MIN_FONT_SIZE } from '@bitmap-font/store/font-size-limits';
 import React, { type FC, memo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import Box from '@mui/material/Box';
 import TextField from '@mui/material/TextField';
@@ -22,6 +24,7 @@ const PreviewText: FC<PreviewTextProps> = ({
   isDarkBg,
   onToggleBackground
 }) => {
+  const { t } = useTranslation();
   const previewText = usePreviewText();
   const [composition, setComposition] = useState<string | null>(null);
   const handleInput = (event: React.ChangeEvent<HTMLTextAreaElement>) => {
@@ -39,7 +42,7 @@ const PreviewText: FC<PreviewTextProps> = ({
   return (
     <Box sx={{ display: 'flex', flex: 1, minHeight: 0, flexDirection: 'column' }}>
       <Box paddingX={2} marginY={1}>
-        <Typography>Preview</Typography>
+        <Typography>{sectionTitle(t, 'preview')}</Typography>
       </Box>
       <Box sx={{ px: 2, mt: 1, display: 'flex', alignItems: 'center', gap: 1 }}>
         <Box sx={{ flex: '0 0 82px' }}>
@@ -52,8 +55,8 @@ const PreviewText: FC<PreviewTextProps> = ({
         <Box
           component="button"
           type="button"
-          aria-label="Toggle preview checkerboard background"
-          title="Toggle preview checkerboard background"
+          aria-label={t('bitmapFont.togglePreviewBackground')}
+          title={t('bitmapFont.togglePreviewBackground')}
           onClick={onToggleBackground}
           sx={{
             width: 24,
@@ -68,7 +71,7 @@ const PreviewText: FC<PreviewTextProps> = ({
       </Box>
       <Box sx={{ display: 'flex', flex: 1, minHeight: 0, px: 2, mt: 2, mb: 1 }}>
         <TextField
-          label="Glyphs"
+          label={sectionTitle(t, 'glyphs')}
           size="small"
           margin="none"
           value={composition ?? previewText}

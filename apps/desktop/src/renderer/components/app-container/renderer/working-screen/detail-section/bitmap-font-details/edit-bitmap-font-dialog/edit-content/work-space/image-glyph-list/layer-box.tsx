@@ -1,5 +1,7 @@
+import { sectionTitle } from '@bitmap-font/section-title';
 import { addImages } from '@bitmap-font/store';
 import React, { FC, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import AddIcon from '@mui/icons-material/Add';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
@@ -15,6 +17,7 @@ import type { ImageListProps } from '../../glyph-drafts';
 import ImageGlyphList from './image-glyph-list';
 
 const LayerBox: FC<ImageListProps> = ({ drafts, dispatch }) => {
+  const { t } = useTranslation();
   const [isOpen, setOpen] = useState(true);
 
   const handleLoadFile = (files: FileList) => {
@@ -97,12 +100,12 @@ const LayerBox: FC<ImageListProps> = ({ drafts, dispatch }) => {
             '& .MuiAccordionSummary-content.Mui-expanded': { my: 0 }
           }}
         >
-          <Typography variant="subtitle2">Image Glyph List</Typography>
+          <Typography variant="subtitle2">{sectionTitle(t, 'imageGlyphList')}</Typography>
           <IconButton
             component="label"
             size="small"
-            aria-label="Add images"
-            title="Add images"
+            aria-label={t('bitmapFont.addImages')}
+            title={t('bitmapFont.addImages')}
             onClick={stopPropagation}
             sx={{ color: '#fff' }}
           >

@@ -51,6 +51,8 @@ import fontUrl from '../../../../packages/project/src/import-asset-file-pool/__t
 
 import { ProjectStructureContext } from '../../src/renderer/components/app-container/project-structure-context';
 import { EditContent } from '../../src/renderer/components/app-container/renderer/working-screen/detail-section/bitmap-font-details/edit-bitmap-font-dialog/edit-content';
+import en from '../../src/renderer/public/locales/en.json';
+import es from '../../src/renderer/public/locales/es.json';
 import { THEME } from '../../src/renderer/theme';
 
 import type { SmokeBridge } from './bridge';
@@ -68,7 +70,8 @@ declare global {
 const uploads = new WeakMap<HTMLCanvasElement, Uint8ClampedArray<ArrayBuffer>>();
 const putImageData = CanvasRenderingContext2D.prototype.putImageData;
 CanvasRenderingContext2D.prototype.putImageData = function (image: ImageData, x: number, y: number, ...args: number[]) {
-  if (this.canvas.matches('canvas[aria-label="Bitmap font preview"]')) uploads.set(this.canvas, image.data.slice());
+  if (this.canvas.matches(`canvas[aria-label="${i18n.t('details.bitmapFontPreview')}"]`))
+    uploads.set(this.canvas, image.data.slice());
   Reflect.apply(putImageData, this, [image, x, y, ...args]);
 };
 
@@ -79,10 +82,10 @@ const digest = async (data: BufferSource) =>
   Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', data))).join('.');
 
 async function checkPreviewCheckerboard() {
-  const preview = document.querySelector('canvas[aria-label="Bitmap font preview"]')!;
+  const preview = document.querySelector(`canvas[aria-label="${i18n.t('details.bitmapFontPreview')}"]`)!;
   const canvas = preview.parentElement!.parentElement!.querySelector<HTMLCanvasElement>('canvas[aria-hidden="true"]')!;
   const toggle = document.querySelector<HTMLButtonElement>(
-    'button[aria-label="Toggle preview checkerboard background"]'
+    `button[aria-label="${i18n.t('bitmapFont.togglePreviewBackground')}"]`
   )!;
   const checkTiles = async (base: number, square: number) => {
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
@@ -101,7 +104,7 @@ async function checkPreviewCheckerboard() {
 }
 
 async function checkAtlasViewport() {
-  const canvas = document.querySelector<HTMLCanvasElement>('canvas[aria-label="Bitmap font atlas"]')!;
+  const canvas = document.querySelector<HTMLCanvasElement>(`canvas[aria-label="${i18n.t('bitmapFont.atlasCanvas')}"]`)!;
   const rect = canvas.getBoundingClientRect();
   const nextPaint = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   const snapshot = async () => {
@@ -119,7 +122,9 @@ async function checkAtlasViewport() {
     return digest(copy.getImageData(0, 0, canvas.width, canvas.height).data);
   };
   const light = await snapshot();
-  const background = document.querySelector<HTMLButtonElement>('button[aria-label="Toggle checkerboard background"]')!;
+  const background = document.querySelector<HTMLButtonElement>(
+    `button[aria-label="${i18n.t('bitmapFont.toggleBackground')}"]`
+  )!;
   background.click();
   if (light === (await snapshot())) throw new Error('Atlas checkerboard did not change');
   background.click();
@@ -183,7 +188,14 @@ async function run() {
   observer.observe({ type: 'longtask' });
   const buffer = await (await fetch(fontUrl)).arrayBuffer();
   const fonts = [{ id: 1, name: 'NotoSansLycian-Regular.ttf', buffer }];
-  await i18n.use(initReactI18next).init({ lng: 'en', resources: {} });
+  await i18n
+    .use(initReactI18next)
+    .init({
+      lng: 'en',
+      fallbackLng: false,
+      resources: { en: { translation: en }, es: { translation: es } },
+      interpolation: { escapeValue: false }
+    });
   const { id, projectPath } = await fixture;
   const item: ProjectContent = { id, name: 'Smoke', type: AssetType.BitmapFont, version: 0, parentId: 2 };
   const structure: React.ContextType<typeof ProjectStructureContext> = {
@@ -247,6 +259,8 @@ async function run() {
     });
   }
   for (const composit of [false, true]) {
+    // Exercise both locales without doubling the rendering workload.
+    await i18n.changeLanguage(composit ? 'es' : 'en');
     const opened = performance.now();
     await open(null, 'edit' + composit);
     if (documentStyles().some((value, index) => value !== initialStyles[index]))
@@ -259,7 +273,7 @@ async function run() {
     const groups = [createGlyphGroup('Latin', ' 𐊀𐊁'), { ...createGlyphGroup('Other', '𐊂★'), useOwnAtlas: true }];
     setGlyphGroups(groups);
     setText(' 𐊀𐊁𐊂★');
-    const baselines = document.querySelector<HTMLElement>('[title="Toggle baselines"]')!;
+    const baselines = document.querySelector<HTMLElement>(`[title="${i18n.t('bitmapFont.toggleBaselines')}"]`)!;
     baselines.click();
     setPreviewText('𐊀★');
     await applyEffects(composit);
@@ -316,9 +330,7 @@ async function run() {
     }
     await new Promise<void>((resolve) => {
       finishSave = resolve;
-      const save = Array.from(document.querySelectorAll('button')).find(
-        (button) => button.textContent === 'common.save'
-      );
+      const save = document.querySelector<HTMLButtonElement>('button#save');
       if (!save || save.disabled) throw new Error('Save action unavailable');
       save.click();
     });
@@ -358,7 +370,9 @@ async function run() {
       const timeout = performance.now() + 5000;
       for (;;) {
         await delay(40);
-        const canvas = document.querySelector<HTMLCanvasElement>('canvas[aria-label="Bitmap font preview"]');
+        const canvas = document.querySelector<HTMLCanvasElement>(
+          `canvas[aria-label="${i18n.t('details.bitmapFontPreview')}"]`
+        );
         if (
           canvas &&
           canvas.width === frame.width &&

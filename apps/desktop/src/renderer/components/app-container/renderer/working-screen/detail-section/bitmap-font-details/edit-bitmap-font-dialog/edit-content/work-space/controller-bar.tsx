@@ -1,5 +1,6 @@
 import type { CanvasSource } from '@bitmap-font/store/types';
 import { type FC, memo, type MouseEvent as ReactMouseEvent, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
@@ -20,6 +21,7 @@ const ControllerBar: FC<Controls & { atlas: CanvasSource | null; scale: number; 
   isDarkBg,
   dispatch
 }) => {
+  const { t } = useTranslation();
   const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
   const handleToggle = (event: ReactMouseEvent<HTMLButtonElement>) => setAnchor(anchor ? null : event.currentTarget);
   const handleClose = (event: MouseEvent | TouchEvent) => {
@@ -52,8 +54,8 @@ const ControllerBar: FC<Controls & { atlas: CanvasSource | null; scale: number; 
       <Box
         component="button"
         type="button"
-        aria-label="Toggle checkerboard background"
-        title="Toggle checkerboard background"
+        aria-label={t('bitmapFont.toggleBackground')}
+        title={t('bitmapFont.toggleBackground')}
         onClick={toggleBackground}
         sx={{
           width: 24,

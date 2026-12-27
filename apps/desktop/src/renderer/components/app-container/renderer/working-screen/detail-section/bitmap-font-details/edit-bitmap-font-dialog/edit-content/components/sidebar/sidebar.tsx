@@ -1,5 +1,8 @@
-import type { SectionProps } from '@bitmap-font/types';
+import { SIDEBAR_SECTIONS } from '@bitmap-font/constants';
+import { sectionTitle } from '@bitmap-font/section-title';
+import type { SectionProps, SidebarId } from '@bitmap-font/types';
 import { Children, type FC, Fragment, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { Box, Divider, Skeleton, Typography } from '@mui/material';
 
@@ -8,16 +11,17 @@ import SectionContent from '../section-content';
 import LoadingSection from './loading-section';
 
 type Props = SectionProps & {
-  title: string;
+  sidebar: SidebarId;
   width: string;
-  sections?: string[];
   children: ReactNode;
 };
 
-const Sidebar: FC<Props> = ({ title, width, sections, phase, children }) => {
+const Sidebar: FC<Props> = ({ sidebar, width, phase, children }) => {
+  const { t } = useTranslation();
   const controls = Children.toArray(children);
-  const skeleton = sections ? (
-    sections.map((name) => <LoadingSection key={name} title={name} />)
+  const sections = SIDEBAR_SECTIONS[sidebar];
+  const skeleton = sections.length ? (
+    sections.map((name) => <LoadingSection key={name} title={sectionTitle(t, name)} />)
   ) : (
     <Skeleton height={40} sx={{ mx: 2 }} />
   );
@@ -25,7 +29,7 @@ const Sidebar: FC<Props> = ({ title, width, sections, phase, children }) => {
   return (
     <Box sx={{ bgcolor: 'background.paper', overflow: 'hidden', width, display: 'flex', flexDirection: 'column' }}>
       <Box sx={{ boxShadow: 2, p: 1 }}>
-        <Typography variant="body2">{title}</Typography>
+        <Typography variant="body2">{sectionTitle(t, sidebar)}</Typography>
       </Box>
       <SectionContent phase={phase} skeleton={skeleton}>
         <Box>

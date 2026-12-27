@@ -9,6 +9,7 @@ import Chip from '@mui/material/Chip';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 
+import { charsetLabel } from '../charset-label';
 import ConfigSection from '../components/config-section';
 
 import GlyphGroupFields from './glyph-group-fields';
@@ -32,13 +33,14 @@ const Glyphs: FC<GlyphsProps> = ({
     [fonts]
   );
 
+  const getOptionLabel = (name: string) => charsetLabel(t, name);
   const renderTags: CharsetAutocompleteProps['renderTags'] = (selected, getTagProps) =>
     selected.map((name, index) => {
       const tagProps = getTagProps({ index });
       return (
         <Chip
           size="small"
-          label={name}
+          label={charsetLabel(t, name)}
           {...tagProps}
           onDelete={name === 'Latin' ? undefined : tagProps.onDelete}
           key={name}
@@ -54,7 +56,7 @@ const Glyphs: FC<GlyphsProps> = ({
   const renderInput: CharsetAutocompleteProps['renderInput'] = (params) => (
     <TextField
       {...params}
-      label="Charsets"
+      label={t('bitmapFont.charsets')}
       placeholder={t(atCharsetLimit ? 'bitmapFont.charsetLimitPlaceholder' : 'bitmapFont.charsetPlaceholder')}
       helperText={atCharsetLimit ? t('bitmapFont.charsetLimitHelp', { limit: MAX_ADDITIONAL_CHARSETS }) : undefined}
       size="small"
@@ -73,10 +75,15 @@ const Glyphs: FC<GlyphsProps> = ({
   );
 
   return (
-    <ConfigSection title="Glyphs">
+    <ConfigSection section="glyphs">
       <Box sx={{ px: 2, mt: 3 }}>
         <Autocomplete
           multiple
+          getOptionLabel={getOptionLabel}
+          clearText={t('bitmapFont.clear')}
+          closeText={t('common.close')}
+          openText={t('bitmapFont.open')}
+          noOptionsText={t('bitmapFont.noOptions')}
           freeSolo={!atCharsetLimit}
           filterSelectedOptions
           getOptionDisabled={getOptionDisabled}

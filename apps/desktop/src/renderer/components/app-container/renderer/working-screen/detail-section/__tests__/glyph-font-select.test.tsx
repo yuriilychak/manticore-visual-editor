@@ -3,6 +3,8 @@ import { fireEvent, render, screen } from '@testing-library/react';
 
 import GlyphFontSelect from '../bitmap-font-details/edit-bitmap-font-dialog/edit-content/left-bar/glyph-font-select';
 
+import '@bitmap-font/__tests__/editor-i18n';
+
 test('selects the first attached font and allows choosing another for the charset', () => {
   const fonts = [
     { family: 'First Family', sourceName: 'First attached font', sourceIndex: 0 },

@@ -1,5 +1,6 @@
 import type { FieldProps, GlyphFont } from '@bitmap-font/types';
 import { type FC, useId } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import FormControl from '@mui/material/FormControl';
 import InputLabel from '@mui/material/InputLabel';
@@ -9,6 +10,7 @@ import Select, { type SelectChangeEvent } from '@mui/material/Select';
 type Props = FieldProps<number | null, 'fontSourceIndex'> & { fonts: readonly GlyphFont[] };
 
 const GlyphFontSelect: FC<Props> = ({ fonts, id, value, onChange }) => {
+  const { t } = useTranslation();
   const labelId = useId();
 
   const handleChange = (event: SelectChangeEvent<string>) => {
@@ -28,10 +30,10 @@ const GlyphFontSelect: FC<Props> = ({ fonts, id, value, onChange }) => {
         '& .MuiSelect-select': { px: 1, py: 0, fontSize: '0.75rem' }
       }}
     >
-      <InputLabel id={labelId}>Font for charset</InputLabel>
+      <InputLabel id={labelId}>{t('bitmapFont.charsetFont')}</InputLabel>
       <Select
         labelId={labelId}
-        label="Font for charset"
+        label={t('bitmapFont.charsetFont')}
         value={String(fonts.some((font) => font.sourceIndex === value) ? value : (fonts[0]?.sourceIndex ?? ''))}
         disabled={fonts.length === 0}
         onChange={handleChange}

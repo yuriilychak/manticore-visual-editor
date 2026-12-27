@@ -5,8 +5,10 @@ import { useState } from 'react';
 
 import RightBarSection from '../bitmap-font-details/edit-bitmap-font-dialog/edit-content/right-bar/right-bar-section';
 
+import '@bitmap-font/__tests__/editor-i18n';
+
 test('a section without a switch starts open and can be collapsed', () => {
-  render(<RightBarSection title="Fill">Fill settings</RightBarSection>);
+  render(<RightBarSection section="fill">Fill settings</RightBarSection>);
 
   const summary = screen.getByRole('button', { name: 'Fill' });
   expect(summary).toHaveAttribute('aria-expanded', 'true');
@@ -19,7 +21,7 @@ test('Apply is independent of the summary for mouse and keyboard users', async (
   const user = userEvent.setup();
   const onApply = jest.fn();
   const section = (disabled: boolean) => (
-    <RightBarSection title="Fill" onApply={onApply} applyDisabled={disabled}>
+    <RightBarSection section="fill" onApply={onApply} applyDisabled={disabled}>
       Fill settings
     </RightBarSection>
   );
@@ -47,7 +49,7 @@ test('a switched section can be opened while disabled and follows toggle changes
     const [isEnabled, setEnabled] = useState(false);
     const toggle = () => setEnabled(!isEnabled);
     return (
-      <RightBarSection title="Shadow" enabled={isEnabled} onToggle={toggle}>
+      <RightBarSection section="shadow" enabled={isEnabled} onToggle={toggle}>
         Shadow settings
       </RightBarSection>
     );

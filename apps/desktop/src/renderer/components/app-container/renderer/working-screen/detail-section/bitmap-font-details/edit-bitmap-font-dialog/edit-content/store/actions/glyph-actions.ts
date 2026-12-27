@@ -1,5 +1,6 @@
 import { batch, opaqueObject } from '@legendapp/state'
 import { TrimInfo } from '@snowb/browser-core'
+import { t } from 'i18next';
 
 import { getGroupsText, includeCharactersInLatin } from '../glyph-groups'
 import {
@@ -242,7 +243,7 @@ async function initializeImageGlyphOffStore(
 
     image.onerror = () => {
       URL.revokeObjectURL(src)
-      reject(new Error(`Failed to load image: ${imageGlyph.fileName}`))
+      reject(new Error(t('bitmapFont.imageLoadError', { name: imageGlyph.fileName || t('bitmapFont.image') })))
     }
 
     image.src = src

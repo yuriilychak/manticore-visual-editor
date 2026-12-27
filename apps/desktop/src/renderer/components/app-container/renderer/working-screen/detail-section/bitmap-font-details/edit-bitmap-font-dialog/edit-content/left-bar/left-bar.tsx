@@ -14,7 +14,7 @@ type Props = SectionProps & {
 
 const LeftBar: FC<Props> = ({ fontConfig, globalMetric, glyphs, phase }) => {
   return (
-    <Sidebar phase={phase} title="Font Config" width="256px" sections={['Font', 'Glyphs', 'Global Metric Adjustments']}>
+    <Sidebar phase={phase} sidebar="fontConfig" width="256px">
       {fontConfig && <FontConfig {...fontConfig} />}
       <Glyphs {...glyphs} />
       <GlobalMetric {...globalMetric} />

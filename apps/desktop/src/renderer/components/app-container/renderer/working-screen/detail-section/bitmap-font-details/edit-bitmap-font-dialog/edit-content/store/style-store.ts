@@ -29,6 +29,7 @@ import {
   type StrokeData,
   type StyleData,
 } from '@snowb/font-engine'
+import { t } from 'i18next';
 
 import { DEFAULT_FONT_SIZE, MAX_FONT_SIZE, MIN_FONT_SIZE } from './font-size-limits'
 import { createFillSetters, resetPatternImages } from './style-setter-factory'
@@ -259,7 +260,7 @@ export async function addFont(
   // Another concurrent load may already have published the family.
   const currentFonts = styleStore$.style.font.fonts.get()
   if (currentFonts.find((f) => f.family === family)) {
-    throw new Error('Font already exists.')
+    throw new Error(t('bitmapFont.fontExists'))
   }
 
   styleStore$.style.font.fonts.set([

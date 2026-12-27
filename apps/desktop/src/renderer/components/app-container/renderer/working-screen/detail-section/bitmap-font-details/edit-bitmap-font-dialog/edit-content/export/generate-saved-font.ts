@@ -4,6 +4,7 @@ import { getFontMipSizes } from '@snowb/export-core/compositor-wasm';
 import { FontSourceBuilder } from '@snowb/font-core';
 import { type Operation, writeRuntimeFamily } from '@snowb/font-engine';
 import { glyphLayerCache, projectCodec } from '@snowb/project-core';
+import { t } from 'i18next';
 
 export async function generateSavedFont(
   assetId: number,
@@ -17,25 +18,30 @@ export async function generateSavedFont(
   const ext = saved.extensions;
   const cache = glyphLayerCache.from(ext?.glyphLayerCache);
   const { metricBinary, kerningBinary } = cache.data;
-  if (!metricBinary || !kerningBinary) throw new Error('Missing saved bitmap font runtime directories.');
+  if (!metricBinary || !kerningBinary) throw new Error(t('bitmapFont.missingDirectories'));
   for (const [index, font] of fonts.entries()) {
-    onProgress?.(`Loading font source ${index + 1}/${fonts.length}: ${font.name}`, 0, 4);
+    onProgress?.(t('bitmapFont.loadingSource', { index: index + 1, total: fonts.length, name: font.name }), 0, 4);
     try {
       new FontSourceBuilder(font.buffer).build();
     } catch (error) {
-      throw new Error(`Could not load font "${font.name}": ${error instanceof Error ? error.message : String(error)}`);
+      throw new Error(
+        t('bitmapFont.loadSourceError', {
+          name: font.name,
+          error: error instanceof Error ? error.message : String(error)
+        })
+      );
     }
   }
 
-  onProgress?.('Restoring saved bitmap font atlas pages', 0, 4);
+  onProgress?.(t('bitmapFont.restoringPages'), 0, 4);
   const size = ext?.outputFontSize;
   const lineHeight = ext?.outputLineHeight;
-  if (!size || !lineHeight) throw new Error('Missing saved bitmap font dimensions.');
+  if (!size || !lineHeight) throw new Error(t('bitmapFont.missingDimensions'));
   const sizeRange: [number, number] = [ext.minFontSize ?? size, ext.maxFontSize ?? size];
   const sizes = await getFontMipSizes(size, ...sizeRange);
   signal?.throwIfAborted();
   const base = cache.data.levels.find((level) => level.size === size);
-  if (!base) throw new Error('Missing base font size');
+  if (!base) throw new Error(t('bitmapFont.missingSize'));
   const images = new Set(
     (saved.glyphImages ?? []).flatMap((image) => (image.selected && image.letter ? [image.letter] : []))
   );
@@ -66,7 +72,7 @@ export async function generateSavedFont(
     },
     glyphList: letters.map((letter, index) => {
       const glyph = base.glyphs[index];
-      if (!glyph) throw new Error('Missing saved bitmap font glyph.');
+      if (!glyph) throw new Error(t('bitmapFont.missingGlyph'));
       return { ...glyph, effects: undefined, letter, type: images.has(letter) ? 'image' : 'text' };
     }),
     ui: { width: 512, height: 512 },

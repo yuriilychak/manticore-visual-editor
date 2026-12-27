@@ -20,12 +20,7 @@ const RightBar: FC<Props> = ({ phase, effects, imageDrafts, dispatch }) => {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', width: '300px', minHeight: 0, gap: '4px' }}>
       <Box sx={{ display: 'flex', flex: 1, minHeight: 0 }}>
-        <Sidebar
-          phase={phase}
-          title="Style Config"
-          width="100%"
-          sections={['Fill', 'Outline', 'Shadow', 'Inner Shadow']}
-        >
+        <Sidebar phase={phase} sidebar="styleConfig" width="100%">
           {effects && (
             <>
               <FillConfig draft={effects.fill} dispatch={dispatch} />
@@ -37,7 +32,7 @@ const RightBar: FC<Props> = ({ phase, effects, imageDrafts, dispatch }) => {
         </Sidebar>
       </Box>
       <Box sx={{ display: 'flex', flex: 1, minHeight: 0 }}>
-        <Sidebar phase={phase} title="Image Glyphs" width="100%">
+        <Sidebar phase={phase} sidebar="imageGlyphs" width="100%">
           <ImageGlyphConfig drafts={imageDrafts} dispatch={dispatch} />
         </Sidebar>
       </Box>

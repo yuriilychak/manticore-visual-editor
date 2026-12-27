@@ -7,11 +7,13 @@ import {
 } from '@bitmap-font/store';
 import type { MetricData } from '@snowb/font-engine';
 import { type FC, memo } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 
 const PreviewMetric: FC<{ selectLetter: string }> = ({ selectLetter }) => {
+  const { t } = useTranslation();
   const glyph = useGlyphForLetter(selectLetter);
 
   if (!glyph) return null;
@@ -29,7 +31,7 @@ const PreviewMetric: FC<{ selectLetter: string }> = ({ selectLetter }) => {
   return (
     <>
       <Box paddingX={2} marginY={4}>
-        <Typography>{`"${glyph.letter}" Adjustment`}</Typography>
+        <Typography>{t('bitmapFont.adjustment', { letter: glyph.letter })}</Typography>
       </Box>
       <FormAdjustMetric value={glyph.adjustMetric} onChange={handleMetricChange} />
     </>

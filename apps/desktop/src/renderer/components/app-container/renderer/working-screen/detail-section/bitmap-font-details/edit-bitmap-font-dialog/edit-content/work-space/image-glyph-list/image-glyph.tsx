@@ -1,7 +1,9 @@
 import UnitField from '@bitmap-font/components/unit-field';
+import { sectionTitle } from '@bitmap-font/section-title';
 import { applyImageGlyphConfig, removeImage, useImageGlyph } from '@bitmap-font/store';
 import { ImageEffectFlag } from '@snowb/font-engine';
 import React, { type FC, memo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import CheckIcon from '@mui/icons-material/Check';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
@@ -18,10 +20,12 @@ import ImageGlyphThumbnail from './image-glyph-thumbnail';
 
 type ImageGlyphProps = { index: number; patch?: ImagePatch; dispatch: ImageListProps['dispatch'] };
 const ImageGlyph: FC<ImageGlyphProps> = ({ index, patch, dispatch }) => {
+  const { t } = useTranslation();
   const glyph = useImageGlyph(index);
   const [isIME, setIME] = useState(false);
   if (!glyph) return null;
   const { uid } = glyph;
+  const name = glyph.fileName || t('bitmapFont.image');
   const { base, draft, canApply } = imageFields(glyph, patch);
   const change = (patch: ImagePatch) => dispatch({ type: 'changeImage', uid, base, patch });
   const handleApply = () => {
@@ -61,25 +65,19 @@ const ImageGlyph: FC<ImageGlyphProps> = ({ index, patch, dispatch }) => {
       }}
     >
       <Box component="legend" sx={{ pl: 0.5, width: '100%', display: 'flex', alignItems: 'center' }}>
-        <Typography
-          component="span"
-          title={glyph.fileName || 'Image'}
-          variant="body2"
-          noWrap
-          sx={{ flex: 1, minWidth: 0 }}
-        >
-          {glyph.fileName || 'Image'}
+        <Typography component="span" title={name} variant="body2" noWrap sx={{ flex: 1, minWidth: 0 }}>
+          {name}
         </Typography>
         <IconButton
-          aria-label={`Apply ${glyph.fileName || 'image'}`}
-          title="Apply image changes"
+          aria-label={t('bitmapFont.applyImage', { name })}
+          title={t('bitmapFont.applyImageChanges')}
           size="small"
           disabled={!canApply}
           onClick={handleApply}
         >
           <CheckIcon fontSize="small" />
         </IconButton>
-        <IconButton aria-label={`Remove ${glyph.fileName || 'image'}`} size="small" onClick={handleDelete}>
+        <IconButton aria-label={t('bitmapFont.removeImage', { name })} size="small" onClick={handleDelete}>
           <DeleteOutlineIcon fontSize="small" />
         </IconButton>
       </Box>
@@ -97,7 +95,7 @@ const ImageGlyph: FC<ImageGlyphProps> = ({ index, patch, dispatch }) => {
           >
             <TextField
               fullWidth
-              label="Char"
+              label={t('bitmapFont.char')}
               margin="none"
               size="small"
               variant="outlined"
@@ -106,7 +104,7 @@ const ImageGlyph: FC<ImageGlyphProps> = ({ index, patch, dispatch }) => {
               onChange={handleChangeGlyph}
               onCompositionEnd={handleCompositionEnd}
               onCompositionStart={handleCompositionStart}
-              slotProps={{ htmlInput: { 'aria-label': 'Character' } }}
+              slotProps={{ htmlInput: { 'aria-label': t('bitmapFont.character') } }}
               sx={{
                 minWidth: 0,
                 '& .MuiOutlinedInput-root': { height: 24 },
@@ -131,7 +129,7 @@ const ImageGlyph: FC<ImageGlyphProps> = ({ index, patch, dispatch }) => {
             />
             <FormControlLabel
               control={<Switch checked={draft.selected} size="small" onChange={handleSelectChange} />}
-              label="Enabled"
+              label={t('bitmapFont.enabled')}
               labelPlacement="start"
               sx={{ m: 0, gap: 0.5, flexShrink: 0, '& .MuiFormControlLabel-label': { fontSize: '0.75rem' } }}
             />
@@ -141,10 +139,10 @@ const ImageGlyph: FC<ImageGlyphProps> = ({ index, patch, dispatch }) => {
       <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 0.5, mt: 2 }}>
         {(
           [
-            ['Fill', ImageEffectFlag.FILL],
-            ['Outline', ImageEffectFlag.STROKE],
-            ['Shadow', ImageEffectFlag.SHADOW],
-            ['Inner Shadow', ImageEffectFlag.INNER_SHADOW]
+            ['fill', ImageEffectFlag.FILL],
+            ['stroke', ImageEffectFlag.STROKE],
+            ['shadow', ImageEffectFlag.SHADOW],
+            ['innerShadow', ImageEffectFlag.INNER_SHADOW]
           ] as const
         ).map(([label, flag]) => (
           <FormControlLabel
@@ -152,9 +150,13 @@ const ImageGlyph: FC<ImageGlyphProps> = ({ index, patch, dispatch }) => {
             control={
               <Switch size="small" checked={Boolean(draft.effectFlags & flag)} value={flag} onChange={toggleEffect} />
             }
-            label={label}
+            label={sectionTitle(t, label)}
             labelPlacement="bottom"
-            sx={{ m: 0, minWidth: 0, '& .MuiFormControlLabel-label': { fontSize: '0.7rem', whiteSpace: 'nowrap' } }}
+            sx={{
+              m: 0,
+              minWidth: 0,
+              '& .MuiFormControlLabel-label': { fontSize: '0.7rem', textAlign: 'center', overflowWrap: 'anywhere' }
+            }}
           />
         ))}
       </Box>

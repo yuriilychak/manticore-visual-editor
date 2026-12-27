@@ -1,6 +1,7 @@
 import UnitField from '@bitmap-font/components/unit-field';
 import { getOpentype, setKerning, useFontSize, useGlyphForLetter, useGlyphKerning } from '@bitmap-font/store';
 import { type FC, memo, useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
@@ -8,6 +9,7 @@ import Typography from '@mui/material/Typography';
 import type { Selection } from '../reducer';
 
 const PreviewKerning: FC<Selection> = ({ selectLetter, selectNextLetter }) => {
+  const { t } = useTranslation();
   const glyph = useGlyphForLetter(selectLetter);
   const fontSize = useFontSize();
   const currentKerning = useGlyphKerning(glyph?.letter, selectNextLetter);
@@ -43,7 +45,7 @@ const PreviewKerning: FC<Selection> = ({ selectLetter, selectNextLetter }) => {
   return (
     <>
       <Box paddingX={2} marginY={4}>
-        <Typography>{`"${glyph.letter}" - "${selectNextLetter}" Kerning`}</Typography>
+        <Typography>{t('bitmapFont.kerning', { letter: glyph.letter, next: selectNextLetter })}</Typography>
       </Box>
       <Box sx={{ px: 2, my: 4, display: 'flex', gap: 1 }}>
         <UnitField id="amount" value={currentKerning + offset} onChange={handleChange} />

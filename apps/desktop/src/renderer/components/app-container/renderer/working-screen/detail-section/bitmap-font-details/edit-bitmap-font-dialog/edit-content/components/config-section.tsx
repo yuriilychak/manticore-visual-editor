@@ -1,4 +1,7 @@
+import { sectionTitle } from '@bitmap-font/section-title';
+import type { SidebarSectionId } from '@bitmap-font/types';
 import type { FC, ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import CheckIcon from '@mui/icons-material/Check';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
@@ -10,55 +13,55 @@ import IconButton from '@mui/material/IconButton';
 import Typography from '@mui/material/Typography';
 
 interface ConfigSectionProps {
-  title: ReactNode;
+  section: SidebarSectionId<'fontConfig'>;
   children: ReactNode;
   onApply?: () => void;
   applyDisabled?: boolean;
 }
 
-const ConfigSection: FC<ConfigSectionProps> = ({ title, children, onApply, applyDisabled }) => (
-  <Accordion
-    defaultExpanded
-    disableGutters
-    elevation={0}
-    square
-    sx={{ bgcolor: 'transparent', '&:before': { display: 'none' } }}
-  >
-    <Box component="span" sx={{ display: 'flex', alignItems: 'center' }}>
-      <AccordionSummary
-        expandIcon={<ExpandMoreIcon />}
-        sx={{
-          flex: 1,
-          px: 2,
-          minHeight: 32,
-          '&.Mui-expanded': { minHeight: 32 },
-          '& .MuiAccordionSummary-content': { my: 0 },
-          '& .MuiAccordionSummary-content.Mui-expanded': { my: 0 }
-        }}
-      >
-        {typeof title === 'string' ? (
+const ConfigSection: FC<ConfigSectionProps> = ({ section, children, onApply, applyDisabled }) => {
+  const { t } = useTranslation();
+  const title = sectionTitle(t, section);
+  return (
+    <Accordion
+      defaultExpanded
+      disableGutters
+      elevation={0}
+      square
+      sx={{ bgcolor: 'transparent', '&:before': { display: 'none' } }}
+    >
+      <Box component="span" sx={{ display: 'flex', alignItems: 'center' }}>
+        <AccordionSummary
+          expandIcon={<ExpandMoreIcon />}
+          sx={{
+            flex: 1,
+            px: 2,
+            minHeight: 32,
+            '&.Mui-expanded': { minHeight: 32 },
+            '& .MuiAccordionSummary-content': { my: 0 },
+            '& .MuiAccordionSummary-content.Mui-expanded': { my: 0 }
+          }}
+        >
           <Typography component="span" variant="subtitle2">
             {title}
           </Typography>
-        ) : (
-          title
+        </AccordionSummary>
+        {onApply && (
+          <IconButton
+            size="small"
+            aria-label={t('bitmapFont.applySectionChanges', { title })}
+            title={t('bitmapFont.applyChanges')}
+            disabled={applyDisabled}
+            onClick={onApply}
+            sx={{ mr: 2 }}
+          >
+            <CheckIcon fontSize="small" />
+          </IconButton>
         )}
-      </AccordionSummary>
-      {onApply && (
-        <IconButton
-          size="small"
-          aria-label={`Apply ${title} changes`}
-          title="Apply changes"
-          disabled={applyDisabled}
-          onClick={onApply}
-          sx={{ mr: 2 }}
-        >
-          <CheckIcon fontSize="small" />
-        </IconButton>
-      )}
-    </Box>
-    <AccordionDetails sx={{ p: 0 }}>{children}</AccordionDetails>
-  </Accordion>
-);
+      </Box>
+      <AccordionDetails sx={{ p: 0 }}>{children}</AccordionDetails>
+    </Accordion>
+  );
+};
 
 export default ConfigSection;

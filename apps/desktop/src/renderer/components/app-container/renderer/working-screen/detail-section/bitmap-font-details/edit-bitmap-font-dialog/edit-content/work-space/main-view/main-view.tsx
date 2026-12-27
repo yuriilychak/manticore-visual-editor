@@ -1,6 +1,7 @@
 import { useLayout, usePackFailed } from '@bitmap-font/store';
 import { MAX_ATLAS_SIZE } from '@bitmap-font/store/atlas-limits';
 import { type FC, memo } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import ErrorOutlineIcon from '@mui/icons-material/ErrorOutline';
 import Box from '@mui/material/Box';
@@ -13,6 +14,7 @@ import type { CombinedFontPreview } from './use-combined-font-preview';
 const MainView: FC<
   AtlasControls & { font: CombinedFontPreview | null; error: string | null; atlasIndex: number; atlasName: string }
 > = ({ font, error, atlasIndex, atlasName, ...controls }) => {
+  const { t } = useTranslation();
   const packFailed = usePackFailed();
   const { packWidth } = useLayout();
 
@@ -59,8 +61,8 @@ const MainView: FC<
           <ErrorOutlineIcon sx={{ mr: '5px' }} fontSize="inherit" />
           {error ??
             (packWidth > MAX_ATLAS_SIZE
-              ? `Atlas exceeds ${MAX_ATLAS_SIZE} × ${MAX_ATLAS_SIZE} px. Split the font by glyphs or effects into additional atlases before saving.`
-              : 'Atlas packing failed.')}
+              ? t('bitmapFont.atlasTooLarge', { limit: MAX_ATLAS_SIZE })
+              : t('bitmapFont.packingFailed'))}
         </Box>
       ) : null}
       <PackView {...controls} font={font} atlasIndex={atlasIndex} atlasName={atlasName} />

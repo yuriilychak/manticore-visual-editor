@@ -1,4 +1,5 @@
 import type { ExportGlyphData, ExportProjectData } from '@snowb/export-core'
+import { t } from 'i18next';
 
 import { MAX_ATLAS_SIZE } from '../atlas-limits'
 import { DEBUG_CONFIG } from '../config'
@@ -204,7 +205,7 @@ export { setText } from './glyph-actions'
  */
 export function getExportProjectData(): ExportProjectData {
   if (layoutStore$.layout.packWidth.get() > MAX_ATLAS_SIZE) {
-    throw new Error(`Atlas exceeds ${MAX_ATLAS_SIZE} × ${MAX_ATLAS_SIZE} px. Split the font before exporting.`)
+    throw new Error(t('bitmapFont.exportAtlasLimit', { limit: MAX_ATLAS_SIZE }))
   }
   const style = styleStore$.style.get()
   const layout = layoutStore$.layout.get()

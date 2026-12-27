@@ -3,7 +3,7 @@ import FormAdjustMetric from '@bitmap-font/forms/form-adjust-metric';
 import { type ComponentProps, type FC, memo } from 'react';
 
 const GlobalMetric: FC<ComponentProps<typeof FormAdjustMetric>> = (props) => (
-  <ConfigSection title="Global Metric Adjustments">
+  <ConfigSection section="globalMetric">
     <FormAdjustMetric {...props} />
   </ConfigSection>
 );

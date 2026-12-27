@@ -17,6 +17,7 @@ import type {
   IUi,
 } from '@snowb/project-core'
 import type { StoredGlyphLayerCache } from '@snowb/project-core'
+import { t } from 'i18next';
 
 import { ATLAS_PADDING, MAX_ATLAS_SIZE } from '../atlas-limits'
 import { glyphStore$ } from '../glyph-store'
@@ -298,7 +299,7 @@ function serializeLayout(): ILayout {
  */
 export function serializeProject(): SerializableProject {
   if (layoutStore$.layout.packWidth.get() > MAX_ATLAS_SIZE) {
-    throw new Error(`Atlas exceeds ${MAX_ATLAS_SIZE} × ${MAX_ATLAS_SIZE} px. Split the font before saving.`)
+    throw new Error(t('bitmapFont.saveAtlasLimit', { limit: MAX_ATLAS_SIZE }))
   }
   const current = projectStore$.current.get()
   const glyphs = glyphStore$.glyphs.get()

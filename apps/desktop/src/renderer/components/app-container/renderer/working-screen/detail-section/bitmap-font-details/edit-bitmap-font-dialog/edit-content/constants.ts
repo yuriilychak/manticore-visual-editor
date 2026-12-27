@@ -3,6 +3,12 @@ import type { SystemStyleObject } from '@mui/system';
 
 type StyleObject = SystemStyleObject<Theme>;
 
+export const SIDEBAR_SECTIONS = {
+  fontConfig: ['font', 'glyphs', 'globalMetric'],
+  styleConfig: ['fill', 'stroke', 'shadow', 'innerShadow'],
+  imageGlyphs: []
+} as const;
+
 export const ACTION_IDS = ['cancel', 'applyAll', 'save'] as const;
 
 export const STYLES = {
@@ -21,21 +27,21 @@ export const STYLES = {
 
 export const GRADIENT_PRESETS = [
   {
-    name: 'Black → White',
+    id: 'blackWhite',
     palette: [
       { offset: 0, color: 'rgba(0,0,0,1)' },
       { offset: 1, color: 'rgba(255,255,255,1)' }
     ]
   },
   {
-    name: 'White → Black',
+    id: 'whiteBlack',
     palette: [
       { offset: 0, color: 'rgba(255,255,255,1)' },
       { offset: 1, color: 'rgba(0,0,0,1)' }
     ]
   },
   {
-    name: 'Rainbow',
+    id: 'rainbow',
     palette: [
       { offset: 0, color: 'rgba(255,0,0,1)' },
       { offset: 0.17, color: 'rgba(255,165,0,1)' },
@@ -47,7 +53,7 @@ export const GRADIENT_PRESETS = [
     ]
   },
   {
-    name: 'Sunset',
+    id: 'sunset',
     palette: [
       { offset: 0, color: 'rgba(255,94,58,1)' },
       { offset: 0.5, color: 'rgba(255,149,0,1)' },
@@ -55,7 +61,7 @@ export const GRADIENT_PRESETS = [
     ]
   },
   {
-    name: 'Ocean',
+    id: 'ocean',
     palette: [
       { offset: 0, color: 'rgba(0,50,100,1)' },
       { offset: 0.5, color: 'rgba(0,150,200,1)' },
@@ -63,7 +69,7 @@ export const GRADIENT_PRESETS = [
     ]
   },
   {
-    name: 'Fire',
+    id: 'fire',
     palette: [
       { offset: 0, color: 'rgba(180,0,0,1)' },
       { offset: 0.4, color: 'rgba(255,80,0,1)' },
@@ -72,7 +78,7 @@ export const GRADIENT_PRESETS = [
     ]
   },
   {
-    name: 'Metallic',
+    id: 'metallic',
     palette: [
       { offset: 0, color: 'rgba(100,100,100,1)' },
       { offset: 0.3, color: 'rgba(200,200,200,1)' },
@@ -82,7 +88,7 @@ export const GRADIENT_PRESETS = [
     ]
   },
   {
-    name: 'Gold',
+    id: 'gold',
     palette: [
       { offset: 0, color: 'rgba(180,130,50,1)' },
       { offset: 0.3, color: 'rgba(255,215,0,1)' },
@@ -91,7 +97,7 @@ export const GRADIENT_PRESETS = [
     ]
   },
   {
-    name: 'Neon',
+    id: 'neon',
     palette: [
       { offset: 0, color: 'rgba(255,0,255,1)' },
       { offset: 0.33, color: 'rgba(0,255,255,1)' },
@@ -100,7 +106,7 @@ export const GRADIENT_PRESETS = [
     ]
   },
   {
-    name: 'Sky',
+    id: 'sky',
     palette: [
       { offset: 0, color: 'rgba(30,100,200,1)' },
       { offset: 0.5, color: 'rgba(100,180,255,1)' },
