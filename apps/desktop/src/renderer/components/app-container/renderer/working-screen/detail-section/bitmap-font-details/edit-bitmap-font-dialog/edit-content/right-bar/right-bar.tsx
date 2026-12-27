@@ -19,16 +19,16 @@ type Props = SectionProps & {
 };
 const RightBar: FC<Props> = ({ phase, effectConfigs, imageDrafts, dispatch }) => {
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', width: '300px', minHeight: 0, gap: '4px' }}>
+    <Box sx={{ display: 'flex', flexDirection: 'column', width: '300px', minHeight: 0, gap: '8px' }}>
       <Box sx={{ display: 'flex', flex: 1, minHeight: 0 }}>
         <Sidebar phase={phase} sidebar="styleConfig" width="100%">
           {effectConfigs && (
-            <>
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
               <FillConfig {...effectConfigs.fill} />
               <StrokeConfig {...effectConfigs.stroke} />
               <ShadowConfig {...effectConfigs.shadow} />
               <ShadowConfig {...effectConfigs.innerShadow} />
-            </>
+            </Box>
           )}
         </Sidebar>
       </Box>

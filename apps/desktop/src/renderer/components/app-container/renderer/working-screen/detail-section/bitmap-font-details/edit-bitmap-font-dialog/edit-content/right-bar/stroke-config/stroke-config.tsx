@@ -18,57 +18,42 @@ const StrokeConfig: FC<EffectConfigs['stroke']> = ({ controls, value: stroke, fi
 
   return (
     <RightBarSection {...controls}>
-      <Box
-        sx={
-          controls.enabled
-            ? {}
-            : {
-                opacity: 0.3,
-                pointerEvents: 'none'
-              }
-        }
-      >
-        <Box sx={{ px: 2, my: 2, display: 'flex', alignItems: 'center', gap: 1 }}>
-          <UnitField id="width" value={width ?? 0} disabled={!controls.enabled} min={0} onChange={onChange} />
-          <SwitchField
-            compact
-            id="scaleWithFont"
-            labelKey="scale"
-            titleKey="scaleStroke"
-            value={stroke.scaleWithFont}
-            onChange={onChange}
-          />
-        </Box>
-
-        <Box sx={{ px: 2, my: 4 }}>
-          <RadioGroupField
-            id="lineCap"
-            ariaLabelKey="strokeLineCap"
-            options={LINE_CAPS}
-            value={lineCap}
-            onChange={onChange}
-          />
-        </Box>
-
-        <Box sx={{ px: 2, my: 4 }}>
-          <RadioGroupField
-            id="lineJoin"
-            ariaLabelKey="strokeLineJoin"
-            options={LINE_JOINS}
-            value={lineJoin}
-            onChange={onChange}
-          />
-        </Box>
-        <FormFill
-          type={type}
-          radioLabelKey="fillType"
-          radioGroupName="stroke-fill-type"
-          color={color}
-          gradient={gradient}
-          patternTexture={patternTexture}
-          {...fields}
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+        <UnitField id="width" value={width ?? 0} disabled={!controls.enabled} min={0} onChange={onChange} />
+        <SwitchField
+          compact
+          id="scaleWithFont"
+          labelKey="scale"
+          titleKey="scaleStroke"
+          value={stroke.scaleWithFont}
+          onChange={onChange}
         />
       </Box>
+
+      <RadioGroupField
+        id="lineCap"
+        ariaLabelKey="strokeLineCap"
+        options={LINE_CAPS}
+        value={lineCap}
+        onChange={onChange}
+      />
+
+      <RadioGroupField
+        id="lineJoin"
+        ariaLabelKey="strokeLineJoin"
+        options={LINE_JOINS}
+        value={lineJoin}
+        onChange={onChange}
+      />
+      <FormFill
+        type={type}
+        radioLabelKey="fillType"
+        radioGroupName="stroke-fill-type"
+        color={color}
+        gradient={gradient}
+        patternTexture={patternTexture}
+        {...fields}
+      />
     </RightBarSection>
   );
 };

@@ -72,3 +72,19 @@ test('stroke fill color and type use the same callback with distinct field IDs',
   });
   expect(changes).toEqual([{ color: '#abcdef' }, { type: FillType.GRADIENT }]);
 });
+
+test('stroke radio fields share the section’s 8px vertical gap', () => {
+  const effects = readEffects();
+  effects.stroke.enabled = effects.stroke.expanded = true;
+  const dispatch = jest.fn();
+  const { result } = renderHook(() => useEffectConfigs(effects, dispatch));
+  render(<StrokeConfig {...result.current!.stroke} />);
+
+  const groups = screen.getAllByRole('radiogroup');
+  expect(groups).toHaveLength(3);
+  const section = groups[0].parentElement?.parentElement;
+  expect(section).toHaveStyle({ display: 'flex', flexDirection: 'column', gap: '8px' });
+  for (const group of groups) {
+    expect(group.parentElement?.parentElement).toBe(section);
+  }
+});

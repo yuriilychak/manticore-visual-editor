@@ -78,7 +78,18 @@ const RightBarSection: FC<RightBarSectionProps> = ({
           </IconButton>
         )}
       </Box>
-      <AccordionDetails sx={{ p: 0 }}>{children}</AccordionDetails>
+      <AccordionDetails
+        sx={{
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '8px',
+          px: 2,
+          py: '8px',
+          ...(enabled === false && { opacity: 0.3, pointerEvents: 'none' })
+        }}
+      >
+        {children}
+      </AccordionDetails>
     </Accordion>
   );
 };

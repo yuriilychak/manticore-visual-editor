@@ -52,18 +52,16 @@ const FormFill: FunctionComponent<FormFillProps> = ({
 }) => {
   return (
     <>
-      <Box paddingX={2} marginY={4}>
-        <RadioGroupField
-          id="type"
-          labelKey={radioLabelKey}
-          name={radioGroupName}
-          value={type}
-          options={FILL_TYPES}
-          onChange={onChange}
-        />
-      </Box>
+      <RadioGroupField
+        id="type"
+        labelKey={radioLabelKey}
+        name={radioGroupName}
+        value={type}
+        options={FILL_TYPES}
+        onChange={onChange}
+      />
       {type === FillType.SOLID ? (
-        <Box paddingX={2} marginY={4}>
+        <Box>
           <ColorInput showLabel id="color" value={color} onChange={onChange} />
         </Box>
       ) : null}

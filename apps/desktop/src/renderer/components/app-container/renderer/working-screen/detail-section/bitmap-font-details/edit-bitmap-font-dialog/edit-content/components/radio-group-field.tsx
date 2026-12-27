@@ -1,6 +1,7 @@
 import type { FieldProps } from '@bitmap-font/types';
 import { useTranslation } from 'react-i18next';
 
+import Box from '@mui/material/Box';
 import FormControlLabel from '@mui/material/FormControlLabel';
 import Radio from '@mui/material/Radio';
 import RadioGroup from '@mui/material/RadioGroup';
@@ -26,7 +27,7 @@ const RadioGroupField = <Value extends string | number, Id extends string>({
 }: RadioGroupFieldProps<Value, Id>) => {
   const { t } = useTranslation();
   return (
-    <>
+    <Box>
       <Typography variant="body2">{t(`bitmapFont.${labelKey}`)}</Typography>
       <RadioGroup
         row
@@ -49,7 +50,7 @@ const RadioGroupField = <Value extends string | number, Id extends string>({
           />
         ))}
       </RadioGroup>
-    </>
+    </Box>
   );
 };
 

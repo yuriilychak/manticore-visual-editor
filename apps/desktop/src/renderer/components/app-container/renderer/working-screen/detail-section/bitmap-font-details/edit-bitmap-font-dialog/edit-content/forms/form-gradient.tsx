@@ -35,7 +35,7 @@ const FormGradient: FunctionComponent<FormGradientProps> = ({
 
   return (
     <>
-      <Box sx={{ px: 2, my: 4, display: 'flex', alignItems: 'flex-end', gap: 1 }}>
+      <Box sx={{ display: 'flex', alignItems: 'flex-end', gap: 1 }}>
         <FormAngle angle={angle} onChange={onAngleChange} />
         <Box sx={{ flex: '0 0 auto' }}>
           <RadioGroupField
@@ -49,17 +49,11 @@ const FormGradient: FunctionComponent<FormGradientProps> = ({
           />
         </Box>
       </Box>
-      <Box paddingX={2} marginY={4}>
-        <GradientPicker palette={palette} onAdd={(e) => onColorAdd(e.offset, e.color)} onUpdate={onPaletteUpdate}>
-          <WrappedSketchPicker />
-        </GradientPicker>
-      </Box>
-      <Box paddingX={2} marginY={4}>
-        <Typography variant="subtitle2" sx={{ mb: 1 }}>
-          {t('bitmapFont.presets')}
-        </Typography>
-        <GradientPresetPicker onApply={onPaletteUpdate} />
-      </Box>
+      <GradientPicker palette={palette} onAdd={(e) => onColorAdd(e.offset, e.color)} onUpdate={onPaletteUpdate}>
+        <WrappedSketchPicker />
+      </GradientPicker>
+      <Typography variant="subtitle2">{t('bitmapFont.presets')}</Typography>
+      <GradientPresetPicker onApply={onPaletteUpdate} />
     </>
   );
 };

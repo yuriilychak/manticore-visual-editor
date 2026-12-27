@@ -55,6 +55,9 @@ const ImageGlyph: FC<ImageGlyphProps> = ({ index, patch, dispatch }) => {
     <Box
       component="fieldset"
       sx={{
+        display: 'flex',
+        flexDirection: 'column',
+        gap: '8px',
         width: '100%',
         minWidth: 0,
         m: 0,
@@ -83,7 +86,7 @@ const ImageGlyph: FC<ImageGlyphProps> = ({ index, patch, dispatch }) => {
       </Box>
       <Box sx={{ display: 'flex', alignItems: 'stretch', gap: 1 }}>
         <ImageGlyphThumbnail source={glyph.source} fileName={glyph.fileName} />
-        <Box sx={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2.5, pt: '6px' }}>
+        <Box sx={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: '8px', pt: '6px' }}>
           <Box
             sx={{
               display: 'grid',
@@ -136,7 +139,7 @@ const ImageGlyph: FC<ImageGlyphProps> = ({ index, patch, dispatch }) => {
           </Box>
         </Box>
       </Box>
-      <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 0.5, mt: 2 }}>
+      <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 0.5 }}>
         {(
           [
             ['fill', ImageEffectFlag.FILL],

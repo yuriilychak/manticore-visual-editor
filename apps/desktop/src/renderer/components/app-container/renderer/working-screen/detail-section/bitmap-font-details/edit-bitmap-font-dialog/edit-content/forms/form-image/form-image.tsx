@@ -26,8 +26,8 @@ const FormImage: FunctionComponent<FormImageProps> = ({
   const { scale, src, repetition } = patternTexture;
 
   return (
-    <Box sx={{ px: 2, my: 4, display: 'flex', alignItems: 'stretch', gap: 1 }}>
-      <Box sx={{ display: 'flex', flex: '1 1 0', minWidth: 0, flexDirection: 'column', gap: 1 }}>
+    <Box sx={{ display: 'flex', alignItems: 'stretch', gap: 1 }}>
+      <Box sx={{ display: 'flex', flex: '1 1 0', minWidth: 0, flexDirection: 'column', gap: '8px' }}>
         <UnitField id="scale" value={scale} min={0.01} step={0.1} unit="" onChange={onScaleChange} />
         <TextField
           select
