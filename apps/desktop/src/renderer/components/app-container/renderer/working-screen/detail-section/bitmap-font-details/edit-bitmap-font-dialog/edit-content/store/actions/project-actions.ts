@@ -2,7 +2,6 @@ import type { ExportGlyphData, ExportProjectData } from '@snowb/export-core'
 import { t } from 'i18next';
 
 import { MAX_ATLAS_SIZE } from '../atlas-limits'
-import { DEBUG_CONFIG } from '../config'
 import { CHARSET_PRESETS, createGlyphGroup } from '../glyph-groups'
 import { getGlyphList, glyphStore$ } from '../glyph-store'
 import { layoutStore$ } from '../layout-store'
@@ -40,7 +39,6 @@ let cleanupFunctions: Array<() => void> = []
 export async function initializeProject(
   projectData: ProjectInitData = {},
 ): Promise<void> {
-  if (DEBUG_CONFIG.logBatchUpdates) console.log('[Project] Initializing...')
 
   setInitializing(true)
 
@@ -76,8 +74,6 @@ export async function initializeProject(
       // Setup auto-run listeners after initial pack to avoid race conditions
       setupAutoRunListeners()
       setInitializing(false)
-      if (DEBUG_CONFIG.logBatchUpdates)
-        console.log('[Project] Initialization complete')
     }
 
     if (typeof requestIdleCallback !== 'undefined') {
@@ -163,9 +159,6 @@ export function setupAutoRunListeners(): void {
     unsubscribeInnerShadow,
     unsubscribeUseInnerShadow,
   ]
-
-  if (DEBUG_CONFIG.logBatchUpdates)
-    console.log('[Project] Auto-run listeners setup complete')
 }
 
 function debouncedStyleChange(): void {

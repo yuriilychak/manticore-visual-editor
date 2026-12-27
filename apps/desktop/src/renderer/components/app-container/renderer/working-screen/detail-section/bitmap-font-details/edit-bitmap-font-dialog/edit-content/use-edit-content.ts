@@ -22,7 +22,7 @@ import {
 import { MAX_ATLAS_SIZE } from '@bitmap-font/store/atlas-limits';
 import { readEffects } from '@bitmap-font/store/effect-drafts';
 import { applyFontDraft, readFontDraft } from '@bitmap-font/store/font-draft';
-import { isGlyphRenderPending } from '@bitmap-font/store/packing-state';
+import { glyphRenderStage } from '@bitmap-font/store/packing-state';
 import { applyAllDrafts } from '@bitmap-font/store/pending-drafts';
 import type { DecodedProject } from '@bitmap-font/store/persistence';
 import { deserializeProject, initializeImageGlyphSources } from '@bitmap-font/store/persistence';
@@ -41,7 +41,26 @@ import { useEffectConfigs } from './use-effect-configs';
 
 type EditorProject = Awaited<ReturnType<typeof loadBitmapFontProject>>;
 
-async function initializeEditor({ name, fonts, data }: EditorProject, signal: AbortSignal) {
+type EditorProgress = {
+  stage:
+    | 'readingFiles'
+    | 'restoringSettings'
+    | 'loadingImages'
+    | 'loadingSource'
+    | 'renderingGlyphs'
+    | 'applyingChanges'
+    | 'buildingPreview'
+    | 'preparingSave'
+    | 'encodingFont'
+    | 'writingFiles'
+    | 'checkingStatus';
+  percent: number;
+  source?: { index: number; total: number; name: string };
+};
+type ReportProgress = (progress: EditorProgress) => void;
+
+async function initializeEditor({ name, fonts, data }: EditorProject, signal: AbortSignal, report: ReportProgress) {
+  report({ stage: 'restoringSettings', percent: 10 });
   const session = engine();
   try {
     await initializeProject({ name, deferPack: true });
@@ -54,10 +73,16 @@ async function initializeEditor({ name, fonts, data }: EditorProject, signal: Ab
       if (decoded.style?.font) decoded.style.font.fonts = [];
       await deserializeProject(decoded);
       signal.throwIfAborted();
+      report({ stage: 'loadingImages', percent: 20 });
       await initializeImageGlyphSources();
     }
-    for (const { id, name: fontName, buffer } of fonts) {
+    for (const [index, { id, name: fontName, buffer }] of fonts.entries()) {
       signal.throwIfAborted();
+      report({
+        stage: 'loadingSource',
+        percent: 30 + Math.floor((30 * index) / fonts.length),
+        source: { index: index + 1, total: fonts.length, name: fontName }
+      });
       try {
         await addFont(buffer, { name: fontName, index: id });
       } catch (error) {
@@ -65,6 +90,7 @@ async function initializeEditor({ name, fonts, data }: EditorProject, signal: Ab
       }
     }
     signal.throwIfAborted();
+    report({ stage: 'renderingGlyphs', percent: 60 });
     session.reset(savedLayerCache);
     await packStyle();
     signal.throwIfAborted();
@@ -77,32 +103,36 @@ async function initializeEditor({ name, fonts, data }: EditorProject, signal: Ab
   }
 }
 
-function isApplyingChanges() {
+function applyStage() {
   const packing = glyphStore$.packing;
-  return isGlyphRenderPending(packing) || packing.isPacking.get();
+  return glyphRenderStage(packing) ?? (packing.isPacking.get() ? 'buildingPreview' : null);
 }
 
-async function saveEditor(projectPath: string, id: number) {
+async function saveEditor(projectPath: string, id: number, report: ReportProgress) {
   if (!window.manticore?.saveBitmapFontData) throw new Error(t('bitmapFont.saveUnavailable'));
   if (
     isInitializing() ||
-    isApplyingChanges() ||
+    applyStage() !== null ||
     glyphStore$.packing.packFailed.get() ||
     layoutStore$.layout.packWidth.get() > MAX_ATLAS_SIZE
   ) {
     throw new Error(t('bitmapFont.waitForPacking'));
   }
+  report({ stage: 'preparingSave', percent: 0 });
   const project = serializeProject();
   const exported = getExportProjectData();
   const { size, sizeRange } = exported.outputFont!;
   const session = engine();
   const sizes = await session.mipSizes(size, sizeRange![0], sizeRange![1]);
   const groups = projectStore$.glyphGroups.get();
+  report({ stage: 'encodingFont', percent: 25 });
   const encoded = await session.project.save(project, new GenerationInput(exported, sizes, groups));
   const images = project.glyphImages.flatMap((glyph) =>
     glyph.buffer && glyph.buffer.length > 0 ? [{ fileName: glyph.fileName || 'image', buffer: glyph.buffer }] : []
   );
+  report({ stage: 'writingFiles', percent: 50 });
   await window.manticore.saveBitmapFontData(projectPath, id, encoded, images);
+  report({ stage: 'checkingStatus', percent: 75 });
   return window.manticore.loadBitmapFontStatus?.(projectPath, id);
 }
 
@@ -132,9 +162,19 @@ export function useEditContent(
   const [state, dispatch] = useReducer(editReducer, INITIAL_STATE);
   const { phase, error, fontDraft, effects, workspace, focusGroup, groupDrafts, imageDrafts } = state;
   const effectConfigs = useEffectConfigs(effects, dispatch);
-  const isApplying = useSelector(isApplyingChanges);
-  const isReady = phase === 'ready' && !isApplying;
+  const [progress, setProgress] = useState<EditorProgress>({ stage: 'readingFiles', percent: 0 });
+  const [previewPercent, setPreviewPercent] = useState(75);
+  const reportPreview = useCallback((done: number, total: number) => {
+    setPreviewPercent(done === total ? 75 : 75 + Math.floor((25 * done) / total));
+  }, []);
+  const stage = useSelector(applyStage);
+  const isReady = phase === 'ready' && !stage;
   const isLoading = phase === 'loading' || phase === 'saving';
+  let footerProgress: EditorProgress | null = isLoading ? progress : null;
+  if (phase === 'ready' && stage) {
+    const percent = { applyingChanges: 0, renderingGlyphs: 25, buildingPreview: previewPercent };
+    footerProgress = { stage, percent: percent[stage] };
+  }
 
   useLayoutEffect(() => {
     onLoadingChange(isLoading);
@@ -156,7 +196,7 @@ export function useEditContent(
         const project = await loadBitmapFontProject(request.item, request.structure, false);
         if (signal.aborted) return;
         dispose = mountEngine();
-        await initializeEditor(project, signal);
+        await initializeEditor(project, signal, setProgress);
         if (!signal.aborted) dispatch({ type: 'loaded', fontDraft: readFontDraft(), effects: readEffects() });
       } catch (error) {
         if (signal.aborted) return;
@@ -175,7 +215,7 @@ export function useEditContent(
     if (!isReady) return;
     dispatch({ type: 'save' });
     try {
-      const status = await saveEditor(request.structure.projectPath, request.item.id);
+      const status = await saveEditor(request.structure.projectPath, request.item.id, setProgress);
       if (status) onStatusChange(status);
       dispatch({ type: 'ready' });
       onClose();
@@ -251,6 +291,8 @@ export function useEditContent(
   };
 
   return {
+    progress: footerProgress,
+    reportPreview,
     isReady,
     isLoading,
     phase,

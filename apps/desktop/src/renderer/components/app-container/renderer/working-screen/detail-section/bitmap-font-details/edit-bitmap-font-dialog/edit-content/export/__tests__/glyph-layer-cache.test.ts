@@ -122,6 +122,7 @@ test('saved layer bytes and effect order survive a project file round trip', asy
     if (!saved) throw new Error('Saved atlas is missing');
     const savedCache = glyphLayerCache.from(saved);
     expect(saved.packed?.directory?.slice(0, 4)).toEqual(new Uint8Array([77, 65, 84, 76]));
+    expect(saved.packed?.filledImageStrokes).toBe(true);
     expect(saved.tints).toEqual([]);
     expect(saved.levels[0].glyphs[0].effects).toEqual([]);
     expect(savedCache.canReuse([72], level, groups, false)).toBe(true);

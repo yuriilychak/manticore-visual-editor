@@ -189,6 +189,7 @@ export interface StoredGlyphLayerCache {
   levels: StoredLevel[];
   tints: Array<[CompositeGlyphEffect, Array<[number, number]>]>;
   packed?: {
+    filledImageStrokes?: boolean;
     directory?: Uint8Array;
     key: number;
     placementKey: number;

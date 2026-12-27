@@ -66,7 +66,10 @@ test('image fill overlays its colors and stroke expands the drawable source', as
       }
     );
     const commands = await getCompositeGlyphDrawLayers(css.binary!, 0);
-    expect(commands.find(({ kind }) => kind === 'outline')?.tint).toBe(0x663399ff);
+    const solidStroke = commands.find(({ kind }) => kind === 'outline')!;
+    expect(solidStroke.tint).toBe(0x663399ff);
+    const centerPixel = (2 * 5 + 2) * 4;
+    expect(unpackGlyphPixels(solidStroke.pixels).pixels[centerPixel + 3]).toBe(255);
     const overlay = commands.find(({ kind }) => kind === 'imageOverlay')!;
     expect([...unpackGlyphPixels(overlay.pixels).pixels.slice(16, 20)]).toEqual([0, 255, 0, 128]);
 
@@ -139,8 +142,13 @@ test('image fill overlays its colors and stroke expands the drawable source', as
     );
     expect(combined.binary).toBeDefined();
     const layers = await getCompositeGlyphDrawLayers(combined.binary!, 0);
-    expect(layers.map((layer) => layer.kind)).toEqual(['shadow', 'outline', 'basic', 'imageOverlay', 'innerShadow']);
-    expect(layers[1].intrinsicColor).toBe(true);
+    expect(layers.map((layer) => layer.kind)).toEqual([
+      'shadow', 'outline', 'outline', 'basic', 'imageOverlay', 'innerShadow'
+    ]);
+    expect(layers[1]).toMatchObject({ index: 0, intrinsicColor: false, tint: 0xff0000ff });
+    expect(layers[2]).toMatchObject({ index: 1, intrinsicColor: false, tint: 0x00ff00ff });
+    expect(unpackGlyphPixels(layers[1].pixels).pixels[centerPixel + 3]).toBe(255);
+    expect(unpackGlyphPixels(layers[2].pixels).pixels[centerPixel + 3]).toBe(128);
     const baked = await getBakedGlyphPreview(combined.binary!);
     const { width, height, pixels } = unpackGlyphPixels(baked.pixels);
     const displayed = combined.canvas

@@ -543,8 +543,6 @@ async function deserializeStyle(
  * @param data - Decoded project data
  */
 export async function deserializeProject(data: DecodedProject): Promise<void> {
-  console.log(`[Deserialize] Processing: ${data.name ?? 'Unnamed'}`)
-
   try {
     let groups = parseGlyphGroups(data.extensions?.glyphGroups, data.text ?? '')
     // Deserialize style (async due to font loading)
@@ -623,8 +621,6 @@ export async function deserializeProject(data: DecodedProject): Promise<void> {
     // Always update baselines — for CSS fonts, this uses Canvas measureText API;
     // for OpenType fonts, this uses font metrics. Matches MobX Font constructor behavior.
     updateBaselines()
-
-    console.log(`[Deserialize] Project loaded: ${data.name ?? 'Unnamed'}`)
   } catch (error) {
     console.error('[Deserialize] Failed to deserialize project:', error)
     throw error

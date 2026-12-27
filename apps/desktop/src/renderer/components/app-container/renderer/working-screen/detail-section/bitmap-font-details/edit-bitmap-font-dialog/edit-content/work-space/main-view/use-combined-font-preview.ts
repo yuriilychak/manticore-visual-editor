@@ -30,7 +30,10 @@ export interface CombinedFontPreview {
   selectIndex: (requested: number) => number;
 }
 
-export function useCombinedFontPreview(groups: GlyphGroup[]): {
+export function useCombinedFontPreview(
+  groups: GlyphGroup[],
+  reportPreview?: (done: number, total: number) => void
+): {
   font: CombinedFontPreview | null;
   error: string | null;
 } {
@@ -71,6 +74,10 @@ export function useCombinedFontPreview(groups: GlyphGroup[]): {
         cancelled = true;
       };
     }
+    const onProgress = (_stage: string, done: number, total: number) => {
+      if (!cancelled) reportPreview?.(done, total);
+    };
+    reportPreview?.(0, 1);
     setPackingState(true);
     setPackFailed(false);
     update(() => setError(null));
@@ -92,7 +99,8 @@ export function useCombinedFontPreview(groups: GlyphGroup[]): {
       const project = getExportProjectData();
       const result = await session.generate(
         new GenerationInput(project, sizes, groups),
-        canReuse ? { atlases: previous.font.atlases, pages: new Set(names.keys()) } : undefined
+        canReuse ? { atlases: previous.font.atlases, pages: new Set(names.keys()) } : undefined,
+        { onProgress }
       );
       if (cancelled) return;
       const nextFont = { ...result, sizes, selectIndex };
@@ -110,13 +118,26 @@ export function useCombinedFontPreview(groups: GlyphGroup[]): {
         setError(reason instanceof Error ? reason.message : String(reason));
       })
       .finally(() => {
-        if (!cancelled) setPackingState(false);
+        if (cancelled) return;
+        reportPreview?.(1, 1);
+        setPackingState(false);
       });
     return () => {
       cancelled = true;
       setPackingState(false);
     };
-  }, [revision, isRenderingGlyphs, groups, glyphDataVersion, projectId, composit, size, minSize, maxSize]);
+  }, [
+    revision,
+    isRenderingGlyphs,
+    groups,
+    glyphDataVersion,
+    projectId,
+    composit,
+    size,
+    minSize,
+    maxSize,
+    reportPreview
+  ]);
 
   return { font, error };
 }

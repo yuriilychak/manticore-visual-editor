@@ -535,6 +535,46 @@ pub fn extract_baked_preview(binary: &[u8], level: u16) -> Result<Vec<u8>, &'sta
         .ok_or("glyph has no baked preview at requested level")
 }
 
+// The image preview stores an outer ring for baking. Composite strokes need
+// coverage under the original image before any paint is applied.
+fn composite_outline_mask<'a>(
+    glyph: &GlyphBinary<'_>,
+    level: u16,
+    outline: &'a [u8],
+) -> Result<std::borrow::Cow<'a, [u8]>, &'static str> {
+    let mask = &outline[12..];
+    let width = read_u16(mask, 0)? as usize;
+    let height = read_u16(mask, 2)? as usize;
+    if width == 0
+        || height == 0
+        || glyph
+            .sections
+            .iter()
+            .any(|s| s.level == level && matches!(s.kind, FILLED_OUTLINE | TEXT_MASK))
+    {
+        return Ok(std::borrow::Cow::Borrowed(mask));
+    }
+    let source = glyph
+        .sections
+        .iter()
+        .find(|s| s.level == level && s.kind == BASIC_RASTER)
+        .ok_or("image outline has no source raster")?
+        .payload;
+    let mut filled = mask.to_vec();
+    let x = -i32::from(read_u16(outline, 8)? as i16);
+    let y = -i32::from(read_u16(outline, 10)? as i16);
+    crate::glyph_effects::fill_outline_interior(
+        &mut filled[4..],
+        width,
+        height,
+        &source[4..],
+        read_u16(source, 0)? as usize,
+        read_u16(source, 2)? as usize,
+        (x, y),
+    );
+    Ok(std::borrow::Cow::Owned(filled))
+}
+
 /// Returns a packed, straight-alpha composite effect layer for one level.
 pub fn extract_composite_layer(
     binary: &[u8],
@@ -556,7 +596,11 @@ pub fn extract_composite_layer(
         .map(|section| section.payload)
         .ok_or("glyph has no requested composite effect layer")?;
     if kind == OUTLINE_LAYER || kind == SHADOW_LAYER {
-        let mut packed = payload[if kind == OUTLINE_LAYER { 12 } else { 20 }..].to_vec();
+        let mut packed = if kind == OUTLINE_LAYER {
+            composite_outline_mask(&glyph, level, payload)?.into_owned()
+        } else {
+            payload[20..].to_vec()
+        };
         for pixel in packed[4..].chunks_exact_mut(4) {
             if pixel[3] > 0 {
                 pixel[..3].fill(255);
@@ -598,11 +642,12 @@ pub fn extract_composite_effect_descriptor(
     let (x, y, color, mut mask) = if kind == OUTLINE_LAYER {
         let x = i16::from_le_bytes(section[8..10].try_into().unwrap()) as f32;
         let y = i16::from_le_bytes(section[10..12].try_into().unwrap()) as f32;
+        let mask = composite_outline_mask(&glyph, level, section)?;
         if let Some(paint) = paint {
-            let pixels = crate::glyph_effects::paint_outline(&section[12..], paint.payload)?;
+            let pixels = crate::glyph_effects::paint_outline(&mask, paint.payload)?;
             (x, y, &[0u8; 4][..], pixels)
         } else {
-            let mut mask = section[12..].to_vec();
+            let mut mask = mask.into_owned();
             for pixel in mask[4..].chunks_exact_mut(4) {
                 if pixel[3] > 0 {
                     pixel[..3].fill(255);
@@ -748,10 +793,7 @@ pub fn extract_composite_gradient_layers(
         masks.push(&payload[cursor..cursor + length]);
         cursor += length;
     }
-    let base = (count - 1) / 2;
-    let order = std::iter::once(base)
-        .chain(base + 1..count)
-        .chain((0..base).rev());
+    let order = crate::glyph_effects::gradient_draw_order(count);
     let mut output =
         Vec::with_capacity(4 + count * 24 + masks.iter().map(|mask| mask.len()).sum::<usize>());
     output.extend_from_slice(&(count as u16).to_le_bytes());
@@ -827,22 +869,64 @@ pub(crate) fn baked_pixels_mut(bytes: &mut [u8], level: u16) -> Result<&mut [u8]
     Ok(&mut bytes[start + 8..start + len])
 }
 
-/// Returns the retained layers in bake draw order using the tagged 24-byte record layout.
-/// Index is zero for non-fill effects; fill records retain their gradient stop indices.
+// The outline stores its own cropped coverage and paint command. Generate masks in
+// that coordinate system, then place every stop at the same origin as a solid stroke.
+fn append_outline_gradient(
+    records: &mut Vec<u8>,
+    outline: &[u8],
+    mask: &[u8],
+    command: &[u8],
+) -> Result<(), &'static str> {
+    let gradient =
+        crate::glyph_effects::parse_gradient_command(command)?.ok_or("missing outline gradient")?;
+    let layers = crate::glyph_effects::gradient_layers(
+        mask,
+        read_u16(mask, 0)? as usize,
+        read_u16(mask, 2)? as usize,
+        &gradient,
+    )?;
+    let x = i16::from_le_bytes(outline[8..10].try_into().unwrap()) as f32;
+    let y = i16::from_le_bytes(outline[10..12].try_into().unwrap()) as f32;
+    for index in crate::glyph_effects::gradient_draw_order(layers.len()) {
+        let layer = &layers[index];
+        records.extend_from_slice(&(index as u16).to_le_bytes());
+        records.extend_from_slice(&OUTLINE_LAYER.to_le_bytes());
+        records.extend_from_slice(&layer.color);
+        records.extend_from_slice(&x.to_le_bytes());
+        records.extend_from_slice(&y.to_le_bytes());
+        records.extend_from_slice(&0u32.to_le_bytes());
+        records.extend_from_slice(&((4 + layer.pixels.len()) as u32).to_le_bytes());
+        records.extend_from_slice(&mask[..4]);
+        records.extend_from_slice(&layer.pixels);
+    }
+    Ok(())
+}
+
+/// Returns retained layers in draw order. Fill and outline gradients each use
+/// their own stop indices in the tagged 24-byte records.
 pub fn extract_composite_draw_layers(binary: &[u8], level: u16) -> Result<Vec<u8>, &'static str> {
     let glyph = GlyphBinary::decode(binary)?;
-    let has = |kind| {
+    let payload = |kind| {
         glyph
             .sections
             .iter()
-            .any(|section| section.level == level && section.kind == kind)
+            .find(|section| section.level == level && section.kind == kind)
+            .map(|section| section.payload)
     };
+    let has = |kind| payload(kind).is_some();
     if !has(BASIC_RASTER) {
         return Err("glyph has no basic raster at requested level");
     }
     let mut records = Vec::new();
     for kind in [OUTLINE_SHADOW_LAYER, SHADOW_LAYER, OUTLINE_LAYER] {
-        if has(kind) {
+        if let Some(section) = payload(kind) {
+            if kind == OUTLINE_LAYER {
+                if let Some([1, command @ ..]) = payload(OUTLINE_PAINT) {
+                    let mask = composite_outline_mask(&glyph, level, section)?;
+                    append_outline_gradient(&mut records, section, &mask, command)?;
+                    continue;
+                }
+            }
             let descriptor = extract_composite_effect_descriptor(binary, level, kind)?;
             append_composite_draw_record(&mut records, kind, 0, &descriptor)?;
         }
@@ -1149,6 +1233,17 @@ mod tests {
             extract_composite_layer(&shadowed, 0, INNER_SHADOW_LAYER).unwrap()
         );
         assert!(extract_composite_effect_descriptor(&basic, 0, INNER_SHADOW_LAYER).is_err());
+    }
+
+    #[test]
+    fn image_composite_stroke_covers_original_pixels_without_changing_the_bake() {
+        let basic = create_basic_glyph(65, &[1, 0, 1, 0, 70, 80, 90, 255]).unwrap();
+        let outlined = set_outline_glyph(&basic, 1.0, [10, 20, 30, 255]).unwrap();
+        let draw = extract_composite_draw_layers(&outlined, 0).unwrap();
+        let center = 4 + 24 + 4 + 4 * 4;
+        assert_eq!(&draw[center..center + 4], &[255; 4]);
+        let baked = extract_baked_preview(&outlined, 0).unwrap();
+        assert_eq!(&baked[8 + 4 * 4..8 + 5 * 4], &[70, 80, 90, 255]);
     }
 
     #[test]

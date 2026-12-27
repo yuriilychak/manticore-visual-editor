@@ -11,8 +11,6 @@ import React, {
 
 import ClickAwayListener from '@mui/material/ClickAwayListener'
 
-import Palette from '../palette'
-
 import ColorStopsHolder, {
   AddPaletteItem,
   PaletteItem,
@@ -37,7 +35,7 @@ const GradientBuilder: FunctionComponent<GradientBuilderProps> = (
   props: GradientBuilderProps,
 ) => {
   const { children, palette, onUpdate, onAdd } = props
-  const rootEl = useRef<HTMLDivElement | null>(null)
+  const [anchorEl, setAnchorEl] = useState<HTMLDivElement | null>(null)
   const prevPaletteRef = useRef(palette)
   const [activeId, setActiveId] = useState<number>(0)
 
@@ -145,26 +143,28 @@ const GradientBuilder: FunctionComponent<GradientBuilderProps> = (
     [handleUpdate],
   )
 
+  const selectStop = (id = 0) => setActiveId(id)
+  const closePicker = () => setActiveId(0)
+
   return (
     <ClickAwayListener
       mouseEvent='onMouseDown'
-      onClickAway={() => setActiveId(0)}
+      onClickAway={closePicker}
     >
-      <div ref={rootEl}>
-        <Palette palette={palette} height='35px' />
+      <div ref={setAnchorEl}>
         <ColorStopsHolder
           palette={palette}
           activeId={activeId}
           onAdd={handleAdd}
           onUpdate={handleUpdate}
-          onSelect={(id) => setActiveId(id || 0)}
+          onSelect={selectStop}
         />
         {/* TODO: Replace React.cloneElement with render prop or Context pattern for better type safety and explicit prop passing */}
         {children &&
           React.isValidElement<ChildrenProps>(children) &&
           React.cloneElement(children, {
             open: !!activeId,
-            anchorEl: rootEl.current,
+            anchorEl,
             color: activeColor,
             onChange: handleColorChange,
             offset: activeItem?.offset ?? 0,

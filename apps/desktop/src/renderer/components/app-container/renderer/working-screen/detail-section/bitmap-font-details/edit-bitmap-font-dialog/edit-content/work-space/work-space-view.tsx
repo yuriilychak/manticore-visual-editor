@@ -13,11 +13,15 @@ import { useCombinedFontPreview } from './main-view/use-combined-font-preview';
 import Preview from './preview';
 import type { Controls, Workspace } from './reducer';
 
-type Props = Controls & { groups: GlyphGroup[]; workspace: Workspace };
+type Props = Controls & {
+  groups: GlyphGroup[];
+  workspace: Workspace;
+  reportPreview?: (done: number, total: number) => void;
+};
 
-const WorkSpaceView: FC<Props> = ({ groups, workspace, dispatch }) => {
+const WorkSpaceView: FC<Props> = ({ groups, workspace, dispatch, reportPreview }) => {
   const { t } = useTranslation();
-  const { font, error } = useCombinedFontPreview(groups);
+  const { font, error } = useCombinedFontPreview(groups, reportPreview);
   const {
     selectedAtlas,
     atlas,

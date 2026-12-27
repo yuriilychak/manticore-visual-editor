@@ -1,167 +1,88 @@
-import React, {
-  FunctionComponent,
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-} from 'react'
+import { type FC, type MouseEventHandler, useEffect, useState } from 'react';
 
-import Box from '@mui/material/Box'
-import { SxProps, Theme } from '@mui/material/styles'
+import Box from '@mui/material/Box';
+import type { SxProps, Theme } from '@mui/material/styles';
 
-import ColorStop from './color-stop'
+import Palette from '../palette';
+
+import ColorStop from './color-stop';
 
 export interface AddPaletteItem {
-  offset: number
-  color: string
+  offset: number;
+  color: string;
 }
 
 export interface PaletteItem extends AddPaletteItem {
-  id: number
+  id: number;
 }
 
 interface ColorStopsHolderProps {
-  sx?: SxProps<Theme>
-  palette: PaletteItem[]
-  activeId?: number
-  onAdd(offset: number): void
-  onUpdate(paletteItem: Partial<AddPaletteItem>, isDelete?: boolean): void
-  onSelect(id?: number): void
+  sx?: SxProps<Theme>;
+  palette: PaletteItem[];
+  activeId?: number;
+  onAdd(offset: number): void;
+  onUpdate(paletteItem: Partial<AddPaletteItem>, isDelete?: boolean): void;
+  onSelect(id?: number): void;
 }
 
-const ColorStopsHolder: FunctionComponent<ColorStopsHolderProps> = (
-  props: ColorStopsHolderProps,
-) => {
-  const { sx, palette, activeId, onAdd, onUpdate, onSelect } = props
-  const [width, setWidth] = useState(0)
-  const [startPoint, setStartPoint] = useState({ x: 0, y: 0, offset: 0 })
-  const [isDragging, setIsDragging] = useState(false)
-  const rootRef = useRef<HTMLDivElement | null>(null)
+type DragStart = { x: number; y: number; offset: number; width: number };
+
+const clampOffset = (offset: number) => Math.min(1, Math.max(0, offset));
+
+const ColorStopsHolder: FC<ColorStopsHolderProps> = ({ sx, palette, activeId, onAdd, onUpdate, onSelect }) => {
+  const [start, setStart] = useState<DragStart | null>(null);
+
+  const handleMouseDown: MouseEventHandler<HTMLDivElement> = (event) => {
+    if (event.button !== 0) return;
+    const { left, width } = event.currentTarget.getBoundingClientRect();
+    if (!width) return;
+    event.preventDefault();
+    const handle = (event.target as Element).closest('[data-stop-id]');
+    const stop = handle && palette.find((item) => item.id === Number(handle.getAttribute('data-stop-id')));
+    const offset = stop?.offset ?? clampOffset((event.clientX - left) / width);
+    if (stop) onSelect(stop.id);
+    else onAdd(offset);
+    setStart({ x: event.clientX, y: event.clientY, offset, width });
+  };
 
   useEffect(() => {
-    const el = rootRef.current
-    if (!el) return
-
-    setWidth(el.clientWidth)
-
-    const observer = new ResizeObserver((entries) => {
-      for (const entry of entries) {
-        setWidth(entry.contentRect.width)
+    if (!start) return;
+    const finish = () => setStart(null);
+    const move = (event: MouseEvent) => {
+      if (event.buttons !== 1) return finish();
+      const stop = palette.find((item) => item.id === activeId);
+      if (!stop) return;
+      if (Math.abs(event.clientY - start.y) > 50) {
+        onUpdate(stop, true);
+        finish();
+        return;
       }
-    })
-    observer.observe(el)
-
-    return () => observer.disconnect()
-  }, [])
-
-  const handleAddPalette = (
-    e: React.MouseEvent<HTMLDivElement, MouseEvent>,
-  ) => {
-    const target = rootRef.current
-    if (!target || e.buttons !== 1) return
-    const { left } = target.getBoundingClientRect()
-    const offset = (e.clientX - left) / width
-    onAdd(offset)
-    setIsDragging(true)
-    setStartPoint({ x: e.clientX, y: e.clientY, offset })
-  }
-
-  const handleMouseDown = (
-    e: React.MouseEvent<HTMLDivElement, MouseEvent>,
-    paletteItem: PaletteItem,
-  ) => {
-    if (e.buttons !== 1) return
-    e.preventDefault()
-    e.stopPropagation()
-    setStartPoint({ x: e.clientX, y: e.clientY, offset: paletteItem.offset })
-    setIsDragging(true)
-    onSelect(paletteItem.id)
-  }
-
-  const handleMouseMove = useCallback(
-    (e: MouseEvent) => {
-      if (!isDragging || !activeId) return
-      if (e.buttons !== 1) {
-        setIsDragging(false)
-        return
-      }
-      const idx = palette.findIndex(
-        (paletteItem) => paletteItem.id === activeId,
-      )
-
-      if (idx < 0) return
-      const newPalette = [...palette]
-
-      if (Math.abs(e.clientY - startPoint.y) > 50) {
-        onUpdate(newPalette[idx], true)
-        return
-      }
-
-      const paletteItem = newPalette[idx]
-      const offset = Math.min(
-        Math.max((e.clientX - startPoint.x) / width + startPoint.offset, 0),
-        1,
-      )
-      newPalette[idx] = { ...paletteItem, offset }
-      onUpdate({ offset })
-    },
-    [
-      activeId,
-      isDragging,
-      onUpdate,
-      palette,
-      startPoint.offset,
-      startPoint.x,
-      startPoint.y,
-      width,
-    ],
-  )
-
-  const handleMouseUp = useCallback((e: MouseEvent) => {
-    e.stopPropagation()
-    e.preventDefault()
-    setIsDragging(false)
-  }, [])
-
-  useEffect(() => {
-    if (isDragging) {
-      window.addEventListener('mousemove', handleMouseMove)
-      window.addEventListener('mouseup', handleMouseUp)
-    } else {
-      window.removeEventListener('mousemove', handleMouseMove)
-      window.removeEventListener('mouseup', handleMouseUp)
-    }
-
+      onUpdate({ offset: clampOffset(start.offset + (event.clientX - start.x) / start.width) });
+    };
+    window.addEventListener('mousemove', move);
+    window.addEventListener('mouseup', finish);
     return () => {
-      window.removeEventListener('mousemove', handleMouseMove)
-      window.removeEventListener('mouseup', handleMouseUp)
-    }
-  }, [handleMouseMove, handleMouseUp, isDragging])
+      window.removeEventListener('mousemove', move);
+      window.removeEventListener('mouseup', finish);
+    };
+  }, [activeId, onUpdate, palette, start]);
 
   return (
-    <Box
-      aria-hidden
-      ref={rootRef}
-      sx={{
-        width: '100%',
-        height: '17px',
-        position: 'relative',
-        cursor: 'crosshair',
-        ...sx,
-      }}
-      onMouseDown={handleAddPalette}
-    >
-      {palette.map((paletteItem) => (
-        <ColorStop
-          key={paletteItem.id}
-          left={width * paletteItem.offset}
-          color={paletteItem.color}
-          isActive={paletteItem.id === activeId}
-          onMouseDown={(e) => handleMouseDown(e, paletteItem)}
-        />
-      ))}
+    <Box aria-hidden sx={{ width: '100%', cursor: 'crosshair', ...sx }} onMouseDown={handleMouseDown}>
+      <Palette palette={palette} height="35px" />
+      <Box sx={{ height: '17px', position: 'relative' }}>
+        {palette.map((item) => (
+          <ColorStop
+            key={item.id}
+            id={item.id}
+            left={`${item.offset * 100}%`}
+            color={item.color}
+            isActive={item.id === activeId}
+          />
+        ))}
+      </Box>
     </Box>
-  )
-}
+  );
+};
 
-export default ColorStopsHolder
+export default ColorStopsHolder;

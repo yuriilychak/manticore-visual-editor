@@ -1,7 +1,7 @@
 import type { FC } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { Alert, Button, DialogActions, DialogContent } from '@mui/material';
+import { Alert, Button, DialogActions, DialogContent, Typography } from '@mui/material';
 
 import type { BitmapFontDialogProps } from '../../bitmap-font-project';
 
@@ -16,6 +16,8 @@ type Props = BitmapFontDialogProps & { onLoadingChange: (loading: boolean) => vo
 const EditContent: FC<Props> = ({ item, onClose, onLoadingChange, onStatusChange }) => {
   const { t } = useTranslation();
   const {
+    progress,
+    reportPreview,
     isReady,
     isLoading,
     phase,
@@ -40,11 +42,22 @@ const EditContent: FC<Props> = ({ item, onClose, onLoadingChange, onStatusChange
       >
         <fieldset disabled={!isReady} inert={!isReady} style={{ display: 'contents' }}>
           <LeftBar fontConfig={fontConfig} globalMetric={globalMetric} glyphs={glyphs} phase={phase} />
-          <WorkSpace dispatch={dispatch} workspace={workspace} groups={glyphs.groups} phase={phase} />
+          <WorkSpace
+            reportPreview={reportPreview}
+            dispatch={dispatch}
+            workspace={workspace}
+            groups={glyphs.groups}
+            phase={phase}
+          />
           <RightBar imageDrafts={imageDrafts} effectConfigs={effectConfigs} dispatch={dispatch} phase={phase} />
         </fieldset>
       </DialogContent>
       <DialogActions sx={STYLES.actions}>
+        {progress && (
+          <Typography aria-live="polite" aria-atomic="true" variant="body2" noWrap sx={{ mr: 'auto' }}>
+            {progress.percent}% · {t(`bitmapFont.${progress.stage}`, { ...progress.source })}
+          </Typography>
+        )}
         {error && (
           <Alert severity="error" sx={STYLES.error}>
             {error}

@@ -1,5 +1,5 @@
 import { SWATCH_CHECKERBOARD } from '@bitmap-font/checkerboard'
-import React, { FunctionComponent } from 'react'
+import type { FunctionComponent } from 'react'
 
 import Box from '@mui/material/Box'
 import { SxProps, Theme, useTheme } from '@mui/material/styles'
@@ -9,13 +9,13 @@ interface ColorStopProps {
   left?: string | number
   color: string
   isActive: boolean
-  onMouseDown: (e: React.MouseEvent<HTMLDivElement, MouseEvent>) => void
+  id: number
 }
 
 const ColorStop: FunctionComponent<ColorStopProps> = (
   props: ColorStopProps,
 ) => {
-  const { left, color, isActive, sx, ...divProps } = props
+  const { left, color, isActive, sx, id } = props
   const { palette } = useTheme()
 
   return (
@@ -59,7 +59,7 @@ const ColorStop: FunctionComponent<ColorStopProps> = (
         },
         ...sx,
       }}
-      {...divProps}
+      data-stop-id={id}
     >
       <Box
         sx={{

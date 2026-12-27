@@ -56,6 +56,7 @@ export class GlyphLayerCache {
         (await encodeKerningDirectory(family.kerningByFirst, base.outputFont?.size ?? base.style.font.size));
     cache.fontBinary = await this.#fontDirectory(base, groups, baked);
     cache.packed = {
+      filledImageStrokes: !baked,
       ...packedAtlasKeys(atlasKeyInputs(base, groups, baked), RECOMPUTE_PLACEMENT),
       names: [...family.atlasNames],
       pages: family.atlases.map(({ width, height }, index) => {

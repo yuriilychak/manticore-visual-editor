@@ -161,10 +161,6 @@ export function batchUpdateGlyphInfo(updates: GlyphInfoUpdate[]): void {
       console.warn(
         `[GlyphStore] Batch glyph info update took ${duration.toFixed(2)}ms for ${updates.length} glyphs`,
       )
-    } else {
-      console.log(
-        `[GlyphStore] Batch glyph info update: ${updates.length} glyphs in ${duration.toFixed(2)}ms`,
-      )
     }
   }
 }

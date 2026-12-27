@@ -10,7 +10,11 @@ import { styleStore$ } from './style-store';
 function cloneFill<T extends FillData>(fill: T): T {
   return {
     ...fill,
-    gradient: { ...fill.gradient, palette: fill.gradient.palette.map((item) => ({ ...item })) },
+    gradient: {
+      ...fill.gradient,
+      // Glyph rendering requires stops in offset order, even after a drag crosses another stop.
+      palette: fill.gradient.palette.map((item) => ({ ...item })).sort((a, b) => a.offset - b.offset)
+    },
     patternTexture: { ...fill.patternTexture, buffer: fill.patternTexture.buffer.slice(0) }
   };
 }

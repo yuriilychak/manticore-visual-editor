@@ -1558,7 +1558,7 @@ export async function getCompositeGlyphDrawLayers(
     const view = new DataView(output.buffer);
     const count = view.getUint16(0, true);
     const maskMode = view.getUint16(2, true);
-    if (count < 1 || count > MAX_GRADIENT_STOPS + 5 || maskMode > 1) throw new Error('Invalid composite draw layer count');
+    if (count < 1 || count > 2 * MAX_GRADIENT_STOPS + 4 || maskMode > 1) throw new Error('Invalid composite draw layer count');
     const kinds = new Map<number, CompositeGlyphDrawLayer['kind']>([
       [9, 'outlineShadow'],
       [4, 'shadow'],
@@ -1584,6 +1584,7 @@ export async function getCompositeGlyphDrawLayers(
     let lastRank = -1;
     let basicCount = 0;
     const fillIndices = new Set<number>();
+    const outlineIndices = new Set<number>();
     const seenKinds = new Set<number>();
     let fillKind = 0;
     for (let position = 0; position < count; position++) {
@@ -1597,6 +1598,7 @@ export async function getCompositeGlyphDrawLayers(
       const yOffset = view.getFloat32(offset + 12, true);
       const mode = view.getUint32(offset + 16, true);
       const length = view.getUint32(offset + 20, true);
+      const indices = sectionKind === 5 ? fillIndices : sectionKind === 2 && mode === 0 ? outlineIndices : undefined;
       offset += 24;
       if (
         !kind ||
@@ -1605,9 +1607,9 @@ export async function getCompositeGlyphDrawLayers(
         !Number.isFinite(xOffset) ||
         !Number.isFinite(yOffset) ||
         (sectionKind === 2 ? mode > 1 : mode !== (sectionKind === 1 || sectionKind === 7 || sectionKind === 12 ? 1 : 0)) ||
-        (sectionKind !== 5 && index !== 0) ||
-        (sectionKind === 5 && fillIndices.has(index)) ||
-        (sectionKind !== 5 && seenKinds.has(sectionKind)) ||
+        (indices ? index >= MAX_GRADIENT_STOPS || indices.has(index) : index !== 0) ||
+        seenKinds.has(sectionKind) ||
+        (sectionKind === 2 && mode === 1 && outlineIndices.size > 0) ||
         (rank === 4 && fillKind !== 0 && fillKind !== sectionKind) ||
         (sectionKind === 1 && (basicCount > 0 || tint !== 0 || xOffset !== 0 || yOffset !== 0)) ||
         (mode === 1 && tint !== 0) ||
@@ -1617,7 +1619,7 @@ export async function getCompositeGlyphDrawLayers(
         throw new Error('Invalid composite draw layer record');
       lastRank = rank;
       if (sectionKind === 1) basicCount++;
-      if (sectionKind === 5) fillIndices.add(index);
+      if (indices) indices.add(index);
       else seenKinds.add(sectionKind);
       if (rank === 4) fillKind = sectionKind;
       const pixels = output.subarray(offset, offset + length);

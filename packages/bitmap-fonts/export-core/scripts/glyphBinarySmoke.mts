@@ -12,6 +12,7 @@ import {
   encodeMultiLevelGlyphBuildRequest
 } from '../src/glyphBuildRequest';
 import { packGlyphPixels, unpackGlyphPixels } from '../src/packedGlyphPixels';
+import { CompositeGlyphEffect } from '../src/types';
 import { getRuntimeGlyphMetrics, getRuntimeKerning } from './fixtures/runtimeMetrics';
 import { getRuntimeKerningWithRust } from '../src/runtimeMetrics';
 import type { ExportGlyphData, ExportProjectData } from '../src/types';
@@ -688,6 +689,32 @@ const croppedStroke = {
   },
   shadow: { blur: 1, offsetX: -0.5, offsetY: 0.25, color: new Uint8Array([1, 2, 3, 128]) }
 };
+const strokeGradient = {
+  kind: 1 as const,
+  angle: 0,
+  stops: [
+    { offset: 0, color: new Uint8Array([255, 0, 0, 128]) },
+    { offset: 0.4, color: new Uint8Array([0, 255, 0, 255]) },
+    { offset: 1, color: new Uint8Array([0, 0, 255, 255]) }
+  ]
+};
+const layeredText = await createCompositeGlyphFromSettings(65, [{
+  ...croppedStroke,
+  gradient: strokeGradient,
+  outline: { ...croppedStroke.outline, gradient: strokeGradient }
+}], 'textMask');
+const layeredDraw = await getCompositeGlyphDrawLayers(layeredText, 0);
+assert.deepEqual(layeredDraw.map(({ kind, index }) => [kind, index]), [
+  ['outlineShadow', 0], ['shadow', 0], ['outline', 1], ['outline', 2], ['outline', 0],
+  ['gradient', 1], ['gradient', 2], ['gradient', 0]
+]);
+const layeredPage = await packCompositePage([{ binary: layeredText, x: 10, y: 20 }], 0);
+assert.deepEqual(layeredPage.glyphs[0].slice(2, 5).map(({ effect, tint, layer }) =>
+  [effect, tint, layer.xOffset, layer.yOffset]), [
+  [CompositeGlyphEffect.Stroke, 0x00ff00ff, 8, 21],
+  [CompositeGlyphEffect.Stroke, 0x0000ffff, 8, 21],
+  [CompositeGlyphEffect.Stroke, 0xff000080, 8, 21]
+]);
 const strokedText = await createCompositeGlyphFromSettings(
   65,
   [
@@ -975,7 +1002,6 @@ const legacyGlyphBake = legacyModule.legacyGlyphBake ?? legacyModule.default?.le
 assert.ok(GlyphComposite);
 assert.ok(bakeGlyphComposites);
 assert.ok(legacyGlyphBake);
-const { CompositeGlyphEffect } = await import('../src/types');
 const parityShadow = new Uint8Array(20);
 const parityShadowView = new DataView(parityShadow.buffer);
 parityShadowView.setFloat32(4, 2, true);
@@ -1638,6 +1664,13 @@ const outlinePreview = await getBakedGlyphPreview(imageOutline);
 const outlinePixels = unpackGlyphPixels(outlinePreview.pixels);
 const outlineMask = await outlineGlyphPixels(imageRaster, 1);
 const outlineMaskPixels = unpackGlyphPixels(outlineMask);
+const filledImageStroke = await createCompositeGlyphFromSettings(73, [{
+  basic: imageRaster, outline: { width: 1, color: new Uint8Array([255, 255, 255, 255]) }
+}], 'image');
+const filledMask = await getCompositeGlyphLayer(filledImageStroke, 0, 'outline');
+const filledPixels = unpackGlyphPixels(filledMask).pixels;
+assert.equal(filledPixels[(4 + 1) * 4 + 3], 255);
+assert.deepEqual(await getCompositeGlyphLayer(imageOutline, 0, 'outline'), filledMask);
 for (const type of ['pattern', 'linear', 'radial'] as const) {
   const outline = {
     width: 1,
@@ -1653,14 +1686,21 @@ for (const type of ['pattern', 'linear', 'radial'] as const) {
   const mip = await createMultiLevelGlyphFromSettings(73, [{ basic: raster }, { basic: imageRaster, outline }]);
   const commands = await getCompositeGlyphDrawLayers(painted, 0);
   assert.deepEqual(await getCompositeGlyphDrawLayers(mip, 1), commands);
-  assert.deepEqual(commands.map(({kind, intrinsicColor}) => [kind, intrinsicColor]), [['outline', true], ['basic', true]]);
-  assert.equal(commands[0].tint, 0);
-  assert.equal(commands[0].xOffset, -1);
-  assert.equal(commands[0].yOffset, -1);
-  assert.deepEqual((await getCompositeGlyphOutlineDescriptor(painted, 0)).pixels, commands[0].pixels);
+  const descriptor = await getCompositeGlyphOutlineDescriptor(painted, 0);
+  assert.equal(commands.at(-1)?.kind, 'basic');
+  const strokes = commands.slice(0, -1);
+  assert.deepEqual(strokes.map(({ kind, xOffset, yOffset, intrinsicColor, tint }) =>
+    [kind, xOffset, yOffset, intrinsicColor, tint]), type === 'pattern'
+      ? [['outline', -1, -1, true, 0]]
+      : [['outline', -1, -1, false, 0xff000080], ['outline', -1, -1, false, 0x0000ffff]]);
+  if (type === 'pattern') assert.deepEqual(descriptor.pixels, strokes[0].pixels);
+  else for (const [index, layer] of strokes.entries()) {
+    assert.equal(layer.index, index);
+    assert.deepEqual(layer.pixels, await gradientGlyphPixels(filledMask, type === 'linear' ? 0 : 1, 0, [0, 1], index));
+  }
   const reference = createCanvas(4, 4).getContext('2d');
   const data = reference.createImageData(4, 4);
-  data.data.set(outlineMaskPixels.pixels);
+  data.data.set(filledPixels);
   reference.putImageData(data, 0, 0);
   reference.globalCompositeOperation = 'source-in';
   if (type === 'pattern') reference.fillStyle = '#14283c80';
@@ -1682,7 +1722,13 @@ for (const type of ['pattern', 'linear', 'radial'] as const) {
         assert.ok(Math.abs(expected[c] * expected[i + 3] - actual[c] * actual[i + 3]) <= 2 * 255, type + ' stroke color');
     }
   };
-  checkPaint(commands[0].pixels);
+  checkPaint(descriptor.pixels);
+  // Baked images keep the original outer ring under translucent source pixels.
+  data.data.set(outlineMaskPixels.pixels);
+  reference.putImageData(data, 0, 0);
+  reference.globalCompositeOperation = 'source-in';
+  reference.fillRect(0, 0, 4, 4);
+  reference.globalCompositeOperation = 'source-over';
   reference.drawImage(imageCanvas, 0, 0, 2, 2, 1, 1, 2, 2);
   checkPaint((await getBakedGlyphPreview(painted)).pixels);
   assert.deepEqual(await setGlyphOutline(painted, 73, { width: 1, color: new Uint8Array([9, 30, 80, 200]) }), imageOutline);

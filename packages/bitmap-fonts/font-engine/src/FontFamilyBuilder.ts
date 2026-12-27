@@ -1,9 +1,10 @@
-import type { ExportProjectData } from '@snowb/export-core';
+import { CompositeGlyphEffect, type ExportProjectData } from '@snowb/export-core';
 import { createBasicGlyphBinary, joinPreviewLevels } from '@snowb/export-core/compositor-wasm';
 import { createCompositeGlyphFromSettings } from '@snowb/export-core/glyph-build-request';
 import type { GlyphLayerCache } from '@snowb/project-core';
 
 import { CompositeAtlasBuilder } from './CompositeAtlasBuilder';
+import { FillType, ImageEffectFlag } from './enums';
 import type {
   AtlasBuild,
   AtlasReuse,
@@ -33,9 +34,25 @@ export class FontFamilyBuilder implements IFontFamilyBuilder {
   async build(restored: GlyphLayerCache | null, reuse?: AtlasReuse) {
     const { project, sizes, groups, output } = this.#input;
     const baked = !output.composit;
-    if (restored?.canReuse(sizes, project, groups, baked)) {
+    // Pre-existing image sprites have a hollow stroke even when their tints are current.
+    const needsImageStrokes =
+      restored &&
+      !baked &&
+      !restored.data.packed?.filledImageStrokes &&
+      this.#input.images.some((image) => image.effectFlags & ImageEffectFlag.STROKE);
+    if (!needsImageStrokes && restored?.canReuse(sizes, project, groups, baked)) {
       this.#onProgress?.('Restoring saved font atlas', 0, 1);
-      return restored.restore(project, groups, baked);
+      const family = await restored.restore(project, groups, baked);
+      // Older composite atlases stored gradient strokes as untinted color sprites.
+      // Rebuild them once so the next save captures the individual stop masks.
+      if (baked || this.#input.style.stroke.type !== FillType.GRADIENT) return family;
+      const tints = family.tints.get(CompositeGlyphEffect.Stroke);
+      const hasBakedStroke = family.levels.some((level) =>
+        level.glyphList.some((glyph) =>
+          glyph.effects?.get(CompositeGlyphEffect.Stroke)?.some((layer) => !tints?.has(layer.sprite))
+        )
+      );
+      if (!hasBakedStroke) return family;
     }
 
     const levels = await this.#prepareLevels();

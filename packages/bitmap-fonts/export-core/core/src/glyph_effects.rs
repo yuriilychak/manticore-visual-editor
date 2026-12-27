@@ -91,13 +91,13 @@ pub fn parse_gradient_command(payload: &[u8]) -> Result<Option<GradientSettings>
     }))
 }
 
-struct MaskLayer {
+pub(crate) struct MaskLayer {
     x: i32,
     y: i32,
     width: usize,
     height: usize,
-    pixels: Vec<u8>,
-    color: [u8; 4],
+    pub(crate) pixels: Vec<u8>,
+    pub(crate) color: [u8; 4],
 }
 
 fn read_f32(bytes: &[u8], offset: usize) -> f32 {
@@ -394,7 +394,7 @@ fn exterior(alpha: &[u8], width: usize, height: usize, limit: u8) -> Vec<bool> {
     seen
 }
 
-fn fill_outline_interior(
+pub(crate) fn fill_outline_interior(
     outline: &mut [u8],
     width: usize,
     height: usize,
@@ -559,7 +559,14 @@ fn merge_alpha(
     }
 }
 
-fn gradient_layers(
+pub(crate) fn gradient_draw_order(count: usize) -> impl Iterator<Item = usize> {
+    let base = (count - 1) / 2;
+    std::iter::once(base)
+        .chain(base + 1..count)
+        .chain((0..base).rev())
+}
+
+pub(crate) fn gradient_layers(
     source: &[u8],
     width: usize,
     height: usize,
@@ -1104,13 +1111,8 @@ fn rebuild_level(
                     draw_image_gradient_from_masks(&mut pixels, baked_width, min_x, min_y, layers);
                 }
             } else if let Some(layers) = &gradient_layers {
-                let base = (layers.len() - 1) / 2;
-                draw_mask(&mut pixels, baked_width, min_x, min_y, &layers[base]);
-                for layer in layers.iter().skip(base + 1) {
-                    draw_mask(&mut pixels, baked_width, min_x, min_y, layer);
-                }
-                for layer in layers[..base].iter().rev() {
-                    draw_mask(&mut pixels, baked_width, min_x, min_y, layer);
+                for index in gradient_draw_order(layers.len()) {
+                    draw_mask(&mut pixels, baked_width, min_x, min_y, &layers[index]);
                 }
             }
         }

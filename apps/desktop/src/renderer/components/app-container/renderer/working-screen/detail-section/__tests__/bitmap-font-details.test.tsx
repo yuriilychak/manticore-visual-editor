@@ -117,6 +117,7 @@ test('mounts the editor panels while font sources are pending and defers project
 
   expect(loadFontSource).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: 'common.edit' }));
+  screen.getByText('0% · bitmapFont.readingFiles');
   expectEditorCloseBlocked();
   expect(screen.getByRole('status', { name: 'bitmapFont.editorLoading' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'common.save' })).toBeDisabled();
@@ -127,6 +128,7 @@ test('mounts the editor panels while font sources are pending and defers project
   expect(screen.queryByLabelText('bitmapFont.fontSize')).not.toBeInTheDocument();
   resolveSource(new Uint8Array([1, 2]).buffer);
   await screen.findByTestId('editor-workspace');
+  expect(screen.queryByText(/bitmapFont.readingFiles/)).toBeNull();
   headers.forEach((header) => expect(header).toBeVisible());
   expect(screen.queryByRole('progressbar', { hidden: true })).not.toBeInTheDocument();
   expect(screen.getByLabelText('bitmapFont.fontSize')).toBeVisible();
@@ -199,12 +201,19 @@ test('opens the bitmap font editor from the preview and initializes once per ope
   expect(applyPackingBatch).toHaveBeenCalledTimes(1);
   const save = screen.getByRole('button', { name: 'common.save' });
   const packing = glyphStore$.packing;
-  for (const flag of [packing.stylePending, packing.isRenderingGlyphs, packing.packScheduled, packing.isPacking]) {
+  for (const [flag, message] of [
+    [packing.stylePending, '0% · bitmapFont.applyingChanges'],
+    [packing.isRenderingGlyphs, '25% · bitmapFont.renderingGlyphs'],
+    [packing.packScheduled, '75% · bitmapFont.buildingPreview'],
+    [packing.isPacking, '75% · bitmapFont.buildingPreview']
+  ] as const) {
     act(() => { flag.set(true); });
+    screen.getByText(message);
     expect(size).toBeVisible();
     expect(size).toBeDisabled();
     expect(save).toBeDisabled();
     act(() => { flag.set(false); });
+    expect(screen.queryByText(message)).toBeNull();
     expect(size).toBeEnabled();
     expect(save).toBeEnabled();
   }
@@ -448,8 +457,10 @@ test('releases the close guard after load and save failures and allows a save re
     expect(settings).toBeVisible();
     expect(settings).toBeDisabled();
     await waitFor(() => expect(saveBitmapFontData).toHaveBeenCalledTimes(1));
+    await screen.findByText('50% · bitmapFont.writingFiles');
     rejectSave(new Error('Save failed'));
     await screen.findByText('Save failed');
+    expect(screen.queryByText(/bitmapFont.writingFiles/)).toBeNull();
     expect(workspace).toBeVisible();
     expect(settings).toBeVisible();
     expect(settings).toBeEnabled();

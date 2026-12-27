@@ -42,14 +42,11 @@ test('publishes only the latest packed revision and reuses its pages after failu
     finish = resolve;
   });
   const current = family(16);
-  build
-    .mockReturnValueOnce(stale)
-    .mockResolvedValueOnce(current)
-    .mockRejectedValueOnce(new Error('atlas full'))
-    .mockResolvedValueOnce(current);
+  build.mockReturnValueOnce(stale).mockResolvedValueOnce(current).mockRejectedValueOnce(new Error('atlas full'));
   revision.mockReturnValue(0);
   const groups = [createGlyphGroup('Latin')];
-  const { result, rerender } = renderHook(() => useCombinedFontPreview(groups));
+  const report = jest.fn();
+  const { result, rerender } = renderHook(() => useCombinedFontPreview(groups, report));
   expect(build).not.toHaveBeenCalled();
   revision.mockReturnValue(1);
   rerender();
@@ -66,14 +63,29 @@ test('publishes only the latest packed revision and reuses its pages after failu
   expect(jest.mocked(setPackCanvases).mock.calls[0][0]).toBe(current.atlases);
   expect(setPackSize).toHaveBeenCalledWith(16, 16);
   expect(setPackingState).toHaveBeenLastCalledWith(false);
+  report.mockClear();
   revision.mockReturnValue(3);
   rerender();
   await waitFor(() => expect(result.current.error).toBe('atlas full'));
+  expect(report.mock.calls).toEqual([
+    [0, 1],
+    [1, 1]
+  ]);
   expect(setPackFailed).toHaveBeenLastCalledWith(true);
   expect(setPackCanvases).toHaveBeenCalledTimes(1);
+  report.mockClear();
+  build.mockImplementationOnce(async (_input, _reuse, options) => {
+    options?.onProgress?.('Preparing size', 1, 2);
+    return current;
+  });
   revision.mockReturnValue(4);
   rerender();
   await waitFor(() => expect(setPackCanvases).toHaveBeenCalledTimes(2));
+  expect(report.mock.calls).toEqual([
+    [0, 1],
+    [1, 2],
+    [1, 1]
+  ]);
   expect(build.mock.calls[3][1]).toEqual({ atlases: current.atlases, pages: new Set([0]) });
   expect(result.current.error).toBeNull();
 });

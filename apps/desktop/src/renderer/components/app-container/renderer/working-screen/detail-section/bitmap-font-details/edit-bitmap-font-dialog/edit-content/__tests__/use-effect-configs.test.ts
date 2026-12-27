@@ -1,4 +1,5 @@
 import { expect, jest, test } from '@jest/globals';
+import { FillType } from '@snowb/font-engine';
 import { act, renderHook } from '@testing-library/react';
 import { useReducer } from 'react';
 
@@ -54,4 +55,24 @@ test('expansion is independent of edits and toggling a shadow updates both flags
   expect(result.current.innerShadow.controls).toMatchObject({ expanded: false, enabled: false });
   expect(result.current.innerShadow.value).toMatchObject({ blur: 12, color: '#123456' });
   expect(result.current.shadow).toBe(before.shadow);
+});
+
+test.each(['fill', 'stroke'] as const)('Apply keeps %s stops in offset order after insertion and dragging', (key) => {
+  const { result } = renderHook(useEditorEffects);
+  const { fields } = result.current[key];
+  act(() => {
+    fields.onChange(FillType.GRADIENT, 'type');
+    fields.onGradientColorAdd(0.75, '#112233');
+    fields.onGradientColorAdd(0.25, '#445566');
+  });
+  act(() => result.current[key].controls.onApply());
+  const applied = styleStore$.style[key].gradient.palette;
+  expect(applied.get().map((stop) => stop.offset)).toEqual([0, 0.25, 0.75, 1]);
+
+  const palette = result.current[key].value.gradient.palette;
+  const moved = palette.map((stop) => (stop.offset === 0.25 ? { ...stop, offset: 0.9 } : stop));
+  act(() => fields.onGradientPaletteUpdate(moved));
+  act(() => result.current[key].controls.onApply());
+  expect(applied.get().map((stop) => stop.offset)).toEqual([0, 0.75, 0.9, 1]);
+  expect(applied.get()[2]).toEqual(moved.find((stop) => stop.color === '#445566'));
 });
