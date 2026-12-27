@@ -41,7 +41,9 @@ test('stroke controls dispatch a single patch with the field name and typed valu
   render(<StrokeConfig {...result.current!.stroke} />);
 
   fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '2.5' } });
-  fireEvent.click(screen.getByLabelText('Scale'));
+  const scale = screen.getByLabelText('Scale');
+  expect(scale.closest('label')).toHaveStyle({ flexDirection: 'column-reverse' });
+  fireEvent.click(scale);
   for (const name of ['Stroke line cap', 'Stroke line join']) {
     const group = screen.getByRole('radiogroup', { name });
     fireEvent.click(within(group).getByRole('radio', { name: 'Round' }));

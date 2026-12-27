@@ -18,10 +18,10 @@ const StrokeConfig: FC<EffectConfigs['stroke']> = ({ controls, value: stroke, fi
 
   return (
     <RightBarSection {...controls}>
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+      <Box sx={{ display: 'flex', alignItems: 'flex-end', gap: 1 }}>
         <UnitField id="width" value={width ?? 0} disabled={!controls.enabled} min={0} onChange={onChange} />
         <SwitchField
-          compact
+          labelPlacement="top"
           id="scaleWithFont"
           labelKey="scale"
           titleKey="scaleStroke"

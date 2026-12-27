@@ -6,7 +6,7 @@ import Switch from '@mui/material/Switch';
 
 type SwitchFieldProps<Id extends string> = FieldProps<boolean, Id> & {
   disabled?: boolean;
-  compact?: boolean;
+  labelPlacement?: 'top' | 'end';
   labelKey?: string;
   titleKey?: string;
 };
@@ -16,7 +16,7 @@ const SwitchField = <Id extends string>({
   value,
   onChange,
   disabled,
-  compact,
+  labelPlacement = 'end',
   labelKey = id,
   titleKey
 }: SwitchFieldProps<Id>) => {
@@ -28,10 +28,11 @@ const SwitchField = <Id extends string>({
         <Switch name={id} size="small" checked={value} onChange={(event) => onChange(event.target.checked, id)} />
       }
       disabled={disabled}
+      labelPlacement={labelPlacement}
       label={t(`bitmapFont.${labelKey}`)}
       title={titleKey ? t(`bitmapFont.${titleKey}`) : undefined}
       sx={
-        compact
+        labelPlacement === 'top'
           ? { m: 0, flex: '0 0 auto', '& .MuiFormControlLabel-label': { fontSize: '0.75rem' } }
           : { mx: 0, mb: 2, '& .MuiFormControlLabel-label': { typography: 'body2' } }
       }

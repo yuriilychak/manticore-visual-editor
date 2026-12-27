@@ -12,13 +12,13 @@ import { RightBarSection } from '../right-bar-section';
 const ShadowConfig: FC<EffectConfigs['shadow']> = ({ controls, value: shadow, onChange }) => {
   return (
     <RightBarSection {...controls}>
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+      <Box sx={{ display: 'flex', alignItems: 'flex-end', gap: 1 }}>
         <UnitField id="offsetX" value={shadow?.offsetX ?? 0} disabled={!controls.enabled} onChange={onChange} />
         <UnitField id="offsetY" value={shadow?.offsetY ?? 0} disabled={!controls.enabled} onChange={onChange} />
         <UnitField id="blur" value={shadow?.blur ?? 0} disabled={!controls.enabled} min={0} onChange={onChange} />
         <ColorInput id="color" value={shadow.color} onChange={onChange} />
         <SwitchField
-          compact
+          labelPlacement="top"
           id="scaleWithFont"
           labelKey="scale"
           titleKey={controls.section === 'shadow' ? 'scaleShadow' : 'scaleInnerShadow'}
