@@ -6,14 +6,16 @@ type StyleObject = SystemStyleObject<Theme>;
 export const SIDEBAR_SECTIONS = {
   fontConfig: ['font', 'glyphs', 'globalMetric'],
   styleConfig: ['fill', 'stroke', 'shadow', 'innerShadow'],
-  imageGlyphs: []
+  imageGlyphs: ['imageGlyphList']
 } as const;
 
 export const ACTION_IDS = ['cancel', 'applyAll', 'save'] as const;
 
+const sectionIcon = { fontSize: 16 };
+
 export const STYLES = {
-  expandIcon: { fontSize: 18 },
-  applyIcon: { fontSize: 16, m: '2px' },
+  sectionIcon,
+  applyIcon: { ...sectionIcon, m: '2px' },
   content: {
     display: 'flex',
     flex: 1,

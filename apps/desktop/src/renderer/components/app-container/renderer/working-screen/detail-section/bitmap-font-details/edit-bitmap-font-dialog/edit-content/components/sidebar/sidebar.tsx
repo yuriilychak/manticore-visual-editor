@@ -4,7 +4,7 @@ import type { SectionProps, SidebarId } from '@bitmap-font/types';
 import { Children, type FC, Fragment, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { Box, Divider, Skeleton, Typography } from '@mui/material';
+import { Box, Divider, Typography } from '@mui/material';
 
 import SectionContent from '../section-content';
 
@@ -20,11 +20,7 @@ const Sidebar: FC<Props> = ({ sidebar, width, phase, children }) => {
   const { t } = useTranslation();
   const controls = Children.toArray(children);
   const sections = SIDEBAR_SECTIONS[sidebar];
-  const skeleton = sections.length ? (
-    sections.map((name) => <LoadingSection key={name} title={sectionTitle(t, name)} />)
-  ) : (
-    <Skeleton height={40} sx={{ mx: 2 }} />
-  );
+  const skeleton = sections.map((section) => <LoadingSection key={section} section={section} />);
 
   return (
     <Box sx={{ bgcolor: 'background.paper', overflow: 'hidden', width, display: 'flex', flexDirection: 'column' }}>

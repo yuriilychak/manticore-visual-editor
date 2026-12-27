@@ -10,7 +10,7 @@ export type EditorPhase = 'loading' | 'ready' | 'saving' | 'failed';
 export type SidebarId = keyof typeof SIDEBAR_SECTIONS;
 export type SidebarSectionId<Bar extends SidebarId = SidebarId> = (typeof SIDEBAR_SECTIONS)[Bar][number];
 
-export type SectionId = SidebarId | SidebarSectionId | 'imageGlyphList' | 'preview';
+export type SectionId = SidebarId | SidebarSectionId | 'preview';
 
 export type SectionProps = { phase: EditorPhase };
 

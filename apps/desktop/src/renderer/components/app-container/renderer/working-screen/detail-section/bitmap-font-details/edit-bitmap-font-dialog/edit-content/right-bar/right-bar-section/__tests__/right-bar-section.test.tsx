@@ -18,12 +18,15 @@ function ControlledSection(props: Omit<ComponentProps<typeof RightBarSection>, '
   return <RightBarSection {...props} onToggle={onToggle} expanded={expanded} onExpand={setExpanded} />;
 }
 
-test('a section without a switch starts open and can be collapsed', () => {
+test('an always-on section starts open and can be collapsed', () => {
   render(<ControlledSection section="fill">Fill settings</ControlledSection>);
 
   const summary = screen.getByRole('button', { name: 'Fill' });
   expect(summary).toHaveAttribute('aria-expanded', 'true');
 
+  const checkbox = screen.getByRole('checkbox', { name: 'Fill' });
+  expect(checkbox).toBeChecked();
+  expect(checkbox).toBeDisabled();
   fireEvent.click(screen.getByText('Fill'));
   expect(summary).toHaveAttribute('aria-expanded', 'false');
 });
@@ -56,7 +59,7 @@ test('Apply is independent of the summary for mouse and keyboard users', async (
   expect(summary).toHaveAttribute('aria-expanded', 'false');
 });
 
-test('a switched section can be opened while disabled and follows toggle changes', async () => {
+test('an optional section can be opened while disabled and follows toggle changes', async () => {
   const user = userEvent.setup();
   const SwitchedSection = () => {
     const [isEnabled, setEnabled] = useState(false);
@@ -70,7 +73,7 @@ test('a switched section can be opened while disabled and follows toggle changes
 
   render(<SwitchedSection />);
   const summary = screen.getByRole('button', { name: 'Shadow' });
-  const toggle = screen.getByRole('switch', { name: 'Shadow' });
+  const toggle = screen.getByRole('checkbox', { name: 'Shadow' });
 
   expect(summary).not.toContainElement(toggle);
   expect(summary).toHaveAttribute('aria-expanded', 'false');

@@ -19,7 +19,6 @@ test.each(['en', 'es'] as const)('every section has a title in %s without fallba
     'fontConfig',
     'styleConfig',
     'imageGlyphs',
-    'imageGlyphList',
     'preview',
     ...Object.values(SIDEBAR_SECTIONS).flat()
   ];
