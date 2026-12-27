@@ -32,16 +32,8 @@ const Sidebar: FC<Props> = ({ sidebar, width, phase, children }) => {
           sx={{
             display: 'flex',
             flexDirection: 'column',
-            height: '100%',
-            gap: sidebar === 'styleConfig' ? '8px' : 0,
-            '& > .MuiAccordion-root': {
-              display: 'flex',
-              flexDirection: 'column',
-              '&.Mui-expanded': { minHeight: 72 },
-              '&:not(.Mui-expanded)': { flexShrink: 0 },
-              '& > .MuiAccordion-heading': { flexShrink: 0 },
-              '& > .MuiCollapse-entered': { overflowY: 'auto' }
-            }
+            flexShrink: 0,
+            gap: sidebar === 'styleConfig' ? '8px' : 0
           }}
         >
           {controls.map((child, index) => (

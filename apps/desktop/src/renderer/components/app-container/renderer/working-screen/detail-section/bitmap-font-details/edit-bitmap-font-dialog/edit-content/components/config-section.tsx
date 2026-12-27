@@ -19,12 +19,7 @@ const ConfigSection: FC<ConfigSectionProps> = ({ section, children, onApply, app
       disableGutters
       elevation={0}
       square
-      sx={{
-        bgcolor: 'transparent',
-        flexShrink: section === 'glyphs' ? 1 : 0,
-        maxHeight: section === 'font' ? '45%' : undefined,
-        '&:before': { display: 'none' }
-      }}
+      sx={{ bgcolor: 'transparent', '&:before': { display: 'none' } }}
     >
       <SectionHeader section={section} onApply={onApply} applyDisabled={applyDisabled} />
       <AccordionDetails sx={{ p: 0 }}>{children}</AccordionDetails>

@@ -81,6 +81,30 @@ const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const digest = async (data: BufferSource) =>
   Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', data))).join('.');
 
+function checkSidebarScrolling() {
+  for (const section of ['glyphs', 'fill']) {
+    const title = i18n.t(`bitmapFont.sections.${section}`);
+    const summary = document.querySelector(`button[aria-label="${title}"]`);
+    const accordion = summary?.closest<HTMLElement>('.MuiAccordion-root');
+    if (!accordion || summary?.getAttribute('aria-expanded') !== 'true') throw new Error(`Missing open ${title}`);
+    let panel = accordion.parentElement;
+    while (panel && getComputedStyle(panel).overflowY !== 'auto') panel = panel.parentElement;
+    if (!panel) throw new Error(`Missing scroll panel for ${title}`);
+
+    const height = accordion.offsetHeight;
+    const originalHeight = panel.style.height;
+    try {
+      panel.style.height = '100px';
+      panel.scrollTop = 50;
+      if (panel.scrollTop !== 50 || accordion.offsetHeight !== height)
+        throw new Error(`${title} must keep its height while the parent panel scrolls`);
+    } finally {
+      panel.scrollTop = 0;
+      panel.style.height = originalHeight;
+    }
+  }
+}
+
 async function checkPreviewCheckerboard() {
   const preview = document.querySelector(`canvas[aria-label="${i18n.t('details.bitmapFontPreview')}"]`)!;
   const canvas = preview.parentElement!.parentElement!.querySelector<HTMLCanvasElement>('canvas[aria-hidden="true"]')!;
@@ -266,6 +290,7 @@ async function run() {
     if (documentStyles().some((value, index) => value !== initialStyles[index]))
       throw new Error('Opening the font editor changed global styles');
     console.log('PROFILE editor ready', composit, (performance.now() - opened).toFixed(1));
+    checkSidebarScrolling();
     const previousPages = getPackCanvases();
     const size = styleStore$.outputFont.size.get();
     setCompositFont(composit);
