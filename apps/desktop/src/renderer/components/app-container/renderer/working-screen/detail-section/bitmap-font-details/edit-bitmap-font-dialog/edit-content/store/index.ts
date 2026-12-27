@@ -72,7 +72,6 @@ export {
   useGlyphForLetter,
   useGlyphGroups,
   useGlyphKerning,
-  useGradientPresets,
   useImageGlyph,
   useImageGlyphs,
   useIsPacking,
@@ -83,12 +82,6 @@ export {
   usePreviewRevision,
   usePreviewText,
 } from './hooks'
-
-// Gradient Preset Store
-export {
-  deleteGradientPreset,
-  saveGradientPreset,
-} from './gradient-preset-store'
 
 // ============================================================================
 // Actions (Business Logic)

@@ -16,7 +16,6 @@ import {
   setupAutoRunListeners
 } from '@bitmap-font/store';
 import { MAX_ATLAS_SIZE } from '@bitmap-font/store/atlas-limits';
-import { loadGradientPresets } from '@bitmap-font/store/gradient-preset-store';
 import { applyAllDrafts } from '@bitmap-font/store/pending-drafts';
 import type { DecodedProject } from '@bitmap-font/store/persistence';
 import { deserializeProject, initializeImageGlyphSources } from '@bitmap-font/store/persistence';
@@ -34,7 +33,6 @@ type EditorProject = Awaited<ReturnType<typeof loadBitmapFontProject>>;
 async function initializeEditor({ name, fonts, data }: EditorProject, signal: AbortSignal) {
   const session = engine();
   try {
-    loadGradientPresets();
     await initializeProject({ name, deferPack: true });
     signal.throwIfAborted();
     resetStyleStore();

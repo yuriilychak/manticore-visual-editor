@@ -3,18 +3,14 @@ import GradientPresetPicker from '@bitmap-font/components/gradient-preset-picker
 import WrappedSketchPicker from '@bitmap-font/components/wrapped-sketch-picker'
 import {
   addGradientColor,
-  deleteGradientPreset,
   type GradientData,
   type GradientPaletteItem,
   GradientType,
-  saveGradientPreset,
   setGradientAngle,
   setGradientType,
   updateGradientPalette,
-  useGradientPresets,
 } from '@bitmap-font/store'
-import type { GradientColor } from '@snowb/font-engine'
-import { type FunctionComponent, useCallback } from 'react'
+import type { FunctionComponent } from 'react'
 
 import Box from '@mui/material/Box'
 import FormControlLabel from '@mui/material/FormControlLabel'
@@ -45,34 +41,12 @@ const FormGradient: FunctionComponent<FormGradientProps> = ({
   onPaletteUpdate,
 }) => {
   const { type, angle, palette } = gradient
-  const presets = useGradientPresets()
 
   // Use provided callbacks or default to fill actions
   const handleTypeChange = onTypeChange || setGradientType
   const handleAngleChange = onAngleChange || setGradientAngle
   const handleColorAdd = onColorAdd || addGradientColor
   const handlePaletteUpdate = onPaletteUpdate || updateGradientPalette
-
-  const handleApplyPreset = useCallback(
-    (presetPalette: GradientColor[]) => {
-      const baseId = Date.now()
-      const converted: GradientPaletteItem[] = presetPalette.map(
-        (item, index) => ({
-          ...item,
-          id: baseId + index,
-        }),
-      )
-      handlePaletteUpdate(converted)
-    },
-    [handlePaletteUpdate],
-  )
-
-  const handleSavePreset = useCallback(
-    (name: string) => {
-      saveGradientPreset(name, palette)
-    },
-    [palette],
-  )
 
   return (
     <>
@@ -107,9 +81,7 @@ const FormGradient: FunctionComponent<FormGradientProps> = ({
         <GradientPicker
           palette={palette}
           onAdd={(e) => handleColorAdd(e.offset, e.color)}
-          onUpdate={(newPalette: GradientPaletteItem[]) =>
-            handlePaletteUpdate(newPalette)
-          }
+          onUpdate={handlePaletteUpdate}
         >
           <WrappedSketchPicker />
         </GradientPicker>
@@ -118,12 +90,7 @@ const FormGradient: FunctionComponent<FormGradientProps> = ({
         <Typography variant='subtitle2' sx={{ mb: 1 }}>
           Presets
         </Typography>
-        <GradientPresetPicker
-          presets={presets}
-          onApply={handleApplyPreset}
-          onSave={handleSavePreset}
-          onDelete={deleteGradientPreset}
-        />
+        <GradientPresetPicker onApply={handlePaletteUpdate} />
       </Box>
     </>
   )

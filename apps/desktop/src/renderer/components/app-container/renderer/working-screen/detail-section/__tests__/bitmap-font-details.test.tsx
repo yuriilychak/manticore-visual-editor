@@ -56,7 +56,6 @@ jest.mock('@bitmap-font/store', () => ({
 }));
 jest.mock('@bitmap-font/store/pending-drafts', () => ({ applyAllDrafts: jest.fn() }));
 jest.mock('@bitmap-font/store/persistence', () => ({ deserializeProject: jest.fn(), initializeImageGlyphSources: jest.fn() }));
-jest.mock('@bitmap-font/store/gradient-preset-store', () => ({ loadGradientPresets: jest.fn() }));
 
 function expectEditorCloseBlocked() {
   const dialog = screen.getByRole('dialog', { name: 'bitmapFont.editorTitle' });

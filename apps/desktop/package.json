@@ -40,7 +40,6 @@
     "atlas-output-pipeline": "0.1.0",
     "color": "^5.0.0",
     "delaunay-triangulation": "file:../../packages/texture/delaunay-triangulation/adapter",
-    "dexie": "^4.2.1",
     "fontkit": "^2.0.4",
     "hotkeys-js": "^3.11.2",
     "i18next": "^25.5.2",

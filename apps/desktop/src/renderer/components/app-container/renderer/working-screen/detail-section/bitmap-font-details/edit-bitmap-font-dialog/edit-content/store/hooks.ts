@@ -1,9 +1,7 @@
-import type { GradientPreset } from '@bitmap-font/store/gradient-preset'
 import { useSelector } from '@legendapp/state/react'
 
 import type { GlyphGroup } from './glyph-groups'
 import { glyphStore$ } from './glyph-store'
-import { gradientPresetStore$ } from './gradient-preset-store'
 import { type LayoutData, layoutStore$ } from './layout-store'
 import { projectStore$ } from './project-store'
 import {
@@ -147,10 +145,4 @@ export function usePreviewText(): string {
 
 export function usePackFailed(): boolean {
   return useSelector(() => glyphStore$.packing.packFailed.get())
-}
-
-// Gradient Preset Hooks
-
-export function useGradientPresets(): GradientPreset[] {
-  return useSelector(() => gradientPresetStore$.presets.get())
 }
