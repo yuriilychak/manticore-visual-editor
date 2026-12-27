@@ -5,6 +5,7 @@ import { Alert, Button, DialogActions, DialogContent } from '@mui/material';
 
 import type { BitmapFontDialogProps } from '../../bitmap-font-project';
 
+import { ACTION_IDS, STYLES } from './constants';
 import LeftBar from './left-bar';
 import RightBar from './right-bar';
 import { useEditContent } from './use-edit-content';
@@ -14,7 +15,7 @@ type Props = BitmapFontDialogProps & { onLoadingChange: (loading: boolean) => vo
 
 const EditContent: FC<Props> = ({ item, onClose, onLoadingChange, onStatusChange }) => {
   const { t } = useTranslation();
-  const { isReady, isLoading, phase, error, applyAll, saveAndCloseEditor } = useEditContent(
+  const { isReady, isLoading, phase, error, handleActionClick } = useEditContent(
     item,
     onClose,
     onStatusChange,
@@ -27,39 +28,30 @@ const EditContent: FC<Props> = ({ item, onClose, onLoadingChange, onStatusChange
         role={isLoading ? 'status' : undefined}
         aria-label={isLoading ? t('bitmapFont.editorLoading') : undefined}
         aria-busy={isLoading}
-        sx={{
-          display: 'flex',
-          flex: 1,
-          minHeight: 0,
-          overflow: 'hidden',
-          gap: 0.5,
-          p: '4px 12px !important',
-          userSelect: 'none'
-        }}
+        sx={STYLES.content}
       >
-        {phase !== 'failed' && (
-          <>
-            <LeftBar phase={phase} />
-            <WorkSpace phase={phase} />
-            <RightBar phase={phase} />
-          </>
-        )}
+        <LeftBar phase={phase} />
+        <WorkSpace phase={phase} />
+        <RightBar phase={phase} />
       </DialogContent>
-      <DialogActions sx={{ borderTop: 1, borderColor: 'divider', px: 3, py: 1.5 }}>
+      <DialogActions sx={STYLES.actions}>
         {error && (
-          <Alert severity="error" sx={{ flex: 1, mr: 2 }}>
+          <Alert severity="error" sx={STYLES.error}>
             {error}
           </Alert>
         )}
-        <Button disabled={isLoading} onClick={onClose}>
-          {t('common.cancel')}
-        </Button>
-        <Button disabled={!isReady} onClick={applyAll}>
-          Apply All
-        </Button>
-        <Button disabled={!isReady} onClick={saveAndCloseEditor} variant="contained">
-          {t('common.save')}
-        </Button>
+        {ACTION_IDS.map((id) => (
+          <Button
+            key={id}
+            disabled={!isReady}
+            id={id}
+            loading={isLoading}
+            onClick={handleActionClick}
+            variant={id === 'save' ? 'contained' : 'text'}
+          >
+            {t(`common.${id}`)}
+          </Button>
+        ))}
       </DialogActions>
     </>
   );

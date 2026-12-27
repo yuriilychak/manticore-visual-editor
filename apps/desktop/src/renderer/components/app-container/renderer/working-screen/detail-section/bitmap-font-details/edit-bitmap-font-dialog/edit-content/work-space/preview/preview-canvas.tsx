@@ -1,4 +1,3 @@
-import { DARK_CHECKERBOARD, LIGHT_CHECKERBOARD } from '@bitmap-font/checkerboard'
 import { engine } from '@bitmap-font/engine'
 import {
   useFontBaselines,
@@ -24,6 +23,7 @@ import type { CombinedFontPreview } from '../main-view/use-combined-font-preview
 import { useCanvasControls, useWorkspace } from '../use-workspace'
 
 import LetterList from './letter-list'
+import PreviewCheckerboard from './preview-checkerboard'
 
 const PreviewCanvas: FunctionComponent<{ font: CombinedFontPreview | null; error: string | null; fontSize: number; isDarkBg: boolean }> = ({ font, error, fontSize, isDarkBg }) => {
   const { size: outputSize, lineHeight: outputLineHeight } = useOutputFont()
@@ -169,13 +169,14 @@ const PreviewCanvas: FunctionComponent<{ font: CombinedFontPreview | null; error
         width: '100%',
         height: '100%',
         overflow: 'hidden',
-        ...(isDarkBg ? DARK_CHECKERBOARD : LIGHT_CHECKERBOARD),
+        isolation: 'isolate',
         cursor: isDragging ? 'grabbing' : 'grab',
         userSelect: 'none',
       }}
       onMouseDown={handleMouseDown}
       onClick={handleClearSelection}
     >
+      <PreviewCheckerboard isDarkBg={isDarkBg} />
       <Box
         sx={{
           position: 'absolute',

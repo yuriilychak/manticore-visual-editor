@@ -218,7 +218,6 @@ function deserializeImageGlyph(data: {
     fileName: data.fileName ?? '',
     fileType: data.fileType ?? '',
     buffer: buffer ? opaqueObject(buffer) : undefined,
-    src: buffer ? URL.createObjectURL(new Blob([buffer], { type: data.fileType || 'application/octet-stream' })) : '',
   }
 }
 
@@ -616,14 +615,6 @@ export async function deserializeProject(data: DecodedProject): Promise<void> {
         page: 1,
       })
 
-      // Revoke old image glyph Object URLs before replacing (I9)
-      const existingImageGlyphs = glyphStore$.imageGlyphs.get()
-      existingImageGlyphs.forEach((img) => {
-        if (img.src) {
-          URL.revokeObjectURL(img.src)
-        }
-      })
-
       // Set glyph store
       glyphStore$.glyphs.set(glyphs)
       glyphStore$.imageGlyphs.set(imageGlyphs)
@@ -654,17 +645,15 @@ export async function initializeImageGlyphSources(): Promise<void> {
       return
     }
 
+    const src = URL.createObjectURL(new Blob([imageGlyph.buffer], { type: imageGlyph.fileType || 'application/octet-stream' }))
     return new Promise<void>((resolve) => {
-      const src =
-        imageGlyph.src || URL.createObjectURL(new Blob([imageGlyph.buffer!]))
       const img = new Image()
 
-      img.onload = async () => {
+      img.onload = () => {
         try {
           // Apply trim to match glyphActions.initializeImageGlyph behavior
           const trimInfo = new TrimInfo(img)
           const hasContent = trimInfo.width > 0 && trimInfo.height > 0
-          const previewUrl = URL.createObjectURL(await trimInfo.canvas.convertToBlob())
 
           batch(() => {
             glyphStore$.imageGlyphs[index].set({
@@ -681,13 +670,11 @@ export async function initializeImageGlyphSources(): Promise<void> {
               height: Math.round(trimInfo.height * imageGlyph.scale),
               trimOffsetLeft: Math.round(trimInfo.trimOffsetLeft * imageGlyph.scale),
               trimOffsetTop: Math.round(trimInfo.trimOffsetTop * imageGlyph.scale),
-              src: previewUrl,
             })
           })
         } catch (error) {
           console.error(`[Deserialize] Failed to trim image: ${imageGlyph.fileName}`, error)
         } finally {
-          if (src.startsWith('blob:')) URL.revokeObjectURL(src)
           resolve()
         }
       }
@@ -700,7 +687,7 @@ export async function initializeImageGlyphSources(): Promise<void> {
       }
 
       img.src = src
-    })
+    }).finally(() => URL.revokeObjectURL(src))
   })
 
   await Promise.all(loadPromises)

@@ -12,7 +12,7 @@ const SectionContent: FC<Props> = ({ phase, children, skeleton }) => (
         {skeleton}
       </Box>
     )}
-    {phase !== 'loading' && (
+    {(phase === 'ready' || phase === 'saving') && (
       <Box
         sx={{
           height: '100%',

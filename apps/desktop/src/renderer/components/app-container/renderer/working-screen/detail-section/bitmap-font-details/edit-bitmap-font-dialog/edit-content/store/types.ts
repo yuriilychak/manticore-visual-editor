@@ -67,7 +67,6 @@ export interface ImageGlyphData extends GlyphData {
   fileType?: string
 
   // Image data
-  src?: string // Object URL for the image
   buffer?: ArrayBuffer // Original file buffer
 }
 

@@ -21,7 +21,7 @@ import { applyAllDrafts } from '@bitmap-font/store/pending-drafts';
 import type { DecodedProject } from '@bitmap-font/store/persistence';
 import { deserializeProject, initializeImageGlyphSources } from '@bitmap-font/store/persistence';
 import type { StoredGlyphLayerCache } from '@snowb/project-core';
-import { useEffect, useLayoutEffect, useReducer, useState } from 'react';
+import { type MouseEventHandler, useEffect, useLayoutEffect, useReducer, useState } from 'react';
 
 import { useProjectStructure } from '../../../../../../project-structure-context';
 
@@ -157,12 +157,25 @@ export function useEditContent(
     }
   };
 
+  const handleActionClick: MouseEventHandler<HTMLButtonElement> = ({ currentTarget }) => {
+    switch (currentTarget.id) {
+      case 'cancel':
+        onClose();
+        break;
+      case 'applyAll':
+        applyAllDrafts();
+        break;
+      case 'save':
+        void saveAndCloseEditor();
+        break;
+    }
+  };
+
   return {
     isReady,
     isLoading,
     phase,
     error,
-    applyAll: applyAllDrafts,
-    saveAndCloseEditor
+    handleActionClick
   };
 }

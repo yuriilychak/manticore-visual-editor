@@ -36,6 +36,7 @@
   "common": {
     "actions": "Actions",
     "apply": "Apply",
+    "applyAll": "Apply All",
     "generate": "Generate",
     "cancel": "Cancel",
     "close": "Close",

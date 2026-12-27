@@ -244,9 +244,7 @@ async function refreshImageGlyphEffects(indices?: ReadonlySet<number>, signal?: 
     imageRenderTasks.set(glyph.uid, task)
     // A cancelled caller may have requested this task without publishing its result.
     if (glyph.source && appliedImages.get(glyph.source) === task) return []
-    return [task.then(async ({ canvas, padding }) => ({
-      index, glyph, task, canvas, padding, blob: await canvas.convertToBlob(),
-    }))]
+    return [task.then(({ canvas, padding }) => ({ index, glyph, task, canvas, padding }))]
   }))
   if (!updates.length || signal?.aborted) return
   const bounds = await engine().measureBaseImages(new Map(updates.map(({ index, glyph, canvas, padding }) => [
@@ -261,21 +259,18 @@ async function refreshImageGlyphEffects(indices?: ReadonlySet<number>, signal?: 
   ])))
   if (signal?.aborted) return
   batch(() => {
-    updates.forEach(({ index, glyph, task, canvas, blob }) => {
+    updates.forEach(({ index, glyph, task, canvas }) => {
       if (imageRenderTasks.get(glyph.uid) !== task || glyphStore$.imageGlyphs[index].uid.get() !== glyph.uid) {
         return
       }
       if (glyphStore$.imageGlyphs[index].source.get() === canvas && appliedImages.get(canvas) === task) return
       appliedImages.set(canvas, task)
-      const previousSrc = glyphStore$.imageGlyphs[index].src.get()
       const { width, height, trimOffsetLeft, trimOffsetTop } = bounds.get(index)!
       glyphStore$.imageGlyphs[index].set({
         ...glyphStore$.imageGlyphs[index].get(),
         source: opaqueObject(canvas),
-        src: URL.createObjectURL(blob),
         width, height, trimOffsetLeft, trimOffsetTop,
       })
-      if (previousSrc?.startsWith('blob:')) URL.revokeObjectURL(previousSrc)
     })
     if (updates.length) incrementGlyphDataVersion()
   })

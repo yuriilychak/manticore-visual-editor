@@ -2,7 +2,7 @@ import type { EditorPhase } from './types';
 
 type State = {
   error: string | null;
-  phase: EditorPhase | 'failed';
+  phase: EditorPhase;
 };
 
 type Action = { type: 'ready' } | { type: 'save' } | { type: 'error'; message: string };

@@ -1,3 +1,4 @@
+import { CheckerboardBuilder } from '@bitmap-font/checkerboard-builder';
 import { MAX_ATLAS_SIZE } from '@bitmap-font/store/atlas-limits';
 import type { CanvasSource } from '@bitmap-font/store/types';
 
@@ -5,21 +6,10 @@ import type { INITIAL_WORKSPACE } from '../reducer';
 
 type View = Pick<typeof INITIAL_WORKSPACE, 'atlas' | 'isDarkBg'>;
 
-function checkerboard(context: CanvasRenderingContext2D, base: string, square: string) {
-  const tile = new OffscreenCanvas(20, 20);
-  const paint = tile.getContext('2d')!;
-  paint.fillStyle = base;
-  paint.fillRect(0, 0, 20, 20);
-  paint.fillStyle = square;
-  paint.fillRect(0, 0, 10, 10);
-  paint.fillRect(10, 10, 10, 10);
-  return context.createPattern(tile, 'repeat') ?? base;
-}
-
 export function createAtlasRenderer(canvas: HTMLCanvasElement) {
   const context = canvas.getContext('2d')!;
-  const light = checkerboard(context, '#ffffff', '#e0e0e0');
-  const dark = checkerboard(context, '#2a2a2a', '#505050');
+  const light = CheckerboardBuilder.light.build(context);
+  const dark = CheckerboardBuilder.dark.build(context);
   let frame: number | undefined;
   let source: CanvasSource | null = null;
   let view: View | undefined;

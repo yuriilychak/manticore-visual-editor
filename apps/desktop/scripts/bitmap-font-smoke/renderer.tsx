@@ -78,6 +78,28 @@ const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const digest = async (data: BufferSource) =>
   Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', data))).join('.');
 
+async function checkPreviewCheckerboard() {
+  const preview = document.querySelector('canvas[aria-label="Bitmap font preview"]')!;
+  const canvas = preview.parentElement!.parentElement!.querySelector<HTMLCanvasElement>('canvas[aria-hidden="true"]')!;
+  const toggle = document.querySelector<HTMLButtonElement>(
+    'button[aria-label="Toggle preview checkerboard background"]'
+  )!;
+  const checkTiles = async (base: number, square: number) => {
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    if (canvas.width !== canvas.clientWidth || canvas.height !== canvas.clientHeight)
+      throw new Error('Preview checkerboard must cover the viewport');
+    const context = canvas.getContext('2d')!;
+    const sample = (x: number, y: number) => context.getImageData(x, y, 1, 1).data[0];
+    if (sample(5, 5) !== square || sample(15, 5) !== base || sample(15, 15) !== square || sample(25, 5) !== square)
+      throw new Error('Incorrect preview checkerboard pattern');
+  };
+  await checkTiles(255, 224);
+  toggle.click();
+  await checkTiles(42, 80);
+  toggle.click();
+  await checkTiles(255, 224);
+}
+
 async function checkAtlasViewport() {
   const canvas = document.querySelector<HTMLCanvasElement>('canvas[aria-label="Bitmap font atlas"]')!;
   const rect = canvas.getBoundingClientRect();
@@ -125,6 +147,16 @@ async function applyEffects(composit: boolean) {
   const buffer = await (await canvas.convertToBlob()).arrayBuffer();
   await addImages([{ fileName: 'star.png', fileType: 'image/png', letter: '★', buffer }]);
   if (glyphStore$.imageGlyphs.get().length !== 1) throw new Error('Image glyph failed to load');
+  await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  const thumbnail = document.querySelector<HTMLCanvasElement>('canvas[aria-label="star.png"]');
+  if (!thumbnail || thumbnail.clientWidth !== 64 || thumbnail.clientHeight !== 64)
+    throw new Error('Missing image glyph thumbnail');
+  const copy = new OffscreenCanvas(64, 64).getContext('2d')!;
+  copy.drawImage(thumbnail, 0, 0, 64, 64);
+  const pixels = copy.getImageData(0, 0, 64, 64).data;
+  const red = (x: number, y: number) => pixels[4 * (64 * y + x)];
+  if (red(5, 1) !== 80 || red(15, 1) !== 42 || red(22, 22) !== 255)
+    throw new Error('Image glyph thumbnail must center the trimmed image over the dark checkerboard');
   setPatternImage(buffer);
   const start = performance.now();
   while (!styleStore$.style.fill.patternTexture.src.get()) {
@@ -261,7 +293,10 @@ async function run() {
     }
     if (!family) throw new Error('No matching preview was published');
     console.log('PROFILE rebuild including polling', composit, (performance.now() - rebuilding).toFixed(1));
-    if (!composit) await checkAtlasViewport();
+    if (!composit) {
+      await checkAtlasViewport();
+      await checkPreviewCheckerboard();
+    }
     const pages = getPackCanvases();
     if (family.levels.length !== 2 || family.atlases !== pages) throw new Error('Missing shared multi-size preview');
     for (const level of family.levels) {

@@ -3,7 +3,7 @@ import { addFont, cleanupListeners, initializeProject } from '@bitmap-font/store
 import { applyAllDrafts } from '@bitmap-font/store/pending-drafts';
 import { expect, jest, test } from '@jest/globals';
 import type { ProjectContent } from '@manticore/project/types';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { StrictMode } from 'react';
 
 import { AssetType, type ProjectActionHandler } from '../../../../../../../types';
@@ -61,7 +61,12 @@ jest.mock('@bitmap-font/store/gradient-preset-store', () => ({ loadGradientPrese
 function expectEditorCloseBlocked() {
   const dialog = screen.getByRole('dialog', { name: 'bitmapFont.editorTitle' });
   expect(screen.getByRole('button', { name: 'common.close' })).toBeDisabled();
-  expect(screen.getByRole('button', { name: 'common.cancel' })).toBeDisabled();
+  for (const id of ['cancel', 'applyAll', 'save']) {
+    const button = screen.getByRole('button', { name: `common.${id}` });
+    expect(button).toHaveAttribute('id', id);
+    expect(button).toBeDisabled();
+    expect(within(button).getByRole('progressbar')).toBeInTheDocument();
+  }
   fireEvent.keyDown(dialog, { key: 'Escape' });
   const backdrop = dialog.parentElement!;
   fireEvent.mouseDown(backdrop);
@@ -99,7 +104,7 @@ test('mounts the editor panels while font sources are pending and defers project
   expect(screen.queryByTestId('editor-workspace')).not.toBeInTheDocument();
 
   const headers = ['Font Config', 'Style Config', 'Image Glyphs'].map((title) => screen.getByText(title));
-  expect(screen.getAllByRole('progressbar', { hidden: true })).toHaveLength(2);
+  expect(within(screen.getByRole('status')).getAllByRole('progressbar', { hidden: true })).toHaveLength(2);
   expect(screen.queryByLabelText('Font settings')).not.toBeInTheDocument();
   resolveSource(new Uint8Array([1, 2]).buffer);
   await screen.findByTestId('editor-workspace');
@@ -144,7 +149,7 @@ test('opens the bitmap font editor from the preview and initializes once per ope
   expect(initializeProject).toHaveBeenCalledWith({ name: 'UI bitmap', deferPack: true });
   rerender(details({ ...item, version: 1 }));
   expect(initializeProject).toHaveBeenCalledTimes(1);
-  fireEvent.click(screen.getByRole('button', { name: 'Apply All' }));
+  fireEvent.click(screen.getByRole('button', { name: 'common.applyAll' }));
   expect(applyAllDrafts).toHaveBeenCalledTimes(1);
   expect(screen.queryByTitle('UI bitmap')).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'common.close' }));
@@ -358,7 +363,17 @@ test('releases the close guard after load and save failures and allows a save re
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'common.edit' }));
+    const headers = ['Font Config', 'Style Config', 'Image Glyphs'].map((title) => screen.getByText(title));
+    const spinners = within(screen.getByRole('status')).getAllByRole('progressbar', { hidden: true });
     await screen.findByText('Load failed');
+    headers.forEach((header) => expect(header).toBeVisible());
+    spinners.forEach((spinner) => expect(spinner).toBeInTheDocument());
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('editor-workspace')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Font settings')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'common.close' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'common.cancel' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'common.applyAll' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'common.save' })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: 'common.close' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
@@ -373,7 +388,7 @@ test('releases the close guard after load and save failures and allows a save re
     expect(workspace).toBeInTheDocument();
     expect(workspace).not.toBeVisible();
     expect(settings).not.toBeVisible();
-    expect(screen.getAllByRole('progressbar', { hidden: true })).toHaveLength(2);
+    expect(within(screen.getByRole('status')).getAllByRole('progressbar', { hidden: true })).toHaveLength(2);
     await waitFor(() => expect(saveBitmapFontData).toHaveBeenCalledTimes(1));
     rejectSave(new Error('Save failed'));
     await screen.findByText('Save failed');

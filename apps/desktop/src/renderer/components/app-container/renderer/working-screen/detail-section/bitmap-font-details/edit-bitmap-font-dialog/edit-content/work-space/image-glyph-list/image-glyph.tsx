@@ -1,4 +1,3 @@
-import { DARK_CHECKERBOARD } from '@bitmap-font/checkerboard'
 import UnitField from '@bitmap-font/components/unit-field'
 import {
   applyImageGlyphConfig,
@@ -18,6 +17,8 @@ import IconButton from '@mui/material/IconButton'
 import Switch from '@mui/material/Switch'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
+
+import ImageGlyphThumbnail from './image-glyph-thumbnail'
 
 interface ImageGlyphProps {
   index: number
@@ -93,9 +94,7 @@ const ImageGlyph: FunctionComponent<ImageGlyphProps> = ({ index }) => {
         </IconButton>
       </Box>
       <Box sx={{ display: 'flex', alignItems: 'stretch', gap: 1 }}>
-        <Box sx={{ width: 64, height: 64, flex: '0 0 64px', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', ...DARK_CHECKERBOARD }}>
-          <Box component='img' src={glyph.src} alt={glyph.fileName} sx={{ width: '100%', height: '100%', objectFit: 'contain' }} />
-        </Box>
+        <ImageGlyphThumbnail source={glyph.source} fileName={glyph.fileName} />
         <Box sx={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2.5, pt: '6px' }}>
           <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', alignItems: 'start', gap: 0.5, minWidth: 0 }}>
             <TextField

@@ -197,7 +197,6 @@ function createImageGlyphFromFile(fileInfo: ImageFileInfo): ImageGlyphData {
     fileName: fileInfo.fileName,
     fileType: fileInfo.fileType,
     buffer: opaqueObject(fileInfo.buffer),
-    src: '',
   }
 }
 
@@ -213,11 +212,10 @@ async function initializeImageGlyphOffStore(
     const src = URL.createObjectURL(new Blob([buffer], { type: imageGlyph.fileType || 'application/octet-stream' }))
     const image = new Image()
 
-    image.onload = async () => {
+    image.onload = () => {
       try {
         const { naturalWidth, naturalHeight } = image
         const trimInfo = new TrimInfo(image)
-        const previewUrl = URL.createObjectURL(await trimInfo.canvas.convertToBlob())
 
         imageGlyph.naturalWidth = naturalWidth
         imageGlyph.naturalHeight = naturalHeight
@@ -234,7 +232,6 @@ async function initializeImageGlyphOffStore(
         imageGlyph.fontHeight = Math.round(naturalHeight * imageGlyph.scale)
         imageGlyph.trimOffsetLeft = Math.round(trimInfo.trimOffsetLeft * imageGlyph.scale)
         imageGlyph.trimOffsetTop = Math.round(trimInfo.trimOffsetTop * imageGlyph.scale)
-        imageGlyph.src = previewUrl
         resolve()
       } catch (error) {
         reject(error)
@@ -257,9 +254,6 @@ export function removeImage(index: number): void {
 
   if (index >= 0 && index < imageGlyphs.length) {
     const imageGlyph = imageGlyphs[index]
-    if (imageGlyph.src) {
-      URL.revokeObjectURL(imageGlyph.src)
-    }
     glyphStore$.imageGlyphs.set(imageGlyphs.filter((_, i) => i !== index))
     incrementGlyphDataVersion()
     if (imageGlyph.selected) throttlePack()
@@ -411,13 +405,5 @@ export function setImageGlyphAdjustMetric(
 // Cleanup
 
 export function clearAllImageGlyphs(): void {
-  const imageGlyphs = glyphStore$.imageGlyphs.get()
-
-  imageGlyphs.forEach((img) => {
-    if (img.src) {
-      URL.revokeObjectURL(img.src)
-    }
-  })
-
   glyphStore$.imageGlyphs.set([])
 }
