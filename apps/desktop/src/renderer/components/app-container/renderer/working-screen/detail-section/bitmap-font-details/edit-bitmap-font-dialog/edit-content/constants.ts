@@ -15,7 +15,7 @@ const sectionIcon = { fontSize: 16 };
 
 export const STYLES = {
   sectionIcon,
-  applyIcon: { ...sectionIcon, m: '2px' },
+  actionIcon: { ...sectionIcon, m: '2px' },
   content: {
     display: 'flex',
     flex: 1,

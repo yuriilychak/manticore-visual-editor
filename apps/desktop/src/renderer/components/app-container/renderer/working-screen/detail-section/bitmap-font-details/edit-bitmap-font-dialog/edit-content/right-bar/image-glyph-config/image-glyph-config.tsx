@@ -1,4 +1,5 @@
 import SectionHeader from '@bitmap-font/components/section-header';
+import { STYLES } from '@bitmap-font/constants';
 import { addImages } from '@bitmap-font/store';
 import React, { type FC, memo } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -85,7 +86,7 @@ const ImageGlyphConfig: FC<ImageListProps> = ({ drafts, dispatch }) => {
             title={t('bitmapFont.addImages')}
             sx={{ color: '#fff' }}
           >
-            <AddIcon />
+            <AddIcon sx={STYLES.actionIcon} />
             <input hidden type="file" multiple accept="image/*" onChange={handleFilesChange} />
           </IconButton>
         </SectionHeader>

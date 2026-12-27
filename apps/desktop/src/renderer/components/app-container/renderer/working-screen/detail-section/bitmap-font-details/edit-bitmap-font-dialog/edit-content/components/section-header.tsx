@@ -57,7 +57,7 @@ const SectionHeader: FC<Props> = ({ section, loading, enabled, onToggle, onApply
           disabled={applyDisabled}
           onClick={onApply}
         >
-          <CheckIcon sx={STYLES.applyIcon} />
+          <CheckIcon sx={STYLES.actionIcon} />
         </IconButton>
       )}
       {loading ? (

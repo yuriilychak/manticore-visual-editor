@@ -79,7 +79,7 @@ const ImageGlyph: FC<ImageGlyphProps> = ({ index, patch, dispatch }) => {
           disabled={!canApply}
           onClick={handleApply}
         >
-          <CheckIcon sx={STYLES.applyIcon} />
+          <CheckIcon sx={STYLES.actionIcon} />
         </IconButton>
         <IconButton aria-label={t('bitmapFont.removeImage', { name })} size="small" onClick={handleDelete}>
           <DeleteOutlineIcon fontSize="small" />

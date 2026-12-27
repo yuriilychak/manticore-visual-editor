@@ -89,7 +89,7 @@ const GlyphGroupFields: FC<Props> = ({ patch, dispatch, group, fonts, focusOnAdd
           disabled={!canApply}
           onClick={handleApply}
         >
-          <CheckIcon sx={STYLES.applyIcon} />
+          <CheckIcon sx={STYLES.actionIcon} />
         </IconButton>
         <IconButton
           size="small"
