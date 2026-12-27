@@ -47,8 +47,7 @@ export function useFillFields(key: 'fill' | 'stroke', dispatch: Dispatch<EffectA
       image.src = src;
     };
     return {
-      onTypeChange: (type: FillData['type']) => change(() => ({ type })),
-      onColorChange: (color: string) => change(() => ({ color })),
+      onChange: <K extends 'color' | 'type'>(value: FillData[K], id: K) => change(() => ({ [id]: value })),
       onGradientTypeChange: (type: number) => change(({ gradient }) => ({ gradient: { ...gradient, type } })),
       onGradientAngleChange: (angle: number) => change(({ gradient }) => ({ gradient: { ...gradient, angle } })),
       onGradientPaletteUpdate: (palette: GradientPaletteItem[]) =>

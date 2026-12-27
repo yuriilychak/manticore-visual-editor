@@ -1,5 +1,7 @@
+import ColorInput from '@bitmap-font/components/color-input';
 import RadioGroupField from '@bitmap-font/components/radio-group-field';
 import {
+  type FillData,
   FillType,
   type GradientData,
   type GradientPaletteItem,
@@ -10,7 +12,6 @@ import { FunctionComponent } from 'react';
 
 import Box from '@mui/material/Box';
 
-import FormColor from './form-color';
 import FormGradient from './form-gradient';
 import FormImage from './form-image';
 
@@ -23,8 +24,7 @@ interface FormFillProps {
   patternTexture: PatternTextureData;
   radioLabelKey: 'type' | 'fillType';
   radioGroupName: string;
-  onTypeChange: (type: FillType) => void;
-  onColorChange: (color: string) => void;
+  onChange: <K extends 'color' | 'type'>(value: FillData[K], id: K) => void;
   onGradientTypeChange: (type: number) => void;
   onGradientAngleChange: (angle: number) => void;
   onGradientColorAdd: (offset: number, color: string) => void;
@@ -41,8 +41,7 @@ const FormFill: FunctionComponent<FormFillProps> = ({
   patternTexture,
   radioLabelKey,
   radioGroupName,
-  onTypeChange,
-  onColorChange,
+  onChange,
   onGradientTypeChange,
   onGradientAngleChange,
   onGradientColorAdd,
@@ -55,16 +54,17 @@ const FormFill: FunctionComponent<FormFillProps> = ({
     <>
       <Box paddingX={2} marginY={4}>
         <RadioGroupField
-          id={radioLabelKey}
+          id="type"
+          labelKey={radioLabelKey}
           name={radioGroupName}
           value={type}
           options={FILL_TYPES}
-          onChange={onTypeChange}
+          onChange={onChange}
         />
       </Box>
       {type === FillType.SOLID ? (
         <Box paddingX={2} marginY={4}>
-          <FormColor color={color} onChange={onColorChange} />
+          <ColorInput showLabel id="color" value={color} onChange={onChange} />
         </Box>
       ) : null}
       {type === FillType.GRADIENT ? (

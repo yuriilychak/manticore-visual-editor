@@ -1,57 +1,56 @@
-import { SWATCH_CHECKERBOARD } from '@bitmap-font/checkerboard'
-import { FunctionComponent, useRef, useState } from 'react'
+import { SWATCH_CHECKERBOARD } from '@bitmap-font/checkerboard';
+import type { FieldProps } from '@bitmap-font/types';
+import { useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 
-import Box from '@mui/material/Box'
-import ClickAwayListener from '@mui/material/ClickAwayListener'
+import Box from '@mui/material/Box';
+import ClickAwayListener from '@mui/material/ClickAwayListener';
+import Tooltip from '@mui/material/Tooltip';
+import Typography from '@mui/material/Typography';
 
-import WrappedSketchPicker from './wrapped-sketch-picker'
+import WrappedSketchPicker from './wrapped-sketch-picker';
 
-interface ColorInputProps {
-  color?: string
-  onChange?: (color: string) => void
-}
+type ColorInputProps<Id extends string> = FieldProps<string, Id> & { showLabel?: boolean };
 
-const ColorInput: FunctionComponent<ColorInputProps> = (
-  props: ColorInputProps,
-) => {
-  const { color, onChange } = props
-  const anchorEl = useRef<HTMLDivElement>(null)
-  const [open, setOpen] = useState(false)
+const ColorInput = <Id extends string>({ id, value, onChange, showLabel }: ColorInputProps<Id>) => {
+  const { t } = useTranslation();
+  const title = t(`bitmapFont.${id}`);
+  const swatch = useRef<HTMLDivElement>(null);
+  const [anchorEl, setAnchorEl] = useState<HTMLDivElement | null>(null);
 
   return (
-    <ClickAwayListener
-      mouseEvent='onMouseDown'
-      onClickAway={() => setOpen(false)}
-    >
-      <Box
-        aria-hidden
-        sx={{
-          display: 'inline-block',
-          cursor: 'pointer',
-          ...SWATCH_CHECKERBOARD,
-        }}
-        ref={anchorEl}
-      >
-        <Box
-          aria-hidden
-          sx={{
-            width: '46px',
-            height: '24px',
-            border: '5px solid',
-            borderColor: 'primary.main',
-            backgroundColor: props.color,
-          }}
-          onClick={() => setOpen(!open)}
-        />
-        <WrappedSketchPicker
-          open={open}
-          anchorEl={anchorEl.current}
-          color={color || '#000000'}
-          onChange={onChange}
-        />
-      </Box>
-    </ClickAwayListener>
-  )
-}
+    <>
+      {showLabel && <Typography variant="body2">{title}</Typography>}
+      <ClickAwayListener mouseEvent="onMouseDown" onClickAway={() => setAnchorEl(null)}>
+        <Box ref={swatch} sx={{ flex: '0 0 auto', display: 'flex', width: 'fit-content', ...SWATCH_CHECKERBOARD }}>
+          <Tooltip title={title}>
+            <Box
+              component="button"
+              type="button"
+              aria-label={title}
+              aria-expanded={Boolean(anchorEl)}
+              sx={{
+                cursor: 'pointer',
+                p: 0,
+                width: '46px',
+                height: '24px',
+                border: '5px solid',
+                borderColor: 'primary.main',
+                backgroundColor: value
+              }}
+              onClick={() => setAnchorEl(anchorEl ? null : swatch.current)}
+            />
+          </Tooltip>
+          <WrappedSketchPicker
+            open={Boolean(anchorEl)}
+            anchorEl={anchorEl}
+            color={value || '#000000'}
+            onChange={(color) => onChange(color, id)}
+          />
+        </Box>
+      </ClickAwayListener>
+    </>
+  );
+};
 
-export default ColorInput
+export default ColorInput;

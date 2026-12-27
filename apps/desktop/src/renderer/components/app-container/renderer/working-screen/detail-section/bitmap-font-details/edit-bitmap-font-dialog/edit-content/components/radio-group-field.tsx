@@ -9,6 +9,7 @@ import Typography from '@mui/material/Typography';
 type RadioGroupFieldProps<Value extends string | number, Id extends string> = FieldProps<Value, Id> & {
   options: Readonly<Record<string, Value>>;
   name?: string;
+  labelKey?: string;
   ariaLabelKey?: string;
   noWrap?: boolean;
 };
@@ -19,13 +20,14 @@ const RadioGroupField = <Value extends string | number, Id extends string>({
   options,
   onChange,
   name,
-  ariaLabelKey = id,
+  labelKey = id,
+  ariaLabelKey = labelKey,
   noWrap
 }: RadioGroupFieldProps<Value, Id>) => {
   const { t } = useTranslation();
   return (
     <>
-      <Typography variant="body2">{t(`bitmapFont.${id}`)}</Typography>
+      <Typography variant="body2">{t(`bitmapFont.${labelKey}`)}</Typography>
       <RadioGroup
         row
         aria-label={t(`bitmapFont.${ariaLabelKey}`)}

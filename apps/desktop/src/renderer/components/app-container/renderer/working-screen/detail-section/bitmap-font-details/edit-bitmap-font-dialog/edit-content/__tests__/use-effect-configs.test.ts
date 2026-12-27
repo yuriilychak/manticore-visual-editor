@@ -49,7 +49,7 @@ test('expansion is independent of edits and toggling a shadow updates both flags
   act(() => result.current.innerShadow.controls.onToggle!());
   expect(result.current.innerShadow.controls).toMatchObject({ expanded: true, enabled: true, applyDisabled: false });
   act(() => result.current.innerShadow.onChange(12, 'blur'));
-  act(() => result.current.innerShadow.onColorChange('#123456'));
+  act(() => result.current.innerShadow.onChange('#123456', 'color'));
   act(() => result.current.innerShadow.controls.onToggle!());
   expect(result.current.innerShadow.controls).toMatchObject({ expanded: false, enabled: false });
   expect(result.current.innerShadow.value).toMatchObject({ blur: 12, color: '#123456' });

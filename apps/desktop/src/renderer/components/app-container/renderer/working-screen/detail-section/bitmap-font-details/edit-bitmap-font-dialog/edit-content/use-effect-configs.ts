@@ -28,8 +28,7 @@ function useShadowConfig(draft: Effects['shadow' | 'innerShadow'] | undefined, d
     return {
       controls: sectionProps(draft, dispatch),
       value,
-      onChange,
-      onColorChange: (color: string) => onChange(color, 'color')
+      onChange
     };
   }, [draft, dispatch]);
 }

@@ -1,6 +1,8 @@
 import { expect, jest, test } from '@jest/globals';
+import { FillType } from '@snowb/font-engine';
 import { fireEvent, render, renderHook, screen, within } from '@testing-library/react';
 
+import type { EffectAction } from '../../../effects';
 import { readEffects } from '../../../store/effect-drafts';
 import { useEffectConfigs } from '../../../use-effect-configs';
 
@@ -8,7 +10,15 @@ import StrokeConfig from '../stroke-config';
 
 import '@bitmap-font/__tests__/editor-i18n';
 
-jest.mock('@bitmap-font/forms/form-fill', () => () => null);
+jest.mock('@bitmap-font/forms/form-gradient', () => () => null);
+jest.mock('@bitmap-font/forms/form-image', () => () => null);
+jest.mock(
+  '@bitmap-font/components/wrapped-sketch-picker',
+  () =>
+    function MockPicker({ open, onChange }: { open: boolean; onChange: (color: string) => void }) {
+      return open ? <button onClick={() => onChange('#abcdef')}>Pick color</button> : null;
+    }
+);
 jest.mock('@snowb/font-core', () => ({
   getFontBaselinesFromCanvas: () => ({
     lineHeight: 1,
@@ -22,7 +32,7 @@ jest.mock('@snowb/font-core', () => ({
 }));
 
 test('stroke controls dispatch a single patch with the field name and typed value', () => {
-  const dispatch = jest.fn();
+  const dispatch = jest.fn<(action: EffectAction) => void>();
   const effects = readEffects();
   effects.stroke.enabled = effects.stroke.expanded = true;
   effects.stroke.value.lineCap = 'butt';
@@ -43,4 +53,22 @@ test('stroke controls dispatch a single patch with the field name and typed valu
     [{ type: 'changeStroke', patch: { lineCap: 'round' } }],
     [{ type: 'changeStroke', patch: { lineJoin: 'round' } }]
   ]);
+});
+
+test('stroke fill color and type use the same callback with distinct field IDs', () => {
+  const dispatch = jest.fn<(action: EffectAction) => void>();
+  const effects = readEffects();
+  effects.stroke.enabled = effects.stroke.expanded = true;
+  const { result } = renderHook(() => useEffectConfigs(effects, dispatch));
+  render(<StrokeConfig {...result.current!.stroke} />);
+
+  fireEvent.click(screen.getByRole('button', { name: 'Color' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Pick color' }));
+  const group = screen.getByRole('radiogroup', { name: 'Fill Type' });
+  fireEvent.click(within(group).getByRole('radio', { name: 'Gradient' }));
+  const changes = dispatch.mock.calls.map(([action]) => {
+    expect(action).toMatchObject({ type: 'changeFill', key: 'stroke' });
+    return action.type === 'changeFill' && action.update(effects.stroke.value);
+  });
+  expect(changes).toEqual([{ color: '#abcdef' }, { type: FillType.GRADIENT }]);
 });
