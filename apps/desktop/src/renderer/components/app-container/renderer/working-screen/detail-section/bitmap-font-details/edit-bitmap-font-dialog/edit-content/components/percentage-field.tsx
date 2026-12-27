@@ -14,7 +14,7 @@ const PercentageField = <Id extends string>({ id, value, onChange }: FieldProps<
   };
 
   return (
-    <Box sx={{ mb: 3 }}>
+    <Box>
       <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
         <Typography variant="body2">{label}</Typography>
         <Typography variant="body2">{value}%</Typography>

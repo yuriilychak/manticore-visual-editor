@@ -50,6 +50,7 @@ test('typing a charset name adds a group and focuses its characters', () => {
       fieldset.querySelector('legend')?.textContent?.includes('Smiles')
     );
     const characters = group?.querySelector('textarea');
+    expect(group).toHaveStyle({ display: 'flex', gap: '8px', padding: '8px' });
     expect(characters).toHaveFocus();
     expect(scrollIntoView).toHaveBeenCalled();
 

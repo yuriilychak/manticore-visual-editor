@@ -34,7 +34,7 @@ const SwitchField = <Id extends string>({
       sx={
         labelPlacement === 'top'
           ? { m: 0, flex: '0 0 auto', '& .MuiFormControlLabel-label': { fontSize: '0.75rem' } }
-          : { mx: 0, mb: 2, '& .MuiFormControlLabel-label': { typography: 'body2' } }
+          : { m: 0, '& .MuiFormControlLabel-label': { typography: 'body2' } }
       }
     />
   );

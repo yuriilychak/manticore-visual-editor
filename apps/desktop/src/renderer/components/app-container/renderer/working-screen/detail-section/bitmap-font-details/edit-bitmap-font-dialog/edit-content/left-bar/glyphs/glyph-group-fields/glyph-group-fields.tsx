@@ -1,3 +1,4 @@
+import FieldGroup from '@bitmap-font/components/field-group';
 import PercentageField from '@bitmap-font/components/percentage-field';
 import SwitchField from '@bitmap-font/components/switch-field';
 import UnitField from '@bitmap-font/components/unit-field';
@@ -12,7 +13,6 @@ import CheckIcon from '@mui/icons-material/Check';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import Box from '@mui/material/Box';
 import IconButton from '@mui/material/IconButton';
-import Typography from '@mui/material/Typography';
 
 import { charsetLabel } from '../../../charset-label';
 import { type GroupAction, groupFields, type GroupPatch } from '../../../glyph-drafts';
@@ -73,33 +73,31 @@ const GlyphGroupFields: FC<Props> = ({ patch, dispatch, group, fonts, focusOnAdd
   };
 
   return (
-    <Box
-      component="fieldset"
+    <FieldGroup
       ref={fieldsetRef}
-      sx={{ mx: 2, my: 3, p: 2, minWidth: 0, border: '1px solid', borderColor: 'divider', borderRadius: 1 }}
+      title={name}
+      actions={
+        <>
+          <IconButton
+            size="small"
+            aria-label={t('bitmapFont.applyGroup', { name })}
+            title={t('bitmapFont.applyCharset')}
+            disabled={!canApply}
+            onClick={handleApply}
+          >
+            <CheckIcon sx={STYLES.actionIcon} />
+          </IconButton>
+          <IconButton
+            size="small"
+            aria-label={t('bitmapFont.removeGroup', { name })}
+            disabled={group.name === 'Latin'}
+            onClick={handleRemove}
+          >
+            <DeleteOutlineIcon fontSize="small" />
+          </IconButton>
+        </>
+      }
     >
-      <Box component="legend" sx={{ pl: 0.5, width: '100%', display: 'flex', alignItems: 'center' }}>
-        <Typography component="span" variant="body2" noWrap sx={{ flex: 1, minWidth: 0 }}>
-          {name}
-        </Typography>
-        <IconButton
-          size="small"
-          aria-label={t('bitmapFont.applyGroup', { name })}
-          title={t('bitmapFont.applyCharset')}
-          disabled={!canApply}
-          onClick={handleApply}
-        >
-          <CheckIcon sx={STYLES.actionIcon} />
-        </IconButton>
-        <IconButton
-          size="small"
-          aria-label={t('bitmapFont.removeGroup', { name })}
-          disabled={group.name === 'Latin'}
-          onClick={handleRemove}
-        >
-          <DeleteOutlineIcon fontSize="small" />
-        </IconButton>
-      </Box>
       <SwitchField
         id="useOwnAtlas"
         value={draft.useOwnAtlas}
@@ -107,7 +105,7 @@ const GlyphGroupFields: FC<Props> = ({ patch, dispatch, group, fonts, focusOnAdd
         onChange={handleFieldChange}
       />
       <GlyphFontSelect fonts={fonts} id="fontSourceIndex" value={draft.fontSourceIndex} onChange={handleFieldChange} />
-      <Box sx={{ my: 3, display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 1 }}>
+      <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 1 }}>
         <UnitField
           id="fontSize"
           value={draft.size}
@@ -130,7 +128,7 @@ const GlyphGroupFields: FC<Props> = ({ patch, dispatch, group, fonts, focusOnAdd
         value={draft.text}
         onChange={handleFieldChange}
       />
-    </Box>
+    </FieldGroup>
   );
 };
 

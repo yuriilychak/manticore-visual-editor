@@ -22,6 +22,13 @@ test.each(['en', 'es'] as const)('reports typed and composed characters with the
 
   const input = screen.getByRole('textbox', { name: translation.bitmapFont.characters });
   expect(inputRef.current).toBe(input);
+  expect(input.parentElement).toHaveStyle({
+    paddingTop: '4px',
+    paddingBottom: '4px',
+    paddingLeft: '8px',
+    paddingRight: '8px',
+    fontSize: '1rem'
+  });
   expect(input).toHaveAccessibleDescription(translation.bitmapFont.charactersHelp);
   fireEvent.change(input, { target: { value: 'A' } });
   fireEvent.compositionEnd(input, { target: { value: '字' } });

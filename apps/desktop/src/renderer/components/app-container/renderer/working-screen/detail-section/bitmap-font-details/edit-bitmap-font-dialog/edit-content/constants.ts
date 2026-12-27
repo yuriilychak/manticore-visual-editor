@@ -15,6 +15,7 @@ const sectionIcon = { fontSize: 16 };
 
 export const STYLES = {
   sectionIcon,
+  glyphTextInput: { py: '4px', px: '8px', fontSize: '1rem' },
   actionIcon: { ...sectionIcon, m: '2px' },
   content: {
     display: 'flex',

@@ -76,7 +76,7 @@ const Glyphs: FC<GlyphsProps> = ({
 
   return (
     <ConfigSection section="glyphs">
-      <Box sx={{ px: 2, mt: 3 }}>
+      <Box sx={{ px: 2, py: '8px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
         <Autocomplete
           multiple
           getOptionLabel={getOptionLabel}
@@ -103,12 +103,12 @@ const Glyphs: FC<GlyphsProps> = ({
           renderInput={renderInput}
         />
         {fonts.length === 0 && (
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+          <Typography variant="body2" color="text.secondary">
             {t('bitmapFont.attachFontToRenderGlyphs')}
           </Typography>
         )}
+        {groups.map(renderGroup)}
       </Box>
-      {groups.map(renderGroup)}
     </ConfigSection>
   );
 };
