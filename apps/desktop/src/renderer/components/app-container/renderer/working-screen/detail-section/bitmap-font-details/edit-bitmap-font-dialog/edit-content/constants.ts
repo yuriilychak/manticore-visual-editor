@@ -15,7 +15,7 @@ const sectionIcon = { fontSize: 16 };
 
 export const STYLES = {
   sectionIcon,
-  previewRow: { display: 'flex', minHeight: 0, gap: '8px' },
+  previewRow: { display: 'flex', minHeight: 0, gap: '4px' },
   glyphTextInput: { py: '4px', px: '8px', fontSize: '0.75rem' },
   actionIcon: { ...sectionIcon, m: '2px' },
   content: {
