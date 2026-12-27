@@ -41,3 +41,16 @@ test('workspace actions preserve sidebar state and charset focus preserves the v
   expect(moved.workspace.preview).toBe(INITIAL_STATE.workspace.preview);
   expect(editReducer(moved, { type: 'focusGroup', name: 'Latin' }).workspace).toBe(moved.workspace);
 });
+
+test('editing and removing a charset preserves sibling drafts and unrelated sections', () => {
+  const first = editReducer(INITIAL_STATE, { type: 'changeGroup', name: 'Latin', patch: { size: 36 } });
+  const second = editReducer(first, { type: 'changeGroup', name: 'Symbols', patch: { text: '★' } });
+  const edited = editReducer(second, { type: 'changeGroup', name: 'Symbols', patch: { sharp: 50 } });
+  expect(second.groupDrafts.get('Symbols')).toEqual({ text: '★' });
+  expect(edited.groupDrafts.get('Symbols')).toEqual({ text: '★', sharp: 50 });
+  const removed = editReducer(edited, { type: 'clearGroup', name: 'Symbols' });
+  expect(removed.groupDrafts.has('Symbols')).toBe(false);
+  expect(removed.groupDrafts.get('Latin')).toBe(first.groupDrafts.get('Latin'));
+  expect(removed.imageDrafts).toBe(first.imageDrafts);
+  expect(removed.workspace).toBe(first.workspace);
+});

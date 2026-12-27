@@ -1,8 +1,11 @@
 import { type EffectAction, type Effects, updateEffects } from './effects';
+import type { GroupAction, GroupPatch, ImageAction, ImagePatch } from './glyph-drafts';
 import type { EditorPhase, FontDraft, FontFieldChange } from './types';
 import { INITIAL_WORKSPACE, type WorkspaceAction, workspaceReducer } from './work-space/reducer';
 
-type State = {
+export type EditState = {
+  groupDrafts: ReadonlyMap<string, GroupPatch>;
+  imageDrafts: ReadonlyMap<string, ImagePatch>;
   effects: Effects | null;
   workspace: typeof INITIAL_WORKSPACE;
   error: string | null;
@@ -11,7 +14,9 @@ type State = {
   focusGroup: string | null;
 };
 
-type Action =
+export type EditAction =
+  | GroupAction
+  | ImageAction
   | WorkspaceAction
   | EffectAction
   | { type: 'loaded'; fontDraft: FontDraft; effects: Effects | null }
@@ -22,7 +27,9 @@ type Action =
   | { type: 'save' }
   | { type: 'error'; message: string };
 
-export const INITIAL_STATE: State = {
+export const INITIAL_STATE: EditState = {
+  groupDrafts: new Map(),
+  imageDrafts: new Map(),
   effects: null,
   workspace: INITIAL_WORKSPACE,
   phase: 'loading',
@@ -49,10 +56,24 @@ function updateFont(draft: FontDraft, [value, id]: FontFieldChange): FontDraft {
   }
 }
 
-export function editReducer(state: State, action: Action): State {
+export function editReducer(state: EditState, action: EditAction): EditState {
   switch (action.type) {
     case 'loaded':
       return { ...state, phase: 'ready', fontDraft: action.fontDraft, effects: action.effects };
+    case 'changeGroup':
+    case 'clearGroup': {
+      const groupDrafts = new Map(state.groupDrafts);
+      if (action.type === 'clearGroup') groupDrafts.delete(action.name);
+      else groupDrafts.set(action.name, { ...groupDrafts.get(action.name), ...action.patch });
+      return { ...state, groupDrafts };
+    }
+    case 'changeImage':
+    case 'clearImage': {
+      const imageDrafts = new Map(state.imageDrafts);
+      if (action.type === 'clearImage') imageDrafts.delete(action.uid);
+      else imageDrafts.set(action.uid, { ...imageDrafts.get(action.uid), ...action.patch });
+      return { ...state, imageDrafts };
+    }
     case 'changeFill':
     case 'changeStroke':
     case 'changeShadow':

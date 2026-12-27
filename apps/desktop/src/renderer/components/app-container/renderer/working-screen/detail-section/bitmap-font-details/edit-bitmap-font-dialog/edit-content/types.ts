@@ -1,5 +1,6 @@
-import type { SyntheticEvent } from 'react';
+import type { Dispatch, SyntheticEvent } from 'react';
 
+import type { GroupAction, GroupPatch } from './glyph-drafts';
 import type { GlyphGroup } from './store/glyph-groups';
 import type { FontResource } from './store/style-store';
 
@@ -37,6 +38,8 @@ export type FontConfigProps = {
 export type GlyphFont = Pick<FontResource, 'family' | 'sourceIndex' | 'sourceName'>;
 
 export type GlyphsProps = {
+  drafts: ReadonlyMap<string, GroupPatch>;
+  dispatch: Dispatch<GroupAction>;
   groups: GlyphGroup[];
   names: string[];
   fonts: readonly GlyphFont[];

@@ -21,6 +21,8 @@ test('typing a charset name adds a group and focuses its characters', () => {
   try {
     const latin = createGlyphGroup('Latin');
     const props = {
+      drafts: new Map(),
+      dispatch: jest.fn(),
       groups: [latin],
       names: ['Latin'],
       fonts: [],

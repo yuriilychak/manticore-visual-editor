@@ -21,6 +21,7 @@ const EditContent: FC<Props> = ({ item, onClose, onLoadingChange, onStatusChange
     phase,
     error,
     effects,
+    imageDrafts,
     dispatch,
     workspace,
     fontConfig,
@@ -39,7 +40,7 @@ const EditContent: FC<Props> = ({ item, onClose, onLoadingChange, onStatusChange
       >
         <LeftBar fontConfig={fontConfig} globalMetric={globalMetric} glyphs={glyphs} phase={phase} />
         <WorkSpace workspace={workspace} groups={glyphs.groups} phase={phase} />
-        <RightBar effects={effects} dispatch={dispatch} phase={phase} />
+        <RightBar imageDrafts={imageDrafts} effects={effects} dispatch={dispatch} phase={phase} />
       </DialogContent>
       <DialogActions sx={STYLES.actions}>
         {error && (

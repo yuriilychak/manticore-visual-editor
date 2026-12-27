@@ -1,16 +1,18 @@
-import { ensureImageGlyphCharacters, useImageGlyphs } from '@bitmap-font/store'
-import { FunctionComponent, useEffect } from 'react'
+import { ensureImageGlyphCharacters, useImageGlyphs } from '@bitmap-font/store';
+import { FC, useEffect } from 'react';
 
-import Box from '@mui/material/Box'
+import Box from '@mui/material/Box';
 
-import ImageGlyph from './image-glyph'
+import type { ImageListProps } from '../../glyph-drafts';
 
-const ImageGlyphList: FunctionComponent = () => {
-  const imageGlyphs = useImageGlyphs()
+import ImageGlyph from './image-glyph';
+
+const ImageGlyphList: FC<ImageListProps> = ({ drafts, dispatch }) => {
+  const imageGlyphs = useImageGlyphs();
 
   useEffect(() => {
-    ensureImageGlyphCharacters()
-  }, [imageGlyphs])
+    ensureImageGlyphCharacters();
+  }, [imageGlyphs]);
 
   return (
     <Box
@@ -18,14 +20,14 @@ const ImageGlyphList: FunctionComponent = () => {
         width: '100%',
         display: 'flex',
         flexWrap: 'wrap',
-        gap: 1,
+        gap: 1
       }}
     >
       {imageGlyphs.map((glyph, index) => (
-        <ImageGlyph index={index} key={glyph.uid} />
+        <ImageGlyph patch={drafts.get(glyph.uid)} dispatch={dispatch} index={index} key={glyph.uid} />
       ))}
     </Box>
-  )
-}
+  );
+};
 
-export default ImageGlyphList
+export default ImageGlyphList;

@@ -20,7 +20,7 @@ import {
   styleStore$
 } from '@bitmap-font/store';
 import { MAX_ATLAS_SIZE } from '@bitmap-font/store/atlas-limits';
-import { applyEffect, readEffects } from '@bitmap-font/store/effect-drafts';
+import { readEffects } from '@bitmap-font/store/effect-drafts';
 import { applyFontDraft, readFontDraft } from '@bitmap-font/store/font-draft';
 import { applyAllDrafts } from '@bitmap-font/store/pending-drafts';
 import type { DecodedProject } from '@bitmap-font/store/persistence';
@@ -122,10 +122,8 @@ export function useEditContent(
   const groups = useSelector(() => projectStore$.glyphGroups.get());
   const names = useMemo(() => groups.map((group) => group.name), [groups]);
   const atCharsetLimit = names.filter((name) => name !== 'Latin').length >= MAX_ADDITIONAL_CHARSETS;
-  const [{ phase, error, fontDraft, effects, workspace, focusGroup }, dispatch] = useReducer(
-    editReducer,
-    INITIAL_STATE
-  );
+  const [state, dispatch] = useReducer(editReducer, INITIAL_STATE);
+  const { phase, error, fontDraft, effects, workspace, focusGroup, groupDrafts, imageDrafts } = state;
   const workspaceValue = useMemo((): [typeof workspace, typeof dispatch] => [workspace, dispatch], [workspace]);
   const isReady = phase === 'ready';
   const isLoading = phase === 'loading' || phase === 'saving';
@@ -200,7 +198,10 @@ export function useEditContent(
 
     const handleCharsetsChange: GlyphsProps['onChange'] = (_event, selected) => {
       for (const name of names) {
-        if (name !== 'Latin' && !selected.includes(name)) removeGlyphGroup(name);
+        if (name !== 'Latin' && !selected.includes(name)) {
+          removeGlyphGroup(name);
+          dispatch({ type: 'clearGroup', name });
+        }
       }
       let remaining =
         MAX_ADDITIONAL_CHARSETS - names.filter((name) => name !== 'Latin' && selected.includes(name)).length;
@@ -214,8 +215,18 @@ export function useEditContent(
       }
     };
 
-    return { groups, names, fonts, atCharsetLimit, focusGroup, getOptionDisabled, onChange: handleCharsetsChange };
-  }, [groups, names, fonts, atCharsetLimit, focusGroup]);
+    return {
+      drafts: groupDrafts,
+      dispatch,
+      groups,
+      names,
+      fonts,
+      atCharsetLimit,
+      focusGroup,
+      getOptionDisabled,
+      onChange: handleCharsetsChange
+    };
+  }, [groupDrafts, groups, names, fonts, atCharsetLimit, focusGroup]);
 
   const handleActionClick: MouseEventHandler<HTMLButtonElement> = ({ currentTarget }) => {
     switch (currentTarget.id) {
@@ -223,11 +234,7 @@ export function useEditContent(
         onClose();
         break;
       case 'applyAll':
-        applyAllDrafts(() => {
-          handleFontApply();
-          if (effects)
-            for (const key of ['fill', 'stroke', 'shadow', 'innerShadow'] as const) applyEffect(effects[key], dispatch);
-        });
+        applyAllDrafts(state, dispatch);
         break;
       case 'save':
         void saveAndCloseEditor();
@@ -241,6 +248,7 @@ export function useEditContent(
     phase,
     error,
     effects,
+    imageDrafts,
     dispatch,
     workspace: workspaceValue,
     fontConfig,

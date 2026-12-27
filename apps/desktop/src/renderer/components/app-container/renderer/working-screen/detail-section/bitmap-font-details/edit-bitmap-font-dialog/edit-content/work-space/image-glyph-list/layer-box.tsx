@@ -1,70 +1,74 @@
-import { addImages } from '@bitmap-font/store'
-import React, { FunctionComponent, useState } from 'react'
+import { addImages } from '@bitmap-font/store';
+import React, { FC, useState } from 'react';
 
-import AddIcon from '@mui/icons-material/Add'
-import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
-import Accordion from '@mui/material/Accordion'
-import AccordionDetails from '@mui/material/AccordionDetails'
-import AccordionSummary from '@mui/material/AccordionSummary'
-import Box from '@mui/material/Box'
-import IconButton from '@mui/material/IconButton'
-import Typography from '@mui/material/Typography'
+import AddIcon from '@mui/icons-material/Add';
+import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
+import Accordion from '@mui/material/Accordion';
+import AccordionDetails from '@mui/material/AccordionDetails';
+import AccordionSummary from '@mui/material/AccordionSummary';
+import Box from '@mui/material/Box';
+import IconButton from '@mui/material/IconButton';
+import Typography from '@mui/material/Typography';
 
-import ImageGlyphList from './image-glyph-list'
+import type { ImageListProps } from '../../glyph-drafts';
 
-const LayerBox: FunctionComponent = () => {
-  const [open, setOpen] = useState(true)
+import ImageGlyphList from './image-glyph-list';
+
+const LayerBox: FC<ImageListProps> = ({ drafts, dispatch }) => {
+  const [isOpen, setOpen] = useState(true);
 
   const handleLoadFile = (files: FileList) => {
-    const list = Array.from(files).filter((file) => /^image\//.test(file.type))
+    const list = Array.from(files).filter((file) => /^image\//.test(file.type));
     if (!list.length) {
-      return
+      return;
     }
     Promise.all(
       list.map((file) =>
         file.arrayBuffer().then((buffer) => {
-          const matched = file.name.match(/(\S)\.[a-zA-Z0-9]+$/i)
+          const matched = file.name.match(/(\S)\.[a-zA-Z0-9]+$/i);
           return {
             letter: matched ? matched[1] : '',
             fileName: file.name,
             fileType: file.type,
-            buffer,
-          }
-        }),
-      ),
+            buffer
+          };
+        })
+      )
     )
       .then((fileList) => {
-        addImages(fileList)
+        addImages(fileList);
       })
       .catch((error) => {
-        console.error('Failed to load image files:', error)
-      })
-  }
+        console.error('Failed to load image files:', error);
+      });
+  };
 
+  const preventDefault = (event: React.DragEvent) => event.preventDefault();
+  const stopPropagation = (event: React.MouseEvent) => event.stopPropagation();
   const handleDrop = (e: React.DragEvent<HTMLElement>): void => {
-    e.preventDefault()
-    handleLoadFile(e.dataTransfer.files)
-  }
+    e.preventDefault();
+    handleLoadFile(e.dataTransfer.files);
+  };
 
   const handleToggleOpen = () => {
-    setOpen((o) => !o)
-  }
+    setOpen((o) => !o);
+  };
   const handleFilesChange = (e: React.ChangeEvent<HTMLInputElement>): void => {
     if (!e.target.files) {
-      return
+      return;
     }
-    const { files } = e.target
-    handleLoadFile(files)
-  }
+    const { files } = e.target;
+    handleLoadFile(files);
+  };
 
   return (
     <Box
-      onDragEnter={(e) => e.preventDefault()}
-      onDragOver={(e) => e.preventDefault()}
+      onDragEnter={preventDefault}
+      onDragOver={preventDefault}
       onDrop={handleDrop}
       sx={{
         display: 'flex',
-        position: 'relative',
+        position: 'relative'
       }}
     >
       <Accordion
@@ -73,9 +77,9 @@ const LayerBox: FunctionComponent = () => {
         sx={{
           width: '100%',
           bgcolor: 'transparent',
-          '&:before': { display: 'none' },
+          '&:before': { display: 'none' }
         }}
-        expanded={open}
+        expanded={isOpen}
         onChange={handleToggleOpen}
         elevation={0}
       >
@@ -88,37 +92,29 @@ const LayerBox: FunctionComponent = () => {
             '& .MuiAccordionSummary-content': {
               my: 0,
               alignItems: 'center',
-              justifyContent: 'space-between',
+              justifyContent: 'space-between'
             },
-            '& .MuiAccordionSummary-content.Mui-expanded': { my: 0 },
+            '& .MuiAccordionSummary-content.Mui-expanded': { my: 0 }
           }}
         >
-          <Typography variant='subtitle2'>Image Glyph List</Typography>
+          <Typography variant="subtitle2">Image Glyph List</Typography>
           <IconButton
-            component='label'
-            size='small'
-            aria-label='Add images'
-            title='Add images'
-            onClick={(event) => event.stopPropagation()}
+            component="label"
+            size="small"
+            aria-label="Add images"
+            title="Add images"
+            onClick={stopPropagation}
             sx={{ color: '#fff' }}
           >
             <AddIcon />
-            <input
-              hidden
-              type='file'
-              multiple
-              accept='image/*'
-              onChange={handleFilesChange}
-            />
+            <input hidden type="file" multiple accept="image/*" onChange={handleFilesChange} />
           </IconButton>
         </AccordionSummary>
-        <AccordionDetails
-          sx={{ p: 2 }}
-        >
-          <ImageGlyphList />
+        <AccordionDetails sx={{ p: 2 }}>
+          <ImageGlyphList drafts={drafts} dispatch={dispatch} />
         </AccordionDetails>
       </Accordion>
     </Box>
-  )
-}
-export default LayerBox
+  );
+};
+export default LayerBox;

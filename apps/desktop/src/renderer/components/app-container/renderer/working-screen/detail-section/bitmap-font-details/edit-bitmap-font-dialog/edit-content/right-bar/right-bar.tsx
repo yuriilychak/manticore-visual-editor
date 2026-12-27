@@ -9,9 +9,14 @@ import { memo, type Dispatch, type FC } from 'react';
 import Box from '@mui/material/Box';
 
 import type { Effects, EffectAction } from '../effects';
+import type { ImageAction, ImageListProps } from '../glyph-drafts';
 
-type Props = SectionProps & { effects: Effects | null; dispatch: Dispatch<EffectAction> };
-const RightBar: FC<Props> = ({ phase, effects, dispatch }) => {
+type Props = SectionProps & {
+  effects: Effects | null;
+  imageDrafts: ImageListProps['drafts'];
+  dispatch: Dispatch<EffectAction | ImageAction>;
+};
+const RightBar: FC<Props> = ({ phase, effects, imageDrafts, dispatch }) => {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', width: '300px', minHeight: 0, gap: '4px' }}>
       <Box sx={{ display: 'flex', flex: 1, minHeight: 0 }}>
@@ -33,7 +38,7 @@ const RightBar: FC<Props> = ({ phase, effects, dispatch }) => {
       </Box>
       <Box sx={{ display: 'flex', flex: 1, minHeight: 0 }}>
         <Sidebar phase={phase} title="Image Glyphs" width="100%">
-          <ImageGlyphConfig />
+          <ImageGlyphConfig drafts={imageDrafts} dispatch={dispatch} />
         </Sidebar>
       </Box>
     </Box>

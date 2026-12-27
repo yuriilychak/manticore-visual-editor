@@ -1,7 +1,7 @@
 import { engine, mountEngine } from '@bitmap-font/engine';
 import { addFont, addGlyphGroup, cleanupListeners, initializeProject, styleStore$ } from '@bitmap-font/store';
+import { applyPackingBatch } from '@bitmap-font/store/actions/packing-actions';
 import { applyFontDraft } from '@bitmap-font/store/font-draft';
-import { applyAllDrafts } from '@bitmap-font/store/pending-drafts';
 import WorkSpaceView from '@bitmap-font/work-space/work-space-view';
 import { expect, jest, test } from '@jest/globals';
 import type { ProjectContent } from '@manticore/project/types';
@@ -20,7 +20,7 @@ jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) =>
 jest.mock('@bitmap-font/right-bar/fill-config', () => () => null);
 jest.mock('@bitmap-font/right-bar/stroke-config', () => () => null);
 jest.mock('@bitmap-font/right-bar/shadow-config', () => () => null);
-jest.mock('@bitmap-font/store/effect-drafts', () => ({readEffects:()=>({}),applyEffect:jest.fn()}));
+jest.mock('@bitmap-font/store/effect-drafts', () => ({ readEffects: () => ({}), applyEffect: jest.fn() }));
 jest.mock('@bitmap-font/right-bar/image-glyph-config', () => () => null);
 jest.mock('@bitmap-font/work-space/work-space-view', () => ({
   __esModule: true,
@@ -61,7 +61,11 @@ jest.mock('@bitmap-font/store/font-draft', () => ({
   readFontDraft: () => ({ size: 16, lineHeight: 20, sizeRange: [16, 16], composit: false, variationSettings: {}, dirty: false }),
   applyFontDraft: jest.fn()
 }));
-jest.mock('@bitmap-font/store/pending-drafts', () => ({ applyAllDrafts: jest.fn((applyFont: () => void) => applyFont()) }));
+jest.mock('@bitmap-font/store/actions/packing-actions', () => ({ applyPackingBatch: jest.fn((apply: () => void) => apply()) }));
+jest.mock('@bitmap-font/store/actions/glyph-actions', () => ({}));
+jest.mock('@bitmap-font/store/actions/glyph-group-actions', () => ({}));
+jest.mock('@bitmap-font/store/glyph-store', () => ({ glyphStore$: { imageGlyphs: { get: () => [] } } }));
+jest.mock('@bitmap-font/store/project-store', () => ({ projectStore$: { glyphGroups: { get: () => [] } } }));
 jest.mock('@bitmap-font/store/persistence', () => ({ deserializeProject: jest.fn(), initializeImageGlyphSources: jest.fn() }));
 
 function expectEditorCloseBlocked() {
@@ -183,7 +187,7 @@ test('opens the bitmap font editor from the preview and initializes once per ope
   fireEvent.click(screen.getByRole('button', { name: 'common.applyAll' }));
   expect(applyFontDraft).toHaveBeenLastCalledWith(expect.objectContaining({ sizeRange: [12, 32] }));
   expect(apply).toBeDisabled();
-  expect(applyAllDrafts).toHaveBeenCalledTimes(1);
+  expect(applyPackingBatch).toHaveBeenCalledTimes(1);
   expect(screen.queryByTitle('UI bitmap')).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'common.close' }));
   expect(screen.queryByRole('button', { name: 'common.edit' })).not.toBeInTheDocument();

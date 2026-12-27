@@ -1,6 +1,6 @@
 import { CHARSET_PRESETS, type GlyphGroup, MAX_ADDITIONAL_CHARSETS } from '@bitmap-font/store';
 import type { GlyphsProps } from '@bitmap-font/types';
-import { memo, type FC } from 'react';
+import { memo, type FC, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import Autocomplete, { type AutocompleteProps } from '@mui/material/Autocomplete';
@@ -15,9 +15,22 @@ import GlyphGroupFields from './glyph-group-fields';
 
 type CharsetAutocompleteProps = AutocompleteProps<string, true, false, boolean>;
 
-const Glyphs: FC<GlyphsProps> = ({ groups, names, fonts, atCharsetLimit, focusGroup, getOptionDisabled, onChange }) => {
+const Glyphs: FC<GlyphsProps> = ({
+  drafts,
+  dispatch,
+  groups,
+  names,
+  fonts,
+  atCharsetLimit,
+  focusGroup,
+  getOptionDisabled,
+  onChange
+}) => {
   const { t } = useTranslation();
-  const attachedFonts = [...fonts].sort((a, b) => (a.sourceIndex ?? Infinity) - (b.sourceIndex ?? Infinity));
+  const attachedFonts = useMemo(
+    () => [...fonts].sort((a, b) => (a.sourceIndex ?? Infinity) - (b.sourceIndex ?? Infinity)),
+    [fonts]
+  );
 
   const renderTags: CharsetAutocompleteProps['renderTags'] = (selected, getTagProps) =>
     selected.map((name, index) => {
@@ -49,7 +62,14 @@ const Glyphs: FC<GlyphsProps> = ({ groups, names, fonts, atCharsetLimit, focusGr
   );
 
   const renderGroup = (group: GlyphGroup) => (
-    <GlyphGroupFields key={group.name} group={group} fonts={attachedFonts} focusOnAdd={group.name === focusGroup} />
+    <GlyphGroupFields
+      patch={drafts.get(group.name)}
+      dispatch={dispatch}
+      key={group.name}
+      group={group}
+      fonts={attachedFonts}
+      focusOnAdd={group.name === focusGroup}
+    />
   );
 
   return (
