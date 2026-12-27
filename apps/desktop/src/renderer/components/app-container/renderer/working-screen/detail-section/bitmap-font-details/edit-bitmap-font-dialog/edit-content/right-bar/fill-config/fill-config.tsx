@@ -3,10 +3,10 @@ import { applyEffect } from '@bitmap-font/store/effect-drafts';
 import { type FC, memo } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import type { EffectProps } from '../effects';
+import type { EffectProps } from '../../effects';
 
-import RightBarSection from './right-bar-section';
-import { useFillFields } from './use-fill-fields';
+import { RightBarSection } from '../right-bar-section';
+import { useFillFields } from '../use-fill-fields';
 const FillConfig: FC<EffectProps<'fill'>> = ({ draft, dispatch }) => {
   const { t } = useTranslation();
   const fields = useFillFields('fill', dispatch);

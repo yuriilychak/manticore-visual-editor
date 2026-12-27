@@ -17,11 +17,11 @@ jest.mock('@bitmap-font/export/generate-saved-font', () => ({
   generateSavedFont: async () => ({ files: [{ name: 'font.mbf', data: new Uint8Array([1]) }], jobs: [] })
 }));
 jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
-jest.mock('@bitmap-font/right-bar/fill-config', () => () => null);
-jest.mock('@bitmap-font/right-bar/stroke-config', () => () => null);
-jest.mock('@bitmap-font/right-bar/shadow-config', () => () => null);
+jest.mock('@bitmap-font/right-bar/fill-config', () => ({ FillConfig: () => null }));
+jest.mock('@bitmap-font/right-bar/stroke-config', () => ({ StrokeConfig: () => null }));
+jest.mock('@bitmap-font/right-bar/shadow-config', () => ({ ShadowConfig: () => null }));
 jest.mock('@bitmap-font/store/effect-drafts', () => ({ readEffects: () => ({}), applyEffect: jest.fn() }));
-jest.mock('@bitmap-font/right-bar/image-glyph-config', () => () => null);
+jest.mock('@bitmap-font/right-bar/image-glyph-config', () => ({ ImageGlyphConfig: () => null }));
 jest.mock('@bitmap-font/work-space/work-space-view', () => ({
   __esModule: true,
   default: jest.fn(() => <div data-testid="editor-workspace" />)

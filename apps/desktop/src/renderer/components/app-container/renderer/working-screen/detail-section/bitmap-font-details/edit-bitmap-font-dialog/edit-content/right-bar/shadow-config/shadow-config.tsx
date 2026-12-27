@@ -9,9 +9,9 @@ import FormControlLabel from '@mui/material/FormControlLabel';
 import Switch from '@mui/material/Switch';
 import Tooltip from '@mui/material/Tooltip';
 
-import type { EffectProps } from '../effects';
+import type { EffectProps } from '../../effects';
 
-import RightBarSection from './right-bar-section';
+import { RightBarSection } from '../right-bar-section';
 
 const ShadowConfig: FC<EffectProps<'shadow' | 'innerShadow'>> = ({ draft, dispatch }) => {
   const { t } = useTranslation();

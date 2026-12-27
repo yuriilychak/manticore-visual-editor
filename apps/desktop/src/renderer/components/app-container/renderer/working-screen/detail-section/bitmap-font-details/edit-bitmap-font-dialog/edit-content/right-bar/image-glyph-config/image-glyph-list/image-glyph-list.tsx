@@ -3,9 +3,9 @@ import { FC, useEffect } from 'react';
 
 import Box from '@mui/material/Box';
 
-import type { ImageListProps } from '../../glyph-drafts';
+import type { ImageListProps } from '../../../glyph-drafts';
 
-import ImageGlyph from './image-glyph';
+import { ImageGlyph } from './image-glyph';
 
 const ImageGlyphList: FC<ImageListProps> = ({ drafts, dispatch }) => {
   const imageGlyphs = useImageGlyphs();

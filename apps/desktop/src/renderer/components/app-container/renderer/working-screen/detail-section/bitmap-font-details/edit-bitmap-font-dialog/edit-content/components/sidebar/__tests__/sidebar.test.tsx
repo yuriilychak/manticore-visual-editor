@@ -2,7 +2,7 @@ import { expect, jest, test } from '@jest/globals';
 import { act, render, screen } from '@testing-library/react';
 import i18n from 'i18next';
 
-import RightBarSection from '../../../right-bar/right-bar-section';
+import { RightBarSection } from '../../../right-bar/right-bar-section';
 
 import ConfigSection from '../../config-section';
 

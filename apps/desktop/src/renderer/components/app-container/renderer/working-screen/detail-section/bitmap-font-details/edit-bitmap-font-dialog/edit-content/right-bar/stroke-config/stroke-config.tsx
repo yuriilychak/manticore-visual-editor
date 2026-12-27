@@ -11,10 +11,10 @@ import RadioGroup from '@mui/material/RadioGroup';
 import Switch from '@mui/material/Switch';
 import Typography from '@mui/material/Typography';
 
-import type { EffectProps } from '../effects';
+import type { EffectProps } from '../../effects';
 
-import RightBarSection from './right-bar-section';
-import { useFillFields } from './use-fill-fields';
+import { RightBarSection } from '../right-bar-section';
+import { useFillFields } from '../use-fill-fields';
 const RADIO_LABEL_SX = { mr: 1, ml: 0, '& .MuiFormControlLabel-label': { fontSize: '0.8rem' } };
 
 const StrokeConfig: FC<EffectProps<'stroke'>> = ({ draft, dispatch }) => {

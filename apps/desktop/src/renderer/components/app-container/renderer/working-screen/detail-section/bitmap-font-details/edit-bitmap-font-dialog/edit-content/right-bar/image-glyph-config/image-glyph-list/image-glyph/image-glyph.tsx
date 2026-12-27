@@ -14,7 +14,7 @@ import Switch from '@mui/material/Switch';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 
-import { imageFields, type ImageListProps, type ImagePatch } from '../../glyph-drafts';
+import { imageFields, type ImageListProps, type ImagePatch } from '../../../../glyph-drafts';
 
 import ImageGlyphThumbnail from './image-glyph-thumbnail';
 

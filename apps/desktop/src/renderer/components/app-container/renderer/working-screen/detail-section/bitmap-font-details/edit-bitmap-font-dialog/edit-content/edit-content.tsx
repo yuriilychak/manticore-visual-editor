@@ -7,7 +7,7 @@ import type { BitmapFontDialogProps } from '../../bitmap-font-project';
 
 import { ACTION_IDS, STYLES } from './constants';
 import { LeftBar } from './left-bar';
-import RightBar from './right-bar';
+import { RightBar } from './right-bar';
 import { useEditContent } from './use-edit-content';
 import WorkSpace from './work-space';
 

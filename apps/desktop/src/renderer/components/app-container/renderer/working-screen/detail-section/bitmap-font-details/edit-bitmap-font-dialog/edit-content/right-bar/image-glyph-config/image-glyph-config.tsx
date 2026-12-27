@@ -1,6 +1,6 @@
 import { sectionTitle } from '@bitmap-font/section-title';
 import { addImages } from '@bitmap-font/store';
-import React, { FC, useState } from 'react';
+import React, { type FC, memo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import AddIcon from '@mui/icons-material/Add';
@@ -14,9 +14,9 @@ import Typography from '@mui/material/Typography';
 
 import type { ImageListProps } from '../../glyph-drafts';
 
-import ImageGlyphList from './image-glyph-list';
+import { ImageGlyphList } from './image-glyph-list';
 
-const LayerBox: FC<ImageListProps> = ({ drafts, dispatch }) => {
+const ImageGlyphConfig: FC<ImageListProps> = ({ drafts, dispatch }) => {
   const { t } = useTranslation();
   const [isOpen, setOpen] = useState(true);
 
@@ -120,4 +120,4 @@ const LayerBox: FC<ImageListProps> = ({ drafts, dispatch }) => {
     </Box>
   );
 };
-export default LayerBox;
+export default memo(ImageGlyphConfig);

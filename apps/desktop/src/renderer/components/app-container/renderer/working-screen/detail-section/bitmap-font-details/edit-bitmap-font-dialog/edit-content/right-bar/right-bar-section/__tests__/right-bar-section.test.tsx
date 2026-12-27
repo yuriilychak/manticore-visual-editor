@@ -3,7 +3,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 
-import RightBarSection from '../bitmap-font-details/edit-bitmap-font-dialog/edit-content/right-bar/right-bar-section';
+import RightBarSection from '../right-bar-section';
 
 import '@bitmap-font/__tests__/editor-i18n';
 

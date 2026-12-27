@@ -1,8 +1,4 @@
 import { Sidebar } from '@bitmap-font/components/sidebar';
-import FillConfig from '@bitmap-font/right-bar/fill-config';
-import ImageGlyphConfig from '@bitmap-font/right-bar/image-glyph-config';
-import ShadowConfig from '@bitmap-font/right-bar/shadow-config';
-import StrokeConfig from '@bitmap-font/right-bar/stroke-config';
 import type { SectionProps } from '@bitmap-font/types';
 import { type Dispatch, type FC, memo } from 'react';
 
@@ -10,6 +6,11 @@ import Box from '@mui/material/Box';
 
 import type { EffectAction, Effects } from '../effects';
 import type { ImageAction, ImageListProps } from '../glyph-drafts';
+
+import { FillConfig } from './fill-config';
+import { ImageGlyphConfig } from './image-glyph-config';
+import { ShadowConfig } from './shadow-config';
+import { StrokeConfig } from './stroke-config';
 
 type Props = SectionProps & {
   effects: Effects | null;
