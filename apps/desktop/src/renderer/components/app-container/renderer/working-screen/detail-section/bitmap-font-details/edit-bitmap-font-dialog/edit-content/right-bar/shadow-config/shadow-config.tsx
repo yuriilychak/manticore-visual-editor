@@ -1,12 +1,11 @@
 import ColorInput from '@bitmap-font/components/color-input';
+import SwitchField from '@bitmap-font/components/switch-field';
 import UnitField from '@bitmap-font/components/unit-field';
 import { applyEffect } from '@bitmap-font/store/effect-drafts';
 import { type FC, memo } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import Box from '@mui/material/Box';
-import FormControlLabel from '@mui/material/FormControlLabel';
-import Switch from '@mui/material/Switch';
 import Tooltip from '@mui/material/Tooltip';
 
 import type { EffectProps } from '../../effects';
@@ -19,11 +18,9 @@ const ShadowConfig: FC<EffectProps<'shadow' | 'innerShadow'>> = ({ draft, dispat
   const handleApply = () => applyEffect(draft, dispatch);
   const { enabled: shadowEnabled, value: shadow } = draft;
   const toggle = () => dispatch({ type: 'enableEffect', key: effect, enabled: !shadowEnabled });
-  const changeNumber = (value: number, id: 'offsetX' | 'offsetY' | 'blur') =>
+  const changeShadow = <K extends 'offsetX' | 'offsetY' | 'blur' | 'scaleWithFont'>(value: (typeof shadow)[K], id: K) =>
     dispatch({ type: 'changeShadow', key: effect, patch: { [id]: value } });
   const changeColor = (color: string) => dispatch({ type: 'changeShadow', key: effect, patch: { color } });
-  const toggleScale = () =>
-    dispatch({ type: 'changeShadow', key: effect, patch: { scaleWithFont: !shadow.scaleWithFont } });
   return (
     <RightBarSection
       enabled={shadowEnabled}
@@ -43,19 +40,21 @@ const ShadowConfig: FC<EffectProps<'shadow' | 'innerShadow'>> = ({ draft, dispat
         }
       >
         <Box sx={{ px: 2, my: 2, display: 'flex', alignItems: 'center', gap: 1 }}>
-          <UnitField id="offsetX" value={shadow?.offsetX ?? 0} disabled={!shadowEnabled} onChange={changeNumber} />
-          <UnitField id="offsetY" value={shadow?.offsetY ?? 0} disabled={!shadowEnabled} onChange={changeNumber} />
-          <UnitField id="blur" value={shadow?.blur ?? 0} disabled={!shadowEnabled} min={0} onChange={changeNumber} />
+          <UnitField id="offsetX" value={shadow?.offsetX ?? 0} disabled={!shadowEnabled} onChange={changeShadow} />
+          <UnitField id="offsetY" value={shadow?.offsetY ?? 0} disabled={!shadowEnabled} onChange={changeShadow} />
+          <UnitField id="blur" value={shadow?.blur ?? 0} disabled={!shadowEnabled} min={0} onChange={changeShadow} />
           <Tooltip title={t('bitmapFont.color')}>
             <Box sx={{ flex: '0 0 auto', display: 'flex' }}>
               <ColorInput color={shadow?.color || ''} onChange={changeColor} />
             </Box>
           </Tooltip>
-          <FormControlLabel
-            control={<Switch size="small" checked={shadow.scaleWithFont} onChange={toggleScale} />}
-            label={t('bitmapFont.scale')}
-            title={t(effect === 'shadow' ? 'bitmapFont.scaleShadow' : 'bitmapFont.scaleInnerShadow')}
-            sx={{ m: 0, flex: '0 0 auto', '& .MuiFormControlLabel-label': { fontSize: '0.75rem' } }}
+          <SwitchField
+            compact
+            id="scaleWithFont"
+            labelKey="scale"
+            titleKey={effect === 'shadow' ? 'scaleShadow' : 'scaleInnerShadow'}
+            value={shadow.scaleWithFont}
+            onChange={changeShadow}
           />
         </Box>
       </Box>

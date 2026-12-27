@@ -6,9 +6,20 @@ import Switch from '@mui/material/Switch';
 
 type SwitchFieldProps<Id extends string> = FieldProps<boolean, Id> & {
   disabled?: boolean;
+  compact?: boolean;
+  labelKey?: string;
+  titleKey?: string;
 };
 
-const SwitchField = <Id extends string>({ id, value, onChange, disabled }: SwitchFieldProps<Id>) => {
+const SwitchField = <Id extends string>({
+  id,
+  value,
+  onChange,
+  disabled,
+  compact,
+  labelKey = id,
+  titleKey
+}: SwitchFieldProps<Id>) => {
   const { t } = useTranslation();
 
   return (
@@ -17,8 +28,13 @@ const SwitchField = <Id extends string>({ id, value, onChange, disabled }: Switc
         <Switch name={id} size="small" checked={value} onChange={(event) => onChange(event.target.checked, id)} />
       }
       disabled={disabled}
-      label={t(`bitmapFont.${id}`)}
-      sx={{ mx: 0, mb: 2, '& .MuiFormControlLabel-label': { typography: 'body2' } }}
+      label={t(`bitmapFont.${labelKey}`)}
+      title={titleKey ? t(`bitmapFont.${titleKey}`) : undefined}
+      sx={
+        compact
+          ? { m: 0, flex: '0 0 auto', '& .MuiFormControlLabel-label': { fontSize: '0.75rem' } }
+          : { mx: 0, mb: 2, '& .MuiFormControlLabel-label': { typography: 'body2' } }
+      }
     />
   );
 };

@@ -1,3 +1,4 @@
+import RadioGroupField from '@bitmap-font/components/radio-group-field';
 import {
   FillType,
   type GradientData,
@@ -6,26 +7,21 @@ import {
   type Repetition
 } from '@bitmap-font/store';
 import { FunctionComponent } from 'react';
-import { useTranslation } from 'react-i18next';
 
 import Box from '@mui/material/Box';
-import FormControlLabel from '@mui/material/FormControlLabel';
-import Radio from '@mui/material/Radio';
-import RadioGroup from '@mui/material/RadioGroup';
-import Typography from '@mui/material/Typography';
 
 import FormColor from './form-color';
 import FormGradient from './form-gradient';
 import FormImage from './form-image';
 
-const radioLabelSx = { mr: 1, ml: 0, '& .MuiFormControlLabel-label': { fontSize: '0.8rem' } };
+const FILL_TYPES = { solid: FillType.SOLID, gradient: FillType.GRADIENT, image: FillType.IMAGE };
 
 interface FormFillProps {
   type: FillType;
   color: string;
   gradient: GradientData;
   patternTexture: PatternTextureData;
-  radioLabel: string;
+  radioLabelKey: 'type' | 'fillType';
   radioGroupName: string;
   onTypeChange: (type: FillType) => void;
   onColorChange: (color: string) => void;
@@ -45,7 +41,7 @@ const FormFill: FunctionComponent<FormFillProps> = ({
   color,
   gradient,
   patternTexture,
-  radioLabel,
+  radioLabelKey,
   radioGroupName,
   onTypeChange,
   onColorChange,
@@ -57,37 +53,16 @@ const FormFill: FunctionComponent<FormFillProps> = ({
   onPatternRepetitionChange,
   onPatternScaleChange
 }) => {
-  const { t } = useTranslation();
   return (
     <>
       <Box paddingX={2} marginY={4}>
-        <Typography variant="body2">{radioLabel}</Typography>
-        <RadioGroup
-          row
-          aria-label={radioLabel}
+        <RadioGroupField
+          id={radioLabelKey}
           name={radioGroupName}
           value={type}
-          onChange={(e) => onTypeChange(Number(e.target.value))}
-        >
-          <FormControlLabel
-            value={FillType.SOLID}
-            control={<Radio size="small" color="default" sx={{ p: 0.5 }} />}
-            label={t('bitmapFont.solid')}
-            sx={radioLabelSx}
-          />
-          <FormControlLabel
-            value={FillType.GRADIENT}
-            control={<Radio size="small" color="default" sx={{ p: 0.5 }} />}
-            label={t('bitmapFont.gradient')}
-            sx={radioLabelSx}
-          />
-          <FormControlLabel
-            value={FillType.IMAGE}
-            control={<Radio size="small" color="default" sx={{ p: 0.5 }} />}
-            label={t('bitmapFont.image')}
-            sx={radioLabelSx}
-          />
-        </RadioGroup>
+          options={FILL_TYPES}
+          onChange={onTypeChange}
+        />
       </Box>
       {type === FillType.SOLID ? (
         <Box paddingX={2} marginY={4}>
