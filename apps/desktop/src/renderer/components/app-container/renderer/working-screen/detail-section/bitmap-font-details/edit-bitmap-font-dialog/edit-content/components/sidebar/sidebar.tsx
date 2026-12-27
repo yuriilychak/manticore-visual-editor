@@ -29,7 +29,7 @@ const Sidebar: FC<Props> = ({ sidebar, width, phase, children }) => {
   return (
     <Box sx={{ bgcolor: 'background.paper', overflow: 'hidden', width, display: 'flex', flexDirection: 'column' }}>
       <Box sx={{ boxShadow: 2, p: 1 }}>
-        <Typography variant="body2">{sectionTitle(t, sidebar)}</Typography>
+        <Typography variant="body1">{sectionTitle(t, sidebar)}</Typography>
       </Box>
       <SectionContent phase={phase} skeleton={skeleton}>
         <Box>

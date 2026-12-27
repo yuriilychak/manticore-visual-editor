@@ -1,6 +1,7 @@
 import PercentageField from '@bitmap-font/components/percentage-field';
 import SwitchField from '@bitmap-font/components/switch-field';
 import UnitField from '@bitmap-font/components/unit-field';
+import { STYLES } from '@bitmap-font/constants';
 import { applyGlyphGroup, type GlyphGroup, removeGlyphGroup } from '@bitmap-font/store';
 import { MAX_FONT_SIZE, MIN_FONT_SIZE } from '@bitmap-font/store/font-size-limits';
 import type { GlyphFont } from '@bitmap-font/types';
@@ -88,7 +89,7 @@ const GlyphGroupFields: FC<Props> = ({ patch, dispatch, group, fonts, focusOnAdd
           disabled={!canApply}
           onClick={handleApply}
         >
-          <CheckIcon fontSize="small" />
+          <CheckIcon sx={STYLES.applyIcon} />
         </IconButton>
         <IconButton
           size="small"

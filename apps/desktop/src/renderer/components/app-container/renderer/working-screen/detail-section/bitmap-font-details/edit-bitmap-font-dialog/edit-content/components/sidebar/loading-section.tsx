@@ -1,3 +1,4 @@
+import { STYLES } from '@bitmap-font/constants';
 import type { FC } from 'react';
 
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
@@ -7,7 +8,7 @@ const LoadingSection: FC<{ title: string }> = ({ title }) => (
   <Box sx={{ borderBottom: 1, borderColor: 'divider' }}>
     <Box sx={{ alignItems: 'center', display: 'flex', justifyContent: 'space-between', minHeight: 32, px: 1 }}>
       <Typography variant="subtitle2">{title}</Typography>
-      <ExpandMoreIcon fontSize="small" />
+      <ExpandMoreIcon sx={STYLES.expandIcon} />
     </Box>
     <Box sx={{ px: 1, pb: 1 }}>
       <Skeleton height={32} />

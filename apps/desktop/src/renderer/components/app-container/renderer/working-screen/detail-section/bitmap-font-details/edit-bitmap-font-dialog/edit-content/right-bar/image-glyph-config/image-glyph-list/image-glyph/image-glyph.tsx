@@ -1,4 +1,5 @@
 import UnitField from '@bitmap-font/components/unit-field';
+import { STYLES } from '@bitmap-font/constants';
 import { sectionTitle } from '@bitmap-font/section-title';
 import { applyImageGlyphConfig, removeImage, useImageGlyph } from '@bitmap-font/store';
 import { ImageEffectFlag } from '@snowb/font-engine';
@@ -78,7 +79,7 @@ const ImageGlyph: FC<ImageGlyphProps> = ({ index, patch, dispatch }) => {
           disabled={!canApply}
           onClick={handleApply}
         >
-          <CheckIcon fontSize="small" />
+          <CheckIcon sx={STYLES.applyIcon} />
         </IconButton>
         <IconButton aria-label={t('bitmapFont.removeImage', { name })} size="small" onClick={handleDelete}>
           <DeleteOutlineIcon fontSize="small" />

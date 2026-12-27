@@ -1,3 +1,4 @@
+import { STYLES } from '@bitmap-font/constants';
 import { sectionTitle } from '@bitmap-font/section-title';
 import type { SidebarSectionId } from '@bitmap-font/types';
 import { type FC, type ReactNode, useId } from 'react';
@@ -67,13 +68,13 @@ const RightBarSection: FC<RightBarSectionProps> = ({
             disabled={applyDisabled}
             onClick={onApply}
           >
-            <CheckIcon fontSize="small" />
+            <CheckIcon sx={STYLES.applyIcon} />
           </IconButton>
         )}
         <AccordionSummary
           id={summaryId}
           aria-label={title}
-          expandIcon={<ExpandMoreIcon />}
+          expandIcon={<ExpandMoreIcon sx={STYLES.expandIcon} />}
           sx={{
             width: 32,
             minHeight: 32,

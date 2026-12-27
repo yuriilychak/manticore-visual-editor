@@ -1,3 +1,4 @@
+import { STYLES } from '@bitmap-font/constants';
 import { sectionTitle } from '@bitmap-font/section-title';
 import { addImages } from '@bitmap-font/store';
 import React, { type FC, memo, useState } from 'react';
@@ -87,7 +88,7 @@ const ImageGlyphConfig: FC<ImageListProps> = ({ drafts, dispatch }) => {
         elevation={0}
       >
         <AccordionSummary
-          expandIcon={<ExpandMoreIcon />}
+          expandIcon={<ExpandMoreIcon sx={STYLES.expandIcon} />}
           sx={{
             px: 2,
             minHeight: 32,

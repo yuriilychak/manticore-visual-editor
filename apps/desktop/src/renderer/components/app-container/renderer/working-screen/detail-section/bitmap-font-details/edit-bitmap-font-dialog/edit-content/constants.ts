@@ -12,6 +12,8 @@ export const SIDEBAR_SECTIONS = {
 export const ACTION_IDS = ['cancel', 'applyAll', 'save'] as const;
 
 export const STYLES = {
+  expandIcon: { fontSize: 18 },
+  applyIcon: { fontSize: 16, m: '2px' },
   content: {
     display: 'flex',
     flex: 1,

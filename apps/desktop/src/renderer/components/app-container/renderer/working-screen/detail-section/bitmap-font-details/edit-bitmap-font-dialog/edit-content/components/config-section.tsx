@@ -1,3 +1,4 @@
+import { STYLES } from '@bitmap-font/constants';
 import { sectionTitle } from '@bitmap-font/section-title';
 import type { SidebarSectionId } from '@bitmap-font/types';
 import type { FC, ReactNode } from 'react';
@@ -32,7 +33,7 @@ const ConfigSection: FC<ConfigSectionProps> = ({ section, children, onApply, app
     >
       <Box component="span" sx={{ display: 'flex', alignItems: 'center' }}>
         <AccordionSummary
-          expandIcon={<ExpandMoreIcon />}
+          expandIcon={<ExpandMoreIcon sx={STYLES.expandIcon} />}
           sx={{
             flex: 1,
             px: 2,
@@ -55,7 +56,7 @@ const ConfigSection: FC<ConfigSectionProps> = ({ section, children, onApply, app
             onClick={onApply}
             sx={{ mr: 2 }}
           >
-            <CheckIcon fontSize="small" />
+            <CheckIcon sx={STYLES.applyIcon} />
           </IconButton>
         )}
       </Box>
