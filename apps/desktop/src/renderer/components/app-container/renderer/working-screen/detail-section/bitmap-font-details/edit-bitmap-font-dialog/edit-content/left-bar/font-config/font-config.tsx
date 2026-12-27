@@ -14,24 +14,26 @@ const FontConfig: FC<FontConfigProps> = ({ draft, font, onChange, onApply }) => 
 
   return (
     <ConfigSection section="font" onApply={onApply} applyDisabled={!dirty}>
-      <Box sx={{ px: 2, my: 4, display: 'flex', gap: 1 }}>
-        <UnitField id="fontSize" value={size} min={MIN_FONT_SIZE} max={MAX_FONT_SIZE} onChange={onChange} />
-        <UnitField id="lineHeight" value={lineHeight} min={1} onChange={onChange} />
+      <Box sx={{ display: 'flex', flexDirection: 'column', gap: '8px', px: 2, py: '8px' }}>
+        <Box sx={{ display: 'flex', gap: '8px' }}>
+          <UnitField id="fontSize" value={size} min={MIN_FONT_SIZE} max={MAX_FONT_SIZE} onChange={onChange} />
+          <UnitField id="lineHeight" value={lineHeight} min={1} onChange={onChange} />
+        </Box>
+        <Box sx={{ display: 'flex', gap: '8px' }}>
+          <UnitField id="minSize" value={sizeRange[0]} min={MIN_FONT_SIZE} max={size} onChange={onChange} />
+          <UnitField id="maxSize" value={sizeRange[1]} min={size} max={MAX_FONT_SIZE} onChange={onChange} />
+        </Box>
+        {!!font?.variationAxes?.length && (
+          <VariationAxes
+            id="variationSettings"
+            value={variationSettings}
+            onChange={onChange}
+            variationAxes={font.variationAxes}
+            variationInstances={font.variationInstances}
+          />
+        )}
+        <CompositField id="composit" value={composit} onChange={onChange} />
       </Box>
-      <Box sx={{ px: 2, my: 4, display: 'flex', gap: 1 }}>
-        <UnitField id="minSize" value={sizeRange[0]} min={MIN_FONT_SIZE} max={size} onChange={onChange} />
-        <UnitField id="maxSize" value={sizeRange[1]} min={size} max={MAX_FONT_SIZE} onChange={onChange} />
-      </Box>
-      {!!font?.variationAxes?.length && (
-        <VariationAxes
-          id="variationSettings"
-          value={variationSettings}
-          onChange={onChange}
-          variationAxes={font.variationAxes}
-          variationInstances={font.variationInstances}
-        />
-      )}
-      <CompositField id="composit" value={composit} onChange={onChange} />
     </ConfigSection>
   );
 };

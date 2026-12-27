@@ -21,6 +21,9 @@ test.each(['en', 'es'] as const)('translates the checkbox and help while keeping
 
   fireEvent.click(screen.getByRole('checkbox', { name: translation.bitmapFont.composit }));
   expect(onChange).toHaveBeenCalledWith(true, 'composit');
-  fireEvent.mouseOver(screen.getByRole('button', { name: translation.bitmapFont.compositHelp }));
+  const help = screen.getByRole('button', { name: translation.bitmapFont.compositHelp });
+  expect(help.parentElement).toHaveStyle({ gap: '4px' });
+  expect(screen.getByText(translation.bitmapFont.composit)).toHaveStyle({ fontSize: '0.75rem' });
+  fireEvent.mouseOver(help);
   expect(await screen.findByRole('tooltip')).toHaveTextContent(translation.bitmapFont.compositDescription);
 });

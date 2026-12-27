@@ -41,42 +41,40 @@ const VariationAxes: FC<VariationAxesProps> = ({
   );
 
   return (
-    <Box sx={{ px: 2, my: 4 }}>
+    <>
       {instances && instances.length > 0 && (
-        <Box sx={{ mb: 2 }}>
-          <TextField
-            select
-            fullWidth
-            name={id}
-            label={t(`bitmapFont.${id}`)}
-            size="small"
-            variant="outlined"
-            value={currentInstanceIdx !== undefined && currentInstanceIdx >= 0 ? String(currentInstanceIdx) : ''}
-            onChange={(event) => handleInstanceSelect(event.target.value)}
-            sx={{
-              '& .MuiOutlinedInput-root': { height: 24 },
-              '& .MuiInputLabel-root': { fontSize: '0.75rem' },
-              '& .MuiInputLabel-sizeSmall:not(.MuiInputLabel-shrink)': {
-                transform: 'translate(9px, 4px) scale(1)'
-              },
-              '& .MuiSelect-select': { px: 1, py: 0, fontSize: '0.75rem' }
-            }}
-          >
-            <MenuItem value="" disabled>
-              <Typography variant="body2" color="text.secondary">
-                {t(`bitmapFont.${id}Custom`)}
-              </Typography>
+        <TextField
+          select
+          fullWidth
+          name={id}
+          label={t(`bitmapFont.${id}`)}
+          size="small"
+          variant="outlined"
+          value={currentInstanceIdx !== undefined && currentInstanceIdx >= 0 ? String(currentInstanceIdx) : ''}
+          onChange={(event) => handleInstanceSelect(event.target.value)}
+          sx={{
+            '& .MuiOutlinedInput-root': { height: 24 },
+            '& .MuiInputLabel-root': { fontSize: '0.75rem' },
+            '& .MuiInputLabel-sizeSmall:not(.MuiInputLabel-shrink)': {
+              transform: 'translate(9px, 4px) scale(1)'
+            },
+            '& .MuiSelect-select': { px: 1, py: 0, fontSize: '0.75rem' }
+          }}
+        >
+          <MenuItem value="" disabled>
+            <Typography variant="body2" color="text.secondary">
+              {t(`bitmapFont.${id}Custom`)}
+            </Typography>
+          </MenuItem>
+          {instances.map((inst, idx) => (
+            <MenuItem key={idx} value={String(idx)}>
+              {inst.name || t(`bitmapFont.${id}Fallback`, { index: idx + 1 })}
             </MenuItem>
-            {instances.map((inst, idx) => (
-              <MenuItem key={idx} value={String(idx)}>
-                {inst.name || t(`bitmapFont.${id}Fallback`, { index: idx + 1 })}
-              </MenuItem>
-            ))}
-          </TextField>
-        </Box>
+          ))}
+        </TextField>
       )}
       {axes.map((axis) => (
-        <Box key={axis.tag} sx={{ mb: 2 }}>
+        <Box key={axis.tag}>
           <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
             <Typography variant="body2">{axis.name}</Typography>
             <Typography variant="body2">{Math.round(value[axis.tag] ?? axis.defaultValue)}</Typography>
@@ -92,7 +90,7 @@ const VariationAxes: FC<VariationAxesProps> = ({
           />
         </Box>
       ))}
-    </Box>
+    </>
   );
 };
 

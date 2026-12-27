@@ -1,3 +1,4 @@
+import { STYLES } from '@bitmap-font/constants';
 import type { FieldProps } from '@bitmap-font/types';
 import type { ChangeEvent, FC } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -17,14 +18,28 @@ const CompositField: FC<FieldProps<boolean, 'composit'>> = ({ id, value, onChang
   };
 
   return (
-    <Box sx={{ px: 2, display: 'flex', alignItems: 'center' }}>
+    <Box sx={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
       <FormControlLabel
-        control={<Checkbox checked={value} name={id} onChange={handleChange} />}
+        control={
+          <Checkbox
+            size="small"
+            sx={{ p: '4px', '& .MuiSvgIcon-root': STYLES.sectionIcon }}
+            checked={value}
+            name={id}
+            onChange={handleChange}
+          />
+        }
+        sx={{ m: 0 }}
+        slotProps={{ typography: { sx: { fontSize: '0.75rem' } } }}
         label={t(`bitmapFont.${id}`)}
       />
       <Tooltip title={t(`bitmapFont.${id}Description`)}>
-        <IconButton size="small" aria-label={t(`bitmapFont.${id}Help`)}>
-          <InfoOutlinedIcon fontSize="small" />
+        <IconButton
+          size="small"
+          sx={{ p: 0, '&::after': { content: '""', position: 'absolute', inset: '-4px' } }}
+          aria-label={t(`bitmapFont.${id}Help`)}
+        >
+          <InfoOutlinedIcon sx={STYLES.sectionIcon} />
         </IconButton>
       </Tooltip>
     </Box>
