@@ -18,7 +18,7 @@ The desktop owns the Legend State mapping, React controls, display, IPC and proj
 
 ## Building the compositor
 
-Run `npm run build --workspace @snowb/export-core` from the repository root. The TypeScript workspace in `export-core/adapter` delegates to `bitmap-font-compositor` in `export-core/core`. Cargo builds with SIMD enabled and the build script copies the binary to the ignored `core/pkg/bitmap_font_compositor.wasm` for the renderer and atlas worker.
+Run `npm run build --workspace @snowb/export-core` from the repository root. The TypeScript workspace in `export-core/adapter` delegates to `bitmap-font-compositor` in `export-core/core`. Cargo builds with SIMD enabled and the build script copies the binary to the ignored `wasm/bitmap-font-compositor.wasm` for the renderer and atlas worker.
 
 ## Session and buffer ownership
 

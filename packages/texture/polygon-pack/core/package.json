@@ -4,10 +4,15 @@
   "private": true,
   "type": "module",
   "files": [
-    "pkg"
+    "pkg/poygon-pack-algo.wasm"
   ],
+  "main": "./pkg/poygon-pack-algo.wasm",
   "scripts": {
-    "build": "wasm-pack build --target web --out-dir pkg --out-name poygon_pack_algo && node --import tsx scripts/keep-wasm-only.mts",
-    "check": "cargo test"
+    "build": "bash ../../../../build-wasm.sh web poygon_pack_algo",
+    "check": "cargo test",
+    "dev": "npm run build -- --dev",
+    "clean": "bash ../../../../build-wasm.sh clean",
+    "prepack": "bash ../../../../build-wasm.sh prepack",
+    "postpack": "bash ../../../../build-wasm.sh postpack"
   }
 }

@@ -8,7 +8,7 @@ import { packGlyphPixels } from '../src/packedGlyphPixels';
 
 const path =
   process.argv[2] ??
-  new URL('../../core/pkg/bitmap_font_compositor.wasm', import.meta.url);
+  new URL('../../../../../wasm/bitmap-font-compositor.wasm', import.meta.url);
 const module = await WebAssembly.compile(await readFile(path));
 await initializeCompositor(module);
 

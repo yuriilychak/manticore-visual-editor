@@ -6,7 +6,7 @@ import { defineConfig } from 'rollup';
 const relocateWasmUrl = () => ({
   name: 'relocate-wasm-url',
   renderChunk(code: string) {
-    return code.replaceAll('../../../../../lib/maxrects-packer.wasm', './maxrects-packer.wasm');
+    return code.replaceAll('../../../../../wasm/maxrects-packer-algo.wasm', '../wasm/maxrects-packer-algo.wasm');
   }
 });
 

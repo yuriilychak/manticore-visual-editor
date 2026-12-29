@@ -51,9 +51,9 @@ const {
 } = await import('../src/compositorWasm');
 assert.ok(GlobalFonts.registerFromPath(FONT_PATH, 'ExportSmoke'));
 const compressorWasm = await readFile(
-  new URL('../../../../texture/texture-compressor/core/dist/texture-compressor.wasm', import.meta.url)
+  new URL('../../../../../wasm/texture-compressor-algo.wasm', import.meta.url)
 );
-const marginWasm = await readFile(new URL('../../../../texture/texture-atlas-clusterizer/core/pkg/texture_atlas_clusterizer_algo.wasm', import.meta.url));
+const marginWasm = await readFile(new URL('../../../../../wasm/texture-atlas-clusterizer-algo.wasm', import.meta.url));
 async function workerModule(path: string): Promise<URL> {
   const result = await build({
     entryPoints: [fileURLToPath(new URL(path, import.meta.url))],

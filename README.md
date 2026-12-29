@@ -58,6 +58,10 @@ npm run build         # build workspaces in dependency order
 
 To run a script for one workspace, use `npm run <script> --workspace <package-name>` if that workspace defines it. For example, `npm run test --workspace @manticore/desktop` runs the desktop Jest suite.
 
+Every Rust core uses [build-wasm.sh](build-wasm.sh) from its npm workspace. Run `npm run build --workspace ray-casting-algo` for a release build or `npm run dev --workspace ray-casting-algo` for a debug build. Both write `wasm/<npm-package-name>.wasm` in the repository root. Git ignores this shared directory. When packing a core with npm, the script temporarily stages its binary under `pkg/` inside the workspace. Run `npm run clean --workspace ray-casting-algo` to remove the binary and Cargo build directory.
+
+The build command selects `cargo` for raw WASM or a wasm-pack target (`web` or `no-modules`) for wasm-bindgen. The second argument names the Rust artifact or generated bindings. Add `--simd` for SIMD128.
+
 To package the desktop app on Linux x64:
 
 ```bash

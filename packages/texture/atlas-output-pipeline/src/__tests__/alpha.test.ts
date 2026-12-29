@@ -8,7 +8,7 @@ import {
   premultiplyRgba
 } from '../../../texture-compressor/adapter/src/kernel';
 
-const wasm = new URL('../../../texture-compressor/core/dist/texture-compressor.wasm', import.meta.url);
+const wasm = new URL('../../../../../wasm/texture-compressor-algo.wasm', import.meta.url);
 initializeCompressor(new Uint8Array(await readFile(wasm)));
 
 test('WASM premultiplies only the selected RGBA bytes and preserves the source', () => {

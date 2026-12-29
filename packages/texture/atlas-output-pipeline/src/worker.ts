@@ -2,13 +2,13 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parentPort } from 'node:worker_threads';
 
-import png from '../../../bitmap-fonts/export-core/core/pkg/bitmap_font_compositor.wasm';
+import png from '../../../../wasm/bitmap-font-compositor.wasm';
+import margins from '../../../../wasm/texture-atlas-clusterizer-algo.wasm';
+import compressor from '../../../../wasm/texture-compressor-algo.wasm';
 import { encodeAtlasPng, initializeCompositor } from '../../../bitmap-fonts/export-core/adapter/src/compositorWasm';
 import { packGlyphPixels } from '../../../bitmap-fonts/export-core/adapter/src/packedGlyphPixels';
 import { apply_color_margin, initSync as initMargins } from '../../texture-atlas-clusterizer/adapter/src/wasm_glue';
-import margins from '../../texture-atlas-clusterizer/core/pkg/texture_atlas_clusterizer_algo.wasm';
 import { compressTexture, initializeCompressor } from '../../texture-compressor/adapter/src/kernel';
-import compressor from '../../texture-compressor/core/dist/texture-compressor.wasm';
 import { type AtlasOutputJob, type AtlasOutputStep, encodeAtlasPage, prepareAtlasPage } from './index';
 
 const port = parentPort!;

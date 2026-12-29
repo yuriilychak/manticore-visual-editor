@@ -19,6 +19,7 @@ packages/**/core/pkg/
 packages/**/core/dist/
 # Generated browser bundles and WASM binaries.
 /lib/
+/wasm/
 .DS_Store
 
 # Built embedded bitmap font editor.

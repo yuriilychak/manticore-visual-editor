@@ -2,9 +2,16 @@
   "name": "delaunay-triangulation-algo",
   "version": "0.1.0",
   "private": true,
+  "main": "./pkg/delaunay-triangulation-algo.wasm",
+  "files": [
+    "pkg/delaunay-triangulation-algo.wasm"
+  ],
   "scripts": {
-    "build": "bash build.sh",
+    "build": "bash ../../../../build-wasm.sh no-modules delaunay_triangulation_algo",
     "check": "cargo check",
-    "clean": "rm -rf pkg target"
+    "clean": "bash ../../../../build-wasm.sh clean",
+    "dev": "npm run build -- --dev",
+    "prepack": "bash ../../../../build-wasm.sh prepack",
+    "postpack": "bash ../../../../build-wasm.sh postpack"
   }
 }

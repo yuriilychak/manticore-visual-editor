@@ -53,14 +53,14 @@ pub fn polygonize(
 Requires the Rust toolchain and [`wasm-pack`](https://rustwasm.github.io/wasm-pack/).
 
 ```bash
-# Release build (optimised, placed in ../../dist/)
-bash build.sh release
+# From the repository root
+npm run build --workspace image-polygonizer-algo
 
 # Development build (debug info)
-bash build.sh dev
+npm run dev --workspace image-polygonizer-algo
 ```
 
-Output: `../../dist/image-polygonizer.wasm`
+Both builds write `wasm/image-polygonizer-algo.wasm` at the repository root.
 
 The release build uses `opt-level = "z"` (size optimisation) and LTO to minimise the WASM binary footprint.
 

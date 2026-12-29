@@ -23,7 +23,7 @@ export default class ImagePolygonizer implements ImagePolygonizerInstance {
             return;
         }
 
-        const wasmUrl = new URL('../../core/dist/image-polygonizer.wasm', import.meta.url);
+        const wasmUrl = new URL('../../../../../wasm/image-polygonizer-algo.wasm', import.meta.url);
         const buffer = await fetch(wasmUrl).then(r => r.arrayBuffer());
         const count = this.#parallel.threadCount;
         const inputs: ThreadInput<'init'>[] = Array.from({ length: count }, () => {

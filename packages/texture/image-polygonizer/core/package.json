@@ -3,21 +3,22 @@
   "version": "0.0.1",
   "private": true,
   "description": "WebAssembly algorithms for image polygonization",
-  "main": "./dist/image-polygonizer.wasm",
-  "types": "",
+  "main": "./pkg/image-polygonizer-algo.wasm",
   "files": [
-    "dist"
+    "pkg/image-polygonizer-algo.wasm"
   ],
-  "scripts": {
-    "build": "bash build.sh",
-    "dev": "bash build.sh dev",
-    "clean": "rm -rf dist target"
-  },
   "keywords": [
     "wasm",
     "webassembly",
     "polygonizer",
     "image-processing"
   ],
-  "license": "MIT"
+  "license": "MIT",
+  "scripts": {
+    "build": "bash ../../../../build-wasm.sh no-modules image-poligonizer --simd",
+    "dev": "npm run build -- --dev",
+    "clean": "bash ../../../../build-wasm.sh clean",
+    "prepack": "bash ../../../../build-wasm.sh prepack",
+    "postpack": "bash ../../../../build-wasm.sh postpack"
+  }
 }

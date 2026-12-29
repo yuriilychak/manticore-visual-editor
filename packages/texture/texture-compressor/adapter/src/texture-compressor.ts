@@ -80,7 +80,7 @@ export class TextureCompressor {
 /** Create a compressor using this package's bundled worker and WASM binary. */
 export function createTextureCompressor(): Promise<TextureCompressor> {
     return TextureCompressor.create({
-        wasmUrl: new URL('../../core/dist/texture-compressor.wasm', import.meta.url),
+        wasmUrl: new URL('../../../../../wasm/texture-compressor-algo.wasm', import.meta.url),
         workerSource: () => new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' }),
     });
 }

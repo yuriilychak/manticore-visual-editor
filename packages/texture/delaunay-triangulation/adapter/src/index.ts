@@ -1,4 +1,4 @@
-const WASM_URL = new URL('../../core/pkg/delaunay_triangulation_algo_bg.wasm', import.meta.url);
+const WASM_URL = new URL('../../../../../wasm/delaunay-triangulation-algo.wasm', import.meta.url);
 
 export type Point = { x: number; y: number };
 

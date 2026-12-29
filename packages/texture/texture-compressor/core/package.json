@@ -4,13 +4,16 @@
   "description": "Rust/WASM ETC2 and DXT5 texture compression algorithms",
   "license": "MIT",
   "files": [
-    "src",
-    "Cargo.toml",
-    "Cargo.lock"
+    "pkg/texture-compressor-algo.wasm"
   ],
+  "sideEffects": false,
+  "main": "./pkg/texture-compressor-algo.wasm",
   "scripts": {
-    "build": "wasm-pack build --target no-modules --out-dir dist --out-name texture-compressor && mv dist/texture-compressor_bg.wasm dist/texture-compressor.wasm",
-    "test": "cargo test"
-  },
-  "sideEffects": false
+    "build": "bash ../../../../build-wasm.sh no-modules texture-compressor",
+    "test": "cargo test",
+    "dev": "npm run build -- --dev",
+    "clean": "bash ../../../../build-wasm.sh clean",
+    "prepack": "bash ../../../../build-wasm.sh prepack",
+    "postpack": "bash ../../../../build-wasm.sh postpack"
+  }
 }

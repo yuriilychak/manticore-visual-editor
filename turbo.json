@@ -5,6 +5,38 @@
       "dependsOn": ["^build"],
       "outputs": ["dist/**"]
     },
+    "bitmap-font-compositor#build": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/build-wasm.sh"],
+      "outputs": ["$TURBO_ROOT$/wasm/bitmap-font-compositor.wasm"]
+    },
+    "delaunay-triangulation-algo#build": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/build-wasm.sh"],
+      "outputs": ["$TURBO_ROOT$/wasm/delaunay-triangulation-algo.wasm"]
+    },
+    "image-polygonizer-algo#build": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/build-wasm.sh"],
+      "outputs": ["$TURBO_ROOT$/wasm/image-polygonizer-algo.wasm"]
+    },
+    "maxrects-packer-algo#build": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/build-wasm.sh"],
+      "outputs": ["$TURBO_ROOT$/wasm/maxrects-packer-algo.wasm"]
+    },
+    "poygon-pack-algo#build": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/build-wasm.sh"],
+      "outputs": ["$TURBO_ROOT$/wasm/poygon-pack-algo.wasm"]
+    },
+    "ray-casting-algo#build": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/build-wasm.sh"],
+      "outputs": ["$TURBO_ROOT$/wasm/ray-casting-algo.wasm"]
+    },
+    "texture-atlas-clusterizer-algo#build": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/build-wasm.sh"],
+      "outputs": ["$TURBO_ROOT$/wasm/texture-atlas-clusterizer-algo.wasm"]
+    },
+    "texture-compressor-algo#build": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/build-wasm.sh"],
+      "outputs": ["$TURBO_ROOT$/wasm/texture-compressor-algo.wasm"]
+    },
     "check": {
       "dependsOn": ["^check"],
       "outputs": []

@@ -10,7 +10,7 @@ import { sourceKerningRows } from '../src/runtimeMetrics';
 // Supply a local font and an optional JSON map of variation coordinates.
 const data = Uint8Array.from(await readFile(process.argv[2])).buffer;
 const variationSettings: Record<string, number> = JSON.parse(process.argv[3] ?? '{}');
-const wasm = new URL('../../core/pkg/bitmap_font_compositor.wasm', import.meta.url);
+const wasm = new URL('../../../../../wasm/bitmap-font-compositor.wasm', import.meta.url);
 await initializeCompositor(await WebAssembly.compile(await readFile(wasm)));
 const font = FontkitFontAdapter.create(data);
 const letters = [];
