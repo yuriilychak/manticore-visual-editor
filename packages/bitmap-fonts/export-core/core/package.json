@@ -1,0 +1,11 @@
+{
+  "name": "bitmap-font-compositor",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "build": "bash build.sh",
+    "check": "cargo check",
+    "test": "cargo test",
+    "clean": "rm -rf pkg target"
+  }
+}

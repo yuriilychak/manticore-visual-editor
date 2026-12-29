@@ -1,8 +1,6 @@
-# Bitmap font editor
+# Bitmap font packages
 
-This directory contains the support packages migrated from `snowb-bmf` at commit `a463cd9a3f4199b60932e85175cbce9e228ff845`. The original code is licensed under MIT; see [LICENSE](LICENSE).
-
-The bitmap font GUI now lives in `apps/desktop/src/renderer/components/app-container/renderer/working-screen/detail-section/bitmap-font-details/edit-bitmap-font-dialog/edit-content`. The desktop editor renders it directly in the bitmap font dialog, passing the asset's child font sources and saved `project.mbfp` data as props. The GUI saves updated project data through a callback to the desktop asset store.
+These packages load font sources, render glyphs, save editable projects (`.mbfp`), and export runtime fonts (`.mbf`) and atlas pages. The [desktop editor](../../apps/desktop/src/renderer/components/app-container/renderer/working-screen/detail-section/bitmap-font-details/edit-bitmap-font-dialog/edit-content) supplies font assets and saved project data, displays previews, and writes changes through the desktop asset store.
 
 ## Package boundaries
 
@@ -10,12 +8,17 @@ The bitmap font GUI now lives in `apps/desktop/src/renderer/components/app-conta
 | --- | --- | --- |
 | `@snowb/font-core` | Normalize source bytes, extract the first TTC face, parse metadata and variation defaults | None |
 | `@snowb/browser-core` | Register and release browser faces, maintain browser image helpers | None |
-| `@snowb/export-core` | Rust/WASM glyph effects, binary directories, layout, metrics and MBF1 writing | font-core |
+| [`@snowb/export-core`](export-core/adapter) | TypeScript API for glyph processing, layout, metrics and runtime export | font-core, bitmap-font-compositor |
+| [`bitmap-font-compositor`](export-core/core) | Rust/WASM glyph effects, atlas composition, preview rendering and binary encoding | None |
 | `@snowb/font-renderer` | Canvas glyph rasterization into white coverage grids | font-core |
 | `@snowb/project-core` | MBFP v3 types, codec, snapshot capture, validation and restoration | export-core |
-| `@snowb/font-engine` | Session, worker scheduling, Rust cell extraction, glyph caches, mip levels, atlases, preview frames and runtime output | All five packages above |
+| `@snowb/font-engine` | Session, worker scheduling, Rust cell extraction, glyph caches, mip levels, atlases, preview frames and runtime output | All five other `@snowb` packages |
 
 The desktop owns the Legend State mapping, React controls, display, IPC and project storage. The dependency test in `font-engine` checks that workspace dependencies are declared and acyclic and rejects imports from the UI.
+
+## Building the compositor
+
+Run `npm run build --workspace @snowb/export-core` from the repository root. The TypeScript workspace in `export-core/adapter` delegates to `bitmap-font-compositor` in `export-core/core`. Cargo builds with SIMD enabled and the build script copies the binary to the ignored `core/pkg/bitmap_font_compositor.wasm` for the renderer and atlas worker.
 
 ## Session and buffer ownership
 
@@ -28,4 +31,14 @@ The desktop owns the Legend State mapping, React controls, display, IPC and proj
 
 Workers are created on demand. The engine reserves one logical processor when possible and uses one worker when the browser gives no estimate. Workers share a compiled WASM module and keep independent heaps. Preview source and frame jobs stay on the first worker. The remaining independent jobs use the next available worker.
 
-Run `npm run test -w @snowb/project-core -w @snowb/font-engine` for the package tests. The desktop Jest suite exercises worker scheduling, glyph effects and snapshot round trips. Run `npm run test:bitmap-font-editor -w @manticore/desktop` for the Electron worker and storage path.
+## Tests
+
+Run these commands from the repository root.
+
+| Command | Coverage |
+| --- | --- |
+| `npm run test -w @snowb/project-core -w @snowb/font-engine` | Project snapshots, engine behavior and package dependencies |
+| `npm run test:glyph-binary -w @snowb/export-core` | Rust tests and the TypeScript/WASM interface |
+| `npm run test:runtime-binary-parity -w @snowb/export-core` | Runtime font binaries for baked and composite glyphs |
+| `npm run test:live-export -w @snowb/export-core` | Font generation, atlas workers and image encoding |
+| `npm run test:bitmap-font-editor -w @manticore/desktop` | Electron workers and project storage |

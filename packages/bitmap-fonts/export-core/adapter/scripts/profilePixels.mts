@@ -16,7 +16,7 @@ import { packGlyphPixels } from '../src/packedGlyphPixels';
 // Use a fresh process per build. Reference digests come from release 75b67c2.
 const path =
   process.argv[2] ??
-  new URL('../core/target/wasm32-unknown-unknown/release/bitmap_font_compositor.wasm', import.meta.url);
+  new URL('../../core/pkg/bitmap_font_compositor.wasm', import.meta.url);
 await initializeCompositor(await WebAssembly.compile(await readFile(path)));
 function raster(width: number, height: number) {
   const pixels = Uint8Array.from({ length: width * height * 4 }, (_, i) => (i * 31 + (i >> 5)) & 255);

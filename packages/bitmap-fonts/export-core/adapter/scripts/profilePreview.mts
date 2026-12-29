@@ -8,7 +8,7 @@ import { createPreviewRenderer, initializeCompositor } from '../src/compositorWa
 // Run each build in a fresh process so the bridge retains only that WASM instance.
 const path =
   process.argv[2] ??
-  new URL('../core/target/wasm32-unknown-unknown/release/bitmap_font_compositor.wasm', import.meta.url);
+  new URL('../../core/pkg/bitmap_font_compositor.wasm', import.meta.url);
 await initializeCompositor(await WebAssembly.compile(await readFile(path)));
 const directory = new Uint8Array(76);
 directory.set([

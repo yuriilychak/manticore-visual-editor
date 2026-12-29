@@ -12,7 +12,7 @@ import {
 import { FontFamilyBuilder } from '@snowb/font-engine/FontFamilyBuilder';
 import { createTextureAtlasClusterizer } from 'texture-atlas-clusterizer';
 
-import { getRuntimeGlyphMetrics } from '../../../../../../../../../../../../../../packages/bitmap-fonts/export-core/scripts/fixtures/runtimeMetrics';
+import { getRuntimeGlyphMetrics } from '../../../../../../../../../../../../../../packages/bitmap-fonts/export-core/adapter/scripts/fixtures/runtimeMetrics';
 
 import { generateRuntimeFont } from '../generate-runtime-font';
 import { GenerationInput } from '../generation-input';

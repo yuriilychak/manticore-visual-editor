@@ -13,14 +13,16 @@
     "./text-outline-request": "./src/textOutlineRequest.ts"
   },
   "scripts": {
+    "build": "npm --workspace bitmap-font-compositor run build",
+    "check": "tsc --noEmit",
     "typecheck": "tsc --noEmit",
-    "build:wasm": "RUSTFLAGS='-C target-feature=+simd128' cargo build --manifest-path core/Cargo.toml --target wasm32-unknown-unknown --release",
-    "test:glyph-binary": "cargo test --manifest-path core/Cargo.toml && npm run build:wasm && node --import tsx scripts/glyphBinarySmoke.mts",
+    "build:wasm": "npm run build",
+    "test:glyph-binary": "npm --workspace bitmap-font-compositor run test && npm run build:wasm && node --import tsx scripts/glyphBinarySmoke.mts",
     "probe:text-outline": "node --import tsx scripts/textOutlineParity.mts",
     "probe:text-outline-preview": "node --import tsx scripts/textOutlinePreview.mts",
     "probe:text-outline-bounds": "node --import tsx scripts/textOutlineBoundsParity.mts",
     "test:runtime-binary-parity": "npm run build:wasm && node --import tsx scripts/runtimeBinaryParity.mts",
-    "pretest:live-export": "npm --workspace texture-atlas-clusterizer-algo run build && (test -f ../../texture/texture-compressor/core/dist/texture-compressor.wasm || npm --workspace texture-compressor-algo run build) && npm run build:wasm",
+    "pretest:live-export": "npm --workspace texture-atlas-clusterizer-algo run build && (test -f ../../../texture/texture-compressor/core/dist/texture-compressor.wasm || npm --workspace texture-compressor-algo run build) && npm run build:wasm",
     "test:live-export": "node --import tsx scripts/liveRuntimeExportSmoke.mts"
   },
   "dependencies": {
@@ -29,7 +31,8 @@
   "devDependencies": {
     "@napi-rs/canvas": "^1.2.1",
     "esbuild": "^0.28.2",
-    "image-polygonizer": "file:../../texture/image-polygonizer/adapter",
-    "tsx": "^4.23.15"
+    "image-polygonizer": "file:../../../texture/image-polygonizer/adapter",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.2"
   }
 }

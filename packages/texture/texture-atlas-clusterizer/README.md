@@ -1,5 +1,5 @@
-# Texture Atlas Clusterizer
+# Texture atlas clusterizer
 
-`core/` contains the Rust implementation and compiles it to `lib/texture-atlas-clusterizer.wasm`. `adapter/` provides the TypeScript-facing clusterizer, which loads that asset and integrates with `atlas-packer`.
+Run `npm run build --workspace texture-atlas-clusterizer` from the repository root. The adapter delegates to the Rust core, which generates `core/pkg/texture_atlas_clusterizer_algo.wasm`. Git ignores this build output.
 
-Build the core before using a newly generated WASM file, then type-check or build the adapter. The public import remains `texture-atlas-clusterizer`.
+The browser adapter, atlas output worker, and bitmap font live export test use the same binary. The adapter provides its own raw WASM bindings, so the core builds directly with Cargo.

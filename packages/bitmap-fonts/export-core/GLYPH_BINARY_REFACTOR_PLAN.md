@@ -421,7 +421,7 @@ These are individual local runs. Cold text includes registration for the first w
 
 #### Rust preview measurements
 
-Run `node --import tsx packages/bitmap-fonts/export-core/scripts/profilePreview.mts` after building the release WASM. The optional first argument selects a different WASM file. The synthetic test draws 96 copies of a 64 × 64 RGBA glyph, warms up four times, then reports the median of eleven frames. The table gives the median of three runs in separate Node processes per build. It excludes UI, worker messaging and uploads.
+Run `node --import tsx packages/bitmap-fonts/export-core/adapter/scripts/profilePreview.mts` after building the release WASM. The optional first argument selects a different WASM file. The synthetic test draws 96 copies of a 64 × 64 RGBA glyph, warms up four times, then reports the median of eleven frames. The table gives the median of three runs in separate Node processes per build. It excludes UI, worker messaging and uploads.
 
 | Scale | Before | Optimized release | Optimized with SIMD disabled |
 | --- | ---: | ---: | ---: |
@@ -445,8 +445,8 @@ Run from the repository root after building the release module. Both scripts acc
 
 ```sh
 npm run build:wasm --workspace @snowb/export-core
-node --import tsx packages/bitmap-fonts/export-core/scripts/profilePreview.mts
-node --import tsx packages/bitmap-fonts/export-core/scripts/profilePixels.mts
+node --import tsx packages/bitmap-fonts/export-core/adapter/scripts/profilePreview.mts
+node --import tsx packages/bitmap-fonts/export-core/adapter/scripts/profilePixels.mts
 ```
 
 ## 13. Source kerning extraction
@@ -467,7 +467,7 @@ Keep the worker pool, scheduling and SIMD paths. Compare fresh release instances
 - [x] Write composite pages into the final output allocation.
 - [x] Release oversized preview scratch space after zooming out.
 
-Run `node --import tsx packages/bitmap-fonts/export-core/scripts/profileMemory.mts` after the release build. Pass an older module path to repeat the baseline. Each fixture gets a fresh WASM instance and checks a SHA-256 digest from 98e0665. Times are medians of five calls after two warmups. They exclude fixture preparation and worker messaging.
+Run `node --import tsx packages/bitmap-fonts/export-core/adapter/scripts/profileMemory.mts` after the release build. Pass an older module path to repeat the baseline. Each fixture gets a fresh WASM instance and checks a SHA-256 digest from 98e0665. Times are medians of five calls after two warmups. They exclude fixture preparation and worker messaging.
 
 | Fixture | Before | After | Reduction |
 | --- | ---: | ---: | ---: |
@@ -607,11 +607,11 @@ The previous preview probe submitted a prepared layout to the worker. The engine
 
 - 2026-12-24 — 14.2 — Baked level crops borrow MGLY payloads and clip directly into zeroed atlas rows. The 49-glyph fixture fell from 51.06 to 39.81 MiB with placement and pixel bytes unchanged. Warm median went from 7.83 to 4.88 ms. All 98 native tests passed, including borrowed storage and fully clipped output.
 
-- 2026-12-24 — 14.1 — Stream Gaussian convolution through one horizontal row and a ring of pending vertical rows, then write RGBA directly to the caller. On the 1024-square blur fixture, WASM linear memory fell from 22.19 to 9.69 MiB and warm median time from 43.34 to 31.55 ms. Existing pixel hashes and the large reference matched. Eight focused shadow tests passed, including row reuse and the final flush. Run node --import tsx packages/bitmap-fonts/export-core/scripts/profileMemory.mts with an optional release WASM path.
+- 2026-12-24 — 14.1 — Stream Gaussian convolution through one horizontal row and a ring of pending vertical rows, then write RGBA directly to the caller. On the 1024-square blur fixture, WASM linear memory fell from 22.19 to 9.69 MiB and warm median time from 43.34 to 31.55 ms. Existing pixel hashes and the large reference matched. Eight focused shadow tests passed, including row reuse and the final flush. Run node --import tsx packages/bitmap-fonts/export-core/adapter/scripts/profileMemory.mts with an optional release WASM path.
 
 - 2026-12-24 — 13.2 — The four-worker Electron profile matched 1,608 Ubuntu Sans pairs, with 270.5 ms cold and 0.10 ms cached versus a previous 678 ms cold run. Local timings include scheduling and vary with load. All three distinct Test Project 4 sources matched fontkit for 95 ASCII characters in Rust, including 3,329 Saltblackcombat pairs, 35 SchwarzWald pairs and zero ArcadeClassic pairs. Rebuilt and restored exports for 00267 and 00270 matched across all eight files. Desktop typecheck, 10 focused Jest tests, targeted desktop lint, formatting, Electron smoke, runtime parity and live export passed.
 
-- 2026-12-24 — 13.1 — Added the bounded SKR1 source-row request. Rustybuzz reuses a plan per direction and script. Legacy horizontal kern tables use direct first-advance lookup with inclusive midpoint selection for duplicate records. The bridge returns null for unsupported inputs. Run node --import tsx packages/bitmap-fonts/export-core/scripts/profileKerning.mts FONT_PATH with optional JSON axes. At 36 px Ubuntu Sans matched all 1,608 pairs across 128 letters in 100.1 ms versus 778.6 ms in fontkit. Default and extreme weights matched at persisted precision. Intermediate values can have fractional deltas, and mixed kern and GPOS may disagree on 11 in Liberation Serif. Keep the original extractor for these cases. All 97 native tests, WASM bridge smoke and targeted script typecheck passed.
+- 2026-12-24 — 13.1 — Added the bounded SKR1 source-row request. Rustybuzz reuses a plan per direction and script. Legacy horizontal kern tables use direct first-advance lookup with inclusive midpoint selection for duplicate records. The bridge returns null for unsupported inputs. Run node --import tsx packages/bitmap-fonts/export-core/adapter/scripts/profileKerning.mts FONT_PATH with optional JSON axes. At 36 px Ubuntu Sans matched all 1,608 pairs across 128 letters in 100.1 ms versus 778.6 ms in fontkit. Default and extreme weights matched at persisted precision. Intermediate values can have fractional deltas, and mixed kern and GPOS may disagree on 11 in Liberation Serif. Keep the original extractor for these cases. All 97 native tests, WASM bridge smoke and targeted script typecheck passed.
 
 - 2026-12-24 — 12.6 — Clip once per crop, copy 16–32 byte rows with SIMD and use bulk copies elsewhere. Write the atlas directly after its placement records. Two paired runs measured 8.82–8.99 → 6.47–7.24 ms for 81 large crops and 2.06–2.79 → 0.70–1.65 ms for 96 narrow crops. Placement and pixel hashes matched. All 95 Rust tests, release bridge, runtime parity, live export, SIMD and scalar profiles, scoped formatting and explicit TypeScript checks with the editor fontkit declarations passed. The package typecheck script prints compiler help without a tsconfig. Electron rebuilt Test Project 4 assets 00267 and 00270 in memory. All eight MBF, PNG, DXT5 and ETC2 files matched restored output byte for byte.
 

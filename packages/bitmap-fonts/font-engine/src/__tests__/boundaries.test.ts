@@ -13,7 +13,7 @@ test('engine packages form an acyclic graph with declared dependencies and no UI
   function visit(name: string, path: string[]) {
     assert.ok(!path.includes(name), [...path, name].join(' -> '));
     if (checked.has(name)) return;
-    const directory = join(ROOT, name);
+    const directory = join(ROOT, name, name === 'export-core' ? 'adapter' : '');
     const dependencies = Object.keys(JSON.parse(readFileSync(join(directory, 'package.json'), 'utf8')).dependencies);
     for (const dep of dependencies) {
       if (dep.startsWith('@snowb/')) visit(dep.slice(7), [...path, name]);

@@ -1,4 +1,4 @@
-import { encodeAtlasPage, prepareAtlasPage } from '../../../texture/atlas-output-pipeline/src/index';
+import { encodeAtlasPage, prepareAtlasPage } from '../../../../texture/atlas-output-pipeline/src/index';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -14,13 +14,13 @@ import {
   initSync as initCompressor,
   tex_finalize,
   tex_init
-} from '../../../texture/texture-compressor/adapter/src/wasm_glue';
-import { TextureCompressor } from '../../../texture/texture-compressor/adapter/src/texture-compressor';
+} from '../../../../texture/texture-compressor/adapter/src/wasm_glue';
+import { TextureCompressor } from '../../../../texture/texture-compressor/adapter/src/texture-compressor';
 import {
   apply_color_margin,
   initSync as initMargins
-} from '../../../texture/texture-atlas-clusterizer/adapter/src/wasm_glue';
-import { TextureAtlasClusterizer } from '../../../texture/texture-atlas-clusterizer/adapter/src/index';
+} from '../../../../texture/texture-atlas-clusterizer/adapter/src/wasm_glue';
+import { TextureAtlasClusterizer } from '../../../../texture/texture-atlas-clusterizer/adapter/src/index';
 import { BrowserWorkerThread } from './browserWorkerThreadHost.mts';
 import { packGlyphPixels, unpackGlyphPixels } from '../src/packedGlyphPixels';
 import { writeRuntimeFont } from './fixtures/runtimeBinary';
@@ -51,9 +51,9 @@ const {
 } = await import('../src/compositorWasm');
 assert.ok(GlobalFonts.registerFromPath(FONT_PATH, 'ExportSmoke'));
 const compressorWasm = await readFile(
-  new URL('../../../texture/texture-compressor/core/dist/texture-compressor.wasm', import.meta.url)
+  new URL('../../../../texture/texture-compressor/core/dist/texture-compressor.wasm', import.meta.url)
 );
-const marginWasm = await readFile(new URL('../../../../lib/texture-atlas-clusterizer.wasm', import.meta.url));
+const marginWasm = await readFile(new URL('../../../../texture/texture-atlas-clusterizer/core/pkg/texture_atlas_clusterizer_algo.wasm', import.meta.url));
 async function workerModule(path: string): Promise<URL> {
   const result = await build({
     entryPoints: [fileURLToPath(new URL(path, import.meta.url))],
@@ -64,8 +64,8 @@ async function workerModule(path: string): Promise<URL> {
   });
   return new URL(`data:text/javascript;base64,${Buffer.from(result.outputFiles[0].contents).toString('base64')}`);
 }
-const compressorWorker = await workerModule('../../../texture/texture-compressor/adapter/src/worker.ts');
-const marginWorker = await workerModule('../../../texture/texture-atlas-clusterizer/adapter/src/worker.ts');
+const compressorWorker = await workerModule('../../../../texture/texture-compressor/adapter/src/worker.ts');
+const marginWorker = await workerModule('../../../../texture/texture-atlas-clusterizer/adapter/src/worker.ts');
 initCompressor(compressorWasm);
 initMargins(marginWasm);
 const compressor = await TextureCompressor.create({

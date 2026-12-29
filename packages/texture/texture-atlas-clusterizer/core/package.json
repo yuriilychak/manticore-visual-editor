@@ -5,11 +5,14 @@
   "description": "Rust/WASM color-margin cluster processing for texture atlases",
   "files": [
     "src",
+    "build.sh",
     "Cargo.toml",
     "Cargo.lock"
   ],
   "scripts": {
-    "build": "cargo build --target wasm32-unknown-unknown --release && cp target/wasm32-unknown-unknown/release/texture_atlas_clusterizer_algo.wasm ../../../lib/texture-atlas-clusterizer.wasm",
+    "build": "bash build.sh",
+    "check": "cargo check",
+    "clean": "rm -rf pkg target",
     "test": "cargo test"
   },
   "sideEffects": false

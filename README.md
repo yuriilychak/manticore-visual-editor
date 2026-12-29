@@ -70,4 +70,6 @@ For code conventions and test placement, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
-The project uses the [MIT license](LICENSE). The migrated bitmap font support packages include their own [license notice](packages/bitmap-fonts/LICENSE).
+The project uses the [MIT license](LICENSE).
+
+Leo’s [snowb-bmf](https://github.com/SilenceLeo/snowb-bmf) was the starting point for Manticore’s bitmap font editor.

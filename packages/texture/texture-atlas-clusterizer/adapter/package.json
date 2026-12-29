@@ -10,7 +10,7 @@
     }
   },
   "scripts": {
-    "build": "tsc --noEmit",
+    "build": "npm --workspace texture-atlas-clusterizer-algo run build",
     "check": "tsc --noEmit"
   },
   "dependencies": {

@@ -81,7 +81,7 @@ const {
 } = await import('../src/compositorWasm');
 // Add one format-0 legacy pair to the small repository font in memory.
 // Its first two Lycian letters have glyph IDs 4 and 5.
-const lycian = await readFile(new URL('../../../project/src/import-asset-file-pool/__tests__/fixtures/NotoSansLycian-Regular.ttf', import.meta.url));
+const lycian = await readFile(new URL('../../../../project/src/import-asset-file-pool/__tests__/fixtures/NotoSansLycian-Regular.ttf', import.meta.url));
 const kernTable = Buffer.from('00000001000000140001000100060000000000040005ffe2', 'hex');
 const fixture = Buffer.concat([lycian, kernTable]);
 const record = fixture.indexOf('DSIG');
@@ -991,13 +991,13 @@ gradientView.setFloat32(24, 0, true);
 await assert.rejects(applyGlyphChanges([wideGlyph], oneChange(71, 6, gradientPayload)), RangeError);
 
 const referenceModule =
-  await import('../../../../apps/desktop/src/renderer/components/app-container/renderer/working-screen/detail-section/bitmap-font-details/edit-bitmap-font-dialog/edit-content/export/__tests__/glyph-composite');
+  await import('../../../../../apps/desktop/src/renderer/components/app-container/renderer/working-screen/detail-section/bitmap-font-details/edit-bitmap-font-dialog/edit-content/export/__tests__/glyph-composite');
 const GlyphComposite = referenceModule.GlyphComposite ?? referenceModule.default?.GlyphComposite;
 const bakeModule =
-  await import('../../../../apps/desktop/src/renderer/components/app-container/renderer/working-screen/detail-section/bitmap-font-details/edit-bitmap-font-dialog/edit-content/export/__tests__/bake-glyph-composites');
+  await import('../../../../../apps/desktop/src/renderer/components/app-container/renderer/working-screen/detail-section/bitmap-font-details/edit-bitmap-font-dialog/edit-content/export/__tests__/bake-glyph-composites');
 const bakeGlyphComposites = bakeModule.bakeGlyphComposites ?? bakeModule.default?.bakeGlyphComposites;
 const legacyModule =
-  await import('../../../../apps/desktop/src/renderer/components/app-container/renderer/working-screen/detail-section/bitmap-font-details/edit-bitmap-font-dialog/edit-content/export/__tests__/legacy-glyph-bake');
+  await import('../../../../../apps/desktop/src/renderer/components/app-container/renderer/working-screen/detail-section/bitmap-font-details/edit-bitmap-font-dialog/edit-content/export/__tests__/legacy-glyph-bake');
 const legacyGlyphBake = legacyModule.legacyGlyphBake ?? legacyModule.default?.legacyGlyphBake;
 assert.ok(GlyphComposite);
 assert.ok(bakeGlyphComposites);
@@ -2287,7 +2287,7 @@ globalThis.OffscreenCanvas = class {
   }
 } as typeof OffscreenCanvas;
 const { fillOutlineInterior } =
-  await import('../../../../apps/desktop/src/renderer/components/app-container/renderer/working-screen/detail-section/bitmap-font-details/edit-bitmap-font-dialog/edit-content/export/__tests__/legacy-fill-outline-interior');
+  await import('../../../../../apps/desktop/src/renderer/components/app-container/renderer/working-screen/detail-section/bitmap-font-details/edit-bitmap-font-dialog/edit-content/export/__tests__/legacy-fill-outline-interior');
 const compositeParityResults: string[] = [];
 for (const mip of [
   { size: 1, outline: 0.5, blur: 0.5, offset: 1 },

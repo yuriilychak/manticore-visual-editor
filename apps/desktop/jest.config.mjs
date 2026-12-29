@@ -17,13 +17,13 @@ export default {
     '^@snowb/font-engine$': '<rootDir>/../../packages/bitmap-fonts/font-engine/src/index.ts',
     '^@snowb/project-core$': '<rootDir>/../../packages/bitmap-fonts/project-core/src/index.ts',
     '^@snowb/font-engine/(.*)$': '<rootDir>/../../packages/bitmap-fonts/font-engine/src/$1.ts',
-    '^@snowb/export-core/(glyphGroups|atlasDirectory)$': '<rootDir>/../../packages/bitmap-fonts/export-core/src/$1.ts',
+    '^@snowb/export-core/(glyphGroups|atlasDirectory)$': '<rootDir>/../../packages/bitmap-fonts/export-core/adapter/src/$1.ts',
     '^@snowb/font-renderer$': '<rootDir>/../../packages/bitmap-fonts/font-renderer/src/index.ts',
-    '^@snowb/export-core/compositor-wasm$': '<rootDir>/../../packages/bitmap-fonts/export-core/src/compositorWasm.ts',
+    '^@snowb/export-core/compositor-wasm$': '<rootDir>/../../packages/bitmap-fonts/export-core/adapter/src/compositorWasm.ts',
     '^@snowb/export-core/glyph-build-request$':
-      '<rootDir>/../../packages/bitmap-fonts/export-core/src/glyphBuildRequest.ts',
+      '<rootDir>/../../packages/bitmap-fonts/export-core/adapter/src/glyphBuildRequest.ts',
     '^@snowb/export-core/packed-glyph-pixels$':
-      '<rootDir>/../../packages/bitmap-fonts/export-core/src/packedGlyphPixels.ts',
+      '<rootDir>/../../packages/bitmap-fonts/export-core/adapter/src/packedGlyphPixels.ts',
     '^maxrects-packer/rectangles$': '<rootDir>/../../packages/texture/maxrects-packer/adapter/src/rectangles.ts',
     '^@bitmap-font/(.*)$':
       '<rootDir>/src/renderer/components/app-container/renderer/working-screen/detail-section/bitmap-font-details/edit-bitmap-font-dialog/edit-content/$1',
