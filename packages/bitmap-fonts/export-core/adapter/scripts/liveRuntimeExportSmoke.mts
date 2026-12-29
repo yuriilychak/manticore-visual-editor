@@ -60,10 +60,13 @@ async function workerModule(path: string): Promise<URL> {
     bundle: true,
     format: 'esm',
     platform: 'neutral',
+    external: ['node:worker_threads'],
     write: false
   });
   return new URL(`data:text/javascript;base64,${Buffer.from(result.outputFiles[0].contents).toString('base64')}`);
 }
+// Node 20 workers need a JavaScript entry point even when the parent uses tsx.
+const workerBootstrap = await workerModule('./browserWorkerThread.mts');
 const compressorWorker = await workerModule('../../../../texture/texture-compressor/adapter/src/worker.ts');
 const marginWorker = await workerModule('../../../../texture/texture-atlas-clusterizer/adapter/src/worker.ts');
 initCompressor(compressorWasm);
@@ -71,12 +74,12 @@ initMargins(marginWasm);
 const compressor = await TextureCompressor.create({
   wasmBinary: Uint8Array.from(compressorWasm).buffer,
   numWorkers: 2,
-  workerSource: () => new BrowserWorkerThread(compressorWorker) as unknown as Worker
+  workerSource: () => new BrowserWorkerThread(workerBootstrap, compressorWorker) as unknown as Worker
 });
 const clusterizer = await TextureAtlasClusterizer.create({
   wasmBinary: Uint8Array.from(marginWasm).buffer,
   numWorkers: 2,
-  workerSource: () => new BrowserWorkerThread(marginWorker) as unknown as Worker
+  workerSource: () => new BrowserWorkerThread(workerBootstrap, marginWorker) as unknown as Worker
 });
 
 function render(letter: string, size: number): { pixels: Uint8Array; advance: number } {

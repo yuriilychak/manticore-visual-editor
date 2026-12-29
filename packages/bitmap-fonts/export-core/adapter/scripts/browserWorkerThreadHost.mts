@@ -9,10 +9,9 @@ export class BrowserWorkerThread {
   readonly #listeners = new Set<(event: { data?: unknown; message?: string }) => void>();
   readonly #errors = new Set<(event: { data?: unknown; message?: string }) => void>();
 
-  constructor(moduleUrl: URL) {
-    this.#worker = new NodeWorker(new URL('./browserWorkerThread.mjs', import.meta.url), {
-      workerData: { moduleUrl: moduleUrl.href },
-      execArgv: ['--import', 'tsx']
+  constructor(bootstrap: URL, moduleUrl: URL) {
+    this.#worker = new NodeWorker(bootstrap, {
+      workerData: { moduleUrl: moduleUrl.href }
     });
     this.#worker.on('message', (data) => {
       const event = { data };

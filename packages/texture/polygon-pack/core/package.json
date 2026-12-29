@@ -7,7 +7,7 @@
     "pkg"
   ],
   "scripts": {
-    "build": "wasm-pack build --target web --out-dir pkg --out-name poygon_pack_algo && node scripts/keep-wasm-only.mjs",
+    "build": "wasm-pack build --target web --out-dir pkg --out-name poygon_pack_algo && node --import tsx scripts/keep-wasm-only.mts",
     "check": "cargo test"
   }
 }

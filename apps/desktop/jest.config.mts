@@ -1,4 +1,5 @@
-/** @type {import('jest').Config} */
+import type { Config } from 'jest';
+
 export default {
   clearMocks: true,
   collectCoverageFrom: ['src/renderer/components/**/*.{ts,tsx}', '!src/renderer/components/**/index.ts'],
@@ -17,9 +18,11 @@ export default {
     '^@snowb/font-engine$': '<rootDir>/../../packages/bitmap-fonts/font-engine/src/index.ts',
     '^@snowb/project-core$': '<rootDir>/../../packages/bitmap-fonts/project-core/src/index.ts',
     '^@snowb/font-engine/(.*)$': '<rootDir>/../../packages/bitmap-fonts/font-engine/src/$1.ts',
-    '^@snowb/export-core/(glyphGroups|atlasDirectory)$': '<rootDir>/../../packages/bitmap-fonts/export-core/adapter/src/$1.ts',
+    '^@snowb/export-core/(glyphGroups|atlasDirectory)$':
+      '<rootDir>/../../packages/bitmap-fonts/export-core/adapter/src/$1.ts',
     '^@snowb/font-renderer$': '<rootDir>/../../packages/bitmap-fonts/font-renderer/src/index.ts',
-    '^@snowb/export-core/compositor-wasm$': '<rootDir>/../../packages/bitmap-fonts/export-core/adapter/src/compositorWasm.ts',
+    '^@snowb/export-core/compositor-wasm$':
+      '<rootDir>/../../packages/bitmap-fonts/export-core/adapter/src/compositorWasm.ts',
     '^@snowb/export-core/glyph-build-request$':
       '<rootDir>/../../packages/bitmap-fonts/export-core/adapter/src/glyphBuildRequest.ts',
     '^@snowb/export-core/packed-glyph-pixels$':
@@ -45,4 +48,4 @@ export default {
   transform: {
     '^.+\\.tsx?$': ['ts-jest', { tsconfig: '<rootDir>/tsconfig.test.json' }]
   }
-};
+} satisfies Config;

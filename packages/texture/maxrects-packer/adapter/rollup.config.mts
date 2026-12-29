@@ -1,21 +1,22 @@
-import typescript from "@rollup/plugin-typescript";
-import terser from "@rollup/plugin-terser";
-import dts from "rollup-plugin-dts";
+import typescript from '@rollup/plugin-typescript';
+import terser from '@rollup/plugin-terser';
+import dts from 'rollup-plugin-dts';
+import { defineConfig } from 'rollup';
 
 const relocateWasmUrl = () => ({
   name: 'relocate-wasm-url',
-  renderChunk(code) {
+  renderChunk(code: string) {
     return code.replaceAll('../../../../../lib/maxrects-packer.wasm', './maxrects-packer.wasm');
   }
 });
 
-export default [
+export default defineConfig([
   // Main library (minified)
   {
-    input: "src/index.ts",
+    input: 'src/index.ts',
     output: {
-      file: "../../../../lib/maxrects-packer.js",
-      format: "esm",
+      file: '../../../../lib/maxrects-packer.js',
+      format: 'esm',
       sourcemap: true
     },
     plugins: [
@@ -26,11 +27,11 @@ export default [
   },
   // Bundled type declarations
   {
-    input: "src/index.ts",
+    input: 'src/index.ts',
     output: {
-      file: "../../../../lib/maxrects-packer.d.ts",
-      format: "esm"
+      file: '../../../../lib/maxrects-packer.d.ts',
+      format: 'esm'
     },
     plugins: [dts()]
   }
-];
+]);

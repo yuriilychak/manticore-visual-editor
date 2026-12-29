@@ -16,7 +16,7 @@
     }
   },
   "scripts": {
-    "build": "rollup -c",
+    "build": "NODE_OPTIONS=--import=tsx rollup --config rollup.config.mts",
     "check": "tsc --noEmit"
   },
   "devDependencies": {
