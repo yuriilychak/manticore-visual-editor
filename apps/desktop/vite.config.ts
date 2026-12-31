@@ -26,6 +26,8 @@ export default defineConfig({
   },
   base: './',
   build: {
+    // Dev workers need a live URL. Packaged Electron workers need embedded bytes.
+    assetsInlineLimit: (file) => file.endsWith('/atlas-rasterizer-algo.wasm') ? true : undefined,
     outDir: '../../dist/renderer',
     emptyOutDir: true
   }

@@ -2,7 +2,7 @@ import type { ProjectImagePolygonSettings } from '@manticore/project/image-polyg
 import type { AtlasSprite } from 'atlas-output-pipeline';
 import type { AtlasLayout } from 'atlas-packer';
 
-import rasterizerUrl from '../../../../../../../../../../wasm/atlas-rasterizer-algo.wasm?url&inline';
+import rasterizerUrl from '../../../../../../../../../../wasm/atlas-rasterizer-algo.wasm?url';
 
 type Placement = AtlasLayout['items'][number];
 type PolygonBounds = { height: number; maxX: number; maxY: number; minX: number; minY: number; width: number };
@@ -52,22 +52,39 @@ type Rasterizer = {
   pixels(): number;
 };
 
-let compiled: WebAssembly.Module | undefined;
-const createRasterizer = () => {
-  // Inline the small module so packaged Electron workers need no file: fetch.
-  if (!compiled) {
+async function loadRasterizer(): Promise<Rasterizer> {
+  let bytes: ArrayBuffer;
+  if (rasterizerUrl.startsWith('data:')) {
+    // The packaged worker cannot fetch file: URLs.
     const binary = atob(rasterizerUrl.slice(rasterizerUrl.indexOf(',') + 1));
-    compiled = new WebAssembly.Module(Uint8Array.from(binary, (char) => char.charCodeAt(0)));
+    bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0)).buffer;
+  } else {
+    // Vite can cache inline assets outside its watched renderer root across
+    // Rust rebuilds. Read the current binary when a new generation starts.
+    const response = await fetch(rasterizerUrl, { cache: 'no-store' });
+    if (!response.ok) throw new Error(`Could not load atlas rasterizer (HTTP ${response.status}).`);
+    bytes = await response.arrayBuffer();
   }
-  return new WebAssembly.Instance(compiled).exports as unknown as Rasterizer;
-};
+  const { instance } = await WebAssembly.instantiate(bytes);
+  const wasm = instance.exports;
+  for (const name of ['start', 'prepare', 'source', 'unpack', 'points', 'draw', 'pixels']) {
+    if (typeof wasm[name] !== 'function')
+      throw new Error(`Incompatible atlas rasterizer. Missing WASM export "${name}".`);
+  }
+  return wasm as unknown as Rasterizer;
+}
 
 export class AtlasSurface {
-  readonly #wasm = createRasterizer();
+  readonly #wasm: Rasterizer;
   readonly #sprites: AtlasSprite[] = [];
   readonly #side: number;
 
-  constructor(width: number, height: number) {
+  static async create(width: number, height: number) {
+    return new AtlasSurface(width, height, await loadRasterizer());
+  }
+
+  private constructor(width: number, height: number, wasm: Rasterizer) {
+    this.#wasm = wasm;
     if (width !== height || !Number.isInteger(width) || width < 32 || width > 4096 || !this.#wasm.start(width)) {
       throw new Error('Invalid atlas dimensions.');
     }

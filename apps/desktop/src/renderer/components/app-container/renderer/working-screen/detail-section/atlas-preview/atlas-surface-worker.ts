@@ -5,7 +5,7 @@ let surface: AtlasSurface;
 self.onmessage = async ({ data }: MessageEvent<SurfaceRequest>) => {
   try {
     if (data.type === 'start') {
-      surface = new AtlasSurface(data.width, data.height);
+      surface = await AtlasSurface.create(data.width, data.height);
     } else if (data.type === 'draw') {
       await surface.draw(data.images);
     } else {

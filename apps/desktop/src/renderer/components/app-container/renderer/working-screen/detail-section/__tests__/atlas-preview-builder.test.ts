@@ -1,6 +1,8 @@
 import { expect, jest, test } from '@jest/globals';
 import { DEFAULT_IMAGE_POLYGON_SETTINGS } from '@manticore/project/image-polygon-settings';
 
+import * as asset from '../../../../../../../../../../wasm/atlas-rasterizer-algo.wasm?url';
+
 import { AtlasPreviewBuilder } from '../atlas-preview/atlas-preview-builder';
 import { AtlasSurface } from '../atlas-preview/atlas-surface';
 
@@ -98,7 +100,7 @@ test('WASM clips a concave piece in source coordinates and rotates it clockwise'
   const pixels = new Uint8Array(8 * 6 * 4);
   for (const y of [2, 3]) pixels.fill(255, (8 * y + 3) * 4, (8 * y + 6) * 4);
   const frame = makeFrame(8, 6, pixels);
-  const surface = new AtlasSurface(32, 32);
+  const surface = await AtlasSurface.create(32, 32);
   const settings = {
     ...DEFAULT_IMAGE_POLYGON_SETTINGS,
     crop: { x: 1, y: 1, width: 6, height: 4 },
@@ -128,7 +130,7 @@ test('WASM clips a concave piece in source coordinates and rotates it clockwise'
 });
 
 test('native BGRA preserves faint RGB and clears out-of-frame padding on reused buffers', async () => {
-  const surface = new AtlasSurface(32, 32);
+  const surface = await AtlasSurface.create(32, 32);
   const placement = { id: 7, x: 0, y: 0, localX: 0, localY: 0, rotated: false };
   const settings = { ...DEFAULT_IMAGE_POLYGON_SETTINGS, crop: { x: 0, y: 0, width: 7, height: 3 } };
   await surface.draw([{ frame: makeFrame(7, 3, new Uint8Array(84).fill(255)), settings, placements: [placement] }]);
@@ -151,11 +153,40 @@ test('native BGRA preserves faint RGB and clears out-of-frame padding on reused 
 });
 
 test('SVG pixels are restored to straight RGBA before runtime premultiplication', async () => {
-  const surface = new AtlasSurface(32, 32);
+  const surface = await AtlasSurface.create(32, 32);
   const frame = makeFrame(1, 1, Uint8Array.of(0, 0, 128, 128), 'BGRA');
   const placement = { id: 7, x: 0, y: 0, localX: 0, localY: 0, rotated: false };
   await surface.draw([
     { frame, premultiplied: true, settings: DEFAULT_IMAGE_POLYGON_SETTINGS, placements: [placement] }
   ]);
   expect([...surface.finish().data.slice(0, 4)]).toEqual([255, 0, 0, 128]);
+});
+
+test('development reloads the rasterizer after an incompatible WASM build', async () => {
+  const current = Buffer.from(asset.default.split(',')[1], 'base64');
+  const stale = Buffer.from(current);
+  // Model the older ABI by renaming only the unpack export in this test copy.
+  const offset = stale.indexOf('unpack');
+  expect(offset).toBeGreaterThan(0);
+  stale.write('legacy', offset);
+  const url = '/wasm/atlas-rasterizer-algo.wasm';
+  const replaced = jest.replaceProperty(asset, 'default', url);
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'fetch');
+  const response = (bytes: Buffer) => ({ ok: true, arrayBuffer: async () => Uint8Array.from(bytes).buffer });
+  const fetch = jest
+    .fn<(url: string, options: RequestInit) => Promise<ReturnType<typeof response>>>()
+    .mockResolvedValueOnce(response(stale))
+    .mockResolvedValueOnce(response(current));
+  Object.defineProperty(globalThis, 'fetch', { value: fetch, configurable: true });
+  try {
+    await expect(AtlasSurface.create(32, 32)).rejects.toThrow('Missing WASM export "unpack"');
+    const surface = await AtlasSurface.create(32, 32);
+    expect(surface.finish().data).toHaveLength(4096);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(fetch).toHaveBeenLastCalledWith(url, { cache: 'no-store' });
+  } finally {
+    replaced.restore();
+    if (previous) Object.defineProperty(globalThis, 'fetch', previous);
+    else Reflect.deleteProperty(globalThis, 'fetch');
+  }
 });

@@ -133,7 +133,7 @@ export class AtlasPreviewBuilder {
     const { loadImageSource } = this.#projectApi();
     const byId = new Map(images.map(({ id, metadata }) => [id, metadata]));
     const worker = typeof Worker === 'undefined' ? null : new (await import('./atlas-surface-worker?worker')).default();
-    const surface = worker ? null : new (await import('./atlas-surface')).AtlasSurface(width, height);
+    const surface = worker ? null : await (await import('./atlas-surface')).AtlasSurface.create(width, height);
     try {
       if (worker) await send(worker, { type: 'start', width, height });
       // Keep compositing order deterministic and reuse a decode for adjacent polygon pieces.

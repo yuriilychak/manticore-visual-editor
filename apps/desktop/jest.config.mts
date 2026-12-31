@@ -6,7 +6,7 @@ export default {
   coverageDirectory: 'coverage',
   setupFilesAfterEnv: ['<rootDir>/src/renderer/setup-tests.ts'],
   moduleNameMapper: {
-    'atlas-rasterizer-algo[.]wasm[?]url&inline$': '<rootDir>/src/renderer/__mocks__/atlas-rasterizer-asset.ts',
+    'atlas-rasterizer-algo[.]wasm[?]url$': '<rootDir>/src/renderer/__mocks__/atlas-rasterizer-asset.ts',
     '^@bitmap-font/engine$': '<rootDir>/src/renderer/__mocks__/engine.ts',
     '^\\./FontWorkerPool$': '<rootDir>/src/renderer/__mocks__/font-pool.ts',
     '^atlas-output-pipeline$': '<rootDir>/../../packages/texture/atlas-output-pipeline/src/index.ts',
