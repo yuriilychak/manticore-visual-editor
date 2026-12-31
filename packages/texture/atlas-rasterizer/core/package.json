@@ -1,0 +1,11 @@
+{
+  "name": "atlas-rasterizer-algo",
+  "private": true,
+  "version": "0.1.0",
+  "scripts": {
+    "build": "bash ../../../../build-wasm.sh cargo atlas_rasterizer --simd",
+    "test": "cargo test && node --test tests/simd.test.mjs",
+    "check": "cargo clippy --all-targets -- -D warnings",
+    "clean": "bash ../../../../build-wasm.sh clean"
+  }
+}

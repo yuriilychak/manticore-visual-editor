@@ -5,6 +5,10 @@
       "dependsOn": ["^build"],
       "outputs": ["dist/**"]
     },
+    "atlas-rasterizer-algo#build": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/build-wasm.sh"],
+      "outputs": ["$TURBO_ROOT$/wasm/atlas-rasterizer-algo.wasm"]
+    },
     "bitmap-font-compositor#build": {
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/build-wasm.sh"],
       "outputs": ["$TURBO_ROOT$/wasm/bitmap-font-compositor.wasm"]

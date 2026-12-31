@@ -1,4 +1,4 @@
-/** All stages use tightly packed, straight-alpha RGBA including RGB under zero alpha. */
+/** Input pages contain straight RGBA8. The sprite output worker premultiplies only the runtime PNG. */
 export interface AtlasPage {
   pixels: Uint8Array;
   width: number;

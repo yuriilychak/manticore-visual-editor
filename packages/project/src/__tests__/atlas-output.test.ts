@@ -71,7 +71,7 @@ test('font workers stage main and side pages with MBFs and preserve a prior gene
   expect((await readdir(asset)).filter((name) => name.startsWith('.generated'))).toEqual([]);
 });
 
-test('sprite metadata and all five outputs commit together and roll back on invalid layout', async () => {
+test('sprite metadata, runtime PNG and editor preview commit together and roll back on invalid layout', async () => {
   const project = await open();
   const { id } = await createProjectTextureAtlas(project, 2, 'Test');
   const quad = { width: 32, height: 32, items: [], outdated: false };
@@ -80,25 +80,17 @@ test('sprite metadata and all five outputs commit together and roll back on inva
     assetId: id,
     marginsApplied: false as const,
     sprites: [],
-    includeCompressedPreviews: true,
     width: 32,
     height: 32
   };
   const jobs = [{ ...job, pixels: new Uint8Array(4096) }];
   await exportProjectAtlas(project, { kind: 'sprite', id, quad, jobs }, worker, () => {});
   const old = await loadProjectTextureAtlas(project, id);
-  const files = await readdir(path.join(project, 'src/assets', String(id).padStart(5, '0')));
-  expect(files).toEqual(
-    expect.arrayContaining([
-      'atlas.png',
-      'atlas.etc2',
-      'atlas.dxt5',
-      'atlas.etc2.png',
-      'atlas.dxt5.png',
-      'atlas.mta',
-      'quad.json'
-    ])
-  );
+  const dir = path.join(project, 'src/assets', String(id).padStart(5, '0'));
+  const files = await readdir(dir);
+  expect(files).toEqual(expect.arrayContaining(['atlas.png', 'atlas.preview.png', 'atlas.mta', 'quad.json']));
+  expect(files.filter((name) => /[.](etc2|dxt5)/.test(name))).toEqual([]);
+  expect(old.quad.outdated).toBe(false);
   const invalid = { ...quad, items: [{ id: 99, rotated: false, x: 2, y: 2 }] };
   await expect(
     exportProjectAtlas(
@@ -108,6 +100,18 @@ test('sprite metadata and all five outputs commit together and roll back on inva
       () => {}
     )
   ).rejects.toThrow('layout is invalid');
+  expect(await loadProjectTextureAtlas(project, id)).toEqual(old);
+
+  // A legacy page can still be displayed. Retire old variants only after successful regeneration.
+  await rm(path.join(dir, 'atlas.preview.png'));
+  await writeFile(path.join(dir, 'atlas.dxt5'), 'legacy');
+  expect((await loadProjectTextureAtlas(project, id)).quad.outdated).toBe(true);
+  await expect(saveProjectTextureAtlas(project, id, async (stage) => {
+    await writeFile(path.join(stage, 'atlas.png'), 'partial');
+  }, quad)).rejects.toThrow();
+  expect(await readFile(path.join(dir, 'atlas.dxt5'), 'utf8')).toBe('legacy');
+  await exportProjectAtlas(project, { kind: 'sprite', id, quad, jobs: [{ ...job, pixels: new Uint8Array(4096) }] }, worker, () => {});
+  expect(await readdir(dir)).not.toContain('atlas.dxt5');
   expect(await loadProjectTextureAtlas(project, id)).toEqual(old);
 });
 
@@ -178,8 +182,7 @@ test('real sprite job publishes the cropped animation and visibility changes, an
             height: 32,
             marginsApplied: false,
             sprites: [{ x: 2, y: 2, width: 4, height: 6, scaleFix: false }],
-            pixels: new Uint8Array(4096),
-            includeCompressedPreviews: true
+            pixels: new Uint8Array(4096)
           }
         ]
       },
@@ -268,7 +271,7 @@ test('pre-encoded export recovers legacy alpha bounds independently from the pol
   await saveProjectTextureAtlas(
     project,
     id,
-    { png: buffer, dxt5: buffer, etc2: buffer, dxt5Preview: buffer, etc2Preview: buffer },
+    { png: buffer, preview: buffer },
     {
       width: 32,
       height: 32,

@@ -362,6 +362,7 @@ export interface CompositorExports extends WebAssembly.Exports {
   assemble_atlas_directory_packed: CompositorExports['write_runtime_font_packed'];
   pack_composite_page_packed: CompositorExports['write_runtime_font_packed'];
   build_editor_font_packed: CompositorExports['write_runtime_font_packed'];
+  premultiply_atlas_rgba: (pointer: number, length: number) => number;
   encode_atlas_png_packed: CompositorExports['write_runtime_font_packed'];
   render_preview_packed: (
     directory: number,

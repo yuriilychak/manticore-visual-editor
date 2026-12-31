@@ -1,24 +1,22 @@
 import { AtlasSurface, type SurfaceRequest } from './atlas-surface';
 
 let surface: AtlasSurface;
-let width: number;
-let height: number;
 
-self.onmessage = ({ data }: MessageEvent<SurfaceRequest>) => {
-  if (data.type === 'start') {
-    width = data.width;
-    height = data.height;
-    surface = new AtlasSurface(width, height);
-  } else if (data.type === 'draw') {
-    try {
-      surface.draw(data.images);
-    } finally {
-      data.images.forEach(({ bitmap }) => bitmap.close());
+self.onmessage = async ({ data }: MessageEvent<SurfaceRequest>) => {
+  try {
+    if (data.type === 'start') {
+      surface = new AtlasSurface(data.width, data.height);
+    } else if (data.type === 'draw') {
+      await surface.draw(data.images);
+    } else {
+      const result = surface.finish();
+      self.postMessage(result, { transfer: [result.data.buffer] });
+      return;
     }
-  } else {
-    const result = surface.finish(width, height);
-    self.postMessage(result, { transfer: [result.data.buffer] });
-    return;
+    self.postMessage(null);
+  } catch (error) {
+    self.postMessage({ error: error instanceof Error ? error.message : String(error) });
+  } finally {
+    if (data.type === 'draw') data.images.forEach(({ frame }) => frame.close());
   }
-  self.postMessage(null);
 };

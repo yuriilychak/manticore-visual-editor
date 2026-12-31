@@ -27,6 +27,7 @@ export async function exportProjectAtlas(
   const write = (directory: string) =>
     new AtlasOutputPipeline(workerPath, {
       projectPath,
+      output: request.kind === 'sprite' ? 'sprite-png' : 'variants',
       resolveDirectory: () => directory
     }).exportAtlasImages(jobs, projectPath, report);
   if (request.kind === 'font') {
@@ -50,7 +51,7 @@ export async function exportProjectAtlas(
     jobs.length !== 1 ||
     job.name !== 'atlas' ||
     job.subfolder !== undefined ||
-    !job.includeCompressedPreviews ||
+    job.includeCompressedPreviews ||
     job.marginsApplied ||
     job.width !== request.quad.width ||
     job.height !== request.quad.height

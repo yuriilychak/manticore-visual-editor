@@ -10,6 +10,7 @@ mod gradient;
 mod image_scale;
 mod outline;
 mod pattern;
+mod premultiply;
 mod preview_layout;
 mod preview_render;
 mod runtime_binary;

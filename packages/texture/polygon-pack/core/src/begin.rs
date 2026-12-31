@@ -209,13 +209,13 @@ fn serialize_polygon(values: &mut Vec<f64>, polygon: &Polygon) {
 
 fn nfp_job(
     config: f64,
-    rotations: u32,
+    rotations: u8,
     key: u32,
     a: i64,
     b: usize,
     inside: bool,
-    a_rotation: u32,
-    b_rotation: u32,
+    a_rotation: u8,
+    b_rotation: u8,
     context: &Context,
     candidate: &Candidate,
 ) -> Option<Vec<f64>> {
@@ -316,8 +316,8 @@ pub(crate) fn generate(data: Vec<f64>) -> Vec<f64> {
             (pair[1].is_finite() && pair[1].fract() == 0.0 && pair[1] >= -1.0)
                 .then_some(pair[1] as i64),
             integer(pair[2]),
-            integer(pair[4]).and_then(|value| u32::try_from(value).ok()),
-            integer(pair[5]).and_then(|value| u32::try_from(value).ok()),
+            integer(pair[4]).and_then(|value| u8::try_from(value).ok()),
+            integer(pair[5]).and_then(|value| u8::try_from(value).ok()),
         ) else {
             return vec![0.0];
         };

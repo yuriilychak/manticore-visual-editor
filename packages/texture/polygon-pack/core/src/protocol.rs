@@ -10,9 +10,14 @@ pub(crate) const CLIPPER_SCALE: f64 = 10_000_000.0;
 pub(crate) struct Config {
     pub(crate) curve_tolerance: f64,
     pub(crate) spacing: f64,
-    pub(crate) rotations: u32,
+    pub(crate) rotations: u8,
     pub(crate) population_size: usize,
     pub(crate) mutation_rate: f64,
+}
+
+// The rotation count occupies five bits. Index 15 is valid when the count is 16.
+pub(crate) fn rotation_count(packed: u32) -> u8 {
+    ((packed >> 12) & 0x1f) as u8
 }
 
 pub(crate) fn parse_config(data: &[f64], index: &mut usize) -> Result<Config, String> {
@@ -24,7 +29,7 @@ pub(crate) fn parse_config(data: &[f64], index: &mut usize) -> Result<Config, St
     let packed = value as u32;
     let tolerance = packed & 0x7f;
     let spacing = (packed >> 7) & 0x1f;
-    let rotations = (packed >> 12) & 0x1f;
+    let rotations = rotation_count(packed);
     let population_size = (packed >> 17) & 0x7f;
     let mutation_rate = (packed >> 24) & 0x7f;
     if !(10..=100).contains(&tolerance)

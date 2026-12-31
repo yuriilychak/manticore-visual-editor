@@ -11,8 +11,8 @@ struct Pair {
     a: i64,
     b: usize,
     inside: bool,
-    a_rotation: u32,
-    b_rotation: u32,
+    a_rotation: u8,
+    b_rotation: u8,
 }
 
 fn integer(data: &[f64], index: &mut usize) -> Option<i64> {
@@ -21,16 +21,16 @@ fn integer(data: &[f64], index: &mut usize) -> Option<i64> {
     (value.is_finite() && value.fract() == 0.0 && value >= 0.0).then_some(value as i64)
 }
 
-fn rotation_index(degrees: f64, rotations: u32) -> Option<u32> {
+fn rotation_index(degrees: f64, rotations: u8) -> Option<u8> {
     if !degrees.is_finite() || rotations == 0 || rotations > 16 {
         return None;
     }
     Some(
-        ((degrees / (360.0 / rotations as f64)).round() as i64).rem_euclid(rotations as i64) as u32,
+        ((degrees / (360.0 / rotations as f64)).round() as i64).rem_euclid(rotations as i64) as u8,
     )
 }
 
-fn key(a: i64, b: i64, inside: bool, a_rotation: u32, b_rotation: u32) -> Option<u32> {
+fn key(a: i64, b: i64, inside: bool, a_rotation: u8, b_rotation: u8) -> Option<u32> {
     if !(-1..2047).contains(&a) || !(-1..2047).contains(&b) || a_rotation > 15 || b_rotation > 15 {
         return None;
     }
@@ -38,8 +38,8 @@ fn key(a: i64, b: i64, inside: bool, a_rotation: u32, b_rotation: u32) -> Option
         ((a + 1) as u32)
             | (((b + 1) as u32) << 11)
             | ((inside as u32) << 22)
-            | (a_rotation << 23)
-            | (b_rotation << 27),
+            | (u32::from(a_rotation) << 23)
+            | (u32::from(b_rotation) << 27),
     )
 }
 
@@ -137,6 +137,16 @@ pub(crate) fn generate(data: Vec<f64>) -> Vec<f64> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn all_sixteen_rotation_slots_fit_the_cache_key() {
+        let count = crate::protocol::rotation_count((3 << 17) | (16 << 12));
+        assert_eq!(count, 16);
+        let last = super::rotation_index(-22.5, count).unwrap();
+        assert_eq!(last, 15);
+        let key = super::key(0, 1, false, last, last).unwrap();
+        assert_eq!(key >> 23, 0xff);
+    }
+
     #[test]
     fn plans_missing_pairs_and_retains_only_current_cache_keys() {
         // Two parts, with the first bin NFP already cached.

@@ -53,6 +53,10 @@ export function apply_color_margin(
   scaleFix: boolean
 ): Uint8Array {
   if (!wasm) throw new Error('Texture-atlas clusterizer WASM is not initialized.');
+  if (
+    ![width, height, padding].every(value => Number.isInteger(value) && value >= 0 && value <= 0xffff) ||
+    !width || !height || cluster.byteLength !== width * height * 4
+  ) throw new RangeError('Invalid color margin cluster dimensions.');
   const pointer = wasm.allocate(cluster.byteLength);
   if (!pointer && cluster.byteLength) throw new Error('Could not allocate texture-atlas cluster buffer.');
   try {

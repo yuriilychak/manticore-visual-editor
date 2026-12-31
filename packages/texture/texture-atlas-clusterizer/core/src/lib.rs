@@ -1,8 +1,9 @@
 use std::collections::VecDeque;
 
-fn apply_color_margin(pixels: &mut [u8], width: u32, height: u32, padding: u32, scale_fix: bool) {
-    let pixel_count = width as usize * height as usize;
-    if width == 0 || height == 0 || pixels.len() != pixel_count * 4 {
+fn apply_color_margin(pixels: &mut [u8], width: u16, height: u16, padding: u16, scale_fix: bool) {
+    let [width, height, padding] = [width, height, padding].map(usize::from);
+    let pixel_count = width * height;
+    if width == 0 || height == 0 || pixel_count.checked_mul(4) != Some(pixels.len()) {
         return;
     }
 
@@ -17,13 +18,13 @@ fn apply_color_margin(pixels: &mut [u8], width: u32, height: u32, padding: u32, 
     }
 
     while let Some(current) = queue.pop_front() {
-        let x = current % width as usize;
-        let y = current / width as usize;
+        let x = current % width;
+        let y = current / width;
         let neighbors = [
-            x.checked_sub(1).map(|next_x| y * width as usize + next_x),
-            (x + 1 < width as usize).then(|| y * width as usize + x + 1),
-            y.checked_sub(1).map(|next_y| next_y * width as usize + x),
-            (y + 1 < height as usize).then(|| (y + 1) * width as usize + x),
+            x.checked_sub(1).map(|next_x| y * width + next_x),
+            (x + 1 < width).then(|| y * width + x + 1),
+            y.checked_sub(1).map(|next_y| next_y * width + x),
+            (y + 1 < height).then(|| (y + 1) * width + x),
         ];
         for next in neighbors.into_iter().flatten() {
             if owner[next] != usize::MAX {
@@ -34,8 +35,7 @@ fn apply_color_margin(pixels: &mut [u8], width: u32, height: u32, padding: u32, 
         }
     }
 
-    for index in 0..pixel_count {
-        let source = owner[index];
+    for (index, source) in owner.into_iter().enumerate() {
         if source == usize::MAX {
             continue;
         }
@@ -47,17 +47,10 @@ fn apply_color_margin(pixels: &mut [u8], width: u32, height: u32, padding: u32, 
             pixels[source_offset + 2],
             pixels[source_offset + 3],
         ];
-        let x = index % width as usize;
-        let y = index / width as usize;
-        let in_padding = x < padding as usize
-            || x >= width as usize - padding as usize
-            || y < padding as usize
-            || y >= height as usize - padding as usize;
-        let distance = x
-            .min(y)
-            .min(width as usize - 1 - x)
-            .min(height as usize - 1 - y);
-        if scale_fix && in_padding && distance + 2 >= padding as usize {
+        let x = index % width;
+        let y = index / width;
+        let distance = x.min(y).min(width - 1 - x).min(height - 1 - y);
+        if scale_fix && distance < padding && distance + 2 >= padding {
             pixels[target_offset..target_offset + 4].copy_from_slice(&source_pixel);
         } else if pixels[target_offset + 3] == 0 {
             pixels[target_offset..target_offset + 3].copy_from_slice(&source_pixel[..3]);
@@ -78,6 +71,9 @@ pub extern "C" fn allocate(length: usize) -> *mut u8 {
 }
 
 /// Release a buffer previously obtained from `allocate`.
+///
+/// # Safety
+/// The pointer must be a live allocation of the specified length returned by `allocate`.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn deallocate(pointer: *mut u8, length: usize) {
     if pointer.is_null() || length == 0 {
@@ -89,6 +85,9 @@ pub unsafe extern "C" fn deallocate(pointer: *mut u8, length: usize) {
 }
 
 /// Update one padded RGBA sprite cluster in place.
+///
+/// # Safety
+/// The pointer must reference an exclusive buffer of width × height × 4 bytes.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn apply_color_margin_in_place(
     pointer: *mut u8,
@@ -97,17 +96,29 @@ pub unsafe extern "C" fn apply_color_margin_in_place(
     padding: u32,
     scale_fix: u32,
 ) {
-    let length = width as usize * height as usize * 4;
-    if pointer.is_null() {
+    let [Ok(width), Ok(height), Ok(padding)] = [width, height, padding].map(u16::try_from) else {
+        return;
+    };
+    let count = usize::from(width) * usize::from(height);
+    if pointer.is_null() || count == 0 || count > isize::MAX as usize / 4 {
         return;
     }
-    let pixels = unsafe { std::slice::from_raw_parts_mut(pointer, length) };
+    let pixels = unsafe { std::slice::from_raw_parts_mut(pointer, count * 4) };
     apply_color_margin(pixels, width, height, padding, scale_fix != 0);
 }
 
 #[cfg(test)]
 mod tests {
     use super::apply_color_margin;
+
+    #[test]
+    fn addresses_pixels_beyond_a_u16_byte_offset() {
+        let mut pixels = vec![0; 4096 * 5 * 4];
+        pixels[0..4].copy_from_slice(&[1, 2, 3, 255]);
+        apply_color_margin(&mut pixels, 4096, 5, 2, true);
+        assert_eq!(&pixels[pixels.len() - 4..], &[1, 2, 3, 255]);
+        assert_eq!(pixels[(4096 * 2 + 2) * 4 + 3], 0);
+    }
 
     #[test]
     fn propagates_opaque_pixel_rgb_to_transparent_cluster() {

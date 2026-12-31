@@ -22,11 +22,10 @@ export type ProjectTextureAtlasQuad = {
   width: number;
 };
 export type ProjectTextureAtlasFiles = {
-  dxt5: ArrayBuffer;
-  dxt5Preview: ArrayBuffer;
-  etc2: ArrayBuffer;
-  etc2Preview: ArrayBuffer;
+  /** Runtime PNG containing premultiplied RGBA bytes. */
   png: ArrayBuffer;
+  /** Conventional straight-alpha PNG for editor display. */
+  preview: ArrayBuffer;
 };
 
 export type ProjectSpritesheetFrame = { id: number; offsetX: number; offsetY: number; spriteId: number };

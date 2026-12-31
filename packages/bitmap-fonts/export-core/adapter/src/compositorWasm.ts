@@ -950,6 +950,39 @@ export async function packCompositePage(
   return { ...page, placementData: output.subarray(0, end), glyphs, nextSprite: sprite };
 }
 
+// Upload the page once. Only the compressed PNGs leave WASM memory.
+export async function encodeSpritePngs(width: number, height: number, pixels: Uint8Array) {
+  if (![width, height].every(n => Number.isInteger(n) && n > 0 && n <= 4096) || pixels.length !== width * height * 4)
+    throw new RangeError('Invalid sprite page');
+  const wasm = await getWasm();
+  const length = pixels.length + 4;
+  const input = wasm.alloc(length);
+  const result = wasm.alloc(8);
+  const encode = () => {
+    if (wasm.encode_atlas_png_packed(input, length, result, 8) !== 0) throw new Error('Could not encode sprite PNG');
+    const view = new DataView(wasm.memory.buffer, result, 8);
+    const pointer = view.getUint32(0, true);
+    const size = view.getUint32(4, true);
+    try {
+      return new Uint8Array(wasm.memory.buffer, pointer, size).slice();
+    } finally {
+      wasm.dealloc(pointer, size);
+    }
+  };
+  try {
+    const header = new DataView(wasm.memory.buffer, input, 4);
+    header.setUint16(0, width, true);
+    header.setUint16(2, height, true);
+    new Uint8Array(wasm.memory.buffer, input + 4, pixels.length).set(pixels);
+    const preview = encode();
+    if (wasm.premultiply_atlas_rgba(input + 4, pixels.length) !== 0) throw new Error('Invalid sprite RGBA');
+    return { preview, runtime: encode() };
+  } finally {
+    wasm.dealloc(result, 8);
+    wasm.dealloc(input, length);
+  }
+}
+
 export function encodeAtlasPng(request: Uint8Array) {
   return encodeEditorBuffer(request, 'encode_atlas_png_packed');
 }

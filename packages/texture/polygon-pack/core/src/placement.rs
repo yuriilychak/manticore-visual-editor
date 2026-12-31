@@ -122,18 +122,19 @@ fn parse_request(data: &[f64]) -> Result<Request, String> {
     })
 }
 
-fn rotation_index(degrees: f64, rotations: f64) -> u32 {
+fn rotation_index(degrees: f64, rotations: u8) -> u8 {
+    let rotations = f64::from(rotations);
     (degrees / (360.0 / rotations))
         .round()
-        .rem_euclid(rotations) as u32
+        .rem_euclid(rotations) as u8
 }
 
-fn nfp_key(a: i32, b: i32, inside: bool, a_rotation: u32, b_rotation: u32) -> u32 {
+fn nfp_key(a: i32, b: i32, inside: bool, a_rotation: u8, b_rotation: u8) -> u32 {
     ((a + 1) as u32)
         | (((b + 1) as u32) << 11)
         | ((inside as u32) << 22)
-        | (a_rotation << 23)
-        | (b_rotation << 27)
+        | (u32::from(a_rotation) << 23)
+        | (u32::from(b_rotation) << 27)
 }
 
 fn bounds(points: &[Point]) -> Option<(Point, Point)> {
@@ -291,7 +292,7 @@ pub(crate) fn generate(data: Vec<f64>) -> Vec<f64> {
         fitness += 1.0;
 
         for path in &paths {
-            let path_rotation = rotation_index(path.rotation, request.config.rotations as f64);
+            let path_rotation = rotation_index(path.rotation, request.config.rotations);
             let bin_key = nfp_key(-1, path.id, true, 0, path_rotation);
             let Some(bin_nfp) = request
                 .nfp_cache
@@ -307,7 +308,7 @@ pub(crate) fn generate(data: Vec<f64>) -> Vec<f64> {
                         placed_path.id,
                         path.id,
                         false,
-                        rotation_index(placed_path.rotation, request.config.rotations as f64),
+                        rotation_index(placed_path.rotation, request.config.rotations),
                         path_rotation,
                     );
                     request.nfp_cache.get(&key).filter(|nfp| !nfp.is_empty())

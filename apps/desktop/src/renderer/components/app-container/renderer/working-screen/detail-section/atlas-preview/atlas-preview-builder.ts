@@ -5,7 +5,8 @@ import { type AtlasLayout, packAtlasImagesWithPolygons } from 'atlas-packer';
 
 import { mapImages } from '../../../../map-images';
 
-import { type AtlasDraw, AtlasSurface, type SurfaceRequest, type SurfaceResult } from './atlas-surface';
+import type { AtlasDraw, SurfaceRequest, SurfaceResult } from './atlas-surface';
+import { decodeSprite } from './decode-sprite';
 
 type SourceImage = { id: number; metadata: ProjectImageMetadata };
 
@@ -25,13 +26,11 @@ type AtlasProjectApi = {
 
 const send = <T = void>(worker: Worker, request: SurfaceRequest) =>
   new Promise<T>((resolve, reject) => {
-    worker.onmessage = ({ data }) => resolve(data);
+    worker.onmessage = ({ data }) => data?.error ? reject(new Error(data.error)) : resolve(data);
     worker.onerror = (event) => reject(new Error(event.message));
     worker.onmessageerror = () => reject(new Error('Failed to read atlas worker response.'));
-    worker.postMessage(request, request.type === 'draw' ? request.images.map(({ bitmap }) => bitmap) : []);
+    worker.postMessage(request, request.type === 'draw' ? request.images.map(({ frame }) => frame) : []);
   });
-
-const getMimeType = (format: string) => format === 'svg+xml' ? 'image/svg+xml' : `image/${format}`;
 
 const toAtlasPolygons = ({ polygonSettings: { crop, offset, polygons, polygonsApplied, slice9 } }: ProjectImageMetadata) => {
   if (!polygonsApplied || slice9) return undefined;
@@ -98,13 +97,11 @@ export class AtlasPreviewBuilder {
     await this.#projectApi().saveTextureAtlas(
       projectPath,
       atlasId,
-      { ...page, assetId: atlasId, name: 'atlas', marginsApplied: false, sprites, includeCompressedPreviews: true },
+      { ...page, assetId: atlasId, name: 'atlas', marginsApplied: false, sprites },
       quad,
       ({ step }) => {
         if (step === 'colorMargins') this.#updateProgress(0.55, 'details.atlasGenerationEncodingPng');
-        if (step === 'png') this.#updateProgress(0.65, 'details.atlasGenerationCompressingDxt5');
-        if (step === 'dxt5') this.#updateProgress(0.8, 'details.atlasGenerationCompressingEtc2');
-        if (step === 'etc2') this.#updateProgress(0.9, 'details.atlasGenerationSaving');
+        if (step === 'png') this.#updateProgress(0.9, 'details.atlasGenerationSaving');
       },
       inputVersions
     );
@@ -135,36 +132,42 @@ export class AtlasPreviewBuilder {
     const { loadImageSource } = this.#projectApi();
     const byId = new Map(images.map(({ id, metadata }) => [id, metadata]));
     const worker = typeof Worker === 'undefined' ? null : new (await import('./atlas-surface-worker?worker')).default();
-    const surface = worker ? null : new AtlasSurface(width, height);
+    const surface = worker ? null : new (await import('./atlas-surface')).AtlasSurface(width, height);
     try {
       if (worker) await send(worker, { type: 'start', width, height });
       // Keep compositing order deterministic and reuse a decode for adjacent polygon pieces.
       let index = 0;
       while (index < items.length) {
         const groups: AtlasDraw['placements'][] = [];
-        while (index < items.length && groups.length < 2) {
+        let pixels = 0;
+        while (index < items.length && groups.length < 4) {
+          const { sourceWidth, sourceHeight } = byId.get(items[index].id)!;
+          const size = sourceWidth * sourceHeight;
+          // Keep at most 16 MiB of decoded RGBA in flight, or one larger image.
+          if (groups.length && pixels + size > 4096 * 1024) break;
+          pixels += size;
           const start = index++;
           while (index < items.length && items[index].id === items[start].id) index++;
           groups.push(items.slice(start, index));
         }
-        const opened: ImageBitmap[] = [];
+        const opened: VideoFrame[] = [];
         try {
           const batch = await mapImages(groups, async (placements) => {
             const id = placements[0].id;
             const metadata = byId.get(id)!;
             const source = await loadImageSource(this.#options.projectPath, id);
-            const bitmap = await createImageBitmap(new Blob([source], { type: getMimeType(metadata.format) }));
-            opened.push(bitmap);
-            return { bitmap, placements, settings: metadata.polygonSettings };
+            const { frame, premultiplied } = await decodeSprite(source, metadata.format);
+            opened.push(frame);
+            return { frame, premultiplied, placements, settings: metadata.polygonSettings };
           });
           if (worker) await send(worker, { type: 'draw', images: batch });
-          else surface!.draw(batch);
+          else await surface!.draw(batch);
         } finally {
-          opened.forEach((bitmap) => bitmap.close());
+          opened.forEach((frame) => frame.close());
         }
         this.#updateProgress(0.2 + index / items.length * 0.2, 'details.atlasGenerationDrawingPolygons');
       }
-      return worker ? await send<SurfaceResult>(worker, { type: 'finish' }) : surface!.finish(width, height);
+      return worker ? await send<SurfaceResult>(worker, { type: 'finish' }) : surface!.finish();
     } finally {
       worker?.terminate();
     }

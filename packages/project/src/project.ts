@@ -539,14 +539,21 @@ export async function loadProjectTextureAtlas(
   const atlas = config.content.find((item) => item.id === id && item.type === AssetType.TextureAtlas);
   if (!atlas?.quad) throw new Error('Texture atlas has not been generated.');
   const assetPath = getTextureAtlasAssetPath(projectPath, id);
-  const [image, inputImage, quadFile] = await Promise.all([
-    readFile(path.join(assetPath, 'atlas.png')),
+  const [preview, inputImage, quadFile] = await Promise.all([
+    readFile(path.join(assetPath, 'atlas.preview.png')).catch((error: NodeJS.ErrnoException) => {
+      if (error.code !== 'ENOENT') throw error;
+      return null;
+    }),
     readFile(path.join(assetPath, 'atlas.polygon-input.png')).catch(() => undefined),
     readFile(path.join(assetPath, 'quad.json'), 'utf8')
   ]);
   const quad = JSON.parse(quadFile) as ProjectTextureAtlasQuad;
   if (JSON.stringify(quad) !== JSON.stringify(atlas.quad)) throw new Error('Texture atlas metadata is invalid.');
-  if (!(await stat(path.join(assetPath, 'atlas.mta')).catch(() => null))) quad.outdated = true;
+  // Before the PMA migration atlas.png itself was the straight-alpha preview.
+  const runtimePath = path.join(assetPath, 'atlas.png');
+  const image = preview ?? await readFile(runtimePath);
+  if (!preview || !(await stat(runtimePath).catch(() => null)) ||
+      !(await stat(path.join(assetPath, 'atlas.mta')).catch(() => null))) quad.outdated = true;
   return {
     image: image.buffer.slice(image.byteOffset, image.byteOffset + image.byteLength),
     ...(inputImage
@@ -575,20 +582,20 @@ export async function saveProjectTextureAtlas(
   );
   const assetPath = await atlasAssetDirectory(projectPath, id);
   const stage = await mkdtemp(path.join(assetPath, '.atlas-'));
-  const outputs = ['atlas.png', 'atlas.etc2', 'atlas.dxt5', 'atlas.etc2.png', 'atlas.dxt5.png'];
+  const outputs = ['atlas.png', 'atlas.preview.png', 'atlas.mta'];
+  const obsolete = ['atlas.etc2', 'atlas.dxt5', 'atlas.etc2.png', 'atlas.dxt5.png', 'atlas.polygon-input.png', 'atlas.maxrects.svg'];
   const backups: string[] = [];
   const installed: string[] = [];
   try {
     if (typeof files === 'function') await files(stage);
     else {
-      const data = [files.png, files.etc2, files.dxt5, files.etc2Preview, files.dxt5Preview];
-      for (const [index, name] of outputs.entries()) await writeFile(path.join(stage, name), Buffer.from(data[index]));
+      await writeFile(path.join(stage, 'atlas.png'), Buffer.from(files.png));
+      await writeFile(path.join(stage, 'atlas.preview.png'), Buffer.from(files.preview));
     }
     await writeFile(path.join(stage, 'atlas.mta'), metadata.binary);
-    outputs.push('atlas.mta');
     const config = await load();
     await metadata.verify(config.content, await loadProjectSpritesheets(projectPath));
-    for (const name of [...outputs, 'quad.json', 'atlas.polygon-input.png', 'atlas.maxrects.svg']) {
+    for (const name of [...outputs, 'quad.json', ...obsolete]) {
       try {
         await rename(path.join(assetPath, name), path.join(stage, 'old-' + name));
         backups.push(name);

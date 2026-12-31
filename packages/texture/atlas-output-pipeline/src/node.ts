@@ -4,6 +4,7 @@ import { Worker } from 'node:worker_threads';
 import { type AtlasOutputJob, type AtlasOutputProgress, type AtlasOutputStep, validateAtlasJobs } from './index';
 
 type Storage = {
+  output?: 'sprite-png' | 'variants';
   projectPath: string;
   // Only project storage can issue staging directories. Never accept one over IPC.
   resolveDirectory(job: AtlasOutputJob): string;
@@ -61,7 +62,7 @@ export class AtlasOutputPipeline {
                 source.buffer instanceof ArrayBuffer && source.byteLength === source.buffer.byteLength
                   ? source
                   : new Uint8Array(source);
-              worker.postMessage({ job: { ...job, pixels }, directory }, [pixels.buffer as ArrayBuffer]);
+              worker.postMessage({ job: { ...job, pixels }, directory, output: this.storage.output }, [pixels.buffer as ArrayBuffer]);
             } catch (error) {
               fail(error);
             }

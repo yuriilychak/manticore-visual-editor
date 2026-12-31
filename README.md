@@ -6,7 +6,7 @@ Desktop asset editor for the Manticore 2.0 engine. It organizes project content,
 
 - Create and open folder-based projects; organize assets into folders, bundles, and texture atlases.
 - Import image and font files, inspect image metadata, and edit image polygons and meshes.
-- Pack images into texture atlases and generate PNG, ETC2, and DXT5 output.
+- Pack sprites into texture atlases with Rust/WASM and generate runtime and preview PNGs.
 - Configure spritesheet characters, skins, animations, and frames for an atlas.
 - Design bitmap fonts from imported font sources and generate runtime font and atlas files.
 
@@ -31,9 +31,9 @@ In the app, choose **New Project** to create a project folder or **Open Project*
 
 ## Project data
 
-Projects are directories on disk. A new project starts with `src/config.json`, which stores its name and content tree, plus a default bundle. Imported and generated assets live under `src/assets/` in numbered directories. Atlas generation writes `atlas.png`, `atlas.etc2`, `atlas.dxt5`, previews and one [runtime metadata file](packages/texture/ATLAS_METADATA_PROPOSAL.md) named `atlas.mta`. Bitmap font generation writes a runtime `.mbf` and corresponding atlas files. Keep the project directory together when moving or backing it up.
+Projects are directories on disk. A new project starts with `src/config.json`, which stores its name and content tree, plus a default bundle. Imported and generated assets live under `src/assets/` in numbered directories. Sprite atlas generation writes a premultiplied runtime `atlas.png`, a straight-alpha editor `atlas.preview.png`, `quad.json`, and one [runtime metadata file](packages/texture/ATLAS_METADATA_PROPOSAL.md) named `atlas.mta`. Bitmap font generation writes a runtime `.mbf` and corresponding atlas files. Keep the project directory together when moving or backing it up.
 
-Regenerate existing sprite atlases to create the metadata file. Every sprite keeps its image ID. To expose a name for game code, turn off **Internal** in image details and click **Apply** before generating. Public names must be unique within the atlas. Keep all frames of a character on the same atlas.
+Regenerate existing sprite atlases to update the PNGs and metadata. The editor can display older atlases and marks them outdated. Regeneration removes obsolete ETC2 and DXT5 files. Texture compression is deferred to future bundle creation. Every sprite keeps its image ID. To expose a name for game code, turn off **Internal** in image details and click **Apply** before generating. Public names must be unique within the atlas. Keep all frames of a character on the same atlas.
 
 ## Repository layout
 

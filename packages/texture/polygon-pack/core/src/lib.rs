@@ -165,7 +165,7 @@ fn compact_begin(payload: &[u8]) -> Option<Vec<u8>> {
     let job_count = *begun.get(index)?;
     (job_count.is_finite() && job_count.fract() == 0.0 && (0.0..=u32::MAX as f64).contains(&job_count)).then_some(())?;
     index += 1;
-    let rotations = ((config as u32 >> 12) & 0x0f) as u8;
+    let rotations = protocol::rotation_count(config as u32);
     let continuation_bytes = compact_continuation(continuation, rotations)?;
     let mut writer = binary::Writer::new();
     writer.u32(u32::try_from(continuation_bytes.len()).ok()?);
@@ -222,7 +222,7 @@ fn compact_complete(payload: &[u8]) -> Option<Vec<u8>> {
     (part_count.is_finite() && part_count.fract() == 0.0 && (0.0..=u32::MAX as f64).contains(&part_count)).then_some(())?;
     index += 1;
     let placement = completed.get(index..)?;
-    let rotations = ((config as u32 >> 12) & 0x0f) as u8;
+    let rotations = protocol::rotation_count(config as u32);
     let state_bytes = ga::compact_state(state, rotations)?;
     let placement_bytes = placement::compact_result(placement)?;
     let cache_bytes = cache::compact(&cache::parse(cache)?)?;

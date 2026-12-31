@@ -17,7 +17,7 @@ pub(crate) struct GeneticAlgorithm {
     polygons: Vec<Polygon>,
     bin_width: f64,
     bin_height: f64,
-    rotations: u32,
+    rotations: u8,
     mutation_rate: f64,
     rng: Rng,
     pub(crate) population: Vec<Individual>,
@@ -175,7 +175,7 @@ impl GeneticAlgorithm {
         bin: &Polygon,
         population_size: usize,
         mutation_rate: f64,
-        rotations: u32,
+        rotations: u8,
         seed: u64,
     ) -> Option<Self> {
         let (min, max) = bin.bounds()?;

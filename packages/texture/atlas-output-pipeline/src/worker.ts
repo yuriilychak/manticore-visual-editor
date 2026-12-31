@@ -5,7 +5,7 @@ import { parentPort } from 'node:worker_threads';
 import png from '../../../../wasm/bitmap-font-compositor.wasm';
 import margins from '../../../../wasm/texture-atlas-clusterizer-algo.wasm';
 import compressor from '../../../../wasm/texture-compressor-algo.wasm';
-import { encodeAtlasPng, initializeCompositor } from '../../../bitmap-fonts/export-core/adapter/src/compositorWasm';
+import { encodeAtlasPng, encodeSpritePngs, initializeCompositor } from '../../../bitmap-fonts/export-core/adapter/src/compositorWasm';
 import { packGlyphPixels } from '../../../bitmap-fonts/export-core/adapter/src/packedGlyphPixels';
 import { apply_color_margin, initSync as initMargins } from '../../texture-atlas-clusterizer/adapter/src/wasm_glue';
 import { compressTexture, initializeCompressor } from '../../texture-compressor/adapter/src/kernel';
@@ -16,7 +16,7 @@ initializeCompressor(compressor);
 initMargins(margins);
 await initializeCompositor(new WebAssembly.Module(png));
 
-port.on('message', async ({ job, directory }: { job: AtlasOutputJob; directory: string }) => {
+port.on('message', async ({ job, directory, output }: { job: AtlasOutputJob; directory: string; output?: 'sprite-png' | 'variants' }) => {
   let step: AtlasOutputStep = 'colorMargins';
   const done = (step: AtlasOutputStep) => port.postMessage({ step });
   try {
@@ -43,6 +43,18 @@ port.on('message', async ({ job, directory }: { job: AtlasOutputJob; directory: 
     }
     step = 'png';
     const { pixels, width, height, name } = job;
+    const write = (ext: string, bytes: Uint8Array) =>
+      writeFile(join(directory, name + '.' + ext), bytes, { flag: 'wx' });
+    if (output === 'sprite-png') {
+      // The editor displays straight alpha. Runtime loaders consume raw PMA bytes
+      // and must skip their own premultiplication, including during bundling.
+      const { preview, runtime } = await encodeSpritePngs(width, height, pixels);
+      await write('preview.png', preview);
+      await write('png', runtime);
+      done('png');
+      done('complete');
+      return;
+    }
     const result = await encodeAtlasPage(
       { pixels, width, height, marginsApplied: true },
       {
@@ -55,8 +67,6 @@ port.on('message', async ({ job, directory }: { job: AtlasOutputJob; directory: 
         step = encoded === 'png' ? 'dxt5' : encoded === 'dxt5' ? 'etc2' : 'complete';
       }
     );
-    const write = (ext: string, bytes: Uint8Array) =>
-      writeFile(join(directory, name + '.' + ext), bytes, { flag: 'wx' });
     await write('png', result.png);
     for (const format of ['dxt5', 'etc2'] as const) {
       const { data, previewPng } = result[format];

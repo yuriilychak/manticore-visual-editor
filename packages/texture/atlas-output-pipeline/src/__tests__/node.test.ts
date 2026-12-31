@@ -77,3 +77,23 @@ test('real workers transfer pages, encode straight alpha, write previews and rep
   }
   await assert.rejects(pipeline.exportAtlasImages([page()], dir), /42\/font complete.*EEXIST/);
 });
+
+test('sprite output premultiplies exactly once and leaves the editor preview straight', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'atlas-pma-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const pipeline = new AtlasOutputPipeline(worker, { projectPath: dir, resolveDirectory: () => dir, output: 'sprite-png' });
+  const job = { ...page('atlas'), marginsApplied: false as const, sprites: [] };
+  job.pixels.set([213, 120, 255, 128]);
+  const steps: string[] = [];
+  await pipeline.exportAtlasImages([job], dir, ({ step }) => steps.push(step));
+  assert.deepEqual(steps, ['png', 'complete']);
+  const firstPixel = async (name: string) => {
+    const png = await readFile(join(dir, name));
+    const start = png.indexOf('IDAT');
+    // No PNG filter changes the first pixel of the first row.
+    const row = inflateSync(png.subarray(start + 4, start + 4 + png.readUInt32BE(start - 4)));
+    return [...row.subarray(1, 5)];
+  };
+  assert.deepEqual(await firstPixel('atlas.preview.png'), [213, 120, 255, 128]);
+  assert.deepEqual(await firstPixel('atlas.png'), [107, 60, 128, 128]);
+});
