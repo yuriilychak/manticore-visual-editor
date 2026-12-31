@@ -58,7 +58,8 @@ declare global {
         id: number,
         job: AtlasOutputJob,
         quad: ProjectTextureAtlasQuad,
-        progress: (event: AtlasOutputProgress) => void
+        progress: (event: AtlasOutputProgress) => void,
+        inputVersions?: Record<number, string>
       ) => Promise<ProjectContent>;
       saveSpritesheets?: (projectPath: string, spritesheets: ProjectSpritesheets) => Promise<void>;
       selectImportFiles?: () => Promise<string[]>;

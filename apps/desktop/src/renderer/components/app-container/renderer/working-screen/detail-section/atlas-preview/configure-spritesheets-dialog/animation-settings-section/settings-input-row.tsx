@@ -22,6 +22,7 @@ const SettingsInputRow = ({ disabled, isPositive, onChange, values }: SettingsIn
   return ids.map((id) => (
     <TextField
       {...inputProps}
+      slotProps={id === 'fps' ? { htmlInput: { min: 1, max: 256, step: 1 } } : inputProps.slotProps}
       disabled={disabled}
       id={id}
       key={id}

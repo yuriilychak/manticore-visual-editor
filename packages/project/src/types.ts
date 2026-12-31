@@ -60,6 +60,7 @@ export type ProjectContent = {
   name: string;
   parentId: number;
   quad?: ProjectTextureAtlasQuad;
+  spritesheetKeys?: Record<string, number>;
   type: ProjectContentType;
   version: number;
 };

@@ -2,6 +2,7 @@ import type { ProjectImageInfo } from '@manticore/project';
 import type { ProjectContent } from '@manticore/project/types';
 import { ImagePolygonizer } from 'image-polygonizer';
 import { type MouseEvent, useCallback, useEffect, useReducer, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { useProjectStructure } from '../../../../../project-structure-context';
 
@@ -37,6 +38,7 @@ const isStrictQuad = (points: Int16Array) => {
 };
 
 const useImageDetails = ({ id }: ProjectContent) => {
+  const { t } = useTranslation();
   const { projectPath } = useProjectStructure();
   const [state, dispatch] = useReducer(imageDetailsReducer, INITIAL_IMAGE_DETAILS_STATE);
   const [pendingImageInfo, setPendingImageInfo] = useState<ProjectImageInfo | null>(null);
@@ -190,6 +192,16 @@ const useImageDetails = ({ id }: ProjectContent) => {
     if (!source || !metadata?.polygonSettings.meshesEnabled || metadata.polygonSettings.slice9) return;
     dispatch({ type: 'mesh-editor-opened', payload: { source } });
   }, [id, metadata, projectPath]);
+  const checkBounds = (polygons: Int16Array[]) => {
+    if (!metadata) return false;
+    const box = metadata.polygonSettings.alphaCrop ?? metadata.polygonSettings.crop;
+    const bounds = getPolygonCrop(polygons);
+    const x = box.x - bounds.x;
+    const y = box.y - bounds.y;
+    if (x >= -128 && x <= 127 && y >= -128 && y <= 127) return true;
+    window.alert(t('details.boxOffsetWarning', { x, y }));
+    return false;
+  };
   const savePolygonEditor = async (selectedPolygonIndex: number, points: Int16Array) => {
     if (!metadata || !window.manticore?.applyImagePolygonSettings) return;
     dispatch({ type: 'applying-changed', payload: { applying: true } });
@@ -199,6 +211,7 @@ const useImageDetails = ({ id }: ProjectContent) => {
       const editorPolygons = metadata.polygonSettings.polygons.map(({ points: original }, index) =>
         index === selectedPolygonIndex ? points : toEditorPoints(original, metadata.polygonSettings.offset)
       );
+      if (!checkBounds(editorPolygons)) return;
       const offset = getPolygonOffset(editorPolygons);
       const updatedPolygons = await createTriangulatedPolygons(
         polygonizer,
@@ -224,6 +237,7 @@ const useImageDetails = ({ id }: ProjectContent) => {
     dispatch({ type: 'applying-changed', payload: { applying: true } });
     try {
       const polygons = metadata.polygonSettings.polygons.filter((_, index) => index !== selectedPolygonIndex);
+      if (!checkBounds(polygons.map(({ points }) => toEditorPoints(points, metadata.polygonSettings.offset)))) return false;
       const value = await window.manticore.applyImagePolygonSettings(projectPath, id, {
         ...metadata.polygonSettings,
         polygons,
@@ -251,7 +265,14 @@ const useImageDetails = ({ id }: ProjectContent) => {
       );
       editorPolygons[selectedPolygonIndex] = new Int16Array(points);
       editorMeshPoints[selectedPolygonIndex] = new Int16Array(meshPoints);
+      if (!checkBounds(editorPolygons)) return;
       const offset = getPolygonOffset([...editorPolygons, ...editorMeshPoints]);
+      const crop = getPolygonCrop(editorPolygons);
+      const isQuad = !metadata.polygonSettings.polygonsApplied && isStrictQuad(editorPolygons[0]);
+      if (isQuad) {
+        crop.width -= 1;
+        crop.height -= 1;
+      }
       const polygons = metadata.polygonSettings.polygons.map((polygon, index) => ({
         meshPoints: toStoredPoints(editorMeshPoints[index], offset),
         meshTriangles: index === selectedPolygonIndex ? meshTriangles : polygon.meshTriangles,
@@ -260,10 +281,10 @@ const useImageDetails = ({ id }: ProjectContent) => {
       }));
       const value = await window.manticore.applyImagePolygonSettings(projectPath, id, {
         ...metadata.polygonSettings,
-        crop: getPolygonCrop(editorPolygons, offset),
+        crop,
         offset,
         polygons,
-        polygonsApplied: metadata.polygonSettings.polygonsApplied || !isStrictQuad(editorPolygons[0])
+        polygonsApplied: !isQuad
       });
       dispatch({ type: 'metadata-updated', payload: { id, projectPath, value } });
       dispatch({ type: 'mesh-editor-closed' });

@@ -13,7 +13,7 @@ import type { ProjectTextureAtlasQuad } from './types';
 
 export type AtlasExport =
   | { kind: 'font'; id: number; version: number; files: BitmapFontGeneratedFile[]; jobs: AtlasOutputJob[] }
-  | { kind: 'sprite'; id: number; quad: ProjectTextureAtlasQuad; jobs: AtlasOutputJob[] };
+  | { kind: 'sprite'; id: number; quad: ProjectTextureAtlasQuad; inputVersions?: Record<number, string>; jobs: AtlasOutputJob[] };
 
 export async function exportProjectAtlas(
   projectPath: string,
@@ -56,7 +56,7 @@ export async function exportProjectAtlas(
     job.height !== request.quad.height
   )
     throw new Error('Invalid sprite atlas page');
-  return saveProjectTextureAtlas(projectPath, id, write, request.quad);
+  return saveProjectTextureAtlas(projectPath, id, write, request.quad, request.inputVersions);
 }
 
 export function registerAtlasOutput(ipcMain: IpcMain) {

@@ -49,8 +49,9 @@ const SpriteCategorySelect = ({
   const { t } = useTranslation();
   const [focused, setFocused] = useState(false);
   const name = inputValue.trim();
-  const canSubmit = Boolean(name) && !options.includes(name);
-  const canSaveEdit = Boolean(value) && Boolean(name) && name !== value && !options.includes(name);
+  const valid = /^[ -~]{1,32}$/.test(name);
+  const canSubmit = valid && !options.includes(name);
+  const canSaveEdit = Boolean(value) && valid && name !== value && !options.includes(name);
   const CategoryIcon = SPRITE_CATEGORY_ICON[category];
 
   return (
@@ -58,7 +59,9 @@ const SpriteCategorySelect = ({
       freeSolo
       disabled={disabled}
       inputValue={inputValue}
-      onChange={editing ? undefined : (_event, nextValue) => onValueChange(category, nextValue)}
+      onChange={editing ? undefined : (_event, nextValue) => {
+        if (!nextValue || /^[ -~]{1,32}$/.test(nextValue.trim())) onValueChange(category, nextValue);
+      }}
       onFocus={() => setFocused(true)}
       onInputChange={(_event, nextValue) => onInputChange(category, nextValue)}
       onBlur={() => setFocused(false)}
@@ -76,6 +79,8 @@ const SpriteCategorySelect = ({
       renderInput={(params) => (
         <TextField
           {...params}
+          error={Boolean(inputValue) && !valid}
+          helperText={inputValue && !valid ? t('details.invalidSpriteName') : undefined}
           label={t(`details.spritesheet${category[0]!.toUpperCase()}${category.slice(1)}`)}
           size="small"
           slotProps={{

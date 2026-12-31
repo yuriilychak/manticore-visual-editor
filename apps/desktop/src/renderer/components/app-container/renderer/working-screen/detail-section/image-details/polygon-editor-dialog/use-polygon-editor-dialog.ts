@@ -13,7 +13,7 @@ export type PolygonEditorDialogProps = {
   format: string;
   maxPointCount: number;
   onClose: () => void;
-  onDelete: (polygonIndex: number) => Promise<void>;
+  onDelete: (polygonIndex: number) => Promise<void | false>;
   onSubmit: (polygonIndex: number, points: Int16Array) => Promise<void>;
   open: boolean;
   polygons: readonly Int16Array[];
@@ -129,7 +129,7 @@ export const usePolygonEditorDialog = ({ format, image, maxPointCount, onClose, 
     if (!canNavigatePolygons) return;
     dispatch({ type: 'saving-changed', payload: { saving: true } });
     try {
-      await onDelete(selectedPolygonIndex);
+      if ((await onDelete(selectedPolygonIndex)) === false) return;
       const nextPolygonIndex = (selectedPolygonIndex + 1) % polygonCount;
       dispatch({ type: 'polygon-selected', payload: { index: selectedPolygonIndex === polygonCount - 1 ? 0 : selectedPolygonIndex, points: polygons[nextPolygonIndex] } });
     } finally {

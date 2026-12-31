@@ -1,4 +1,4 @@
-import { createQuadPolygonSettings, type ProjectImageCrop, type ProjectImagePolygonSettings, type ProjectImagePolygonSettingsInput } from '@manticore/project/image-polygon-settings';
+import { createQuadPolygonSettings, getAlphaCrop, type ProjectImageCrop, type ProjectImagePolygonSettings, type ProjectImagePolygonSettingsInput } from '@manticore/project/image-polygon-settings';
 import { DelaunayTriangulation } from 'delaunay-triangulation';
 import { type ImageConfig, ImagePolygonizer, PolygonData } from 'image-polygonizer';
 import type { ImageTransformOptions } from './types';
@@ -71,31 +71,12 @@ export const getPolygonOffset = (polygons: readonly Int16Array[]) => {
   return -minimum;
 };
 
-const getCropBounds = (pixels: ImageData, alphaThreshold: number) => {
-  let minX = pixels.width;
-  let minY = pixels.height;
-  let maxX = -1;
-  let maxY = -1;
-  for (let y = 0; y < pixels.height; y++) {
-    for (let x = 0; x < pixels.width; x++) {
-      if (pixels.data[(y * pixels.width + x) * 4 + 3] <= alphaThreshold) continue;
-      minX = Math.min(minX, x);
-      minY = Math.min(minY, y);
-      maxX = Math.max(maxX, x);
-      maxY = Math.max(maxY, y);
-    }
-  }
-  return maxX < 0
-    ? { height: pixels.height, width: pixels.width, x: 0, y: 0 }
-    : { height: maxY - minY + 1, width: maxX - minX + 1, x: minX, y: minY };
-};
-
 const createCropCanvas = (sourceBitmap: ImageBitmap, alphaThreshold: number) => {
   const sourceCanvas = new OffscreenCanvas(sourceBitmap.width, sourceBitmap.height);
   const sourceContext = sourceCanvas.getContext('2d', { willReadFrequently: true });
   if (!sourceContext) throw new Error('Could not crop image.');
   sourceContext.drawImage(sourceBitmap, 0, 0);
-  const { height, width, x, y } = getCropBounds(sourceContext.getImageData(0, 0, sourceBitmap.width, sourceBitmap.height), alphaThreshold);
+  const { height, width, x, y } = getAlphaCrop(sourceContext.getImageData(0, 0, sourceBitmap.width, sourceBitmap.height), alphaThreshold);
   const cropCanvas = new OffscreenCanvas(width, height);
   const cropContext = cropCanvas.getContext('2d', { willReadFrequently: true });
   if (!cropContext) throw new Error('Could not crop image.');
@@ -147,6 +128,7 @@ const createPolygonSettings = async (
     const polygonData = PolygonData.getInstance();
     const polygons = polygonData.deserializePolygons(polygonInfo);
     const triangleIndices = polygonData.deserializeTriangles(polygonInfo);
+    settings.alphaCrop = alphaCrop;
     settings.offset = polygonData.deserializeOffset(polygonInfo);
     const shiftedPolygons = polygons.map((points) => points.map((point, index) => point + (index % 2 ? alphaCrop.y : alphaCrop.x)));
     settings.crop = getPolygonCrop(polygons, settings.offset, alphaCrop);

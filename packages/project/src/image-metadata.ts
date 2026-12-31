@@ -3,6 +3,7 @@ import { DEFAULT_PROJECT_IMAGE_INFO, type ProjectImageInfo } from './image-info'
 
 export type ProjectImageMetadata = {
   alphaPolygons: number[][];
+  atlasInputVersion?: string;
   binarySize: number;
   croppedHeight: number;
   croppedWidth: number;

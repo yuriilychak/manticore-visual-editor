@@ -9,6 +9,7 @@ export type ProjectImageSpriteSize = {
 };
 
 export type ProjectImageInfo = {
+  internal?: boolean;
   spriteSize: ProjectImageSpriteSize;
 };
 
@@ -17,6 +18,7 @@ export const DEFAULT_PROJECT_IMAGE_INFO: ProjectImageInfo = {
 };
 
 export const validateProjectImageInfo = (info: ProjectImageInfo) => {
+  if (info.internal !== undefined && typeof info.internal !== 'boolean') throw new Error('Invalid image visibility.');
   const { spriteSize } = info;
   if (!spriteSize || !['real', 'cropped', 'mesh', 'custom'].includes(spriteSize.mode))
     throw new Error('Image sprite size mode is invalid.');

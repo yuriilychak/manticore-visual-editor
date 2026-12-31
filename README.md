@@ -31,7 +31,9 @@ In the app, choose **New Project** to create a project folder or **Open Project*
 
 ## Project data
 
-Projects are directories on disk. A new project starts with `src/config.json`, which stores its name and content tree, plus a default bundle. Imported and generated assets live under `src/assets/` in numbered directories. Atlas generation writes `atlas.png`, `atlas.etc2`, and `atlas.dxt5` with preview files; bitmap font generation writes a runtime `.mbf` and corresponding atlas files. Keep the project directory together when moving or backing it up.
+Projects are directories on disk. A new project starts with `src/config.json`, which stores its name and content tree, plus a default bundle. Imported and generated assets live under `src/assets/` in numbered directories. Atlas generation writes `atlas.png`, `atlas.etc2`, `atlas.dxt5`, previews and one [runtime metadata file](packages/texture/ATLAS_METADATA_PROPOSAL.md) named `atlas.mta`. Bitmap font generation writes a runtime `.mbf` and corresponding atlas files. Keep the project directory together when moving or backing it up.
+
+Regenerate existing sprite atlases to create the metadata file. Every sprite keeps its image ID. To expose a name for game code, turn off **Internal** in image details and click **Apply** before generating. Public names must be unique within the atlas. Keep all frames of a character on the same atlas.
 
 ## Repository layout
 

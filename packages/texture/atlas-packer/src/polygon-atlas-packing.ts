@@ -1,7 +1,7 @@
 import { packPolygonsInSquare, POLYGON_PACKING_ITERATIONS, type PolygonPackingConfig } from './polygon-packing';
 import { ATLAS_PADDING, MAX_POWER_OF_TWO_ATLAS_SIZE, type AtlasLayout, type AtlasPackingInput, type AtlasPlacement, type AtlasPolygonImage, type PolygonPackingOptions } from './types';
 
-const nextPowerOfTwo = (value: number) => 2 ** Math.ceil(Math.log2(Math.max(1, value)));
+const nextPowerOfTwo = (value: number) => 2 ** Math.ceil(Math.log2(Math.max(32, value)));
 const quadPolygon = ({ height, width }: AtlasPolygonImage) => new Float32Array([0, 0, width, 0, width, height, 0, height]);
 type FlatPolygon = AtlasPackingInput & { localX: number; localY: number };
 
@@ -36,10 +36,10 @@ const normalizePolygonOrigin = (points: Float32Array) => {
   return { localX: minX, localY: minY, points: translatePolygon(points, -minX, -minY) };
 };
 
-const isAxisAlignedQuad = (points: Float32Array) => {
+const isAxisAlignedQuad = (points: Float32Array, image: AtlasPolygonImage) => {
   if (points.length !== 8) return false;
-  const { height, width } = polygonBounds(points);
-  if (width <= 0 || height <= 0) return false;
+  const { height, width, minX, minY } = polygonBounds(points);
+  if (minX || minY || width !== image.width || height !== image.height) return false;
   const xs = new Set<number>(), ys = new Set<number>(), corners = new Set<string>();
   for (let index = 0; index < points.length; index += 2) {
     xs.add(points[index]); ys.add(points[index + 1]); corners.add(`${points[index]},${points[index + 1]}`);
@@ -47,7 +47,7 @@ const isAxisAlignedQuad = (points: Float32Array) => {
   return xs.size === 2 && ys.size === 2 && corners.size === 4;
 };
 
-export const isQuadAtlas = (images: readonly AtlasPolygonImage[]) => images.every(({ polygons }) => !polygons?.length || (polygons.length === 1 && isAxisAlignedQuad(polygons[0])));
+export const isQuadAtlas = (images: readonly AtlasPolygonImage[]) => images.every((image) => !image.polygons?.length || (image.polygons.length === 1 && isAxisAlignedQuad(image.polygons[0], image)));
 
 const flattenPolygons = (images: readonly AtlasPolygonImage[]): FlatPolygon[] => {
   const flattened: FlatPolygon[] = [];

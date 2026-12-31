@@ -2,6 +2,7 @@ import { cp, mkdir, mkdtemp, realpath, readFile, readdir, rename, rm, stat, writ
 import path from 'node:path';
 
 import { AssetType } from './asset-type';
+import { prepareAtlasMetadata } from './atlas/export';
 
 import {
   DEFAULT_BUNDLE_ID,
@@ -428,12 +429,16 @@ export async function loadProjectImageMetadata(projectPath: string, id: number):
     throw new Error('Image is not in the project.');
 
   const assetPath = path.join(projectPath, 'src', 'assets', String(id).padStart(5, '0'));
+  const polygonStats = await stat(path.join(assetPath, 'polygon-settings'));
   const [sourceStats, settings, imageInfo] = await Promise.all([
     stat(path.join(assetPath, 'source')),
     readFile(path.join(assetPath, 'polygon-settings')).then(deserializeProjectImagePolygonSettings),
     readProjectImageInfo(assetPath)
   ]);
-  return readProjectImageMetadata(sourceStats.size, settings, imageInfo);
+  return {
+    ...readProjectImageMetadata(sourceStats.size, settings, imageInfo),
+    atlasInputVersion: `${sourceStats.mtimeMs}/${polygonStats.mtimeMs}`
+  };
 }
 
 async function readProjectImageInfo(assetPath: string): Promise<ProjectImageInfo> {
@@ -459,6 +464,9 @@ export async function saveProjectImageInfo(
     throw new Error('Image is not in the project.');
 
   const assetPath = path.join(projectPath, 'src', 'assets', String(id).padStart(5, '0'));
+  const previous = await readProjectImageInfo(assetPath);
+  imageInfo = { ...imageInfo, internal: imageInfo.internal ?? previous.internal };
+  if (previous.internal !== imageInfo.internal) await config.markTextureAtlasOutdatedByImage(id);
   await writeFile(path.join(assetPath, 'image-info.json'), `${JSON.stringify(imageInfo)}\n`, 'utf8');
   return loadProjectImageMetadata(projectPath, id);
 }
@@ -506,6 +514,20 @@ export async function loadProjectSpritesheets(projectPath: string): Promise<Proj
 }
 
 export async function saveProjectSpritesheets(projectPath: string, spritesheets: ProjectSpritesheets): Promise<void> {
+  const previous = await loadProjectSpritesheets(projectPath);
+  const config = await ProjectConfigProxy.load(projectPath);
+  const affected = new Set<number>();
+  for (const name of new Set([...Object.keys(previous.characters), ...Object.keys(spritesheets.characters)])) {
+    const before = previous.characters[name], after = spritesheets.characters[name];
+    if (JSON.stringify(before) === JSON.stringify(after)) continue;
+    for (const character of [before, after]) {
+      if (!character) continue;
+      for (const skin of Object.values(character.skins))
+        for (const clip of Object.values(skin.animations))
+          for (const frame of clip.frames) affected.add(frame.spriteId);
+    }
+  }
+  for (const imageId of affected) await config.markTextureAtlasOutdatedByImage(imageId);
   await writeFile(getSpritesheetsFilePath(projectPath), `${JSON.stringify(spritesheets, null, 2)}\n`, 'utf8');
 }
 
@@ -524,6 +546,7 @@ export async function loadProjectTextureAtlas(
   ]);
   const quad = JSON.parse(quadFile) as ProjectTextureAtlasQuad;
   if (JSON.stringify(quad) !== JSON.stringify(atlas.quad)) throw new Error('Texture atlas metadata is invalid.');
+  if (!(await stat(path.join(assetPath, 'atlas.mta')).catch(() => null))) quad.outdated = true;
   return {
     image: image.buffer.slice(image.byteOffset, image.byteOffset + image.byteLength),
     ...(inputImage
@@ -537,7 +560,8 @@ export async function saveProjectTextureAtlas(
   projectPath: string,
   id: number,
   files: ProjectTextureAtlasFiles | WriteAtlasPages,
-  quad: ProjectTextureAtlasQuad
+  quad: ProjectTextureAtlasQuad,
+  inputVersions?: Record<number, string>
 ): Promise<ProjectContent> {
   const load = async () => {
     const config = await ProjectConfigProxy.load(projectPath);
@@ -545,7 +569,10 @@ export async function saveProjectTextureAtlas(
       throw new Error('Texture atlas not found.');
     return config;
   };
-  await load();
+  const initial = await load();
+  const metadata = await prepareAtlasMetadata(
+    projectPath, id, initial.content, quad, await loadProjectSpritesheets(projectPath), inputVersions
+  );
   const assetPath = await atlasAssetDirectory(projectPath, id);
   const stage = await mkdtemp(path.join(assetPath, '.atlas-'));
   const outputs = ['atlas.png', 'atlas.etc2', 'atlas.dxt5', 'atlas.etc2.png', 'atlas.dxt5.png'];
@@ -557,7 +584,10 @@ export async function saveProjectTextureAtlas(
       const data = [files.png, files.etc2, files.dxt5, files.etc2Preview, files.dxt5Preview];
       for (const [index, name] of outputs.entries()) await writeFile(path.join(stage, name), Buffer.from(data[index]));
     }
+    await writeFile(path.join(stage, 'atlas.mta'), metadata.binary);
+    outputs.push('atlas.mta');
     const config = await load();
+    await metadata.verify(config.content, await loadProjectSpritesheets(projectPath));
     for (const name of [...outputs, 'quad.json', 'atlas.polygon-input.png', 'atlas.maxrects.svg']) {
       try {
         await rename(path.join(assetPath, name), path.join(stage, 'old-' + name));
@@ -571,7 +601,7 @@ export async function saveProjectTextureAtlas(
       installed.push(name);
     }
     installed.push('quad.json');
-    return await config.setTextureAtlasQuad(id, quad);
+    return await config.setTextureAtlasQuad(id, quad, metadata.keys);
   } catch (error) {
     for (const name of installed) await rm(path.join(assetPath, name), { force: true });
     for (const name of backups) await rename(path.join(stage, 'old-' + name), path.join(assetPath, name));
@@ -823,6 +853,9 @@ export async function deleteProjectContent(projectPath: string, ids: readonly nu
           item.type === AssetType.BitmapFont)
     )
     .map((item) => path.join(projectPath, 'src', 'assets', String(item.id).padStart(5, '0')));
+  for (const item of config.content) {
+    if (item.type === AssetType.Image && deletedIds.has(item.id)) await config.markTextureAtlasOutdatedByImage(item.id);
+  }
   await deleteImportAssetFiles(assetPaths);
   await config.deleteContent(deletedIds);
 

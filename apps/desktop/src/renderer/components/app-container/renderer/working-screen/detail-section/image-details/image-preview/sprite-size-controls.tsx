@@ -2,7 +2,7 @@ import type { ProjectImageInfo, ProjectImageSpriteSize, ProjectImageSpriteSizeMo
 import { type ChangeEvent, type FC, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { Box, FormControl, FormControlLabel, FormLabel, Radio, RadioGroup, TextField } from '@mui/material';
+import { Box, Checkbox, FormControl, FormControlLabel, FormLabel, Radio, RadioGroup, TextField } from '@mui/material';
 
 type CustomSizeValues = Record<'height' | 'offsetX' | 'offsetY' | 'width', string>;
 
@@ -67,12 +67,15 @@ const SpriteSizeControls: FC<SpriteSizeControlsProps> = ({
     toCustomValues(imageInfo.spriteSize, defaults, multiple)
   );
 
+  const changeVisibility = (event: ChangeEvent<HTMLInputElement>) => {
+    onChange({ ...imageInfo, internal: event.target.checked });
+  };
   const changeMode = ({ target }: ChangeEvent<HTMLInputElement>) => {
     const nextMode = target.value as ProjectImageSpriteSizeMode;
     const nextValues = nextMode === 'custom' && multiple ? { height: '', offsetX: '', offsetY: '', width: '' } : values;
     setMode(nextMode);
     setValues(nextValues);
-    onChange({ spriteSize: toSpriteSize(nextMode, nextValues) });
+    onChange({ ...(!multiple && imageInfo), spriteSize: toSpriteSize(nextMode, nextValues) });
   };
 
   const changeValue =
@@ -81,10 +84,16 @@ const SpriteSizeControls: FC<SpriteSizeControlsProps> = ({
       setValues((current) => ({ ...current, [key]: target.value }));
     };
 
-  const saveCustomSize = () => onChange({ spriteSize: toSpriteSize('custom', values) });
+  const saveCustomSize = () => onChange({ ...(!multiple && imageInfo), spriteSize: toSpriteSize('custom', values) });
 
   return (
     <FormControl component="fieldset" disabled={disabled} sx={{ px: 1, pb: 1 }}>
+      {!multiple && (
+        <FormControlLabel
+          control={<Checkbox checked={imageInfo.internal ?? true} onChange={changeVisibility} />}
+          label={t('details.internalSprite')}
+        />
+      )}
       <FormLabel component="legend">{t('details.spriteSize')}</FormLabel>
       <RadioGroup aria-label={t('details.spriteSize')} onChange={changeMode} row value={mode}>
         {modes.map((item) => (

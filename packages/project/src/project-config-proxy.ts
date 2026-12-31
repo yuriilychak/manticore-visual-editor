@@ -151,14 +151,14 @@ export class ProjectConfigProxy {
     return this.addFolder(name, parentId);
   }
 
-  async setTextureAtlasQuad(id: number, quad: ProjectTextureAtlasQuad): Promise<ProjectContent> {
+  async setTextureAtlasQuad(id: number, quad: ProjectTextureAtlasQuad, spritesheetKeys?: Record<string, number>): Promise<ProjectContent> {
     const atlas = this.config.content.find((item) => item.id === id && item.type === AssetType.TextureAtlas);
     const imageIds = this.getDescendantImages(id).map((item) => item.id);
     const itemImageIds = new Set(quad.items.map((item) => item.id));
     if (!atlas || itemImageIds.size !== imageIds.length || !imageIds.every((imageId) => itemImageIds.has(imageId))) {
       throw new Error('Texture atlas layout is invalid.');
     }
-    const updated = { ...atlas, quad };
+    const updated = { ...atlas, quad, spritesheetKeys: spritesheetKeys ?? atlas.spritesheetKeys };
     this.config.content[this.config.content.indexOf(atlas)] = updated;
     await writeFile(
       path.join(path.dirname(this.configPath), 'assets', String(id).padStart(5, '0'), 'quad.json'),
@@ -347,6 +347,7 @@ export class ProjectConfigProxy {
     // Rearranging existing content within one atlas changes only its folder
     // structure, not the image set used to build the atlas.
     if (sourceAtlasId !== targetAtlasId) await this.invalidateAtlases([sourceAtlasId, targetAtlasId]);
+    else if (content.type === AssetType.Image && content.name !== moved.name) await this.markTextureAtlasOutdatedByImage(id);
     await this.save();
     return moved;
   }

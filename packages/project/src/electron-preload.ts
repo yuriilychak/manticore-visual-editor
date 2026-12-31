@@ -110,8 +110,8 @@ export const createProjectBridge = (ipcRenderer: IpcRenderer) => ({
   renameProjectBitmapFont: (projectPath: string, id: number, name: string) =>
     ipcRenderer.invoke('project:rename-bitmap-font', projectPath, id, name),
   restoreLastOpenedProject: () => ipcRenderer.invoke('project:restore-last-opened'),
-  saveTextureAtlas: (projectPath: string, id: number, job: AtlasOutputJob, quad: ProjectTextureAtlasQuad, progress: (event: AtlasOutputProgress) => void) =>
-    exportAtlas(ipcRenderer, projectPath, {kind:'sprite', id, jobs:[job], quad}, progress),
+  saveTextureAtlas: (projectPath: string, id: number, job: AtlasOutputJob, quad: ProjectTextureAtlasQuad, progress: (event: AtlasOutputProgress) => void, inputVersions?: Record<number, string>) =>
+    exportAtlas(ipcRenderer, projectPath, {kind:'sprite', id, jobs:[job], quad, inputVersions}, progress),
   saveSpritesheets: (projectPath: string, spritesheets: ProjectSpritesheets) =>
     ipcRenderer.invoke('project:save-spritesheets', projectPath, spritesheets),
   selectImportFiles: () => ipcRenderer.invoke('project:select-import-files'),

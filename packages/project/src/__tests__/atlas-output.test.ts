@@ -1,18 +1,27 @@
-import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import { afterEach, expect, test } from '@jest/globals';
+import { createCanvas } from '@napi-rs/canvas';
 
+import { AssetType } from '../asset-type';
+import { decodeAtlasMetadata } from '../atlas/metadata';
 import { exportProjectAtlas } from '../atlas-output';
+import { createQuadPolygonSettings, serializeProjectImagePolygonSettings } from '../image-polygon-settings';
 import {
   createProject,
   createProjectBitmapFont,
   createProjectTextureAtlas,
+  loadProjectImageMetadata,
   loadProjectTextureAtlas,
   saveProjectBitmapFontData,
-  saveProjectBitmapFontGeneration
+  saveProjectBitmapFontGeneration,
+  saveProjectImageInfo,
+  saveProjectSpritesheets,
+  saveProjectTextureAtlas
 } from '../project';
+import { ProjectConfigProxy } from '../project-config-proxy';
 
 const worker = path.resolve(__dirname, '../../../texture/atlas-output-pipeline/dist/worker.mjs');
 let root: string;
@@ -65,28 +74,36 @@ test('font workers stage main and side pages with MBFs and preserve a prior gene
 test('sprite metadata and all five outputs commit together and roll back on invalid layout', async () => {
   const project = await open();
   const { id } = await createProjectTextureAtlas(project, 2, 'Test');
-  const quad = { width: 8, height: 8, items: [], outdated: false };
+  const quad = { width: 32, height: 32, items: [], outdated: false };
   const job = {
     name: 'atlas',
     assetId: id,
     marginsApplied: false as const,
     sprites: [],
     includeCompressedPreviews: true,
-    width: 8,
-    height: 8
+    width: 32,
+    height: 32
   };
-  const jobs = [{ ...job, pixels: new Uint8Array(256) }];
+  const jobs = [{ ...job, pixels: new Uint8Array(4096) }];
   await exportProjectAtlas(project, { kind: 'sprite', id, quad, jobs }, worker, () => {});
   const old = await loadProjectTextureAtlas(project, id);
   const files = await readdir(path.join(project, 'src/assets', String(id).padStart(5, '0')));
   expect(files).toEqual(
-    expect.arrayContaining(['atlas.png', 'atlas.etc2', 'atlas.dxt5', 'atlas.etc2.png', 'atlas.dxt5.png', 'quad.json'])
+    expect.arrayContaining([
+      'atlas.png',
+      'atlas.etc2',
+      'atlas.dxt5',
+      'atlas.etc2.png',
+      'atlas.dxt5.png',
+      'atlas.mta',
+      'quad.json'
+    ])
   );
   const invalid = { ...quad, items: [{ id: 99, rotated: false, x: 2, y: 2 }] };
   await expect(
     exportProjectAtlas(
       project,
-      { kind: 'sprite', id, quad: invalid, jobs: [{ ...job, pixels: new Uint8Array(256).fill(255) }] },
+      { kind: 'sprite', id, quad: invalid, jobs: [{ ...job, pixels: new Uint8Array(4096).fill(255) }] },
       worker,
       () => {}
     )
@@ -107,4 +124,165 @@ test('only the window that opened a project may export into it', async () => {
   await expect(handle({ sender }, '/other', {}, '1')).rejects.toThrow('not open');
   await expect(handle({ sender: { ...sender } }, '/open', {}, '2')).rejects.toThrow('not open');
   await expect(handle({ sender }, '/open', { jobs: [] }, '3')).rejects.toThrow('Invalid atlas asset');
+});
+
+test('real sprite job publishes the cropped animation and visibility changes, and rejects stale inputs', async () => {
+  const project = await open();
+  const { id } = await createProjectTextureAtlas(project, 2, 'Actors');
+  const config = await ProjectConfigProxy.load(project);
+  const image = await config.addAsset('Body', 2, AssetType.Image);
+  await config.moveContent(image.id, id);
+  const dir = (key: number) => path.join(project, 'src/assets', String(key).padStart(5, '0'));
+  await mkdir(dir(image.id), { recursive: true });
+  const settings = createQuadPolygonSettings(
+    {
+      alphaThreshold: 0,
+      maxPointCount: 32,
+      minimalDistance: 1,
+      polygonsApplied: false,
+      transparentPadding: true,
+      crop: { x: 3, y: 7, width: 4, height: 6 },
+      slice9: { left: 1, top: 2, right: 1, bottom: 2 }
+    },
+    { format: 'png', width: 16, height: 16 }
+  );
+  await writeFile(path.join(dir(image.id), 'polygon-settings'), serializeProjectImagePolygonSettings(settings));
+  await writeFile(path.join(dir(image.id), 'source'), new Uint8Array());
+  const frames = [{ id: 304, spriteId: image.id, offsetX: -1, offsetY: 2 }];
+  const sheets = {
+    characters: {
+      Hero: {
+        id: 301,
+        width: 16,
+        height: 16,
+        skins: { Default: { id: 302, animations: { Idle: { id: 303, fps: 256, frames, offsetX: 2, offsetY: -10 } } } }
+      }
+    }
+  };
+  await saveProjectSpritesheets(project, sheets);
+  const quad = { width: 32, height: 32, outdated: false, items: [{ id: image.id, x: 2, y: 2, rotated: false }] };
+  const version = (await loadProjectImageMetadata(project, image.id)).atlasInputVersion!;
+  const generate = (expected = version) =>
+    exportProjectAtlas(
+      project,
+      {
+        id,
+        kind: 'sprite',
+        inputVersions: { [image.id]: expected },
+        quad,
+        jobs: [
+          {
+            assetId: id,
+            name: 'atlas',
+            width: 32,
+            height: 32,
+            marginsApplied: false,
+            sprites: [{ x: 2, y: 2, width: 4, height: 6, scaleFix: false }],
+            pixels: new Uint8Array(4096),
+            includeCompressedPreviews: true
+          }
+        ]
+      },
+      worker,
+      () => {}
+    );
+  await generate();
+  const read = () => readFile(path.join(dir(id), 'atlas.mta'));
+  const metadata = decodeAtlasMetadata(await read());
+  expect(metadata.sprites[0]).toMatchObject({
+    id: image.id,
+    x: 1,
+    y: 1,
+    border: true,
+    width: 4,
+    height: 6,
+    slice9: settings.slice9
+  });
+  expect(metadata.sprites[0].name).toBeUndefined();
+  expect(metadata.characters[0].skins[0].clips[0]).toEqual({
+    key: 3,
+    name: 'Idle',
+    fps: 256,
+    frames: [{ spriteId: image.id, x: 4, y: -1 }]
+  });
+  expect((await ProjectConfigProxy.load(project)).content.find((item) => item.id === id)?.spritesheetKeys).toEqual({
+    301: 1,
+    302: 2,
+    303: 3
+  });
+  await saveProjectImageInfo(project, image.id, { internal: false, spriteSize: { mode: 'real' } });
+  expect((await loadProjectTextureAtlas(project, id)).quad.outdated).toBe(true);
+  await generate();
+  const previous = await read();
+  await expect(generate('stale')).rejects.toThrow(/changed while packing/);
+  expect(decodeAtlasMetadata(previous).sprites[0].name).toBe('Body');
+  await expect(
+    saveProjectTextureAtlas(
+      project,
+      id,
+      async () => {
+        await saveProjectSpritesheets(project, { characters: {} });
+      },
+      quad
+    )
+  ).rejects.toThrow(/changed during generation/);
+  expect(await read()).toEqual(previous);
+  expect((await loadProjectTextureAtlas(project, id)).quad.outdated).toBe(true);
+  await expect(
+    saveProjectTextureAtlas(
+      project,
+      id,
+      async (stage) => {
+        await writeFile(path.join(stage, 'atlas.png'), 'partial');
+      },
+      quad
+    )
+  ).rejects.toThrow();
+  expect(await read()).toEqual(previous);
+  expect((await loadProjectTextureAtlas(project, id)).image.byteLength).toBeGreaterThan(7);
+});
+
+test('pre-encoded export recovers legacy alpha bounds independently from the polygon envelope', async () => {
+  const project = await open();
+  const { id } = await createProjectTextureAtlas(project, 2, 'Legacy');
+  const config = await ProjectConfigProxy.load(project);
+  const image = await config.addAsset('Part', 2, AssetType.Image);
+  await config.moveContent(image.id, id);
+  const dir = (key: number) => path.join(project, 'src/assets', String(key).padStart(5, '0'));
+  await mkdir(dir(image.id), { recursive: true });
+  const source = createCanvas(20, 20);
+  source.getContext('2d').fillRect(6, 5, 4, 3);
+  await writeFile(path.join(dir(image.id), 'source'), source.toBuffer('image/png'));
+  const settings = createQuadPolygonSettings(
+    {
+      alphaThreshold: 1,
+      maxPointCount: 32,
+      minimalDistance: 2,
+      polygonsApplied: true,
+      crop: { x: 4, y: 3, width: 10, height: 10 }
+    },
+    { format: 'png', width: 20, height: 20 }
+  );
+  await writeFile(path.join(dir(image.id), 'polygon-settings'), serializeProjectImagePolygonSettings(settings));
+  const buffer = new ArrayBuffer(4);
+  await saveProjectTextureAtlas(
+    project,
+    id,
+    { png: buffer, dxt5: buffer, etc2: buffer, dxt5Preview: buffer, etc2Preview: buffer },
+    {
+      width: 32,
+      height: 32,
+      outdated: false,
+      items: [{ id: image.id, polygonIndex: 0, x: 2, y: 2, rotated: false, rotation: 180, localX: 0, localY: 0 }]
+    }
+  );
+  const decoded = decodeAtlasMetadata(await readFile(path.join(dir(id), 'atlas.mta')));
+  expect(decoded.sprites[0]).toMatchObject({
+    kind: 'pieces',
+    width: 4,
+    height: 3,
+    boxX: 2,
+    boxY: 2,
+    pieces: [{ rotation: 180, points: [0, 0, 10, 0, 10, 10, 0, 10] }]
+  });
 });

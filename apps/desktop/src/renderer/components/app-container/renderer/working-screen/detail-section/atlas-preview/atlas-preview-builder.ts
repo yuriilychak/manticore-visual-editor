@@ -18,7 +18,7 @@ type AtlasPreviewBuilderOptions = {
 type AtlasProjectApi = {
   loadImageMetadata: (projectPath: string, id: number) => Promise<ProjectImageMetadata>;
   loadImageSource: (projectPath: string, id: number) => Promise<ArrayBuffer>;
-  saveTextureAtlas: (projectPath: string, id: number, job: AtlasOutputJob, quad: ProjectTextureAtlasQuad, progress: (event: AtlasOutputProgress) => void) => Promise<unknown>;
+  saveTextureAtlas: (projectPath: string, id: number, job: AtlasOutputJob, quad: ProjectTextureAtlasQuad, progress: (event: AtlasOutputProgress) => void, inputVersions: Record<number, string>) => Promise<unknown>;
 };
 
 const getPolygonBounds = (points: Uint16Array | undefined, crop: { height: number; width: number; x: number; y: number }, offset = 0): PolygonBounds => {
@@ -34,8 +34,8 @@ const getPolygonBounds = (points: Uint16Array | undefined, crop: { height: numbe
 
 const getMimeType = (format: string) => format === 'svg+xml' ? 'image/svg+xml' : `image/${format}`;
 
-const toAtlasPolygons = ({ polygonSettings: { crop, offset, polygons, polygonsApplied } }: ProjectImageMetadata) => {
-  if (!polygonsApplied) return undefined;
+const toAtlasPolygons = ({ polygonSettings: { crop, offset, polygons, polygonsApplied, slice9 } }: ProjectImageMetadata) => {
+  if (!polygonsApplied || slice9) return undefined;
   const normalized = polygons.map(({ points }) => Float32Array.from(points, (point, index) => point - (index % 2 ? crop.y : crop.x) - offset));
   const valid = normalized.filter((points) => {
     if (points.length < 6) return false;
@@ -46,7 +46,8 @@ const toAtlasPolygons = ({ polygonSettings: { crop, offset, polygons, polygonsAp
     }
     return area !== 0;
   });
-  return valid.length ? valid : undefined;
+  if (!valid.length || valid.length !== normalized.length) throw new Error('Cannot pack degenerate polygons.');
+  return valid;
 };
 
 export class AtlasPreviewBuilder {
@@ -65,6 +66,29 @@ export class AtlasPreviewBuilder {
     const { canvas, context, sprites, quad } = await this.#drawAtlas(images, layout);
     const { width, height } = canvas;
     const { data } = context.getImageData(0, 0, width, height);
+    const inputVersions: Record<number, string> = {};
+    const rotationFixIds = new Set<number>();
+    for (const { id, metadata } of images) {
+      if (!metadata.atlasInputVersion) throw new Error(`Missing atlas input version for image ${id}`);
+      inputVersions[id] = metadata.atlasInputVersion;
+      const { transparentPadding, polygonsApplied } = metadata.polygonSettings;
+      if (transparentPadding && !polygonsApplied) rotationFixIds.add(id);
+    }
+    for (const [index, item] of layout.items.entries()) {
+      if (!rotationFixIds.has(item.id)) continue;
+      const rect = sprites[index];
+      const checkPixel = (x: number, y: number) => {
+        if (data[(y * width + x) * 4 + 3] !== 0) throw new Error(`Missing transparent rotation border for image ${item.id}`);
+      };
+      for (let x = rect.x - 1; x <= rect.x + rect.width; x++) {
+        checkPixel(x, rect.y - 1);
+        checkPixel(x, rect.y + rect.height);
+      }
+      for (let y = rect.y; y < rect.y + rect.height; y++) {
+        checkPixel(rect.x - 1, y);
+        checkPixel(rect.x + rect.width, y);
+      }
+    }
     const page = { width, height, pixels: new Uint8Array(data.buffer, data.byteOffset, data.length) };
     this.#updateProgress(0.45, 'details.atlasGenerationPadding');
     const { projectPath, atlasId } = this.#options;
@@ -78,7 +102,8 @@ export class AtlasPreviewBuilder {
         if (step === 'png') this.#updateProgress(0.65, 'details.atlasGenerationCompressingDxt5');
         if (step === 'dxt5') this.#updateProgress(0.8, 'details.atlasGenerationCompressingEtc2');
         if (step === 'etc2') this.#updateProgress(0.9, 'details.atlasGenerationSaving');
-      }
+      },
+      inputVersions
     );
     this.#updateProgress(1, 'details.atlasGenerationSaving');
   }

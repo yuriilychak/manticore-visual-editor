@@ -7,8 +7,8 @@ jest.mock(
   'atlas-packer',
   () => ({
     packAtlasImagesWithPolygons: async () => ({
-      width: 8,
-      height: 8,
+      width: 32,
+      height: 32,
       items: [{ id: 7, x: 2, y: 2, localX: 0, localY: 0, rotated: false }]
     })
   }),
@@ -31,6 +31,7 @@ test.each([true, false])('sprite output submits one raw page with quad and await
     value: {
       loadImageMetadata: async () => ({
         format: 'png',
+        atlasInputVersion: '1/2',
         croppedWidth: 4,
         croppedHeight: 4,
         polygonSettings: {
@@ -58,14 +59,15 @@ test.each([true, false])('sprite output submits one raw page with quad and await
     {
       assetId: 42,
       name: 'atlas',
-      width: 8,
-      height: 8,
+      width: 32,
+      height: 32,
       marginsApplied: false,
       includeCompressedPreviews: true,
       pixels: expect.any(Uint8Array),
       sprites: [{ x: 2, y: 2, width: 4, height: 4, scaleFix: true }]
     },
-    expect.objectContaining({ width: 8, height: 8 }),
-    expect.any(Function)
+    expect.objectContaining({ width: 32, height: 32 }),
+    expect.any(Function),
+    { 7: '1/2' }
   );
 });

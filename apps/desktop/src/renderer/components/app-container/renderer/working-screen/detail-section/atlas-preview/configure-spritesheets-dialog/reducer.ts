@@ -51,7 +51,7 @@ export const configureSpritesheetsDialogReducer = (
     case 'animation-fps-changed':
       return updateSelectedAnimation(state, (animation) => ({
         ...animation,
-        fps: Math.max(1, Math.min(65535, action.payload.value))
+        fps: Math.max(1, Math.min(256, action.payload.value))
       }));
     case 'animation-offset-changed':
       return updateSelectedAnimation(state, (animation) => ({

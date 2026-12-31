@@ -4,6 +4,7 @@ export type ProjectImageSource = { format: string; height: number; width: number
 export type ProjectImageSlice9 = { bottom: number; left: number; right: number; top: number };
 
 export type ProjectImagePolygonSettings = {
+  alphaCrop?: ProjectImageCrop;
   alphaThreshold: number;
   maxPointCount: number;
   minimalDistance: number;
@@ -48,7 +49,11 @@ const validateSettings = (settings: ProjectImagePolygonSettings) => {
   if (!Number.isInteger(settings.minimalDistance) || settings.minimalDistance < 1 || settings.minimalDistance > 256) throw new Error('Minimal distance is invalid.');
   if (!Number.isInteger(settings.offset) || settings.offset < 0 || settings.offset > 255) throw new Error('Polygon offset is invalid.');
   if (typeof settings.colorMargin !== 'boolean' || typeof settings.meshesEnabled !== 'boolean' || typeof settings.transparentPadding !== 'boolean' || (settings.colorMargin && settings.transparentPadding)) throw new Error('Image padding settings are invalid.');
-  const { crop, source } = settings;
+  const { alphaCrop, crop, source } = settings;
+  if (alphaCrop && (![alphaCrop.x, alphaCrop.y, alphaCrop.width, alphaCrop.height].every(Number.isInteger) ||
+    alphaCrop.width < 1 || alphaCrop.height < 1 || alphaCrop.x < 0 || alphaCrop.y < 0 ||
+    alphaCrop.x + alphaCrop.width > source.width || alphaCrop.y + alphaCrop.height > source.height))
+    throw new Error('Original image crop is invalid.');
   if (!crop || ![crop.x, crop.y, crop.width, crop.height].every(Number.isInteger) || crop.width < 1 || crop.height < 1) throw new Error('Image crop is invalid.');
   if (!source || !Number.isInteger(source.width) || !Number.isInteger(source.height) || source.width < 1 || source.height < 1 || !source.format) throw new Error('Image source is invalid.');
   if (settings.slice9 && (!Object.values(settings.slice9).every(Number.isInteger) || settings.slice9.left < 0 || settings.slice9.right < 0 || settings.slice9.top < 0 || settings.slice9.bottom < 0 || settings.slice9.left + settings.slice9.right > crop.width || settings.slice9.top + settings.slice9.bottom > crop.height)) throw new Error('Slice 9 setting is invalid.');
@@ -110,3 +115,22 @@ export function deserializeProjectImagePolygonSettings(data: Uint8Array): Projec
   validateSettings(settings);
   return settings;
 }
+
+export const getAlphaCrop = (pixels: { width: number; height: number; data: Uint8ClampedArray }, alphaThreshold: number) => {
+  let minX = pixels.width;
+  let minY = pixels.height;
+  let maxX = -1;
+  let maxY = -1;
+  for (let y = 0; y < pixels.height; y++) {
+    for (let x = 0; x < pixels.width; x++) {
+      if (pixels.data[(y * pixels.width + x) * 4 + 3] <= alphaThreshold) continue;
+      minX = Math.min(minX, x);
+      minY = Math.min(minY, y);
+      maxX = Math.max(maxX, x);
+      maxY = Math.max(maxY, y);
+    }
+  }
+  return maxX < 0
+    ? { height: pixels.height, width: pixels.width, x: 0, y: 0 }
+    : { height: maxY - minY + 1, width: maxX - minX + 1, x: minX, y: minY };
+};
