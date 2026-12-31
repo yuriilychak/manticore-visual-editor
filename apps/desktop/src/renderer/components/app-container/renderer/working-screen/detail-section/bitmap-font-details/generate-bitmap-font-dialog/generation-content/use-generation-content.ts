@@ -1,7 +1,7 @@
 import { generateSavedFont } from '@bitmap-font/export/generate-saved-font';
 import { useEffect, useReducer, useState } from 'react';
 
-import { useProjectStructure } from '../../../../../../project-structure-context';
+import { useProjectContent } from '../../../../../../project-structure-context';
 
 import { type BitmapFontDialogProps, loadBitmapFontProject } from '../../bitmap-font-project';
 
@@ -13,7 +13,7 @@ export function useGenerationContent(
   onStatusChange: BitmapFontDialogProps['onStatusChange'],
   onCloseEnabledChange: (enabled: boolean) => void
 ) {
-  const { projectPath, childrenIdsByParentId, contentById } = useProjectStructure();
+  const { projectPath, childrenIdsByParentId, contentById } = useProjectContent();
   // Keep the project and version selected when the dialog opened, even if the tree refreshes.
   const [request] = useState(() => ({
     item,

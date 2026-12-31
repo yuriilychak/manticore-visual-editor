@@ -8,6 +8,7 @@ import { withLocalizedProps } from '../../../../../../../localization';
 
 import { SPRITE_SECTION_HEIGHT, SPRITE_SECTION_WIDTH } from './constants';
 import SpriteImage from './sprite-image';
+import { useSpriteRows } from './use-sprite-rows';
 
 const SELECTED_SPRITES_LOCALE_KEYS = { selectedSpritesLabel: 'details.selectedSprites' };
 
@@ -33,7 +34,9 @@ const SelectedSpritesSection = ({
   selectedIds,
   selectedSpritesLabel,
   spriteIds
-}: SelectedSpritesSectionProps) => (
+}: SelectedSpritesSectionProps) => {
+  const { listRef, rows, totalSize } = useSpriteRows(spriteIds.length);
+  return (
     <Paper
       component="section"
       elevation={0}
@@ -50,6 +53,7 @@ const SelectedSpritesSection = ({
     >
       <Box
         aria-label={selectedSpritesLabel}
+        ref={listRef}
         display="flex"
         flex={1}
         flexDirection="column"
@@ -58,22 +62,30 @@ const SelectedSpritesSection = ({
         p={1}
         pr={0}
       >
-        {spriteIds.map((id) => contentById[id]?.type === AssetType.Image ? (
-          <SpriteImage
-            draggable
-            image={contentById[id]}
-            key={id}
-            onDragStart={onDragStart}
-            onDrop={onDrop}
-            onRemove={onRemove}
-            onSelect={onSelect}
-            projectPath={projectPath}
-            selected={selectedIds.has(id)}
-          />
-        ) : null)}
+        <Box flexShrink={0} height={totalSize} position="relative">
+          {rows.map(({ index, start }) => {
+            const id = spriteIds[index];
+            if (contentById[id]?.type !== AssetType.Image) return null;
+            return (
+              <Box key={id} position="absolute" top={start} width="100%">
+                <SpriteImage
+                  draggable
+                  image={contentById[id]}
+                  onDragStart={onDragStart}
+                  onDrop={onDrop}
+                  onRemove={onRemove}
+                  onSelect={onSelect}
+                  projectPath={projectPath}
+                  selected={selectedIds.has(id)}
+                />
+              </Box>
+            );
+          })}
+        </Box>
       </Box>
     </Paper>
-);
+  );
+};
 
 const LocalizedSelectedSpritesSection = withLocalizedProps(SELECTED_SPRITES_LOCALE_KEYS)(SelectedSpritesSection);
 

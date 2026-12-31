@@ -1,5 +1,5 @@
 import type { ProjectContent } from '@manticore/project/types';
-import { useCallback, useEffect, useMemo, useReducer } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { AssetType, type ProjectActionHandler } from '../../../types';
@@ -28,7 +28,6 @@ export const useAppContainer = () => {
   const {
     activeModalType,
     childrenIdsByParentId,
-    copiedSelection,
     contentById,
     disabledItemIds,
     expandedItemIds,
@@ -94,8 +93,16 @@ export const useAppContainer = () => {
     [i18n, showNotification]
   );
 
+  // Event handlers need a consistent snapshot from the last committed render.
+  const committedState = useRef(state);
+  useLayoutEffect(() => {
+    committedState.current = state;
+  }, [state]);
+
   const handleWorkingScreenAction = useCallback<ProjectActionHandler>(
     async (action, assetType, id, data) => {
+      const state = committedState.current;
+      const { contentById, copiedSelection, isPasting, projectPath } = state;
       if (WORKING_SCREEN_REDUCER_ACTIONS.has(action)) {
         return dispatch({ type: action, payload: { assetType, data, id } } as AppContainerAction);
       }
@@ -194,7 +201,7 @@ export const useAppContainer = () => {
         }
       }
     },
-    [contentById, copiedSelection, isPasting, projectPath, state]
+    []
   );
   const handleShortcut = useCallback((shortcutId: KeyboardShortcutId) => {
     if (!projectPath) return;

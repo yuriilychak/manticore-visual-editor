@@ -253,8 +253,9 @@ export const configureSpritesheetsDialogReducer = (
       const animation = getSelectedAnimation(state);
       if (!animation) return { ...state, checkedIds: [] };
       let frameId = getNextId(state.characters);
+      const existing = new Set(animation.frames.map((frame) => frame.spriteId));
       const frames = state.checkedIds
-        .filter((id) => !animation.frames.some((frame) => frame.spriteId === id))
+        .filter((id) => !existing.has(id))
         .map((spriteId) => ({ id: frameId++, offsetX: 0, offsetY: 0, spriteId }));
       return { ...updateSelectedAnimation(state, (selected) => ({ ...selected, frames: selected.frames.concat(frames) })), checkedIds: [] };
     }

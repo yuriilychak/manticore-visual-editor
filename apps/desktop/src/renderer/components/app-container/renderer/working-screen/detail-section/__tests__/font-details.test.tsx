@@ -4,7 +4,7 @@ import type { ProjectContent } from '@manticore/project/types';
 import { render, screen, waitFor } from '@testing-library/react';
 
 import { AssetType, type ProjectActionHandler } from '../../../../../../../types';
-import { ProjectStructureContext } from '../../../../project-structure-context';
+import ProjectProvider from '../../../../project-provider';
 
 import FontDetails from '../font-details/font-details';
 
@@ -35,13 +35,13 @@ test('shows a saved font preview and supported Unicode blocks', async () => {
   Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: revokeObjectURL });
 
   const { unmount } = render(
-    <ProjectStructureContext.Provider value={{
+    <ProjectProvider value={{
       childrenIdsByParentId: {}, contentById: { 3: item }, expandedItemIds: new Set(), isPasting: false,
       onAction: jest.fn<ProjectActionHandler>(), projectName: 'Project', projectPath: '/project',
       selection: [3], visibleProjectItems: []
     }}>
       <FontDetails item={item} />
-    </ProjectStructureContext.Provider>
+    </ProjectProvider>
   );
 
   await waitFor(() => expect(screen.getByRole('img', { name: 'Sample font' })).toHaveAttribute('src', 'blob:font-preview'));

@@ -1,4 +1,4 @@
-import { Box, Button, DialogActions, DialogContent } from '@mui/material';
+import { Alert, Box, Button, DialogActions, DialogContent } from '@mui/material';
 
 import { withLocalizedProps } from '../../../../../../../localization';
 
@@ -13,6 +13,8 @@ import { useConfigureSpritesheetsDialogContent } from './use-configure-spriteshe
 type ConfigureSpritesheetsDialogContentProps = {
   atlasId: number;
   cancelLabel: string;
+  loadError: string;
+  saveError: string;
   onClose: () => void;
   saveLabel: string;
 };
@@ -20,10 +22,14 @@ type ConfigureSpritesheetsDialogContentProps = {
 const ConfigureSpritesheetsDialogContent = ({
   atlasId,
   cancelLabel,
+  loadError,
+  saveError,
   onClose,
   saveLabel
 }: ConfigureSpritesheetsDialogContentProps) => {
   const {
+    canSave,
+    failure,
     canMoveSelectedDown,
     canMoveSelectedUp,
     cancelSpriteCategoryEdit,
@@ -66,7 +72,8 @@ const ConfigureSpritesheetsDialogContent = ({
   return (
     <>
       <DialogContent sx={{ overflowY: 'visible' }}>
-        <Box display="flex" flexDirection="column" gap={1}>
+        {failure && <Alert severity="error">{failure === 'load' ? loadError : saveError}</Alert>}
+        <Box inert={isLoading || isSaving || failure === 'load'} display="flex" flexDirection="column" gap={1}>
           <Box display="flex" gap={1} sx={{ flexDirection: { xs: 'column', md: 'row' }, width: '100%' }}>
             {(['character', 'skin', 'animation'] as const).map((category) => (
               <SpriteCategorySelect
@@ -142,7 +149,7 @@ const ConfigureSpritesheetsDialogContent = ({
       <DialogActions>
         <Button onClick={onClose}>{cancelLabel}</Button>
         <Button
-          disabled={isLoading || isSaving || !window.manticore?.saveSpritesheets}
+          disabled={!canSave}
           loading={isSaving}
           onClick={saveSpritesheets}
           variant="contained"

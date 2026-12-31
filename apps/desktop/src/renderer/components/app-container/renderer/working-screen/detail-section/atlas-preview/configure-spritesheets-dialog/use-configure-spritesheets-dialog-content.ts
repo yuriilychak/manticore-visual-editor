@@ -1,7 +1,7 @@
 import type { ProjectSpritesheets } from '@manticore/project/types';
-import { type DragEventHandler, type MouseEventHandler, useCallback, useEffect, useMemo, useReducer } from 'react';
+import { type DragEventHandler, type MouseEventHandler, useCallback, useEffect, useMemo, useReducer, useState } from 'react';
 
-import { useProjectStructure } from '../../../../../project-structure-context';
+import { useProjectContent } from '../../../../../project-structure-context';
 
 import { loadMaxFrameSize } from './animation-settings-section/helpers';
 import { getAtlasImages } from './helpers';
@@ -20,7 +20,7 @@ export const useConfigureSpritesheetsDialogContent = ({
   atlasId,
   onClose
 }: UseConfigureSpritesheetsDialogContentOptions) => {
-  const { childrenIdsByParentId, contentById, projectPath } = useProjectStructure();
+  const { childrenIdsByParentId, contentById, projectPath } = useProjectContent();
   const images = useMemo(
     () => getAtlasImages(atlasId, childrenIdsByParentId, contentById),
     [atlasId, childrenIdsByParentId, contentById]
@@ -41,6 +41,9 @@ export const useConfigureSpritesheetsDialogContent = ({
     spriteCategories,
     spriteCategoryInputs
   } = state;
+  const [loadedPath, setLoadedPath] = useState<string>();
+  const [failure, setFailure] = useState<'load' | 'save'>();
+  const canSave = loadedPath === projectPath && !isLoading && !isSaving && Boolean(window.manticore?.saveSpritesheets);
   const setSaving = useCallback((saving: boolean) => dispatch({ payload: saving, type: 'saving-changed' }), []);
   const setSearch = useCallback((nextSearch: string) => dispatch({ payload: nextSearch, type: 'search-changed' }), []);
 
@@ -51,9 +54,14 @@ export const useConfigureSpritesheetsDialogContent = ({
       .loadSpritesheets(projectPath)
       .then(({ characters }) => {
         if (!active) return;
+        if (!characters || typeof characters !== 'object' || Array.isArray(characters)) throw new Error('Invalid spritesheets');
         dispatch({ payload: { characters }, type: 'spritesheets-loaded' });
+        setFailure(undefined);
+        setLoadedPath(projectPath);
       })
-      .catch(() => undefined)
+      .catch(() => {
+        if (active) setFailure('load');
+      })
       .finally(() => {
         if (active) dispatch({ payload: false, type: 'loading-changed' });
       });
@@ -125,15 +133,13 @@ export const useConfigureSpritesheetsDialogContent = ({
   const needsSize = !selectedCharacter?.width || !selectedCharacter.height;
   useEffect(() => {
     if (!needsSize || !frames?.length) return;
-    let active = true;
-    void loadMaxFrameSize(projectPath, frames)
+    const controller = new AbortController();
+    void loadMaxFrameSize(projectPath, frames, controller.signal)
       .then((size) => {
-        if (active && size) dispatch({ type: 'character-size-initialized', payload: size });
+        if (!controller.signal.aborted && size) dispatch({ type: 'character-size-initialized', payload: size });
       })
       .catch(() => undefined);
-    return () => {
-      active = false;
-    };
+    return () => controller.abort();
   }, [frames, needsSize, projectPath]);
   const moveSelected = useCallback(() => {
     dispatch({ type: 'checked-sprites-added' });
@@ -186,18 +192,22 @@ export const useConfigureSpritesheetsDialogContent = ({
       !selectedSpriteIds.has(orderedSpriteIds[index + 1]!)
   );
   const saveSpritesheets = useCallback(async () => {
-    if (!window.manticore?.saveSpritesheets) return;
+    if (!canSave || !window.manticore?.saveSpritesheets) return;
     setSaving(true);
     try {
       const spritesheets: ProjectSpritesheets = { characters };
       await window.manticore.saveSpritesheets(projectPath, spritesheets);
       onClose();
+    } catch {
+      setFailure('save');
     } finally {
       setSaving(false);
     }
-  }, [characters, onClose, projectPath, setSaving]);
+  }, [canSave, characters, onClose, projectPath, setSaving]);
 
   return {
+    canSave,
+    failure,
     checkedIds,
     checkedIdSet,
     canMoveSelectedDown,

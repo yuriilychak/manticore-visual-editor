@@ -1,7 +1,8 @@
 import type { ProjectImageInfo, ProjectImageMetadata } from '@manticore/project';
 import { useCallback, useEffect, useReducer, useState } from 'react';
 
-import { useProjectStructure } from '../../../../../project-structure-context';
+import { mapImages } from '../../../../../map-images';
+import { useProjectPath } from '../../../../../project-structure-context';
 
 import type { ControlProps, ControlValueById } from '../image-controls/types';
 
@@ -9,7 +10,7 @@ import { createImageUpdate, loadCroppedHasTransparency, removeMeshPoints } from 
 import { imageDetailsReducer, INITIAL_IMAGE_DETAILS_STATE } from './reducer';
 
 const useMultipleImageDetails = (imageIds: readonly number[]) => {
-  const { projectPath } = useProjectStructure();
+  const projectPath = useProjectPath();
   const [state, dispatch] = useReducer(imageDetailsReducer, INITIAL_IMAGE_DETAILS_STATE);
   const [canGeneratePolygons, setCanGeneratePolygons] = useState(false);
   const [hasPolygonConfigurationChanges, setHasPolygonConfigurationChanges] = useState(false);
@@ -53,25 +54,21 @@ const useMultipleImageDetails = (imageIds: readonly number[]) => {
 
   useEffect(() => {
     const request = { active: true };
-    void Promise.all(
-      imageIds.map(async (id) => {
-        const metadata = await window.manticore?.loadImageMetadata?.(projectPath, id);
-        if (!metadata) return null;
-        const hasTransparency = await loadCroppedHasTransparency(
-          projectPath,
-          id,
-          metadata.format,
-          metadata.polygonSettings.crop,
-          request
-        );
-        return {
-          canGeneratePolygons: metadata.supportsTransparency && hasTransparency,
-          height: metadata.croppedHeight,
-          metadata,
-          width: metadata.croppedWidth
-        };
-      })
-    )
+    void mapImages(imageIds, async (id) => {
+      if (!request.active) return null;
+      const metadata = await window.manticore?.loadImageMetadata?.(projectPath, id);
+      if (!metadata || !request.active) return null;
+      const hasTransparency =
+        metadata.supportsTransparency &&
+        (metadata.polygonSettings.cropHasTransparency ??
+          (await loadCroppedHasTransparency(projectPath, id, metadata.format, metadata.polygonSettings.crop, request)));
+      return {
+        canGeneratePolygons: hasTransparency,
+        height: metadata.croppedHeight,
+        metadata,
+        width: metadata.croppedWidth
+      };
+    })
       .then((values) => {
         if (!request.active || values.some((value) => !value)) return;
         const metadata = values.filter((value): value is NonNullable<typeof value> => Boolean(value));
@@ -105,8 +102,9 @@ const useMultipleImageDetails = (imageIds: readonly number[]) => {
     dispatch({ type: 'applying-changed', payload: { applying: true } });
     setProcessedImageCount(0);
     try {
-      const results = await Promise.allSettled(
-        imageIds.map(async (id) => {
+      const results = await mapImages(
+        imageIds,
+        async (id) => {
           try {
             const metadata = await loadMetadata(projectPath, id);
             let updatedMetadata = metadata;
@@ -139,10 +137,14 @@ const useMultipleImageDetails = (imageIds: readonly number[]) => {
             if (settings) updatedMetadata = await apply!(projectPath, id, settings);
             if (pendingImageInfo) updatedMetadata = await saveImageInfo!(projectPath, id, pendingImageInfo);
             if (id === previewImageId) setPreviewMetadata(updatedMetadata);
+            return { status: 'fulfilled' as const };
+          } catch (reason) {
+            return { status: 'rejected' as const, reason };
           } finally {
             setProcessedImageCount((count) => count + 1);
           }
-        })
+        },
+        2
       );
       const failedResult = results.find((result) => result.status === 'rejected');
       if (failedResult?.status === 'rejected') throw failedResult.reason;

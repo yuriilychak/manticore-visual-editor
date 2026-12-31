@@ -102,6 +102,8 @@
     "fontOtherCharacters": "Otros caracteres",
     "openAssetFolder": "Abrir carpeta del recurso #{{id}}",
     "atlasPreview": "Vista previa del atlas",
+    "spritesheetLoadError": "No se pudieron cargar las hojas de sprites. Vuelve a abrir el diálogo para intentarlo de nuevo.",
+    "spritesheetSaveError": "No se pudieron guardar las hojas de sprites. Inténtalo de nuevo.",
     "configureSpritesheets": "Configurar hojas de sprites",
     "spritesheets": "Hojas de sprites",
     "configureSpritesheetsDescription": "Configura la salida de hojas de sprites para {{count}} atlas seleccionado.",

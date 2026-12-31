@@ -3,7 +3,7 @@ import type { ProjectContent } from '@manticore/project/types';
 import { fireEvent, render, screen } from '@testing-library/react';
 
 import { AssetType, type ProjectActionHandler } from '../../../../../../../types';
-import { ProjectStructureContext } from '../../../../project-structure-context';
+import ProjectProvider from '../../../../project-provider';
 
 import DetailSection from '../detail-section';
 import { getSelectedImageIds } from '../helpers';
@@ -39,7 +39,7 @@ const childrenIdsByParentId: Record<number, number[]> = Object.fromEntries(conte
 for (const item of content) (childrenIdsByParentId[item.parentId] ??= []).push(item.id);
 
 const renderDetailSection = (selection: number[]) => render(
-  <ProjectStructureContext.Provider value={{
+  <ProjectProvider value={{
     childrenIdsByParentId,
     contentById,
     expandedItemIds: new Set(),
@@ -51,7 +51,7 @@ const renderDetailSection = (selection: number[]) => render(
     visibleProjectItems: []
   }}>
     <DetailSection />
-  </ProjectStructureContext.Provider>
+  </ProjectProvider>
 );
 
 describe('DetailSection', () => {
@@ -106,9 +106,9 @@ describe('DetailSection', () => {
     expect(screen.getByLabelText('details.atlasPreview')).toHaveTextContent('6');
 
     rerender(
-      <ProjectStructureContext.Provider value={{ childrenIdsByParentId, contentById, expandedItemIds: new Set(), isPasting: false, onAction: jest.fn<ProjectActionHandler>(), projectName: 'Test project', projectPath: '/test', selection: [6, 15], visibleProjectItems: [] }}>
+      <ProjectProvider value={{ childrenIdsByParentId, contentById, expandedItemIds: new Set(), isPasting: false, onAction: jest.fn<ProjectActionHandler>(), projectName: 'Test project', projectPath: '/test', selection: [6, 15], visibleProjectItems: [] }}>
         <DetailSection />
-      </ProjectStructureContext.Provider>
+      </ProjectProvider>
     );
     expect(screen.getByLabelText('details.atlasPreview')).toHaveTextContent('6,15');
   });

@@ -3,7 +3,7 @@ import { type Dispatch, type DragEvent, type FC, type MouseEvent, type SetStateA
 import { Box } from '@mui/material';
 
 import { AssetType, type ProjectActionHandler } from '../../../../../../types';
-import { useProjectStructure } from '../../../project-structure-context';
+import { useProjectContent } from '../../../project-structure-context';
 
 import { RenameableItem } from '../renameable-item';
 
@@ -38,7 +38,7 @@ const ProjectItem: FC<ProjectItemProps> = ({
   isContextMenuOpen,
   setContextMenu
 }) => {
-  const { contentById } = useProjectStructure();
+  const { contentById } = useProjectContent();
   const config = contentById[id]
     ? getProjectItemConfig(contentById[id], contentById)
     : PROJECT_ITEM_CONFIG[contentType as Exclude<AssetType, AssetType.None>];

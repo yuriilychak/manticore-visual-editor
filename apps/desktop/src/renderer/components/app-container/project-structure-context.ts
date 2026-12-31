@@ -5,7 +5,7 @@ import type { ProjectActionHandler } from '../../../types';
 
 import type { VisibleProjectItem } from './types';
 
-type ProjectStructureContextValue = {
+export type ProjectStructureContextValue = {
   onAction: ProjectActionHandler;
   childrenIdsByParentId: Readonly<Record<number, readonly number[]>>;
   contentById: Readonly<Record<number, ProjectContent>>;
@@ -29,3 +29,23 @@ export const useProjectStructure = () => {
 
   return projectStructure;
 };
+
+type ProjectContentValue = Pick<ProjectStructureContextValue, 'childrenIdsByParentId' | 'contentById' | 'projectPath'>;
+
+export const ProjectContentContext = createContext<ProjectContentValue | null>(null);
+export const ProjectPathContext = createContext<string | null>(null);
+export const ProjectSelectionContext = createContext<readonly number[]>([]);
+
+export const useProjectContent = () => {
+  const content = useContext(ProjectContentContext);
+  if (!content) throw new Error('Missing project content provider.');
+  return content;
+};
+
+export const useProjectPath = () => {
+  const path = useContext(ProjectPathContext);
+  if (path === null) throw new Error('Missing project path provider.');
+  return path;
+};
+
+export const useProjectSelection = () => useContext(ProjectSelectionContext);

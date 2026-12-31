@@ -5,7 +5,7 @@ import { AppShell } from './app-shell';
 import { ApplicationActionContext } from './application-action-context';
 import { WINDOW_CONTROLS } from './constants';
 import NotificationSnackbar from './notification-snackbar';
-import { ProjectStructureContext } from './project-structure-context';
+import ProjectProvider from './project-provider';
 import { Renderer } from './renderer';
 import { useAppContainer } from './use-app-container';
 
@@ -31,9 +31,9 @@ const AppContainer: FC = () => {
         selectedActionIds={selectedActionIds}
       >
         <ApplicationActionContext.Provider value={handleAction}>
-          <ProjectStructureContext.Provider value={projectStructure}>
+          <ProjectProvider value={projectStructure}>
             <Renderer />
-          </ProjectStructureContext.Provider>
+          </ProjectProvider>
         </ApplicationActionContext.Provider>
       </AppShell>
       <AppModal modalData={modalData} onAction={handleWorkingScreenAction} projectPath={projectStructure.projectPath} type={activeModalType} />

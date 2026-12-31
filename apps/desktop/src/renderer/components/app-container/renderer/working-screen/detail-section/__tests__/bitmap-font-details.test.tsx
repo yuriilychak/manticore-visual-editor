@@ -10,7 +10,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { StrictMode } from 'react';
 
 import { AssetType, type ProjectActionHandler } from '../../../../../../../types';
-import { ProjectStructureContext } from '../../../../project-structure-context';
+import ProjectProvider from '../../../../project-provider';
 
 import BitmapFontDetails from '../bitmap-font-details/bitmap-font-details';
 
@@ -100,7 +100,7 @@ test('mounts the editor panels while font sources are pending and defers project
   const loadFontSource = jest.fn<() => Promise<ArrayBuffer>>(() => new Promise((resolve) => { resolveSource = resolve; }));
   Object.defineProperty(window, 'manticore', { configurable: true, value: { loadFontSource } });
   render(
-    <ProjectStructureContext.Provider value={{
+    <ProjectProvider value={{
       childrenIdsByParentId: { 3: [4], 4: [] },
       contentById: { 3: item, 4: font },
       expandedItemIds: new Set(),
@@ -112,7 +112,7 @@ test('mounts the editor panels while font sources are pending and defers project
       visibleProjectItems: []
     }}>
       <BitmapFontDetails item={item} />
-    </ProjectStructureContext.Provider>
+    </ProjectProvider>
   );
 
   expect(loadFontSource).not.toHaveBeenCalled();
@@ -143,7 +143,7 @@ test('mounts the editor panels while font sources are pending and defers project
 test('opens the bitmap font editor from the preview and initializes once per opening', async () => {
   const item: ProjectContent = { id: 3, name: 'UI bitmap', parentId: 2, type: AssetType.BitmapFont, version: 0 };
   const details = (font: ProjectContent) => (
-    <ProjectStructureContext.Provider value={{
+    <ProjectProvider value={{
       childrenIdsByParentId: { 3: [] },
       contentById: { 3: font },
       expandedItemIds: new Set(),
@@ -155,7 +155,7 @@ test('opens the bitmap font editor from the preview and initializes once per ope
       visibleProjectItems: []
     }}>
       <BitmapFontDetails item={font} />
-    </ProjectStructureContext.Provider>
+    </ProjectProvider>
   );
 
   const { rerender } = render(details(item));
@@ -238,7 +238,7 @@ test('passes child fonts and saved settings to the editor and saves updates', as
   const saveBitmapFontData = jest.fn<(projectPath: string, id: number, data: Uint8Array, images?: unknown[]) => Promise<void>>(async () => undefined);
   Object.defineProperty(window, 'manticore', { configurable: true, value: { loadFontSource, loadBitmapFontData, loadBitmapFontStatus, saveBitmapFontData } });
   render(
-    <ProjectStructureContext.Provider value={{
+    <ProjectProvider value={{
       childrenIdsByParentId: { 3: [4], 4: [] },
       contentById: { 3: item, 4: font },
       expandedItemIds: new Set(),
@@ -250,7 +250,7 @@ test('passes child fonts and saved settings to the editor and saves updates', as
       visibleProjectItems: []
     }}>
       <BitmapFontDetails item={item} />
-    </ProjectStructureContext.Provider>
+    </ProjectProvider>
   );
 
   await waitFor(() => expect(screen.getByRole('button', { name: 'common.generate' })).toBeEnabled());
@@ -291,7 +291,7 @@ test('enables Generate only after the first project save', async () => {
   const saveBitmapFontData = jest.fn<(projectPath: string, id: number, data: Uint8Array, images?: unknown[]) => Promise<void>>(async () => { hasProject = true; });
   Object.defineProperty(window, 'manticore', { configurable: true, value: { loadBitmapFontData, loadBitmapFontStatus, saveBitmapFontData } });
   render(
-    <ProjectStructureContext.Provider value={{
+    <ProjectProvider value={{
       childrenIdsByParentId: { 3: [] },
       contentById: { 3: item },
       expandedItemIds: new Set(),
@@ -303,7 +303,7 @@ test('enables Generate only after the first project save', async () => {
       visibleProjectItems: []
     }}>
       <BitmapFontDetails item={item} />
-    </ProjectStructureContext.Provider>
+    </ProjectProvider>
   );
 
   await waitFor(() => expect(loadBitmapFontStatus).toHaveBeenCalledWith('/project', 3));
@@ -323,13 +323,13 @@ test('generates saved bitmap font files and clears the outdated warning', async 
   const saveBitmapFontGeneration = jest.fn<(_path: string, _id: number, _version: number, _files: Array<{ name: string; data: Uint8Array }>, _jobs: unknown[], _progress: unknown) => Promise<{ hasProject: boolean; projectVersion: number; generatedVersion: number }>>(async () => ({ hasProject: true, projectVersion: 2, generatedVersion: 2 }));
   Object.defineProperty(window, 'manticore', { configurable: true, value: { loadBitmapFontData, loadBitmapFontStatus, saveBitmapFontGeneration } });
   render(
-    <ProjectStructureContext.Provider value={{
+    <ProjectProvider value={{
       childrenIdsByParentId: { 3: [] }, contentById: { 3: item }, expandedItemIds: new Set(),
       isPasting: false, onAction: jest.fn<ProjectActionHandler>(), projectName: 'Project',
       projectPath: '/project', selection: [3], visibleProjectItems: []
     }}>
       <StrictMode><BitmapFontDetails item={item} /></StrictMode>
-    </ProjectStructureContext.Provider>
+    </ProjectProvider>
   );
   await waitFor(() => expect(screen.getByRole('button', { name: 'common.generate' })).toBeEnabled());
   fireEvent.click(screen.getByRole('button', { name: 'common.generate' }));
@@ -371,7 +371,7 @@ test('a generation failure does not prevent editing with the available fonts', a
   Object.defineProperty(window, 'manticore', { configurable: true, value: api });
   try {
     render(
-      <ProjectStructureContext.Provider
+      <ProjectProvider
         value={{
           childrenIdsByParentId: { 3: [4], 4: [] },
           contentById: { 3: item, 4: font },
@@ -385,7 +385,7 @@ test('a generation failure does not prevent editing with the available fonts', a
         }}
       >
         <BitmapFontDetails item={item} />
-      </ProjectStructureContext.Provider>
+      </ProjectProvider>
     );
 
     const generate = screen.getByRole('button', { name: 'common.generate' });
@@ -419,13 +419,13 @@ test('releases the close guard after load and save failures and allows a save re
   Object.defineProperty(window, 'manticore', { configurable: true, value: { loadBitmapFontData, saveBitmapFontData } });
   try {
     render(
-      <ProjectStructureContext.Provider value={{
+      <ProjectProvider value={{
         childrenIdsByParentId: { 3: [] }, contentById: { 3: item }, expandedItemIds: new Set(),
         isPasting: false, onAction: jest.fn<ProjectActionHandler>(), projectName: 'Project',
         projectPath: '/project', selection: [3], visibleProjectItems: []
       }}>
         <BitmapFontDetails item={item} />
-      </ProjectStructureContext.Provider>
+      </ProjectProvider>
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'common.edit' }));

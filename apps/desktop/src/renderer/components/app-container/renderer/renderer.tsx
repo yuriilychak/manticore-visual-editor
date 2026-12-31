@@ -1,10 +1,10 @@
-import { type FC, useCallback, useEffect, useState } from 'react';
+import { type FC, memo, useCallback, useEffect, useState } from 'react';
 
 import { Box, Fade } from '@mui/material';
 
 import { initializeI18n } from '../../../localization';
 
-import { useProjectStructure } from '../project-structure-context';
+import { useProjectPath } from '../project-structure-context';
 
 import { SPLASH_TRANSITION_DURATION } from './constants';
 import { SplashScreen } from './splash-screen';
@@ -12,7 +12,7 @@ import { WelcomeScreen } from './welcome-screen';
 import { WorkingScreen } from './working-screen';
 
 const Renderer: FC = () => {
-  const { projectPath } = useProjectStructure();
+  const projectPath = useProjectPath();
   const [isReady, setReady] = useState(false);
   const [hasLocalizationError, setHasLocalizationError] = useState(false);
   const [showApp, setShowApp] = useState(false);
@@ -48,4 +48,4 @@ const Renderer: FC = () => {
   );
 };
 
-export default Renderer;
+export default memo(Renderer);

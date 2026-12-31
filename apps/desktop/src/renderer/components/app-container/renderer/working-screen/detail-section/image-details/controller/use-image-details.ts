@@ -4,7 +4,7 @@ import { ImagePolygonizer } from 'image-polygonizer';
 import { type MouseEvent, useCallback, useEffect, useReducer, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { useProjectStructure } from '../../../../../project-structure-context';
+import { useProjectPath } from '../../../../../project-structure-context';
 
 import type { ControlProps, ControlValueById } from '../image-controls/types';
 
@@ -39,7 +39,7 @@ const isStrictQuad = (points: Int16Array) => {
 
 const useImageDetails = ({ id }: ProjectContent) => {
   const { t } = useTranslation();
-  const { projectPath } = useProjectStructure();
+  const projectPath = useProjectPath();
   const [state, dispatch] = useReducer(imageDetailsReducer, INITIAL_IMAGE_DETAILS_STATE);
   const [pendingImageInfo, setPendingImageInfo] = useState<ProjectImageInfo | null>(null);
   const {
@@ -101,12 +101,9 @@ const useImageDetails = ({ id }: ProjectContent) => {
       .then(async (value) => {
         if (!request.active) return;
         dispatch({ type: 'metadata-loaded', payload: { id, projectPath, value } });
-        const hasTransparency = await loadCroppedHasTransparency(
-          projectPath,
-          id,
-          value.format,
-          value.polygonSettings.crop,
-          request
+        const hasTransparency = value.supportsTransparency && (
+          value.polygonSettings.cropHasTransparency ??
+          await loadCroppedHasTransparency(projectPath, id, value.format, value.polygonSettings.crop, request)
         );
         if (request.active) dispatch({ type: 'cropped-transparency-loaded', payload: { hasTransparency } });
       })
@@ -220,6 +217,7 @@ const useImageDetails = ({ id }: ProjectContent) => {
       const value = await window.manticore.applyImagePolygonSettings(projectPath, id, {
         ...metadata.polygonSettings,
         crop: getPolygonCrop(editorPolygons),
+        cropHasTransparency: undefined,
         offset,
         polygons: updatedPolygons,
         polygonsApplied: true

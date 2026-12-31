@@ -1,5 +1,5 @@
 import type { ProjectContent } from '@manticore/project/types';
-import { type DragEventHandler, memo, type MouseEventHandler, useState } from 'react';
+import { type DragEventHandler, memo, type MouseEventHandler, useEffect, useState } from 'react';
 
 import DeleteOutlineRounded from '@mui/icons-material/DeleteOutlineRounded';
 import PreviewRounded from '@mui/icons-material/PreviewRounded';
@@ -38,15 +38,29 @@ const SpriteImage = ({
   projectPath,
   selected
 }: SpriteImageProps) => {
-  const [url, setUrl] = useState('');
+  const [loaded, setLoaded] = useState<{ image: ProjectContent; projectPath: string; url: string }>();
   const [isPreviewHovered, setPreviewHovered] = useState(false);
-  const loadPreview = () => {
-    setPreviewHovered(true);
-    if (url) return;
+  const loadPreview = () => setPreviewHovered(true);
+  const url = loaded?.image === image && loaded.projectPath === projectPath ? loaded.url : '';
+  useEffect(() => {
+    if (!isPreviewHovered || url) return;
+    let active = true;
     void loadPreviewUrl(projectPath, image.id)
-      .then(setUrl)
+      .then((next) => {
+        if (active) setLoaded({ image, projectPath, url: next });
+        else URL.revokeObjectURL(next);
+      })
       .catch(() => undefined);
-  };
+    return () => {
+      active = false;
+    };
+  }, [image, isPreviewHovered, projectPath, url]);
+  useEffect(
+    () => () => {
+      if (url) URL.revokeObjectURL(url);
+    },
+    [url]
+  );
 
   const preview = url ? (
     <Box alignItems="center" display="flex" height={96} justifyContent="center" width={96}>
@@ -86,6 +100,7 @@ const SpriteImage = ({
         cursor: onCheckedChange || onSelect ? 'pointer' : 'default',
         display: 'flex',
         gap: 0.25,
+        height: 28,
         minWidth: 0,
         px: 0.25
       }}

@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 
 import { Alert, Box, Button, Typography } from '@mui/material';
 
-import { useProjectStructure } from '../../../../project-structure-context';
+import { useProjectPath } from '../../../../project-structure-context';
 
 import { FolderBundleDetails } from '../folder-bundle-details';
 
@@ -16,7 +16,7 @@ type SavedProject = { id: number; projectPath: string; status: BitmapFontGenerat
 
 const BitmapFontDetails: FC<{ item: ProjectContent }> = ({ item }) => {
   const { t } = useTranslation();
-  const { projectPath } = useProjectStructure();
+  const projectPath = useProjectPath();
   const [isEditorOpen, setEditorOpen] = useState(false);
   const [savedProject, setSavedProject] = useState<SavedProject | null>(null);
   const [isGenerationOpen, setGenerationOpen] = useState(false);

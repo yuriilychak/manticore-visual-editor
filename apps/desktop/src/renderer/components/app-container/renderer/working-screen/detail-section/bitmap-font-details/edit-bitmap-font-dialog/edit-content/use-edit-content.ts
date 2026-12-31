@@ -31,7 +31,7 @@ import type { StoredGlyphLayerCache } from '@snowb/project-core';
 import { t } from 'i18next';
 import { type MouseEventHandler, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useState } from 'react';
 
-import { useProjectStructure } from '../../../../../../project-structure-context';
+import { useProjectContent } from '../../../../../../project-structure-context';
 
 import { type BitmapFontDialogProps, loadBitmapFontProject } from '../../bitmap-font-project';
 
@@ -142,7 +142,7 @@ export function useEditContent(
   onStatusChange: BitmapFontDialogProps['onStatusChange'],
   onLoadingChange: (loading: boolean) => void
 ) {
-  const { projectPath, childrenIdsByParentId, contentById } = useProjectStructure();
+  const { projectPath, childrenIdsByParentId, contentById } = useProjectContent();
   // A tree refresh must not reload the project over unsaved edits.
   const [request] = useState(() => ({ item, structure: { projectPath, childrenIdsByParentId, contentById } }));
   const fonts = useSelector(() => styleStore$.style.font.fonts.get());

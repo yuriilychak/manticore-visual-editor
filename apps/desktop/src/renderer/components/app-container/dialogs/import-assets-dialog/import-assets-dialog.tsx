@@ -79,7 +79,8 @@ const ImportAssetsDialog: ModalComponent<'import-asset'> = ({ bundleId, bundles,
     }
     if (!selectedFilePaths) return;
 
-    const newFilePaths = selectedFilePaths.filter((filePath) => !filePaths.includes(filePath));
+    const existingPaths = new Set(filePaths);
+    const newFilePaths = selectedFilePaths.filter((filePath) => !existingPaths.has(filePath));
     dispatch({ type: 'files-added', payload: { filePaths: selectedFilePaths } });
 
     const imagePaths = newFilePaths.filter(isImage);
@@ -134,8 +135,7 @@ const ImportAssetsDialog: ModalComponent<'import-asset'> = ({ bundleId, bundles,
 
     dispatch({ type: 'submission-started', payload: { total: filePaths.length } });
     try {
-      const dataByPath = await importSession.serializeImages(filePaths);
-      const assets = filePaths.map((filePath) => ({ ...dataByPath.get(filePath), filePath }));
+      const assets = filePaths.map((filePath) => importSession.getAsset(filePath));
       await onAction(
         'import-asset',
         AssetType.Bundle,

@@ -5,6 +5,7 @@ export type ProjectImageSlice9 = { bottom: number; left: number; right: number; 
 
 export type ProjectImagePolygonSettings = {
   alphaCrop?: ProjectImageCrop;
+  cropHasTransparency?: boolean;
   alphaThreshold: number;
   maxPointCount: number;
   minimalDistance: number;
@@ -49,6 +50,8 @@ const validateSettings = (settings: ProjectImagePolygonSettings) => {
   if (!Number.isInteger(settings.minimalDistance) || settings.minimalDistance < 1 || settings.minimalDistance > 256) throw new Error('Minimal distance is invalid.');
   if (!Number.isInteger(settings.offset) || settings.offset < 0 || settings.offset > 255) throw new Error('Polygon offset is invalid.');
   if (typeof settings.colorMargin !== 'boolean' || typeof settings.meshesEnabled !== 'boolean' || typeof settings.transparentPadding !== 'boolean' || (settings.colorMargin && settings.transparentPadding)) throw new Error('Image padding settings are invalid.');
+  if (settings.cropHasTransparency !== undefined && typeof settings.cropHasTransparency !== 'boolean')
+    throw new Error('Image transparency flag is invalid.');
   const { alphaCrop, crop, source } = settings;
   if (alphaCrop && (![alphaCrop.x, alphaCrop.y, alphaCrop.width, alphaCrop.height].every(Number.isInteger) ||
     alphaCrop.width < 1 || alphaCrop.height < 1 || alphaCrop.x < 0 || alphaCrop.y < 0 ||

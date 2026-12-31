@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 
 import { Box, Typography } from '@mui/material';
 
-import { useProjectStructure } from '../../../../project-structure-context';
+import { useProjectContent } from '../../../../project-structure-context';
 
 import { EMPTY_LOCALE_KEY_BY_TYPE, FILE_TYPES } from './constants';
 import FileTypeCount from './file-type-count';
@@ -16,7 +16,7 @@ type FolderBundleDetailsProps = {
 
 const FolderBundleDetails: FC<FolderBundleDetailsProps> = ({ item }) => {
   const { t } = useTranslation();
-  const { childrenIdsByParentId, contentById } = useProjectStructure();
+  const { childrenIdsByParentId, contentById } = useProjectContent();
   const counts = useMemo(() => getFileCounts(childrenIdsByParentId, contentById, item.id), [childrenIdsByParentId, contentById, item.id]);
 
   return counts.hasAnyContent ? (

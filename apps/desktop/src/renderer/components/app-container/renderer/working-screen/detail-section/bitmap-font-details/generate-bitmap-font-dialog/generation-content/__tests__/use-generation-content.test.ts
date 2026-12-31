@@ -6,7 +6,7 @@ import { act, renderHook } from '@testing-library/react';
 import { useGenerationContent } from '../use-generation-content';
 
 jest.mock('../../../../../../../project-structure-context', () => ({
-  useProjectStructure: () => ({ projectPath: '/project', childrenIdsByParentId: {}, contentById: {} })
+  useProjectContent: () => ({ projectPath: '/project', childrenIdsByParentId: {}, contentById: {} })
 }));
 jest.mock('../../../bitmap-font-project', () => ({
   loadBitmapFontProject: async () => ({ data: new ArrayBuffer(1), fonts: [] })

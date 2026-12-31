@@ -1,24 +1,15 @@
-import { createQuadPolygonSettings, getAlphaCrop, type ProjectImageCrop, type ProjectImagePolygonSettings, type ProjectImagePolygonSettingsInput } from '@manticore/project/image-polygon-settings';
+import { createQuadPolygonSettings, type ProjectImageCrop, type ProjectImagePolygonSettings, type ProjectImagePolygonSettingsInput } from '@manticore/project/image-polygon-settings';
 import { DelaunayTriangulation } from 'delaunay-triangulation';
 import { type ImageConfig, ImagePolygonizer, PolygonData } from 'image-polygonizer';
+
+import { inspectAlpha } from '../../../../../inspect-alpha';
 
 import type { ImageTransformOptions } from './types';
 
 export const cropHasTransparency = async (source: ArrayBuffer, format: string, crop: ProjectImageCrop): Promise<boolean> => {
   const bitmap = await createImageBitmap(new Blob([source], { type: `image/${format}` }));
   try {
-    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
-    const context = canvas.getContext('2d', { willReadFrequently: true });
-    if (!context) throw new Error('Could not inspect image alpha.');
-    context.drawImage(bitmap, 0, 0);
-    const left = Math.max(0, crop.x);
-    const top = Math.max(0, crop.y);
-    const right = Math.min(bitmap.width, crop.x + crop.width);
-    const bottom = Math.min(bitmap.height, crop.y + crop.height);
-    if (right <= left || bottom <= top) return false;
-    const { data } = context.getImageData(left, top, right - left, bottom - top);
-    for (let index = 3; index < data.length; index += 4) if (data[index] < 255) return true;
-    return false;
+    return (await inspectAlpha({ bitmap, threshold: 0, crop }, true)).cropHasTransparency;
   } finally {
     bitmap.close();
   }
@@ -72,17 +63,12 @@ export const getPolygonOffset = (polygons: readonly Int16Array[]) => {
   return -minimum;
 };
 
-const createCropCanvas = (sourceBitmap: ImageBitmap, alphaThreshold: number) => {
-  const sourceCanvas = new OffscreenCanvas(sourceBitmap.width, sourceBitmap.height);
-  const sourceContext = sourceCanvas.getContext('2d', { willReadFrequently: true });
-  if (!sourceContext) throw new Error('Could not crop image.');
-  sourceContext.drawImage(sourceBitmap, 0, 0);
-  const { height, width, x, y } = getAlphaCrop(sourceContext.getImageData(0, 0, sourceBitmap.width, sourceBitmap.height), alphaThreshold);
+const createCropCanvas = (sourceBitmap: ImageBitmap, { height, width, x, y }: ProjectImageCrop) => {
   const cropCanvas = new OffscreenCanvas(width, height);
   const cropContext = cropCanvas.getContext('2d', { willReadFrequently: true });
   if (!cropContext) throw new Error('Could not crop image.');
   cropContext.drawImage(sourceBitmap, x, y, width, height, 0, 0, width, height);
-  return { crop: { height, width, x, y }, cropCanvas };
+  return cropCanvas;
 };
 
 export const getPolygonCrop = (polygons: readonly ArrayLike<number>[], offset = 0, origin: ProjectImageCrop = { height: 1, width: 1, x: 0, y: 0 }): ProjectImageCrop => {
@@ -149,8 +135,13 @@ const createPolygonSettings = async (
 export const createImageUpdate = async (source: ArrayBuffer, options: ImageTransformOptions) => {
   const sourceBitmap = await createImageBitmap(new Blob([source], { type: `image/${options.format}` }));
   try {
-    const { crop, cropCanvas } = createCropCanvas(sourceBitmap, options.alphaThreshold);
-    return createPolygonSettings(cropCanvas, crop, { format: options.format, height: sourceBitmap.height, width: sourceBitmap.width }, options);
+    const { crop, cropHasTransparency } = await inspectAlpha({ bitmap: sourceBitmap, threshold: options.alphaThreshold });
+    const settings = await createPolygonSettings(createCropCanvas(sourceBitmap, crop), crop, { format: options.format, height: sourceBitmap.height, width: sourceBitmap.width }, options);
+    const bounds = settings.crop;
+    settings.cropHasTransparency = bounds.x === crop.x && bounds.y === crop.y && bounds.width === crop.width && bounds.height === crop.height
+      ? cropHasTransparency
+      : (await inspectAlpha({ bitmap: sourceBitmap, threshold: 0, crop: bounds })).cropHasTransparency;
+    return settings;
   } finally {
     sourceBitmap.close();
   }

@@ -4,8 +4,6 @@ import { AssetType } from '../../../../../../../../types';
 
 import type { CharacterData, Characters, SpriteCategory } from './types';
 
-const previewUrlCache = new Map<string, Promise<string>>();
-
 export const DEFAULT_SKIN = 'Default';
 export const DEFAULT_ANIMATION = 'Default';
 
@@ -62,19 +60,8 @@ export const createCharacter = (id: number): CharacterData => ({
   width: 0
 });
 
-export const loadPreviewUrl = (projectPath: string, id: number) => {
-  const key = `${projectPath}:${id}`;
-  const cachedUrl = previewUrlCache.get(key);
-  if (cachedUrl) return cachedUrl;
-  if (!window.manticore?.loadImageSource) return Promise.reject(new Error('Image preview is unavailable.'));
-
-  const previewUrl = window.manticore
-    .loadImageSource(projectPath, id)
-    .then((source) => URL.createObjectURL(new Blob([source])))
-    .catch((error: unknown) => {
-      previewUrlCache.delete(key);
-      throw error;
-    });
-  previewUrlCache.set(key, previewUrl);
-  return previewUrl;
+export const loadPreviewUrl = async (projectPath: string, id: number) => {
+  if (!window.manticore?.loadImageSource) throw new Error('Image preview is unavailable.');
+  const source = await window.manticore.loadImageSource(projectPath, id);
+  return URL.createObjectURL(new Blob([source]));
 };

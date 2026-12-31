@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 
 import { Box, Typography, useTheme } from '@mui/material';
 
-import { useProjectStructure } from '../../../../../project-structure-context';
+import { useProjectPath } from '../../../../../project-structure-context';
 
 import {
   DEFAULT_CHECKED_BY_TOGGLE_ID,
@@ -41,7 +41,7 @@ const ImagePreview: FC<ImagePreviewProps> = ({
 }) => {
   const { t } = useTranslation();
   const theme = useTheme();
-  const { projectPath } = useProjectStructure();
+  const projectPath = useProjectPath();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [preview, setPreview] = useState<PreviewState>(DEFAULT_PREVIEW_STATE);
   const [checkedByToggleId, setCheckedByToggleId] = useState(DEFAULT_CHECKED_BY_TOGGLE_ID);

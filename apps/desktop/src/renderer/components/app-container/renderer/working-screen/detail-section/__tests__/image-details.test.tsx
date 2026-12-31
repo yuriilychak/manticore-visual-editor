@@ -6,7 +6,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { createTheme, ThemeProvider } from '@mui/material';
 
 import { AssetType, type ProjectActionHandler } from '../../../../../../../types';
-import { ProjectStructureContext } from '../../../../project-structure-context';
+import ProjectProvider from '../../../../project-provider';
 
 import ImageDetails from '../image-details/image-details';
 
@@ -29,7 +29,7 @@ test('draws a 16px checkerboard and a half-size preview in a full-width 132px fr
     configurable: true,
     value: class {
       getContext() {
-        return { drawImage: jest.fn(), getImageData: () => ({ data: new Uint8ClampedArray(4) }) };
+        return { drawImage: jest.fn(), getImageData: () => ({ width: 256, height: 256, data: new Uint8ClampedArray(256 * 256 * 4) }) };
       }
     }
   });
@@ -55,7 +55,7 @@ test('draws a 16px checkerboard and a half-size preview in a full-width 132px fr
 
   const { unmount } = render(
     <ThemeProvider theme={theme}>
-      <ProjectStructureContext.Provider value={{
+      <ProjectProvider value={{
         childrenIdsByParentId: {},
         contentById: {},
         expandedItemIds: new Set(),
@@ -67,7 +67,7 @@ test('draws a 16px checkerboard and a half-size preview in a full-width 132px fr
         visibleProjectItems: []
       }}>
         <ImageDetails item={imageItem} />
-      </ProjectStructureContext.Provider>
+      </ProjectProvider>
     </ThemeProvider>
   );
 
@@ -134,9 +134,9 @@ test('disables the polygon toggle for opaque images and formats without transpar
 
   render(
     <ThemeProvider theme={createTheme()}>
-      <ProjectStructureContext.Provider value={{ childrenIdsByParentId: {}, contentById: {}, expandedItemIds: new Set(), isPasting: false, onAction: jest.fn<ProjectActionHandler>(), projectName: 'Test project', projectPath: '/test/project', selection: [], visibleProjectItems: [] }}>
+      <ProjectProvider value={{ childrenIdsByParentId: {}, contentById: {}, expandedItemIds: new Set(), isPasting: false, onAction: jest.fn<ProjectActionHandler>(), projectName: 'Test project', projectPath: '/test/project', selection: [], visibleProjectItems: [] }}>
         <ImageDetails item={imageItem} />
-      </ProjectStructureContext.Provider>
+      </ProjectProvider>
     </ThemeProvider>
   );
 
@@ -160,9 +160,9 @@ test('defaults to internal and saves name visibility with the existing sprite se
     value: { loadImageMetadata: async () => metadata, saveImageInfo }
   });
   render(
-    <ProjectStructureContext.Provider value={{ childrenIdsByParentId: {}, contentById: {}, expandedItemIds: new Set(), isPasting: false, onAction: jest.fn<ProjectActionHandler>(), projectName: 'Test project', projectPath: '/test/project', selection: [], visibleProjectItems: [] }}>
+    <ProjectProvider value={{ childrenIdsByParentId: {}, contentById: {}, expandedItemIds: new Set(), isPasting: false, onAction: jest.fn<ProjectActionHandler>(), projectName: 'Test project', projectPath: '/test/project', selection: [], visibleProjectItems: [] }}>
       <ImageDetails item={imageItem} />
-    </ProjectStructureContext.Provider>
+    </ProjectProvider>
   );
   const toggle = await screen.findByRole('checkbox', { name: 'details.internalSprite' });
   expect(toggle).toBeChecked();

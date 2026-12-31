@@ -101,17 +101,38 @@ export const useMeshEditorDialog = ({ format, image, maxPointCount, meshes, onCl
     dragHistoryRecordedRef.current = false;
     pointerStateRef.current = index >= 0 ? { ...DEFAULT_POINTER_STATE, dragged: index } : { ...DEFAULT_POINTER_STATE, pendingInsertion: result.point };
   }, [boundary, getPoint, innerPoints]);
-  const handlePointerMove = useCallback((event: PointerEvent<HTMLCanvasElement>) => {
-    const result = getPoint(event);
-    if (pointerStateRef.current.dragged >= 0 && result) {
-      if (!dragHistoryRecordedRef.current) {
-        dispatch({ type: 'changed', boundary, innerPoints });
-        dragHistoryRecordedRef.current = true;
-      }
-      updatePoint(pointerStateRef.current.dragged, result.point);
+  const dragFrame = useRef<number | null>(null);
+  const pendingDrag = useRef<Point | null>(null);
+  const cancelDrag = useCallback(() => {
+    if (dragFrame.current !== null) cancelAnimationFrame(dragFrame.current);
+    dragFrame.current = null;
+    pendingDrag.current = null;
+  }, []);
+  useEffect(() => cancelDrag, [cancelDrag, open, selectedPolygonIndex]);
+  const flushDrag = useCallback(() => {
+    const point = pendingDrag.current;
+    cancelDrag();
+    if (!point || pointerStateRef.current.dragged < 0) return;
+    if (!dragHistoryRecordedRef.current) {
+      dispatch({ type: 'changed', boundary, innerPoints });
+      dragHistoryRecordedRef.current = true;
     }
-  }, [boundary, getPoint, innerPoints, updatePoint]);
+    updatePoint(pointerStateRef.current.dragged, point);
+  }, [boundary, cancelDrag, innerPoints, updatePoint]);
+  const handlePointerMove = useCallback((event: PointerEvent<HTMLCanvasElement>) => {
+    if (pointerStateRef.current.dragged < 0) return;
+    const result = getPoint(event);
+    if (!result) return;
+    pendingDrag.current = result.point;
+    dragFrame.current ??= requestAnimationFrame(flushDrag);
+  }, [flushDrag, getPoint]);
+  const handlePointerCancel = useCallback(() => {
+    cancelDrag();
+    pointerStateRef.current = DEFAULT_POINTER_STATE;
+    dragHistoryRecordedRef.current = false;
+  }, [cancelDrag]);
   const handlePointerUp = useCallback(() => {
+    flushDrag();
     const point = pointerStateRef.current.pendingInsertion;
     pointerStateRef.current = DEFAULT_POINTER_STATE;
     dragHistoryRecordedRef.current = false;
@@ -121,7 +142,7 @@ export const useMeshEditorDialog = ({ format, image, maxPointCount, meshes, onCl
     dispatch(location === 'inside'
       ? { type: 'changed', boundary, innerPoints: [...innerPoints, point] }
       : { type: 'changed', boundary: insertPointAtNearestEdge(boundary, point), innerPoints });
-  }, [boundary, canAddPoints, innerPoints, maxPointCount, rayCasting]);
+  }, [boundary, canAddPoints, flushDrag, innerPoints, maxPointCount, rayCasting]);
   const handleDoubleClick = useCallback((event: MouseEvent<HTMLCanvasElement>) => {
     const result = getPoint(event);
     if (!result) return;
@@ -150,5 +171,5 @@ export const useMeshEditorDialog = ({ format, image, maxPointCount, meshes, onCl
   }, [open, submit, undo]);
   const handleClose = useCallback<NonNullable<DialogProps['onClose']>>(() => { if (!saving) onClose(); }, [onClose, saving]);
 
-  return { boundary, canNavigatePolygons: meshes.length > 1, canSubmit, canvasRef, handleClose, handleDoubleClick, handlePointerDown, handlePointerMove, handlePointerUp, saving, selectNextPolygon: () => selectPolygon((selectedPolygonIndex + 1) % meshes.length), selectPreviousPolygon: () => selectPolygon((selectedPolygonIndex + meshes.length - 1) % meshes.length), setZoom: (value: number) => dispatch({ type: 'zoom-changed', zoom: value }), submit, triangles, undo, zoom };
+  return { boundary, canNavigatePolygons: meshes.length > 1, canSubmit, canvasRef, handleClose, handleDoubleClick, handlePointerCancel, handlePointerDown, handlePointerMove, handlePointerUp, saving, selectNextPolygon: () => selectPolygon((selectedPolygonIndex + 1) % meshes.length), selectPreviousPolygon: () => selectPolygon((selectedPolygonIndex + meshes.length - 1) % meshes.length), setZoom: (value: number) => dispatch({ type: 'zoom-changed', zoom: value }), submit, triangles, undo, zoom };
 };

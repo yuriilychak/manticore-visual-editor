@@ -55,6 +55,8 @@ export const getChildrenIds = (childrenIdsByParentId: Readonly<Record<number, re
   return childIds;
 };
 export const getIsFolder = (item: ProjectContent) => FOLDER_TYPES.has(item.type);
+const NAME_COLLATOR = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+
 export const updateChildrenIds = (
   childrenIdsByParentId: Record<number, readonly number[]>,
   contentById: Readonly<Record<number, ProjectContent>>,
@@ -68,7 +70,7 @@ export const updateChildrenIds = (
     const leftItem = contentById[left]!;
     const rightItem = contentById[right]!;
 
-    return Number(getIsFolder(rightItem)) - Number(getIsFolder(leftItem)) || leftItem.name.localeCompare(rightItem.name, undefined, { numeric: true, sensitivity: 'base' }) || left - right;
+    return Number(getIsFolder(rightItem)) - Number(getIsFolder(leftItem)) || NAME_COLLATOR.compare(leftItem.name, rightItem.name) || left - right;
   });
   childrenIdsByParentId[parentId] = childIds;
 };
@@ -212,7 +214,9 @@ export const projectLoaded = (state: AppContainerState, project: ProjectInfo): A
   const idsByParentId = new Map<number, number[]>();
   for (const { id, parentId } of Object.values(contentById)) {
     childrenIdsByParentId[id] ??= [];
-    idsByParentId.set(parentId, [...(idsByParentId.get(parentId) ?? []), id]);
+    const siblings = idsByParentId.get(parentId);
+    if (siblings) siblings.push(id);
+    else idsByParentId.set(parentId, [id]);
   }
   idsByParentId.forEach((ids, parentId) => updateChildrenIds(childrenIdsByParentId, contentById, parentId, ids));
   const expandedItemIds = new Set([...state.expandedItemIds, ...createdParentIds].filter((id) => {

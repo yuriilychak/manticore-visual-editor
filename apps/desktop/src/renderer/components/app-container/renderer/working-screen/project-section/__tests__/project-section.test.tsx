@@ -7,7 +7,7 @@ import { useReducer } from 'react';
 import { AssetType, type ProjectActionHandler } from '../../../../../../../types';
 import { appContainerReducer, INITIAL_APP_CONTAINER_STATE } from '../../../../app-container-reducer';
 import { ProjectItemId } from '../../../../constants';
-import { ProjectStructureContext } from '../../../../project-structure-context';
+import ProjectProvider from '../../../../project-provider';
 
 import ProjectSection from '../project-section';
 
@@ -80,7 +80,7 @@ describe('ProjectSection', () => {
       };
 
       return (
-        <ProjectStructureContext.Provider
+        <ProjectProvider
           value={{
             expandedItemIds: state.expandedItemIds,
             childrenIdsByParentId: state.childrenIdsByParentId,
@@ -94,7 +94,7 @@ describe('ProjectSection', () => {
           }}
         >
           <ProjectSection />
-        </ProjectStructureContext.Provider>
+        </ProjectProvider>
       );
     };
 
@@ -391,7 +391,7 @@ describe('ProjectSection', () => {
 
     const folder: ProjectContent = { data: null, id: 11, name: 'Assets', parentId: ProjectItemId.RootFolder, type: AssetType.ProjectFolder, version: 0 };
     rerender(
-      <ProjectStructureContext.Provider
+      <ProjectProvider
         value={{
           expandedItemIds: new Set(),
           childrenIdsByParentId: { [ProjectItemId.RootFolder]: [folder.id], [folder.id]: [] },
@@ -405,7 +405,7 @@ describe('ProjectSection', () => {
         }}
       >
         <ProjectSection />
-      </ProjectStructureContext.Provider>
+      </ProjectProvider>
     );
 
     expect(screen.getByTestId('FolderIcon')).toBeInTheDocument();

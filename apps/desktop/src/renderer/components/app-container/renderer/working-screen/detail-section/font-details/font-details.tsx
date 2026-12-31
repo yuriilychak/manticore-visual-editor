@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 
 import { Box, CircularProgress, Typography, useTheme } from '@mui/material';
 
-import { useProjectStructure } from '../../../../project-structure-context';
+import { useProjectPath } from '../../../../project-structure-context';
 
 import { CHECKER_SIZE, PREVIEW_PADDING, PREVIEW_SIZE } from '../image-details/image-preview/constants';
 
@@ -21,7 +21,7 @@ const FontStatRow: FC<{ label: string; value: string }> = ({ label, value }) => 
 const FontDetails: FC<{ item: ProjectContent }> = ({ item }) => {
   const { t } = useTranslation();
   const theme = useTheme();
-  const { projectPath } = useProjectStructure();
+  const projectPath = useProjectPath();
   const [loaded, setLoaded] = useState<LoadedDetails | null>(null);
   const [failedKey, setFailedKey] = useState('');
   const details = loaded?.id === item.id && loaded.projectPath === projectPath ? loaded : null;

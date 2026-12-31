@@ -6,7 +6,7 @@ import { Box, Link, Typography } from '@mui/material';
 
 import { AssetType } from '../../../../../../types';
 import { PROJECT_ITEM_CONFIG } from '../../../constants';
-import { useProjectStructure } from '../../../project-structure-context';
+import { useProjectContent, useProjectSelection } from '../../../project-structure-context';
 
 import { AtlasPreview } from './atlas-preview';
 import { BitmapFontDetails } from './bitmap-font-details';
@@ -27,7 +27,8 @@ const DETAILS_COMPONENT_BY_TYPE: Partial<Record<AssetType, FC<{ item: ProjectCon
 
 const DetailSection: FC = () => {
   const { t } = useTranslation();
-  const { childrenIdsByParentId, contentById, projectPath, selection } = useProjectStructure();
+  const { childrenIdsByParentId, contentById, projectPath } = useProjectContent();
+  const selection = useProjectSelection();
   const selectedItem = selection.length === 1 ? contentById[selection[0]] : undefined;
   const [availableFolderKey, setAvailableFolderKey] = useState('');
   const folderKey = selectedItem ? `${projectPath}:${selectedItem.id}` : '';
@@ -72,7 +73,7 @@ const DetailSection: FC = () => {
       {DetailsComponent && selectedItem && (
         <DetailsComponent key={selectedItem.type === AssetType.BitmapFont ? folderKey : undefined} item={selectedItem} />
       )}
-      {Boolean(selectedAtlasIds.length) && <AtlasPreview atlasIds={selectedAtlasIds} />}
+      {Boolean(selectedAtlasIds.length) && <AtlasPreview atlasIds={selectedAtlasIds} key={projectPath} />}
       {selectedImageIds.length > 1 && <MultipleImageDetails imageIds={selectedImageIds} key={selectedImageIds.join('-')} />}
     </Box>
   );

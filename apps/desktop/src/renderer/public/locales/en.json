@@ -102,6 +102,8 @@
     "fontOtherCharacters": "Other characters",
     "openAssetFolder": "Open asset #{{id}} folder",
     "atlasPreview": "Atlas preview",
+    "spritesheetLoadError": "Could not load spritesheets. Reopen the dialog to try again.",
+    "spritesheetSaveError": "Could not save spritesheets. Try again.",
     "configureSpritesheets": "Configure spritesheets",
     "spritesheets": "Spritesheets",
     "configureSpritesheetsDescription": "Configure spritesheet output for {{count}} selected atlas.",

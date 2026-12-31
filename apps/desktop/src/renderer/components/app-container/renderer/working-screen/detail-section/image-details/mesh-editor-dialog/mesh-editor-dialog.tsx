@@ -11,7 +11,7 @@ import { type MeshEditorDialogProps, useMeshEditorDialog } from './use-mesh-edit
 
 const MeshEditorDialog: FC<MeshEditorDialogProps> = (props) => {
   const { t } = useTranslation();
-  const { canNavigatePolygons, canSubmit, canvasRef, handleClose, handleDoubleClick, handlePointerDown, handlePointerMove, handlePointerUp, saving, selectNextPolygon, selectPreviousPolygon, setZoom, submit, zoom } = useMeshEditorDialog(props);
+  const { canNavigatePolygons, canSubmit, canvasRef, handleClose, handleDoubleClick, handlePointerCancel, handlePointerDown, handlePointerMove, handlePointerUp, saving, selectNextPolygon, selectPreviousPolygon, setZoom, submit, zoom } = useMeshEditorDialog(props);
 
   return <Dialog disableEscapeKeyDown={saving} fullWidth maxWidth="md" onClose={handleClose} open={props.open}>
     <DialogTitle>{t('details.meshEditorTitle')}</DialogTitle>
@@ -20,6 +20,7 @@ const MeshEditorDialog: FC<MeshEditorDialogProps> = (props) => {
       <canvas
         height={POLYGON_EDITOR_CANVAS_HEIGHT}
         onDoubleClick={handleDoubleClick}
+        onPointerCancel={handlePointerCancel}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}

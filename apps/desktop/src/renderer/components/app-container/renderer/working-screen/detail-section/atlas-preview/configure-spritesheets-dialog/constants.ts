@@ -27,4 +27,4 @@ export const ATLAS_IMAGES_SX = {
 
 export const DEFAULT_SKIN = 'Default';
 export const DEFAULT_ANIMATION = 'Default';
-export const CONFIGURE_SPRITESHEETS_CONTENT_LOCALE_KEYS = { cancelLabel: 'common.cancel', saveLabel: 'common.save' };
+export const CONFIGURE_SPRITESHEETS_CONTENT_LOCALE_KEYS = { cancelLabel: 'common.cancel', loadError: 'details.spritesheetLoadError', saveError: 'details.spritesheetSaveError', saveLabel: 'common.save' };
