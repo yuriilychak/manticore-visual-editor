@@ -101,7 +101,8 @@ export class AtlasPreviewBuilder {
       quad,
       ({ step }) => {
         if (step === 'colorMargins') this.#updateProgress(0.55, 'details.atlasGenerationEncodingPng');
-        if (step === 'png') this.#updateProgress(0.9, 'details.atlasGenerationSaving');
+        if (step === 'png') this.#updateProgress(0.65, 'details.atlasGenerationEncodingWebp');
+        if (step === 'webp') this.#updateProgress(0.9, 'details.atlasGenerationSaving');
       },
       inputVersions
     );

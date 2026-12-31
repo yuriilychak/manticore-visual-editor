@@ -22,7 +22,7 @@ try {
     platform: 'node',
     bundle: true,
     format: 'cjs',
-    external: ['electron', '@manticore/project/asset-worker']
+    external: ['electron', '@manticore/project/asset-worker', createRequire(import.meta.url).resolve('@napi-rs/canvas')]
   });
   await bundle({
     entryPoints: [join(packages, 'texture/atlas-output-pipeline/src/worker.ts')],

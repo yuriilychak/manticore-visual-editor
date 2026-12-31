@@ -1,6 +1,6 @@
 # Compact runtime atlas metadata
 
-**Binary format v1**. Generate one `atlas.mta` beside the runtime `atlas.png`. The scene editor and future bundles use the same metadata bytes and placements. Load the metadata once, build the sprite and clip indexes in memory, then release the encoded bytes. Keep the existing editor files editable.
+**Binary format v1**. Generate one `atlas.mta` beside the runtime `atlas.webp`. The scene editor and future bundles use the same metadata bytes and placements. Load the metadata once, build the sprite and clip indexes in memory, then release the encoded bytes. Keep the existing editor files editable.
 
 Write raw binary. Compression belongs to the bundle layer. Every atlas uses the same 12-bit coordinate layout so shaders can decode points independently of page size.
 
@@ -8,9 +8,13 @@ Write raw binary. Compression belongs to the bundle layer. Every atlas uses the 
 
 The renderer decodes the first image frame with WebCodecs or the browser bitmap decoder. The worker copies visible pixels directly into WASM memory. Rust converts native channel order to straight RGBA8 and restores transparent padding without a Canvas readback. It clips polygon boundaries with eight vertical samples per pixel and rotates each piece in quarter turns. Edge coverage can differ from the previous Canvas renderer.
 
-After color margins, Generate uploads one page to the PNG encoder and encodes straight-alpha `atlas.preview.png` for the editor. Rust then premultiplies RGB in place once and encodes `atlas.png` for the engine. The desktop build uses WASM SIMD for 4×4 rotation tiles, polygon spans and four-pixel RGBA groups. Scalar code handles partial tiles and edge rounding. Decode the runtime PNG as raw RGBA8 with no color conversion or additional alpha multiplication. Using a normal image viewer on this file can darken translucent pixels.
+After applying margins, Generate saves the straight-alpha `atlas.preview.png` for the editor. The Rust compressor premultiplies a separate copy once for `atlas.webp`. The [shared WebP encoder](README.md#export-webp-textures) compares candidates in premultiplied space and rejects decoded RGB above alpha. Bitmap font WebP textures follow the same premultiplied alpha contract.
 
-At bundle creation, keep `atlas.png` for the PNG fallback and feed the decoded runtime bytes to `compressTexture` with `alphaMode: 'premultiplied'` for DXT5 and ETC2. Each bundle should copy `atlas.mta` unchanged. Keep `quad.json` and `atlas.preview.png` in the editor project.
+Decode sprite WebP to raw RGBA8 without automatic premultiplication or color conversion. Use the same premultiplied blending as the previous runtime PNG. A conventional image viewer can darken translucent edges by multiplying RGB again.
+
+### Planned bundle export
+
+Copy `atlas.webp` and `atlas.mta` unchanged. Keep `quad.json` and `atlas.preview.png` in the editor project. For additional GPU formats, start from the lossless straight-alpha PNG preview to avoid compounding WebP compression errors.
 
 ## What Generate has today
 

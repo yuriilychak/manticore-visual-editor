@@ -1,8 +1,8 @@
 # Bitmap font runtime binary: revised draft
 
 This document records the intended runtime format and the choices still open.
-The preview Generate action now writes local main/side binaries and PNG, DXT5,
-and ETC2 atlases into the asset's `generated` folder. Bundle ID remapping and
+The preview Generate action now writes local main/side binaries with PNG previews
+and WebP textures into the asset's `generated` folder. Bundle ID remapping and
 the game loader remain separate work. The editor's `project.mbfp` is a separate
 format. The legacy BMFont exporters have been removed.
 
@@ -30,18 +30,17 @@ format. The legacy BMFont exporters have been removed.
 ## Atlas artifacts and alpha
 
 Generate one logical atlas for each font binary, including the main binary
-and every side binary. Export the same atlas layout in three texture formats:
-PNG, BC3/DXT5, and ETC2 RGBA8. All three variants must have identical pixel
-dimensions and glyph/effect quad coordinates. The runtime selects a supported
-variant without changing the character records or loading another atlas.
-The binary and all three variants share a deterministic asset ID/name so a
-side binary can load its paired atlas on demand. The editor displays the completed RGBA pages. PNG is the uncompressed fallback.
+and every side binary. Each page shares its filename stem across the
+`.mbf` binary, runtime `.webp` and lossless `.preview.png`. The images have
+identical dimensions and glyph/effect coordinates. Generate writes the main
+page and all side pages together. GPU formats are deferred to bundling.
 
 ### Current alpha contract
 
-The `MBF1` texture variants all use **straight alpha**. A texel with RGB
-(200, 80, 40) and alpha 128 enters the encoder as (200, 80, 40, 128).
-The RGB bytes remain independent of opacity.
+The runtime WebP paired with each `MBF1` uses **premultiplied alpha**, just
+like a sprite atlas. A preview texel (200, 80, 40, 128) enters the WebP
+encoder as (100, 40, 20, 128). Regenerate older straight-alpha WebPs before
+using the shared sprite shader. The MBF binary has no alpha-mode flag.
 
 | Boundary | Required representation |
 | --- | --- |
@@ -49,24 +48,18 @@ The RGB bytes remain independent of opacity.
 | Rust scaling and baking | Weight colors by coverage while filtering or blending. Return straight RGBA8 after dividing by the resulting alpha where it is positive. |
 | Editor MGLY and draw commands | Basic, baked, pattern and painted rasters carry straight color. For tinted masks, use coverage from alpha and the separate straight RGBA tint. Ignore mask RGB at zero coverage. |
 | Atlas and project snapshot | Reserve two pixels around composite sprites. Quads address the interior. Expand margin RGB once during the preview build, preserving alpha. Store the completed RGBA bytes, including transparent RGB, alongside the display canvas. |
-| PNG and compression | Rust encodes PNG from the stored bytes. DXT5 and ETC2 each receive a copy of those same bytes with identical dimensions. Compression is lossy. All three decoders supply straight color. |
-| Game renderer | Upload all three variants without premultiplication. For straight shader output, use separate blend factors `SRC_ALPHA, ONE_MINUS_SRC_ALPHA` for RGB and `ONE, ONE_MINUS_SRC_ALPHA` for alpha. |
+| PNG and WebP | Preserve straight RGBA in the preview PNG. Premultiply a copy once before WebP encoding. Reject lossy candidates with changed alpha, RGB above alpha or excessive local color error. |
+| Game renderer | Decode raw RGBA8 and skip premultiplication on upload. Use `ONE, ONE_MINUS_SRC_ALPHA` for both RGB and alpha. |
 
-For a tinted mask the shader emits tint RGB and alpha equal to sampled
-coverage times tint alpha times object opacity. For intrinsic color it
-emits sampled RGB and sampled alpha times object opacity. Apply coverage
-once. A half-covered mask with half-opacity tint at full object opacity
-contributes one quarter of the tint color over black.
+For intrinsic color, multiply the entire sampled RGBA by object opacity.
+For a tinted mask, compute `a = sampledAlpha * tintAlpha * objectOpacity`
+and emit `vec4(tintRGB * a, a)` using the straight tint. A half-covered
+mask with half-opacity tint at full object opacity contributes one
+quarter of the tint color over black. Do not multiply premultiplied
+texture RGB by coverage again.
 
-Use the stored bytes for generation. A canvas readback can discard margin
-colors under transparent texels. Verify transparent RGB in decoded PNG
-and compare rendered samples using alpha and premultiplied color. Test
-soft edges and colored image glyphs separately on each compressed format.
-
-The [shared output proposal](../../texture/ATLAS_OUTPUT_PIPELINE_PROPOSAL.md)
-describes a possible future premultiplied GPU mode. It needs an explicit
-asset contract, compressor support and matching renderer changes. Current
-files carry no switch for that mode.
+Verify transparent margin colors in the preview PNG and transparent black
+in the runtime WebP. Test soft edges and colored image glyphs separately.
 
 ## Wire conventions
 

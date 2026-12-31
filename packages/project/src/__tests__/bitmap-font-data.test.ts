@@ -64,10 +64,10 @@ test('commits a complete runtime generation for the saved project version', asyn
   await createProject(projectPath, 'Example');
   const font = await createProjectBitmapFont(projectPath, 2, 'Runtime');
   await saveProjectBitmapFontData(projectPath, font.id, new Uint8Array([1]));
-  const files = ['font.mbf', 'font.png', 'font.dxt5', 'font.etc2'].map((name) => ({ name, data: new Uint8Array([7]) }));
+  const files = ['font.mbf', 'font.preview.png', 'font.webp'].map((name) => ({ name, data: new Uint8Array([7]) }));
   expect(await saveProjectBitmapFontGeneration(projectPath, font.id, 1, files)).toEqual({ hasProject: true, projectVersion: 1, generatedVersion: 1 });
   const generated = path.join(projectPath, 'src', 'assets', String(font.id).padStart(5, '0'), 'generated');
-  expect(await readdir(generated)).toEqual(['font.dxt5', 'font.etc2', 'font.mbf', 'font.png']);
+  expect(await readdir(generated)).toEqual(['font.mbf', 'font.preview.png', 'font.webp']);
   await saveProjectBitmapFontData(projectPath, font.id, new Uint8Array([2]));
   await expect(saveProjectBitmapFontGeneration(projectPath, font.id, 1, files)).rejects.toThrow('changed during generation');
   expect(await readFile(path.join(generated, 'font.mbf'))).toEqual(Buffer.from([7]));

@@ -49,7 +49,8 @@ import { CssBaseline, ThemeProvider } from '@mui/material';
 
 import fontUrl from '../../../../packages/project/src/import-asset-file-pool/__tests__/fixtures/NotoSansLycian-Regular.ttf?url';
 
-import { ProjectStructureContext } from '../../src/renderer/components/app-container/project-structure-context';
+import ProjectProvider from '../../src/renderer/components/app-container/project-provider';
+import type { ProjectStructureContextValue } from '../../src/renderer/components/app-container/project-structure-context';
 import { EditContent } from '../../src/renderer/components/app-container/renderer/working-screen/detail-section/bitmap-font-details/edit-bitmap-font-dialog/edit-content';
 import en from '../../src/renderer/public/locales/en.json';
 import es from '../../src/renderer/public/locales/es.json';
@@ -222,7 +223,7 @@ async function run() {
     });
   const { id, projectPath } = await fixture;
   const item: ProjectContent = { id, name: 'Smoke', type: AssetType.BitmapFont, version: 0, parentId: 2 };
-  const structure: React.ContextType<typeof ProjectStructureContext> = {
+  const structure: ProjectStructureContextValue = {
     projectName: 'Smoke',
     selection: [id],
     expandedItemIds: new Set(),
@@ -268,7 +269,7 @@ async function run() {
         else resolve();
       };
       renderDesktop(
-        <ProjectStructureContext.Provider value={structure}>
+        <ProjectProvider value={structure}>
           <div style={{ display: 'flex', flexDirection: 'column', height: '100vh' }}>
             <EditContent
               key={key}
@@ -278,7 +279,7 @@ async function run() {
               onStatusChange={ignoreStatus}
             />
           </div>
-        </ProjectStructureContext.Provider>
+        </ProjectProvider>
       );
     });
   }
@@ -418,9 +419,15 @@ async function run() {
 
     reference.dispose();
     const before = await exportFiles(generateRuntimeFont);
-    if (before.length !== 8) throw new Error('Incomplete export');
+    if (before.length !== 6) throw new Error('Incomplete export');
     for (const [index, page] of pages.entries()) {
-      const png = before.find((file) => file.name === (index ? 'font-1.png' : 'font.png'));
+      const name = index ? 'font-1' : 'font';
+      const webp = before.find((file) => file.name === name + '.webp');
+      if (!webp) throw new Error('Missing runtime WebP');
+      const runtime = await createImageBitmap(new Blob([webp.data], { type: 'image/webp' }));
+      if (runtime.width !== page.width || runtime.height !== page.height) throw new Error('Invalid WebP dimensions');
+      runtime.close();
+      const png = before.find((file) => file.name === name + '.preview.png');
       if (!png) throw new Error('Missing atlas PNG');
       const expected = await encodeAtlasPng(
         packGlyphPixels({ width: page.width, height: page.height, pixels: family.atlasPixels[index] })

@@ -8,6 +8,8 @@
     "./node": "./src/node.ts"
   },
   "scripts": {
+    "preexport:webp": "npm run build",
+    "export:webp": "node --import tsx src/export-webp.ts",
     "test": "node --import tsx --test src/__tests__/*.test.ts",
     "check": "tsc --noEmit --strict --skipLibCheck --target ES2022 --module ESNext --moduleResolution bundler src/*.ts src/__tests__/*.test.ts",
     "prebuild": "npm -w texture-atlas-clusterizer run build && (test -f ../../../wasm/texture-compressor-algo.wasm || npm -w texture-compressor-algo run build) && npm -w @snowb/export-core run build",
@@ -15,8 +17,11 @@
     "pretest": "npm run build"
   },
   "devDependencies": {
+    "@jsquash/webp": "^1.6.0",
+    "@types/pngjs": "^6.0.5",
+    "esbuild": "^0.28.2",
+    "pngjs": "^7.0.0",
     "tsx": "^4.23.15",
-    "typescript": "~5.7.0",
-    "esbuild": "^0.28.2"
+    "typescript": "~5.7.0"
   }
 }

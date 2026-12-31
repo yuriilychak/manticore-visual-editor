@@ -1,4 +1,4 @@
-/** Input pages contain straight RGBA8. The sprite output worker premultiplies only the runtime PNG. */
+/** Input pages contain straight RGBA8. The worker premultiplies sprite and font WebP textures once, after preview encoding. */
 export interface AtlasPage {
   pixels: Uint8Array;
   width: number;
@@ -106,7 +106,8 @@ export type AtlasOutputJob = AtlasInput & {
   includeCompressedPreviews?: boolean;
 };
 
-export type AtlasOutputStep = EncodingStep | 'complete';
+export type AtlasOutputMode = 'sprite' | 'font' | 'sprite-png' | 'variants' | 'sprite-webp' | 'font-webp';
+export type AtlasOutputStep = EncodingStep | 'webp' | 'complete';
 export interface AtlasOutputProgress {
   assetId: number;
   name: string;

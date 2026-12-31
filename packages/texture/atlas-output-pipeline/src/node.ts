@@ -1,10 +1,16 @@
 import { availableParallelism, freemem } from 'node:os';
 import { Worker } from 'node:worker_threads';
 
-import { type AtlasOutputJob, type AtlasOutputProgress, type AtlasOutputStep, validateAtlasJobs } from './index';
+import {
+  type AtlasOutputJob,
+  type AtlasOutputMode,
+  type AtlasOutputProgress,
+  type AtlasOutputStep,
+  validateAtlasJobs
+} from './index';
 
 type Storage = {
-  output?: 'sprite-png' | 'variants';
+  output?: AtlasOutputMode;
   projectPath: string;
   // Only project storage can issue staging directories. Never accept one over IPC.
   resolveDirectory(job: AtlasOutputJob): string;

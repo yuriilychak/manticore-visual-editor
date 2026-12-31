@@ -745,6 +745,32 @@ pub unsafe extern "C" fn assemble_atlas_directory_packed(
     0
 }
 
+/// Fill RGB margins in the same packed allocation used by the PNG encoder.
+///
+/// # Safety
+/// The page must be exclusively writable and the records readable for the
+/// declared lengths. The two ranges must not overlap.
+#[no_mangle]
+pub unsafe extern "C" fn apply_sprite_margins(
+    page: *mut u8,
+    length: usize,
+    records: *const u8,
+    records_length: usize,
+) -> i32 {
+    if page.is_null() || records.is_null() || length < 4 {
+        return 2;
+    }
+    let page = unsafe { std::slice::from_raw_parts_mut(page, length) };
+    let records = unsafe { std::slice::from_raw_parts(records, records_length) };
+    let width = u16::from_le_bytes([page[0], page[1]]);
+    let height = u16::from_le_bytes([page[2], page[3]]);
+    if texture_atlas_clusterizer_algo::apply_page_margins(&mut page[4..], width, height, records) {
+        0
+    } else {
+        2
+    }
+}
+
 /// Encodes packed straight-alpha RGBA without losing transparent color margins.
 /// # Safety
 /// Input and result pointers address their declared lengths and do not overlap.

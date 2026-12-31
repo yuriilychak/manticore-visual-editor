@@ -1,6 +1,6 @@
 # Shared atlas output pipeline proposal
 
-Create `packages/texture/atlas-output-pipeline` to export already packed atlas pages for both sprite atlases and bitmap fonts. The caller owns image loading, glyph rendering, packing, placement tables, and runtime metadata. The preview build owns font color margins. This package owns sprite color margins, alpha conversion when supported, PNG, DXT5, ETC2, and storage of the atlas image files. Encoded buffers stay inside the worker; callers receive progress and a resolved promise after storage completes.
+Create `packages/texture/atlas-output-pipeline` to export already packed atlas pages for both sprite atlases and bitmap fonts. The caller owns image loading, glyph rendering, packing, placement tables, and runtime metadata. The preview build owns font color margins. This package owns sprite color margins, alpha conversion, PNG, WebP, DXT5, ETC2, and storage of the atlas image files. Encoded buffers stay inside the worker; callers receive progress and a resolved promise after storage completes.
 
 ## Input and completion
 
@@ -12,7 +12,7 @@ type AtlasOutputJob = {
   assetId: number; // validated as u16 (0..65535)
   subfolder?: string; // relative to the asset folder; omit for its root
   name: string; // filename stem, for example 'atlas', 'font', or 'font-1'
-  includeCompressedPreviews?: boolean; // sprite atlas editor only
+  includeCompressedPreviews?: boolean; // variant exports only
 } & ({ marginsApplied: true; sprites?: never } | {
   marginsApplied: false;
   sprites: ReadonlyArray<{
@@ -24,7 +24,7 @@ type AtlasOutputJob = {
   }>;
 });
 
-type AtlasOutputStep = 'colorMargins' | 'png' | 'dxt5' | 'etc2' | 'complete';
+type AtlasOutputStep = 'colorMargins' | 'png' | 'webp' | 'dxt5' | 'etc2' | 'complete';
 type AtlasOutputProgress = {
   assetId: number;
   name: string;
@@ -42,17 +42,17 @@ async function exportAtlasImages(
 
 `pixels` alone cannot specify its row stride or dimensions, and sprite margin processing needs the interior sprite rectangles. Font jobs require `marginsApplied: true`. The preview builder expands margins using the placement table before saving the page. Save and Generate consume the same straight RGBA bytes, including RGB beneath zero alpha. A canvas readback may discard those bytes. Submit a copy of the stored buffer and omit sprite rectangles. Sprite jobs that still need margins use `marginsApplied: false` and supply their interior rectangles. Validate `pixels.byteLength === width * height * 4`, positive integer dimensions, bounds and padding of every sprite, a nonempty safe filename stem, and a safe relative `subfolder` before starting workers. Reject duplicate `(assetId, subfolder, name)` destinations within a batch. Keep the current two-pixel atlas padding contract. A page without sprites skips color-margin processing. A failure identifies the `assetId`, `name`, and step; the batch rejects and stops its remaining work.
 
-The destination for a job is `projectPath/src/assets/<assetId padded to five digits>/<subfolder>/<name>.{png,dxt5,etc2}`. For example, `{ assetId: 42, name: 'atlas' }` writes into asset `00042`, while `{ assetId: 42, subfolder: 'generated', name: 'font-1' }` writes the side atlas in its generated folder. Validate `projectPath` against the opened project and resolve the destination through the project storage layer, rather than trusting a path assembled in the renderer. The worker writes optional compressed preview PNGs beside the main variants when requested.
+Project storage resolves each job under `src/assets/<assetId padded to five digits>/<subfolder>/`. Sprite generation writes `atlas.webp` and `atlas.preview.png`. Font jobs produce `<name>.webp` and `<name>.preview.png` for each MBF. Validate the opened project path and use storage-issued staging directories for all writes.
 
 Transfer each pixel buffer to a worker when its job starts. Callers that still need the source pixels must copy them before submission. The worker owns its buffer, encoded output, and file writes for the whole page. No RGBA or encoded file buffers return to the caller.
 
 ## Per-page work and worker pool
 
 1. Accept a complete atlas page as straight-alpha RGBA. Packing and sprite placement are already finished.
-2. Skip this step and its progress event for completed pages. For unfinished sprite pages expand color into transparent padding using `texture-atlas-clusterizer`, then retain one straight-alpha RGBA buffer as the common source for all outputs.
-3. Encode a PNG from that buffer with straight alpha.
-4. Encode DXT5 and ETC2 from the same pixel content, applying the chosen alpha policy below.
-5. Write the three variants under the job's `assetId`, `subfolder`, and `name`; report `complete` only after the writes succeed.
+2. Skip margins and their progress event on completed pages. For unfinished sprite pages, pass all interior rectangles as little-endian `u16` values in x, y, width, height order. Rust validates the full list, expands RGB into transparent padding and preserves alpha. Overlapping rectangles read the original page and write in placement order.
+3. For Generate, encode a straight-alpha PNG preview, then encode adaptive WebP from a premultiplied copy of each sprite or font page.
+4. For variant exports, encode straight-alpha PNG, DXT5 and ETC2 from the prepared page.
+5. Report `complete` only after all files for that job have been written.
 
 Create a bounded pool of Node workers in the Electron main process so each worker can use the project storage APIs and write files without sending encoded buffers back through the renderer. Assign one atlas page to one worker. Reuse loaded WASM modules across jobs handled by the same worker. Cap concurrent pages by hardware capacity and a memory budget: a page may hold the source RGBA, a transformed RGBA copy, PNG data, compressor scratch memory, and encoded outputs at once. Avoid creating another unconstrained worker pool inside each atlas worker; expose worker-callable compressor and color-margin kernels or coordinate a single shared concurrency limit. Dispose workers after the batch or expose a reusable pool with an explicit `terminate()` method for repeated exports.
 
@@ -60,9 +60,7 @@ Progress events are tagged by `assetId` and `name`, since one bitmap font asset 
 
 ## Alpha contract
 
-Sprite and font exports currently use straight-alpha RGBA for PNG, DXT5 and ETC2. All three formats share dimensions and quad coordinates. The Rust clusterizer extends RGB into transparent margins. The worker preserves the original sprite alpha, including for scale-fix padding.
-
-The compressor defaults to straight alpha. Its Rust/WASM helper `premultiplyRgba(pixels)` returns a separate buffer, rounding each RGB channel to the nearest byte and preserving alpha. For Step 3b, call it once per page after margins, keep the straight source for PNG, and reuse the converted buffer for both codecs with `alphaMode: 'premultiplied'`. That flag describes the input and does not convert it. The game renderer must premultiply the PNG fallback on upload and use consistent blending across variants. Record the selected alpha mode in the asset or runtime contract before switching production exports.
+Sprite and font WebPs use premultiplied RGBA. Editor PNG previews use straight alpha. Generate and standalone WebP export use the same worker and [quality checks](README.md#export-webp-textures). The game should upload decoded sprite and font pixels directly. See the [sprite texture contract](ATLAS_METADATA_PROPOSAL.md#texture-contract).
 
 ## Migration order
 
@@ -82,7 +80,7 @@ This package does not change the `MGLY`, `MFNT`, or runtime `.mbf` formats.
 
 ### Remaining renderer work
 
-Production PNG, DXT5 and ETC2 use straight alpha. The game renderer is absent from this workspace. Before enabling Step 3b, verify its PNG upload conversion and blend state against compressed textures for translucent image glyphs, soft text edges and sprite borders. Only then enable a separate premultiplied copy for compression and record the runtime alpha contract.
+The game renderer is outside this workspace. Verify that its sprite and font WebP loader preserves premultiplied bytes and compare blending against compressed textures on translucent edges.
 
 ### Package integration
 

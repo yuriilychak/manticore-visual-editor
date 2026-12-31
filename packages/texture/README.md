@@ -7,7 +7,7 @@ This folder groups the packages that transform source images into packed, optimi
 1. `image-polygonizer` optionally derives opaque polygons from source images.
 2. `atlas-packer` places rectangular or polygonal image regions into atlas pages.
 3. `atlas-rasterizer` draws decoded RGBA pixels into a square sprite page with polygon clipping and quarter-turn rotations.
-4. `atlas-output-pipeline` runs a bounded Node worker pool. For sprite pages it applies margins with `texture-atlas-clusterizer`, encodes a straight-alpha preview and premultiplies the runtime PNG. Bitmap font pages keep their existing margins and PNG, DXT5 and ETC2 outputs.
+4. `atlas-output-pipeline` runs a bounded Node worker pool. Generate applies sprite margins with `texture-atlas-clusterizer` and reuses existing font margins. Each page produces a lossless `.preview.png` and an adaptive runtime `.webp`.
 5. Project storage commits the staged images with the sprite layout and [runtime metadata](ATLAS_METADATA_PROPOSAL.md) or versioned bitmap font binaries.
 
 See the [shared atlas output contract and implementation log](ATLAS_OUTPUT_PIPELINE_PROPOSAL.md) for progress, ownership and alpha handling.
@@ -16,6 +16,19 @@ The packages use the same two-layer layout where applicable:
 
 - `adapter/` is the TypeScript/browser-facing API, including workers and WASM loading.
 - `core/` is the Rust/WASM implementation of the CPU-intensive algorithm.
+
+## Export WebP textures
+
+Generate already writes WebP. To export textures separately, run these commands from the repository root with a numbered asset folder and a new output directory. Each command builds the worker and exports only the textures. Editor generation and the source files stay unchanged.
+
+```bash
+npm run export:webp -w atlas-output-pipeline -- sprite /project/src/assets/00070 /tmp/sprite-output
+npm run export:webp -w atlas-output-pipeline -- font /project/src/assets/00267 /tmp/font-output
+```
+
+Sprite export reads `atlas.preview.png` and writes `atlas.webp`. Font export reads the matching preview PNG (or legacy PNG) for each `.mbf` in `generated/` and retains each filename stem. Sprite and bitmap font WebPs contain premultiplied RGBA. Decode directly to RGBA8 and skip automatic premultiplication on upload. Use `ONE, ONE_MINUS_SRC_ALPHA` for both sprite and font blending. Both PNG previews use straight alpha.
+
+The shared worker tests WebP qualities 75, 85 and 95 against exact lossless WebP, then keeps the smallest passing result. It rejects decoded RGB channels above alpha, checks alpha equality and limits per-channel changes including transparent margin colors to 32 levels for sprites and 16 for fonts. In each 8×8 tile the root mean square error of composited RGB across visible pixels must stay within 8 levels for sprites or 4 for fonts. These initial thresholds require visual tuning on more assets.
 
 ## Rust geometry conventions
 

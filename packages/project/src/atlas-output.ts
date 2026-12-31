@@ -27,7 +27,7 @@ export async function exportProjectAtlas(
   const write = (directory: string) =>
     new AtlasOutputPipeline(workerPath, {
       projectPath,
-      output: request.kind === 'sprite' ? 'sprite-png' : 'variants',
+      output: request.kind,
       resolveDirectory: () => directory
     }).exportAtlasImages(jobs, projectPath, report);
   if (request.kind === 'font') {

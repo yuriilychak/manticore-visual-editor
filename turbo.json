@@ -10,7 +10,12 @@
       "outputs": ["$TURBO_ROOT$/wasm/atlas-rasterizer-algo.wasm"]
     },
     "bitmap-font-compositor#build": {
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/build-wasm.sh"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/build-wasm.sh",
+        "$TURBO_ROOT$/packages/texture/texture-atlas-clusterizer/core/src/**",
+        "$TURBO_ROOT$/packages/texture/texture-atlas-clusterizer/core/Cargo.toml"
+      ],
       "outputs": ["$TURBO_ROOT$/wasm/bitmap-font-compositor.wasm"]
     },
     "delaunay-triangulation-algo#build": {

@@ -52,11 +52,16 @@ test('font workers stage main and side pages with MBFs and preserve a prior gene
   await exportProjectAtlas(project, { kind: 'font', id, version: 1, files, jobs }, worker, () => {});
   const asset = path.join(project, 'src/assets', String(id).padStart(5, '0'));
   const generated = path.join(asset, 'generated');
-  expect(await readdir(generated)).toHaveLength(8);
-  const old = await readFile(path.join(generated, 'font.png'));
+  expect((await readdir(generated)).sort()).toEqual([
+    'font-1.mbf', 'font-1.preview.png', 'font-1.webp', 'font.mbf', 'font.preview.png', 'font.webp'
+  ]);
+  for (const name of ['font', 'font-1']) {
+    expect((await readFile(path.join(generated, name + '.webp'))).toString('ascii', 8, 12)).toBe('WEBP');
+  }
+  const old = await readFile(path.join(generated, 'font.webp'));
   await expect(
     saveProjectBitmapFontGeneration(project, id, 1, files, async (stage) => {
-      await writeFile(path.join(stage, 'font.png'), new Uint8Array([2]));
+      await writeFile(path.join(stage, 'font.webp'), new Uint8Array([2]));
       throw new Error('failed page');
     })
   ).rejects.toThrow('failed page');
@@ -67,11 +72,11 @@ test('font workers stage main and side pages with MBFs and preserve a prior gene
       await saveProjectBitmapFontData(project, id, new Uint8Array([2]));
     })
   ).rejects.toThrow('changed during generation');
-  expect(await readFile(path.join(generated, 'font.png'))).toEqual(old);
+  expect(await readFile(path.join(generated, 'font.webp'))).toEqual(old);
   expect((await readdir(asset)).filter((name) => name.startsWith('.generated'))).toEqual([]);
 });
 
-test('sprite metadata, runtime PNG and editor preview commit together and roll back on invalid layout', async () => {
+test('sprite metadata, runtime WebP and editor preview commit together and roll back on invalid layout', async () => {
   const project = await open();
   const { id } = await createProjectTextureAtlas(project, 2, 'Test');
   const quad = { width: 32, height: 32, items: [], outdated: false };
@@ -88,8 +93,11 @@ test('sprite metadata, runtime PNG and editor preview commit together and roll b
   const old = await loadProjectTextureAtlas(project, id);
   const dir = path.join(project, 'src/assets', String(id).padStart(5, '0'));
   const files = await readdir(dir);
-  expect(files).toEqual(expect.arrayContaining(['atlas.png', 'atlas.preview.png', 'atlas.mta', 'quad.json']));
+  expect(files).toEqual(expect.arrayContaining(['atlas.webp', 'atlas.preview.png', 'atlas.mta', 'quad.json']));
   expect(files.filter((name) => /[.](etc2|dxt5)/.test(name))).toEqual([]);
+  expect(files).not.toContain('atlas.png');
+  expect((await readFile(path.join(dir, 'atlas.webp'))).toString('ascii', 8, 12)).toBe('WEBP');
+  expect(Buffer.from(old.image).toString('ascii', 1, 4)).toBe('PNG');
   expect(old.quad.outdated).toBe(false);
   const invalid = { ...quad, items: [{ id: 99, rotated: false, x: 2, y: 2 }] };
   await expect(
@@ -103,15 +111,19 @@ test('sprite metadata, runtime PNG and editor preview commit together and roll b
   expect(await loadProjectTextureAtlas(project, id)).toEqual(old);
 
   // A legacy page can still be displayed. Retire old variants only after successful regeneration.
+  await rm(path.join(dir, 'atlas.webp'));
+  await writeFile(path.join(dir, 'atlas.png'), Buffer.from(old.image));
+  expect((await loadProjectTextureAtlas(project, id)).quad.outdated).toBe(true);
   await rm(path.join(dir, 'atlas.preview.png'));
   await writeFile(path.join(dir, 'atlas.dxt5'), 'legacy');
   expect((await loadProjectTextureAtlas(project, id)).quad.outdated).toBe(true);
   await expect(saveProjectTextureAtlas(project, id, async (stage) => {
-    await writeFile(path.join(stage, 'atlas.png'), 'partial');
+    await writeFile(path.join(stage, 'atlas.webp'), 'partial');
   }, quad)).rejects.toThrow();
   expect(await readFile(path.join(dir, 'atlas.dxt5'), 'utf8')).toBe('legacy');
   await exportProjectAtlas(project, { kind: 'sprite', id, quad, jobs: [{ ...job, pixels: new Uint8Array(4096) }] }, worker, () => {});
   expect(await readdir(dir)).not.toContain('atlas.dxt5');
+  expect(await readdir(dir)).not.toContain('atlas.png');
   expect(await loadProjectTextureAtlas(project, id)).toEqual(old);
 });
 
@@ -236,7 +248,7 @@ test('real sprite job publishes the cropped animation and visibility changes, an
       project,
       id,
       async (stage) => {
-        await writeFile(path.join(stage, 'atlas.png'), 'partial');
+        await writeFile(path.join(stage, 'atlas.webp'), 'partial');
       },
       quad
     )
@@ -271,7 +283,7 @@ test('pre-encoded export recovers legacy alpha bounds independently from the pol
   await saveProjectTextureAtlas(
     project,
     id,
-    { png: buffer, preview: buffer },
+    { webp: buffer, preview: buffer },
     {
       width: 32,
       height: 32,

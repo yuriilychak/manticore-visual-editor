@@ -3,58 +3,57 @@ import { join } from 'node:path';
 import { parentPort } from 'node:worker_threads';
 
 import png from '../../../../wasm/bitmap-font-compositor.wasm';
-import margins from '../../../../wasm/texture-atlas-clusterizer-algo.wasm';
 import compressor from '../../../../wasm/texture-compressor-algo.wasm';
-import { encodeAtlasPng, encodeSpritePngs, initializeCompositor } from '../../../bitmap-fonts/export-core/adapter/src/compositorWasm';
+import { applySpriteMargins, encodeAtlasPng, encodeSpritePngs, initializeCompositor } from '../../../bitmap-fonts/export-core/adapter/src/compositorWasm';
 import { packGlyphPixels } from '../../../bitmap-fonts/export-core/adapter/src/packedGlyphPixels';
-import { apply_color_margin, initSync as initMargins } from '../../texture-atlas-clusterizer/adapter/src/wasm_glue';
-import { compressTexture, initializeCompressor } from '../../texture-compressor/adapter/src/kernel';
-import { type AtlasOutputJob, type AtlasOutputStep, encodeAtlasPage, prepareAtlasPage } from './index';
+import { compressTexture, initializeCompressor, premultiplyRgba } from '../../texture-compressor/adapter/src/kernel';
+import { type AtlasOutputJob, type AtlasOutputMode, type AtlasOutputStep, encodeAtlasPage, validateAtlasPage } from './index';
 
 const port = parentPort!;
-initializeCompressor(compressor);
-initMargins(margins);
 await initializeCompositor(new WebAssembly.Module(png));
 
-port.on('message', async ({ job, directory, output }: { job: AtlasOutputJob; directory: string; output?: 'sprite-png' | 'variants' }) => {
+port.on('message', async ({ job, directory, output }: { job: AtlasOutputJob; directory: string; output?: AtlasOutputMode }) => {
   let step: AtlasOutputStep = 'colorMargins';
   const done = (step: AtlasOutputStep) => port.postMessage({ step });
   try {
-    if (job.sprites?.length) {
-      await prepareAtlasPage(job, {
-        async applyColorMargins(pixels, stride, sprites) {
-          const source = pixels.slice();
-          for (const sprite of sprites) {
-            const width = sprite.width + 4,
-              height = sprite.height + 4;
-            const offset = (row: number) => ((sprite.y - 2 + row) * stride + sprite.x - 2) * 4;
-            const data = new Uint8Array(width * height * 4);
-            for (let y = 0; y < height; y++) data.set(source.subarray(offset(y), offset(y) + width * 4), y * width * 4);
-            const result = apply_color_margin(data, width, height, 2, sprite.scaleFix);
-            // The scale-fix kernel extrudes alpha too. Output margins only extend RGB.
-            if (sprite.scaleFix) {
-              for (let i = 3; i < result.length; i += 4) result[i] = data[i];
-            }
-            for (let y = 0; y < height; y++) pixels.set(result.subarray(y * width * 4, (y + 1) * width * 4), offset(y));
-          }
-        }
-      });
-      done(step);
-    }
-    step = 'png';
-    const { pixels, width, height, name } = job;
+    validateAtlasPage(job);
+    const { pixels, width, height, name, sprites } = job;
+    const prepared = () => {
+      if (sprites?.length) done('colorMargins');
+      step = 'png';
+    };
     const write = (ext: string, bytes: Uint8Array) =>
       writeFile(join(directory, name + '.' + ext), bytes, { flag: 'wx' });
     if (output === 'sprite-png') {
       // The editor displays straight alpha. Runtime loaders consume raw PMA bytes
       // and must skip their own premultiplication, including during bundling.
-      const { preview, runtime } = await encodeSpritePngs(width, height, pixels);
+      const { preview, runtime } = await encodeSpritePngs(width, height, pixels, sprites, prepared);
       await write('preview.png', preview);
       await write('png', runtime);
       done('png');
       done('complete');
       return;
     }
+    if (sprites?.length) await applySpriteMargins(width, height, pixels, sprites);
+    prepared();
+    if (output === 'sprite' || output === 'font' || output === 'sprite-webp' || output === 'font-webp') {
+      // Generate keeps a lossless preview. Standalone WebP exports already have one.
+      if (output === 'sprite' || output === 'font') {
+        await write('preview.png', await encodeAtlasPng(packGlyphPixels(job)));
+        done('png');
+      }
+      step = 'webp';
+      const { encodeAdaptiveWebp } = await import('./webp');
+      const mode = output === 'font' || output === 'font-webp' ? 'font-webp' : 'sprite-webp';
+      // Sprite and font WebPs share the engine's premultiplied blend mode.
+      initializeCompressor(compressor);
+      const runtime = premultiplyRgba(pixels);
+      await write('webp', await encodeAdaptiveWebp({ width, height, pixels: runtime }, mode));
+      done('webp');
+      done('complete');
+      return;
+    }
+    initializeCompressor(compressor);
     const result = await encodeAtlasPage(
       { pixels, width, height, marginsApplied: true },
       {

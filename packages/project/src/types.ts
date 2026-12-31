@@ -22,8 +22,8 @@ export type ProjectTextureAtlasQuad = {
   width: number;
 };
 export type ProjectTextureAtlasFiles = {
-  /** Runtime PNG containing premultiplied RGBA bytes. */
-  png: ArrayBuffer;
+  /** Runtime WebP containing premultiplied RGBA. Decode without applying alpha again. */
+  webp: ArrayBuffer;
   /** Conventional straight-alpha PNG for editor display. */
   preview: ArrayBuffer;
 };

@@ -342,15 +342,15 @@ export async function saveProjectBitmapFontGeneration(
     throw new Error('Bitmap font settings changed during generation. Generate again.');
   const names = new Set<string>();
   for (const file of files) {
-    if (!/^font(?:-[1-9][0-9]*)?\.(?:mbf|png|dxt5|etc2)$/.test(file.name) || names.has(file.name) || !file.data?.length)
+    if (!/^font(?:-[1-9][0-9]*)?\.(?:mbf|preview\.png|webp)$/.test(file.name) || names.has(file.name) || !file.data?.length)
       throw new Error('Generated bitmap font file is invalid.');
     if (writeImages && !file.name.endsWith('.mbf')) throw new Error('Expected bitmap font metadata only.');
     names.add(file.name);
     if (writeImages) {
-      for (const extension of ['png', 'dxt5', 'etc2']) names.add(file.name.slice(0, -3) + extension);
+      for (const extension of ['preview.png', 'webp']) names.add(file.name.slice(0, -3) + extension);
     }
   }
-  if (!names.has('font.mbf') || !names.has('font.png') || !names.has('font.dxt5') || !names.has('font.etc2'))
+  if (!names.has('font.mbf') || !names.has('font.preview.png') || !names.has('font.webp'))
     throw new Error('Generated bitmap font is incomplete.');
   const sideIds = [...names].flatMap((name) => {
     const match = /^font-([1-9][0-9]*)\.mbf$/.exec(name);
@@ -362,11 +362,10 @@ export async function saveProjectBitmapFontGeneration(
       (side) =>
         !Number.isSafeInteger(side) ||
         side > 64 ||
-        !names.has(`font-${side}.png`) ||
-        !names.has(`font-${side}.dxt5`) ||
-        !names.has(`font-${side}.etc2`)
+        !names.has(`font-${side}.preview.png`) ||
+        !names.has(`font-${side}.webp`)
     ) ||
-    names.size !== (sideIds.length + 1) * 4
+    names.size !== (sideIds.length + 1) * 3
   )
     throw new Error('Generated bitmap font partitions are incomplete.');
   const assetPath = await atlasAssetDirectory(projectPath, id);
@@ -550,8 +549,8 @@ export async function loadProjectTextureAtlas(
   const quad = JSON.parse(quadFile) as ProjectTextureAtlasQuad;
   if (JSON.stringify(quad) !== JSON.stringify(atlas.quad)) throw new Error('Texture atlas metadata is invalid.');
   // Before the PMA migration atlas.png itself was the straight-alpha preview.
-  const runtimePath = path.join(assetPath, 'atlas.png');
-  const image = preview ?? await readFile(runtimePath);
+  const runtimePath = path.join(assetPath, 'atlas.webp');
+  const image = preview ?? await readFile(path.join(assetPath, 'atlas.png'));
   if (!preview || !(await stat(runtimePath).catch(() => null)) ||
       !(await stat(path.join(assetPath, 'atlas.mta')).catch(() => null))) quad.outdated = true;
   return {
@@ -582,14 +581,14 @@ export async function saveProjectTextureAtlas(
   );
   const assetPath = await atlasAssetDirectory(projectPath, id);
   const stage = await mkdtemp(path.join(assetPath, '.atlas-'));
-  const outputs = ['atlas.png', 'atlas.preview.png', 'atlas.mta'];
-  const obsolete = ['atlas.etc2', 'atlas.dxt5', 'atlas.etc2.png', 'atlas.dxt5.png', 'atlas.polygon-input.png', 'atlas.maxrects.svg'];
+  const outputs = ['atlas.webp', 'atlas.preview.png', 'atlas.mta'];
+  const obsolete = ['atlas.png', 'atlas.etc2', 'atlas.dxt5', 'atlas.etc2.png', 'atlas.dxt5.png', 'atlas.polygon-input.png', 'atlas.maxrects.svg'];
   const backups: string[] = [];
   const installed: string[] = [];
   try {
     if (typeof files === 'function') await files(stage);
     else {
-      await writeFile(path.join(stage, 'atlas.png'), Buffer.from(files.png));
+      await writeFile(path.join(stage, 'atlas.webp'), Buffer.from(files.webp));
       await writeFile(path.join(stage, 'atlas.preview.png'), Buffer.from(files.preview));
     }
     await writeFile(path.join(stage, 'atlas.mta'), metadata.binary);

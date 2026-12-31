@@ -87,6 +87,15 @@ test('sprite output premultiplies exactly once and leaves the editor preview str
   const steps: string[] = [];
   await pipeline.exportAtlasImages([job], dir, ({ step }) => steps.push(step));
   assert.deepEqual(steps, ['png', 'complete']);
+  const padded = {
+    ...page('padded'),
+    marginsApplied: false as const,
+    sprites: [{ x: 2, y: 2, width: 4, height: 4, scaleFix: true }]
+  };
+  padded.pixels.set([213, 120, 255, 128], (2 * 8 + 2) * 4);
+  const progress: string[] = [];
+  await pipeline.exportAtlasImages([padded], dir, ({ step }) => progress.push(step));
+  assert.deepEqual(progress, ['colorMargins', 'png', 'complete']);
   const firstPixel = async (name: string) => {
     const png = await readFile(join(dir, name));
     const start = png.indexOf('IDAT');
@@ -96,4 +105,6 @@ test('sprite output premultiplies exactly once and leaves the editor preview str
   };
   assert.deepEqual(await firstPixel('atlas.preview.png'), [213, 120, 255, 128]);
   assert.deepEqual(await firstPixel('atlas.png'), [107, 60, 128, 128]);
+  assert.deepEqual(await firstPixel('padded.preview.png'), [213, 120, 255, 0]);
+  assert.deepEqual(await firstPixel('padded.png'), [0, 0, 0, 0]);
 });

@@ -55,8 +55,8 @@ export function useGenerationContent(
             if (signal.aborted) return;
             dispatch({
               type: 'progress',
-              stage: step === 'complete' ? 'Saving generated files' : `${name} · ${step.toUpperCase()} ready`,
-              progress: 23 + Math.round((++steps / (total * 4)) * 72)
+              stage: step === 'complete' ? 'Saving generated files' : step === 'png' ? `${name} · Encoding WebP` : `${name} · WebP ready`,
+              progress: 23 + Math.round((++steps / (total * 3)) * 72)
             });
           }
         );
