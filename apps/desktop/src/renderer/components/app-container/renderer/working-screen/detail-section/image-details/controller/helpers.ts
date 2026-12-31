@@ -1,6 +1,7 @@
 import { createQuadPolygonSettings, getAlphaCrop, type ProjectImageCrop, type ProjectImagePolygonSettings, type ProjectImagePolygonSettingsInput } from '@manticore/project/image-polygon-settings';
 import { DelaunayTriangulation } from 'delaunay-triangulation';
 import { type ImageConfig, ImagePolygonizer, PolygonData } from 'image-polygonizer';
+
 import type { ImageTransformOptions } from './types';
 
 export const cropHasTransparency = async (source: ArrayBuffer, format: string, crop: ProjectImageCrop): Promise<boolean> => {

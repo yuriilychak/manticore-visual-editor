@@ -3,8 +3,8 @@ import { useTranslation } from 'react-i18next';
 
 import { Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Slider, Typography } from '@mui/material';
 
-import PolygonActionButton from './polygon-action-button';
 import { POLYGON_ACTION_ORDER, POLYGON_EDITOR_CANVAS_HEIGHT, POLYGON_EDITOR_CANVAS_WIDTH, POLYGON_EDITOR_ZOOM_MAX, POLYGON_EDITOR_ZOOM_MIN, POLYGON_EDITOR_ZOOM_STEP } from './constants';
+import PolygonActionButton from './polygon-action-button';
 import { type PolygonActionId } from './types';
 import { type PolygonEditorDialogProps, usePolygonEditorDialog } from './use-polygon-editor-dialog';
 

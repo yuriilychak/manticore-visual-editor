@@ -3,6 +3,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { ApplicationActionContext } from '../../../application-action-context';
+
 import WelcomeScreen from '../welcome-screen';
 
 jest.mock('react-i18next', () => ({

@@ -3,6 +3,7 @@ import { type DragEventHandler, type MouseEventHandler, useCallback, useEffect, 
 
 import { useProjectStructure } from '../../../../../project-structure-context';
 
+import { loadMaxFrameSize } from './animation-settings-section/helpers';
 import { getAtlasImages } from './helpers';
 import {
   configureSpritesheetsDialogReducer,
@@ -120,12 +121,20 @@ export const useConfigureSpritesheetsDialogContent = ({
     (id: string, value: number, frameId: number) => dispatch({ payload: { frameId, id, value }, type: 'setting-updated' }),
     [dispatch]
   );
-  const initializeCharacterSize = useCallback(
-    (width: number, height: number) => {
-      dispatch({ payload: { height, width }, type: 'character-size-initialized' });
-    },
-    [dispatch]
-  );
+  const frames = selectedAnimation?.frames;
+  const needsSize = !selectedCharacter?.width || !selectedCharacter.height;
+  useEffect(() => {
+    if (!needsSize || !frames?.length) return;
+    let active = true;
+    void loadMaxFrameSize(projectPath, frames)
+      .then((size) => {
+        if (active && size) dispatch({ type: 'character-size-initialized', payload: size });
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [frames, needsSize, projectPath]);
   const moveSelected = useCallback(() => {
     dispatch({ type: 'checked-sprites-added' });
   }, [dispatch]);
@@ -199,7 +208,6 @@ export const useConfigureSpritesheetsDialogContent = ({
     dropSprite,
     editSpriteCategory,
     editingSpriteCategory,
-    initializeCharacterSize,
     isLoading,
     isSaving,
     moveSelected,

@@ -1,5 +1,4 @@
 import {
-  ComponentClass,
   CSSProperties,
   FunctionComponent,
   useCallback,
@@ -8,19 +7,35 @@ import {
 import { CustomPicker, HSLColor, RGBColor } from 'react-color'
 // @types/react-color sub-component types are incomplete: they don't declare
 // hsl/hsv/rgb/renderers props that the runtime components actually accept.
-// We cast imports to `FunctionComponent<any>` to bypass the incorrect typings.
 import _Alpha from 'react-color/lib/components/common/Alpha'
 import _Checkboard from 'react-color/lib/components/common/Checkboard'
-import { ExportedColorProps } from 'react-color/lib/components/common/ColorWrap'
+import { InjectedColorProps } from 'react-color/lib/components/common/ColorWrap'
 import _EditableInput from 'react-color/lib/components/common/EditableInput'
 import _Hue from 'react-color/lib/components/common/Hue'
 import _Saturation from 'react-color/lib/components/common/Saturation'
 
-const SaturationC = _Saturation as unknown as FunctionComponent<any>
-const HueC = _Hue as unknown as FunctionComponent<any>
-const AlphaC = _Alpha as unknown as FunctionComponent<any>
-const CheckboardC = _Checkboard as unknown as FunctionComponent<any>
-const EditableInputC = _EditableInput as unknown as FunctionComponent<any>
+type FieldChange = Partial<Record<'r' | 'g' | 'b' | 'a' | '%', number | string>> & { hex?: string }
+type SliderProps = Pick<InjectedProps, 'hsl' | 'onChange'>
+const SaturationC = _Saturation as unknown as FunctionComponent<SliderProps & {
+  hsv: InjectedProps['hsv']
+  style: typeof saturationInnerStyle
+}>
+const HueC = _Hue as unknown as FunctionComponent<SliderProps & { style: typeof hueInnerStyle }>
+const AlphaC = _Alpha as unknown as FunctionComponent<SliderProps & { rgb: RGBColor; style: typeof alphaInnerStyle }>
+const CheckboardC = _Checkboard as unknown as FunctionComponent<{
+  white: string
+  grey: string
+  size: number
+  renderers: Record<string, never>
+}>
+const EditableInputC = _EditableInput as unknown as FunctionComponent<{
+  label: string
+  value: number | string
+  style: typeof fieldStyle
+  dragLabel?: string
+  dragMax?: string
+  onChange: (data: FieldChange, event: unknown) => void
+}>
 
 // Default preset colors matching original SketchPicker
 const DEFAULT_PRESETS = [
@@ -178,7 +193,10 @@ interface InjectedProps {
   hsv: { h: number; s: number; v: number; a?: number }
   rgb: RGBColor
   oldHue: number
-  onChange: (...args: any[]) => void
+  onChange: (
+    color: { hex: string; source: 'hex' } | ((HSLColor | RGBColor) & { source: 'rgb' }),
+    event?: unknown
+  ) => void
 }
 
 type InnerProps = CustomSketchPickerOwnProps & InjectedProps
@@ -231,25 +249,24 @@ const CustomSketchPickerInner = (props: InnerProps) => {
 
   // Handle hex/rgba field changes (mirrors SketchFields.js logic)
   const handleColorChange = useCallback(
-    (data: any, e: any) => {
+    (data: FieldChange, e: unknown) => {
       if (data.hex) {
         if (isValidHex(data.hex)) {
           onChange({ hex: data.hex, source: 'hex' }, e)
         }
-      } else if (data.r || data.g || data.b) {
+      } else if (data.r !== undefined || data.g !== undefined || data.b !== undefined) {
         onChange(
           {
-            r: data.r || rgb.r,
-            g: data.g || rgb.g,
-            b: data.b || rgb.b,
+            r: Number(data.r ?? rgb.r),
+            g: Number(data.g ?? rgb.g),
+            b: Number(data.b ?? rgb.b),
             a: rgb.a,
             source: 'rgb',
           },
           e,
         )
-      } else if (data.a) {
-        let a = data.a < 0 ? 0 : data.a > 100 ? 100 : data.a
-        a /= 100
+      } else if (data.a !== undefined) {
+        const a = Math.max(0, Math.min(100, Number(data.a))) / 100
         onChange({ h: hsl.h, s: hsl.s, l: hsl.l, a, source: 'rgb' }, e)
       }
     },
@@ -258,11 +275,11 @@ const CustomSketchPickerInner = (props: InnerProps) => {
 
   // Handle "%" position input
   const handlePositionChange = useCallback(
-    (data: any) => {
+    (data: FieldChange) => {
       if (!onOffsetChange) return
       const raw = data['%']
       if (raw === undefined || raw === null) return
-      const num = parseInt(raw, 10)
+      const num = parseInt(String(raw), 10)
       if (isNaN(num)) return
       const clamped = Math.min(Math.max(num, 0), 100)
       onOffsetChange(clamped / 100)
@@ -401,6 +418,8 @@ const CustomSketchPickerInner = (props: InnerProps) => {
   )
 }
 
-export default CustomPicker(
-  CustomSketchPickerInner as any,
-) as unknown as ComponentClass<CustomSketchPickerOwnProps & ExportedColorProps>
+const CustomSketchPicker = CustomPicker<CustomSketchPickerOwnProps>(
+  CustomSketchPickerInner as unknown as FunctionComponent<CustomSketchPickerOwnProps & InjectedColorProps>,
+)
+
+export default CustomSketchPicker

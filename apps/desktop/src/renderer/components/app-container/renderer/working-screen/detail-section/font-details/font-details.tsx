@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { Box, CircularProgress, Typography, useTheme } from '@mui/material';
 
 import { useProjectStructure } from '../../../../project-structure-context';
+
 import { CHECKER_SIZE, PREVIEW_PADDING, PREVIEW_SIZE } from '../image-details/image-preview/constants';
 
 type LoadedDetails = { id: number; projectPath: string; info: ProjectFontInfo; previewUrl: string };

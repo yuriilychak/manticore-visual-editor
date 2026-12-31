@@ -1,6 +1,6 @@
 import { DelaunayTriangulation } from 'delaunay-triangulation';
-import { type MouseEvent, type PointerEvent, useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { RayCasting } from 'ray-casting';
+import { type MouseEvent, type PointerEvent, useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 
 import { type DialogProps, useTheme } from '@mui/material';
 
@@ -8,6 +8,7 @@ import { DEFAULT_POINTER_STATE, POLYGON_EDITOR_ZOOM_DEFAULT } from '../polygon-e
 import { createBitmap, getPointIndexAt, insertPointAtNearestEdge, serializePoints, toPoint } from '../polygon-editor-dialog/helpers';
 import type { Point } from '../polygon-editor-dialog/polygon-editor-builder';
 import type { PointerState } from '../polygon-editor-dialog/types';
+
 import MeshEditorBuilder from './mesh-editor-builder';
 
 type Mesh = { meshPoints: Int16Array; meshTriangles: Uint8Array; points: Int16Array; triangles: Uint8Array };
@@ -56,7 +57,6 @@ export const useMeshEditorDialog = ({ format, image, maxPointCount, meshes, onCl
   const [state, dispatch] = useReducer(reducer, meshes[0], initialState);
   const [rayCasting, setRayCasting] = useState<RayCasting | null>(null);
   const [triangulation, setTriangulation] = useState<DelaunayTriangulation | null>(null);
-  const [triangles, setTriangles] = useState(new Uint8Array(0));
   const { bitmap, boundary, history, innerPoints, saving, selectedPolygonIndex, zoom } = state;
   const pointCount = boundary.length + innerPoints.length;
   const canAddPoints = pointCount < 256;
@@ -77,10 +77,10 @@ export const useMeshEditorDialog = ({ format, image, maxPointCount, meshes, onCl
     return () => { request.active = false; };
   }, [format, image, open]);
   useEffect(() => () => bitmap?.close(), [bitmap]);
-  useEffect(() => {
-    if (!triangulation || boundary.length < 3) return setTriangles(new Uint8Array(0));
+  const triangles = useMemo(() => {
+    if (!triangulation || boundary.length < 3) return new Uint8Array(0);
     const indices = triangulation.triangulate(boundary, innerPoints);
-    setTriangles(Uint8Array.from(indices));
+    return Uint8Array.from(indices);
   }, [boundary, innerPoints, triangulation]);
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -121,7 +121,7 @@ export const useMeshEditorDialog = ({ format, image, maxPointCount, meshes, onCl
     dispatch(location === 'inside'
       ? { type: 'changed', boundary, innerPoints: [...innerPoints, point] }
       : { type: 'changed', boundary: insertPointAtNearestEdge(boundary, point), innerPoints });
-  }, [boundary, canAddPoints, innerPoints, rayCasting]);
+  }, [boundary, canAddPoints, innerPoints, maxPointCount, rayCasting]);
   const handleDoubleClick = useCallback((event: MouseEvent<HTMLCanvasElement>) => {
     const result = getPoint(event);
     if (!result) return;

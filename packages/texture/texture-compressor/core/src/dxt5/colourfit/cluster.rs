@@ -21,8 +21,6 @@
 // SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 use core::cmp::Ordering;
-use core::f32;
-
 use crate::dxt5::colourblock;
 use crate::dxt5::colourset::ColourSet;
 use crate::dxt5::math::{Sym3x3, Vec3, Vec4};

@@ -3,6 +3,7 @@ import type { FC } from 'react';
 import { Box, Typography } from '@mui/material';
 
 import { withLocalizedProps } from '../../../../localization';
+
 import { useApplicationAction } from '../../application-action-context';
 
 import { HELP_ACTIONS, LEARN_ACTIONS, START_ACTIONS, WELCOME_SCREEN_LOCALE_KEYS } from './constants';
@@ -53,4 +54,6 @@ const WelcomeScreen: FC<WelcomeScreenLocalizedProps> = ({
   );
 };
 
-export default withLocalizedProps(WELCOME_SCREEN_LOCALE_KEYS)(WelcomeScreen);
+const LocalizedWelcomeScreen = withLocalizedProps(WELCOME_SCREEN_LOCALE_KEYS)(WelcomeScreen);
+
+export default LocalizedWelcomeScreen;

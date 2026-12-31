@@ -1,5 +1,6 @@
 import { expect, jest, test } from '@jest/globals'
 import { findAlphaBounds } from 'image-polygonizer/alpha-bounds'
+
 import TrimInfo from '../../../../../../../../../../packages/bitmap-fonts/browser-core/src/TrimInfo'
 
 test('transparent top and left margins move content into the cropped canvas', () => {

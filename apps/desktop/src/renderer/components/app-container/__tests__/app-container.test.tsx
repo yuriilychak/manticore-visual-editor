@@ -37,16 +37,16 @@ jest.mock('../renderer', () => ({
           {(projectStructure) => (
             <>
               <div
-                data-bundle-count={projectStructure?.visibleProjectItems.length}
+                data-content-count={Object.keys(projectStructure?.contentById ?? {}).length}
                 data-project-path={projectStructure?.projectPath}
                 data-testid="renderer"
               />
               <button onClick={() => void projectStructure?.onAction('add-folder', AssetType.Project, 0)}>Add folder</button>
               <button onClick={() => void projectStructure?.onAction('add-bundle', AssetType.Project, 0)}>Add bundle</button>
-              <button onClick={() => void projectStructure?.onAction('add-folder', AssetType.ProjectFolder, 1, 'Assets')}>
+              <button onClick={() => void projectStructure?.onAction('add-folder', AssetType.ProjectFolder, 5, 'Assets')}>
                 Add nested folder
               </button>
-              <button onClick={() => void projectStructure?.onAction('add-bundle', AssetType.ProjectFolder, 1, 'Assets')}>
+              <button onClick={() => void projectStructure?.onAction('add-bundle', AssetType.ProjectFolder, 5, 'Assets')}>
                 Add nested bundle
               </button>
             </>
@@ -142,7 +142,7 @@ describe('AppContainer', () => {
       restoreLastOpenedProject: jest.fn<() => Promise<RestoredProject>>().mockResolvedValue({
         project: {
           content: [
-            { data: null, id: 1, name: 'Bundles', parentId: 0, type: AssetType.ProjectFolder, version: 0 },
+            { data: null, id: 1, name: '', parentId: 0, type: AssetType.ProjectFolder, version: 0 },
             { data: null, id: 2, name: 'default_bundle', parentId: 1, type: AssetType.Bundle, version: 0 }
           ],
           name: 'Restored project',
@@ -158,18 +158,18 @@ describe('AppContainer', () => {
     await waitFor(() =>
       expect(screen.getByTestId('renderer')).toHaveAttribute('data-project-path', '/tmp/restored-project')
     );
-    expect(screen.getByTestId('renderer')).toHaveAttribute('data-bundle-count', '1');
+    expect(screen.getByTestId('renderer')).toHaveAttribute('data-content-count', '2');
   });
 
   test('creates a project folder and updates the project structure', async () => {
     const createProjectFolder = jest
       .fn<(projectPath: string, parentId: number, name: string) => Promise<ProjectContent>>()
-      .mockResolvedValueOnce({ data: null, id: 1, name: 'Assets', parentId: 0, type: AssetType.ProjectFolder, version: 0 })
-      .mockResolvedValueOnce({ data: null, id: 2, name: 'Images', parentId: 1, type: AssetType.ProjectFolder, version: 0 });
+      .mockResolvedValueOnce({ data: null, id: 5, name: 'Assets', parentId: 1, type: AssetType.ProjectFolder, version: 0 })
+      .mockResolvedValueOnce({ data: null, id: 2, name: 'Images', parentId: 5, type: AssetType.ProjectFolder, version: 0 });
     const createProjectBundle = jest
       .fn<(projectPath: string, parentId: number, name: string) => Promise<ProjectContent>>()
-      .mockResolvedValueOnce({ data: null, id: 3, name: 'Root bundle', parentId: 0, type: AssetType.Bundle, version: 0 })
-      .mockResolvedValueOnce({ data: null, id: 4, name: 'Asset bundle', parentId: 1, type: AssetType.Bundle, version: 0 });
+      .mockResolvedValueOnce({ data: null, id: 3, name: 'Root bundle', parentId: 1, type: AssetType.Bundle, version: 0 })
+      .mockResolvedValueOnce({ data: null, id: 4, name: 'Asset bundle', parentId: 5, type: AssetType.Bundle, version: 0 });
     const user = userEvent.setup();
     window.manticore = {
       canCreateProject: jest
@@ -190,7 +190,7 @@ describe('AppContainer', () => {
         .fn<() => Promise<RestoredProject>>()
         .mockResolvedValue({
           project: {
-            content: [{ data: null, id: 0, name: '', parentId: 0, type: AssetType.ProjectFolder, version: 0 }],
+            content: [{ data: null, id: 1, name: '', parentId: 0, type: AssetType.ProjectFolder, version: 0 }],
             name: 'Project',
             path: '/tmp/project'
           }
@@ -207,31 +207,31 @@ describe('AppContainer', () => {
     await user.type(screen.getByRole('textbox', { name: 'folder.name' }), 'Assets');
     await user.click(screen.getByRole('button', { name: 'folder.create' }));
 
-    expect(createProjectFolder).toHaveBeenCalledWith('/tmp/project', 0, 'Assets');
-    await waitFor(() => expect(screen.getByTestId('renderer')).toHaveAttribute('data-bundle-count', '2'));
+    expect(createProjectFolder).toHaveBeenCalledWith('/tmp/project', 1, 'Assets');
+    await waitFor(() => expect(screen.getByTestId('renderer')).toHaveAttribute('data-content-count', '2'));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 
     await user.click(screen.getByRole('button', { name: 'Add nested folder' }));
     await user.type(screen.getByRole('textbox', { name: 'folder.name' }), 'Images');
     await user.click(screen.getByRole('button', { name: 'folder.create' }));
 
-    expect(createProjectFolder).toHaveBeenCalledWith('/tmp/project', 1, 'Images');
-    await waitFor(() => expect(screen.getByTestId('renderer')).toHaveAttribute('data-bundle-count', '3'));
+    expect(createProjectFolder).toHaveBeenCalledWith('/tmp/project', 5, 'Images');
+    await waitFor(() => expect(screen.getByTestId('renderer')).toHaveAttribute('data-content-count', '3'));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 
     await user.click(screen.getByRole('button', { name: 'Add bundle' }));
     await user.type(screen.getByRole('textbox', { name: 'bundle.name' }), 'Root bundle');
     await user.click(screen.getByRole('button', { name: 'bundle.create' }));
 
-    expect(createProjectBundle).toHaveBeenCalledWith('/tmp/project', 0, 'Root bundle');
-    await waitFor(() => expect(screen.getByTestId('renderer')).toHaveAttribute('data-bundle-count', '4'));
+    expect(createProjectBundle).toHaveBeenCalledWith('/tmp/project', 1, 'Root bundle');
+    await waitFor(() => expect(screen.getByTestId('renderer')).toHaveAttribute('data-content-count', '4'));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 
     await user.click(screen.getByRole('button', { name: 'Add nested bundle' }));
     await user.type(screen.getByRole('textbox', { name: 'bundle.name' }), 'Asset bundle');
     await user.click(screen.getByRole('button', { name: 'bundle.create' }));
 
-    expect(createProjectBundle).toHaveBeenCalledWith('/tmp/project', 1, 'Asset bundle');
-    await waitFor(() => expect(screen.getByTestId('renderer')).toHaveAttribute('data-bundle-count', '5'));
+    expect(createProjectBundle).toHaveBeenCalledWith('/tmp/project', 5, 'Asset bundle');
+    await waitFor(() => expect(screen.getByTestId('renderer')).toHaveAttribute('data-content-count', '5'));
   });
 });

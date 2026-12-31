@@ -1,5 +1,3 @@
-import { AssetType } from '../../../../types';
-
 import { ContentAction } from '../common';
 import { NotificationError } from '../constants';
 import { notifyUnavailableDesktopApi } from '../helpers';

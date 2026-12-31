@@ -1,4 +1,3 @@
-import { useVirtualizer } from '@tanstack/react-virtual';
 import { memo, useCallback, useEffect, useMemo, useReducer, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -29,6 +28,7 @@ import { AssetType } from '../../../../../types';
 
 import { ImportAssets } from '../../common';
 import type { ModalComponent } from '../../modal-types';
+import { useVirtualRows } from '../../use-virtual-rows';
 
 import { EmptyImportAssetsRow, ImportAssetRow } from './cells';
 import { IMAGE_PROCESSING_BATCH_SIZE, TABLE_GRID_COLUMNS, TABLE_MIN_WIDTH, TABLE_OVERSCAN } from './constants';
@@ -63,7 +63,7 @@ const ImportAssetsDialog: ModalComponent<'import-asset'> = ({ bundleId, bundles,
 
   const visibleFilePaths = useMemo(() => getVisibleFilePaths(filePaths, query), [filePaths, query]);
   const getTableScrollElement = useCallback(() => tableContainerRef.current, []);
-  const fileVirtualizer = useVirtualizer({
+  const { rows, totalSize } = useVirtualRows({
     count: visibleFilePaths.length,
     estimateSize: estimateTableRowSize,
     getScrollElement: getTableScrollElement,
@@ -227,10 +227,10 @@ const ImportAssetsDialog: ModalComponent<'import-asset'> = ({ bundleId, bundles,
                 </TableRow>
               </TableHead>
               <TableBody
-                sx={{ display: 'block', height: fileVirtualizer.getTotalSize(), position: 'relative', width: '100%' }}
+                sx={{ display: 'block', height: totalSize, position: 'relative', width: '100%' }}
               >
                 {visibleFilePaths.length ? (
-                  fileVirtualizer.getVirtualItems().map((virtualItem) => {
+                  rows.map((virtualItem) => {
                     const filePath = visibleFilePaths[virtualItem.index];
                     return (
                       <ImportAssetRow

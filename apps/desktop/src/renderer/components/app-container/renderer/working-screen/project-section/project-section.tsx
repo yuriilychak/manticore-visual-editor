@@ -1,19 +1,19 @@
-import { useVirtualizer } from '@tanstack/react-virtual';
 import { type FC, type MouseEvent, useCallback, useEffect, useMemo, useState } from 'react';
 
 import { Box, CircularProgress } from '@mui/material';
 
 import { AssetType } from '../../../../../../types';
-import { keyboardShortcuts, type KeyboardShortcutId } from '../../../../../keyboard-shortcuts';
+import { type KeyboardShortcutId, keyboardShortcuts } from '../../../../../keyboard-shortcuts';
 import { ProjectItemId } from '../../../constants';
 import { getChildrenIds } from '../../../helpers';
 import { useProjectStructure } from '../../../project-structure-context';
+import { useVirtualRows } from '../../../use-virtual-rows';
 
 import { ITEM_HEIGHT } from '../renameable-item/constants';
 
 import { ProjectActionsMenu } from './actions-menu';
-import { DISABLED_ACTIONS } from './constants';
-import ProjectItem, { DEFAULT_PROJECT_CONTEXT_MENU, type ProjectContextMenu } from './project-item';
+import { DEFAULT_PROJECT_CONTEXT_MENU, DISABLED_ACTIONS, type ProjectContextMenu } from './constants';
+import ProjectItem from './project-item';
 import ProjectVirtualRow from './project-virtual-row';
 
 const estimateRowSize = () => ITEM_HEIGHT;
@@ -25,7 +25,7 @@ const ProjectSection: FC = () => {
   const [contextMenu, setContextMenu] = useState<ProjectContextMenu>(DEFAULT_PROJECT_CONTEXT_MENU);
   const derivedSelectedIdSet = useMemo(() => new Set(selection), [selection]);
   const selectedIds = selectedIdSet ?? derivedSelectedIdSet;
-  const virtualizer = useVirtualizer({
+  const { rows, totalSize, scrollToIndex, scrollToOffset } = useVirtualRows({
     count: visibleProjectItems.length,
     estimateSize: estimateRowSize,
     getScrollElement,
@@ -81,13 +81,13 @@ const ProjectSection: FC = () => {
 
       event.preventDefault();
       void onAction('select', nextItem.type, nextItem.id, { id: nextItem.id, isExtended: false, isRange: false });
-      if (nextIndex === 0) virtualizer.scrollToOffset(0);
-      else virtualizer.scrollToIndex(nextIndex - 1);
+      if (nextIndex === 0) scrollToOffset(0);
+      else scrollToIndex(nextIndex - 1);
     };
 
     window.addEventListener('keydown', handleKeyDown, true);
     return () => window.removeEventListener('keydown', handleKeyDown, true);
-  }, [childrenIdsByParentId, contentById, onAction, selection, visibleProjectItems, virtualizer]);
+  }, [childrenIdsByParentId, contentById, onAction, selection, visibleProjectItems, scrollToIndex, scrollToOffset]);
   useEffect(() => {
     if (!contextMenu.isOpen) return;
 
@@ -126,8 +126,8 @@ const ProjectSection: FC = () => {
         ref={setScrollElement}
         sx={{ overflowX: 'hidden', overflowY: 'auto' }}
       >
-        <Box height={virtualizer.getTotalSize()} position="relative">
-          {virtualizer.getVirtualItems().map((virtualItem) => {
+        <Box height={totalSize} position="relative">
+          {rows.map((virtualItem) => {
             const { depth, id } = visibleProjectItems[virtualItem.index];
             const item = contentById[id];
             return item ? (

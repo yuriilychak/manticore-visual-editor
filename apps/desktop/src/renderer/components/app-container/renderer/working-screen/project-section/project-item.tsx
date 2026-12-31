@@ -7,22 +7,7 @@ import { useProjectStructure } from '../../../project-structure-context';
 
 import { RenameableItem } from '../renameable-item';
 
-import { getProjectItemConfig, PROJECT_ITEM_CONFIG, PROJECT_ITEM_STYLES } from './constants';
-
-export type ProjectContextMenu = {
-  contentType: AssetType;
-  id: number;
-  isOpen: boolean;
-  left: number;
-  top: number;
-};
-export const DEFAULT_PROJECT_CONTEXT_MENU: ProjectContextMenu = {
-  contentType: AssetType.Project,
-  id: 0,
-  isOpen: false,
-  left: 0,
-  top: 0
-};
+import { DEFAULT_PROJECT_CONTEXT_MENU, getProjectItemConfig, PROJECT_ITEM_CONFIG, PROJECT_ITEM_STYLES,type ProjectContextMenu } from './constants';
 
 export type ProjectItemProps = {
   contentType: AssetType;

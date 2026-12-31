@@ -20,10 +20,6 @@
 // TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 // SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-use core::{u32, u8};
-
-
-
 fn fix_range(min: &mut u8, max: &mut u8, steps: u8) {
     if (*max - *min) < steps {
         *max = (i32::from(*min) + i32::from(steps)).min(i32::from(u8::MAX)) as u8;

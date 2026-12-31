@@ -1,4 +1,5 @@
 import { expect, test } from '@jest/globals'
+
 import { getMipSizes, selectBitmapFontLevel } from '../../../../../../../../../../packages/bitmap-fonts/export-core/adapter/scripts/fixtures/mipLevels'
 
 test('mip levels only appear after the range spans a power of two', () => {

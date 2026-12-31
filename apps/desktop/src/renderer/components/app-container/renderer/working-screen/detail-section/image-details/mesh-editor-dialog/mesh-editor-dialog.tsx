@@ -6,6 +6,7 @@ import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
 import { Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Slider, Tooltip, Typography } from '@mui/material';
 
 import { POLYGON_EDITOR_CANVAS_HEIGHT, POLYGON_EDITOR_CANVAS_WIDTH, POLYGON_EDITOR_ZOOM_MAX, POLYGON_EDITOR_ZOOM_MIN, POLYGON_EDITOR_ZOOM_STEP } from '../polygon-editor-dialog/constants';
+
 import { type MeshEditorDialogProps, useMeshEditorDialog } from './use-mesh-editor-dialog';
 
 const MeshEditorDialog: FC<MeshEditorDialogProps> = (props) => {

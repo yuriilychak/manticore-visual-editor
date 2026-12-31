@@ -1,8 +1,8 @@
 import type { ProjectContent } from '@manticore/project/types';
 
 import { getDescendantIds } from '../../../../helpers';
-import { FILE_TYPE_SET, INITIAL_COUNTS } from './constants';
 
+import { FILE_TYPE_SET, INITIAL_COUNTS } from './constants';
 import type { FileCounts, FileType } from './types';
 
 export const getFileCounts = (

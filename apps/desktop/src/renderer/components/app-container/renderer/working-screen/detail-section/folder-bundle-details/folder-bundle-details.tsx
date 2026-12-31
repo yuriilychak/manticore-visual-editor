@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { Box, Typography } from '@mui/material';
 
 import { useProjectStructure } from '../../../../project-structure-context';
+
 import { EMPTY_LOCALE_KEY_BY_TYPE, FILE_TYPES } from './constants';
 import FileTypeCount from './file-type-count';
 import { getFileCounts } from './helpers';

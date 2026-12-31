@@ -29,7 +29,6 @@ const ConfigureSpritesheetsDialogContent = ({
     cancelSpriteCategoryEdit,
     dropSprite,
     editSpriteCategory,
-    initializeCharacterSize,
     moveSelected,
     moveSelectedSprites,
     removeSprite,
@@ -63,6 +62,7 @@ const ConfigureSpritesheetsDialogContent = ({
     visibleImages,
     orderedSpriteIds
   } = state;
+  const selectedFrameIndex = selectedAnimation?.frames.findIndex((frame) => selectedSpriteIds.has(frame.spriteId)) ?? -1;
   return (
     <>
       <DialogContent sx={{ overflowY: 'visible' }}>
@@ -128,13 +128,13 @@ const ConfigureSpritesheetsDialogContent = ({
               spriteIds={orderedSpriteIds}
             />
             <AnimationSettingsSection
+              key={`${selectedAnimation?.id}-${selectedFrameIndex}-${selectedAnimation?.frames[selectedFrameIndex]?.id}`}
               animation={selectedAnimation}
               character={selectedCharacter}
               contentById={contentById}
               onSettingChange={updateSetting}
-              onFrameSizesLoad={initializeCharacterSize}
               projectPath={projectPath}
-              selectedSpriteIds={selectedSpriteIds}
+              selectedFrameIndex={selectedFrameIndex}
             />
           </Box>
         </Box>

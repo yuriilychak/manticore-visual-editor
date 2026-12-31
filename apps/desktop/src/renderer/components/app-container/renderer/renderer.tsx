@@ -3,12 +3,13 @@ import { type FC, useCallback, useEffect, useState } from 'react';
 import { Box, Fade } from '@mui/material';
 
 import { initializeI18n } from '../../../localization';
+
 import { useProjectStructure } from '../project-structure-context';
 
-import { WelcomeScreen } from './welcome-screen';
-import { WorkingScreen } from './working-screen';
 import { SPLASH_TRANSITION_DURATION } from './constants';
 import { SplashScreen } from './splash-screen';
+import { WelcomeScreen } from './welcome-screen';
+import { WorkingScreen } from './working-screen';
 
 const Renderer: FC = () => {
   const { projectPath } = useProjectStructure();

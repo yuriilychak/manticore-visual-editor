@@ -1,6 +1,5 @@
-import { contextBridge, ipcRenderer } from 'electron';
-
 import { createProjectBridge } from '@manticore/project/electron-preload';
+import { contextBridge, ipcRenderer } from 'electron';
 
 contextBridge.exposeInMainWorld('manticore', {
   createWindow: (language: string) => ipcRenderer.invoke('window:create', language),

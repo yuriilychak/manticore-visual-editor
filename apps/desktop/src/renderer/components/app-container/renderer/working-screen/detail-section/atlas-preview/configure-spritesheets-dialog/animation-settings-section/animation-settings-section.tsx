@@ -1,4 +1,4 @@
-import { type ChangeEventHandler, memo, useEffect, useState } from 'react';
+import { type ChangeEventHandler, memo, useState } from 'react';
 
 import { Box, IconButton } from '@mui/material';
 
@@ -26,15 +26,14 @@ const AnimationSettingsSection = ({
   character,
   contentById,
   onSettingChange,
-  onFrameSizesLoad,
   pauseAnimationLabel,
   playAnimationLabel,
   projectPath,
-  selectedSpriteIds
+  selectedFrameIndex
 }: LocalizedAnimationSettingsSectionProps) => {
   const [playing, setPlaying] = useState(false);
   const frames = animation?.frames ?? [];
-  const selectedFrame = frames.find((frame) => selectedSpriteIds.has(frame.spriteId));
+  const selectedFrame = frames[selectedFrameIndex];
   const selectedFrameId = selectedFrame?.id ?? ProjectItemId.Empty;
   const inputValues = getInputValues(animation, character, selectedFrame);
   const { PlayIcon } = playing ? PLAYING_CONFIG : PAUSED_CONFIG;
@@ -42,10 +41,6 @@ const AnimationSettingsSection = ({
   const playButtonDisabled = !frames.length || !animation?.fps;
 
   const handlePlayToggle = () => setPlaying((current) => !current);
-
-  useEffect(() => {
-    setPlaying(false);
-  }, [animation?.id, selectedFrameId]);
 
   const handleSettingChange: ChangeEventHandler<HTMLInputElement | HTMLTextAreaElement> = (event) => {
     const value = Number(event.target.value);
@@ -58,14 +53,12 @@ const AnimationSettingsSection = ({
       sx={ANIMATION_SETTINGS_SX.root}
     >
       <AnimationPreview
-        animationId={animation?.id}
         contentById={contentById}
         frames={frames}
         inputValues={inputValues}
-        onFrameSizesLoad={onFrameSizesLoad}
         playing={playing}
         projectPath={projectPath}
-        selectedSpriteIds={selectedSpriteIds}
+        selectedFrameIndex={selectedFrameIndex}
       />
       <Box sx={ANIMATION_SETTINGS_SX.settingsRow}>
         <SettingsInputRow

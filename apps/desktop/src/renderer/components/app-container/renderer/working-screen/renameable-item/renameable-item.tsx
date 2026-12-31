@@ -73,4 +73,6 @@ const RenameableItem: FC<RenameableItemProps & RenameableItemLocalizedProps> = (
   );
 };
 
-export default memo(withLocalizedProps(RENAMEABLE_ITEM_LOCALE_KEYS)(RenameableItem));
+const LocalizedRenameableItem = withLocalizedProps(RENAMEABLE_ITEM_LOCALE_KEYS)(RenameableItem);
+
+export default memo(LocalizedRenameableItem);

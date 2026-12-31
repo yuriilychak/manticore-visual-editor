@@ -1,8 +1,8 @@
-import { describe, expect, jest, test } from '@jest/globals';
+import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 import type { ProjectContent } from '@manticore/project/types';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useState } from 'react';
+import { useReducer } from 'react';
 
 import { AssetType, type ProjectActionHandler } from '../../../../../../../types';
 import { appContainerReducer, INITIAL_APP_CONTAINER_STATE } from '../../../../app-container-reducer';
@@ -13,21 +13,28 @@ import ProjectSection from '../project-section';
 
 jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 describe('ProjectSection', () => {
+  beforeEach(() => {
+    // Give the virtualizer a viewport in jsdom.
+    jest.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(600);
+    jest.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(320);
+  });
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
   type FolderFixture = { id: number; items: string[]; name: string };
 
   const getProjectContent = (folders: FolderFixture[], content: ProjectContent[]) => {
     const folderByPath = new Map<string, ProjectContent>();
-    let virtualFolderId = -1;
+    let virtualFolderId = 60000;
+    if (!content.some(item => item.id === ProjectItemId.RootFolder)) {
+      folderByPath.set('', { data: null, id: ProjectItemId.RootFolder, name: '', parentId: ProjectItemId.Project, type: AssetType.ProjectFolder, version: 0 });
+    }
 
     for (const folder of [...folders].sort((left, right) => left.name.split('/').length - right.name.split('/').length)) {
-      let parentId = 0;
+      let parentId: number = ProjectItemId.RootFolder;
       let path = '';
       const segments = folder.name.split('/').filter(Boolean);
-
-      if (!segments.length) {
-        folderByPath.set('', { data: null, id: folder.id, name: '', parentId: 0, type: AssetType.ProjectFolder, version: 0 });
-        continue;
-      }
 
       for (const [index, name] of segments.entries()) {
         path = path ? `${path}/${name}` : name;
@@ -57,46 +64,46 @@ describe('ProjectSection', () => {
     selection: readonly number[] = [],
     isPasting = false
   ) => {
+    const project = { content: getProjectContent(folders, content), name: 'Initial project', path: '/tmp/project' };
+    const initialState = appContainerReducer(INITIAL_APP_CONTAINER_STATE, {
+      type: 'project-opened',
+      payload: { assetType: AssetType.Project, data: project, id: ProjectItemId.Project }
+    });
     const ProjectSectionWithContext = () => {
-      const [expandedItemIds, setExpandedItemIds] = useState<ReadonlySet<number>>(new Set());
-      const project = { content: getProjectContent(folders, content), name: 'Initial project', path: '/tmp/project' };
-      const state = appContainerReducer(INITIAL_APP_CONTAINER_STATE, {
-        type: 'project-opened',
-        payload: { assetType: AssetType.Project, data: project, id: ProjectItemId.Project }
-      });
-      const handleAction: ProjectActionHandler = (action, assetType, id, data) => {
+      const [state, dispatch] = useReducer(appContainerReducer, initialState);
+      const handleAction: ProjectActionHandler = (...args) => {
+        const [action, assetType, id, data] = args;
         if (action === 'expanded-item-toggled') {
-          setExpandedItemIds((current) => {
-            const next = new Set(current);
-            if (next.has(id)) next.delete(id);
-            else next.add(id);
-            return next;
-          });
+          dispatch({ type: action, payload: { assetType, id, data } });
         }
-
-        return onAction(action, assetType, id, data);
+        return onAction(...args);
       };
 
       return (
-      <ProjectStructureContext.Provider
-        value={{
-          expandedItemIds,
-          childrenIdsByParentId: state.childrenIdsByParentId,
-          contentById: state.contentById,
-          isPasting,
-          onAction: handleAction,
-          projectName: project.name,
-          projectPath: project.path,
-          selection,
-          visibleProjectItems: state.visibleProjectItems
-        }}
-      >
-        <ProjectSection />
-      </ProjectStructureContext.Provider>
+        <ProjectStructureContext.Provider
+          value={{
+            expandedItemIds: state.expandedItemIds,
+            childrenIdsByParentId: state.childrenIdsByParentId,
+            contentById: state.contentById,
+            isPasting,
+            onAction: handleAction,
+            projectName: project.name,
+            projectPath: project.path,
+            selection,
+            visibleProjectItems: state.visibleProjectItems
+          }}
+        >
+          <ProjectSection />
+        </ProjectStructureContext.Provider>
       );
     };
 
     return render(<ProjectSectionWithContext />);
+  };
+  const getProjectRow = (name: string) => {
+    const row = screen.getByRole('heading', { name }).closest<HTMLElement>('[data-project-item]');
+    if (!row) throw new Error(`No project row for ${name}`);
+    return row;
   };
   const openContextMenu = (name: string) => fireEvent.contextMenu(screen.getByRole('heading', { name }));
 
@@ -104,7 +111,7 @@ describe('ProjectSection', () => {
     const onAction = jest.fn<ProjectActionHandler>();
     renderProjectSection(
       onAction,
-      [{ id: 1, items: [], name: 'Assets' }]
+      [{ id: 11, items: [], name: 'Assets' }]
     );
 
     fireEvent.click(screen.getByRole('heading', { name: 'Initial project' }));
@@ -112,8 +119,8 @@ describe('ProjectSection', () => {
     fireEvent.click(screen.getByRole('heading', { name: 'Assets' }), { metaKey: true });
 
     expect(onAction).toHaveBeenNthCalledWith(1, 'select', AssetType.Project, 0, { id: 0, isExtended: false, isRange: false });
-    expect(onAction).toHaveBeenNthCalledWith(2, 'select', AssetType.ProjectFolder, 1, { id: 1, isExtended: true, isRange: false });
-    expect(onAction).toHaveBeenNthCalledWith(3, 'select', AssetType.ProjectFolder, 1, { id: 1, isExtended: true, isRange: false });
+    expect(onAction).toHaveBeenNthCalledWith(2, 'select', AssetType.ProjectFolder, 11, { id: 11, isExtended: true, isRange: false });
+    expect(onAction).toHaveBeenNthCalledWith(3, 'select', AssetType.ProjectFolder, 11, { id: 11, isExtended: true, isRange: false });
   });
 
   test('opens the selected item for renaming with F2', () => {
@@ -146,14 +153,14 @@ describe('ProjectSection', () => {
     const onAction = jest.fn<ProjectActionHandler>();
     renderProjectSection(
       onAction,
-      [{ id: 1, items: [], name: 'Assets' }, { id: 2, items: [], name: 'Assets/Images' }],
+      [{ id: 11, items: [], name: 'Assets' }, { id: 2, items: [], name: 'Assets/Images' }],
       [],
-      [1]
+      [11]
     );
 
     fireEvent.keyDown(window, { key: 'Enter' });
 
-    expect(onAction).toHaveBeenCalledWith('expanded-item-toggled', AssetType.ProjectFolder, 1);
+    expect(onAction).toHaveBeenCalledWith('expanded-item-toggled', AssetType.ProjectFolder, 11);
   });
 
   test('toggles a selected container instead of renaming it with Enter on macOS', () => {
@@ -164,14 +171,14 @@ describe('ProjectSection', () => {
     try {
       renderProjectSection(
         onAction,
-        [{ id: 1, items: [], name: 'Assets' }, { id: 2, items: [], name: 'Assets/Images' }],
+        [{ id: 11, items: [], name: 'Assets' }, { id: 2, items: [], name: 'Assets/Images' }],
         [],
-        [1]
+        [11]
       );
 
       fireEvent.keyDown(window, { key: 'Enter' });
 
-      expect(onAction).toHaveBeenCalledWith('expanded-item-toggled', AssetType.ProjectFolder, 1);
+      expect(onAction).toHaveBeenCalledWith('expanded-item-toggled', AssetType.ProjectFolder, 11);
       expect(screen.queryByRole('textbox', { name: 'common.renameName' })).not.toBeInTheDocument();
     } finally {
       window.manticore = manticore;
@@ -182,9 +189,9 @@ describe('ProjectSection', () => {
     const onAction = jest.fn<ProjectActionHandler>();
     renderProjectSection(
       onAction,
-      [{ id: 1, items: [], name: 'Assets' }, { id: 2, items: [], name: 'Assets/Images' }],
+      [{ id: 11, items: [], name: 'Assets' }, { id: 2, items: [], name: 'Assets/Images' }],
       [],
-      [1, 2]
+      [11, 2]
     );
 
     fireEvent.keyDown(window, { key: 'Enter' });
@@ -196,9 +203,9 @@ describe('ProjectSection', () => {
     const onAction = jest.fn<ProjectActionHandler>();
     renderProjectSection(
       onAction,
-      [{ id: 1, items: [], name: 'Assets' }, { id: 2, items: [], name: 'Bundles' }],
+      [{ id: 11, items: [], name: 'Assets' }, { id: 2, items: [], name: 'Bundles' }],
       [],
-      [1]
+      [11]
     );
 
     fireEvent.keyDown(window, { key: 'ArrowDown' });
@@ -218,7 +225,7 @@ describe('ProjectSection', () => {
 
   test('does not use arrow keys to change multi-selection', () => {
     const onAction = jest.fn<ProjectActionHandler>();
-    renderProjectSection(onAction, [{ id: 1, items: [], name: 'Assets' }], [], [ProjectItemId.Project, 1]);
+    renderProjectSection(onAction, [{ id: 11, items: [], name: 'Assets' }], [], [ProjectItemId.Project, 11]);
 
     fireEvent.keyDown(window, { key: 'ArrowDown' });
 
@@ -227,7 +234,7 @@ describe('ProjectSection', () => {
 
   test('does not use modified arrow keys to change selection', () => {
     const onAction = jest.fn<ProjectActionHandler>();
-    renderProjectSection(onAction, [{ id: 1, items: [], name: 'Assets' }], [], [ProjectItemId.Project]);
+    renderProjectSection(onAction, [{ id: 11, items: [], name: 'Assets' }], [], [ProjectItemId.Project]);
 
     fireEvent.keyDown(window, { key: 'ArrowDown', shiftKey: true });
     fireEvent.keyDown(window, { key: 'ArrowDown', ctrlKey: true });
@@ -240,7 +247,7 @@ describe('ProjectSection', () => {
     const onAction = jest.fn<ProjectActionHandler>();
     renderProjectSection(
       onAction,
-      [{ id: 1, items: [], name: 'Assets' }, { id: 2, items: [], name: 'Bundles' }]
+      [{ id: 11, items: [], name: 'Assets' }, { id: 2, items: [], name: 'Bundles' }]
     );
 
     fireEvent.click(screen.getByRole('heading', { name: 'Initial project' }));
@@ -332,40 +339,40 @@ describe('ProjectSection', () => {
 
     renderProjectSection(onAction, [
       { id: 0, items: ['00000'], name: '' },
-      { id: 1, items: [], name: 'Assets/Images' }
+      { id: 11, items: [], name: 'Assets/Images' }
     ]);
 
-    const assetsAccordion = screen.getByRole('button', { name: 'Assets' });
+    const assetsRow = getProjectRow('Assets');
 
-    expect(within(assetsAccordion).getByTestId('FolderIcon')).toBeInTheDocument();
-    expect(within(assetsAccordion).getByTestId('ChevronRightIcon')).toBeInTheDocument();
+    expect(within(assetsRow).getByTestId('FolderIcon')).toBeInTheDocument();
+    expect(within(assetsRow).getByTestId('ChevronRightIcon')).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Images' })).not.toBeInTheDocument();
 
-    await user.click(assetsAccordion);
+    await user.click(assetsRow);
 
-    expect(within(assetsAccordion).getByTestId('ExpandMoreIcon')).toBeInTheDocument();
-    expect(within(assetsAccordion).getByTestId('FolderIcon')).toBeInTheDocument();
+    expect(within(assetsRow).getByTestId('ExpandMoreIcon')).toBeInTheDocument();
+    expect(within(assetsRow).getByTestId('FolderIcon')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Images' })).toBeInTheDocument();
     expect(screen.getAllByRole('heading')).toHaveLength(3);
   });
 
-  test('expands an accordion with a single-selection click but not with Ctrl or Cmd selection', () => {
+  test('expands a row with a single-selection click but not with Ctrl or Cmd selection', () => {
     const onAction = jest.fn<ProjectActionHandler>();
     renderProjectSection(
       onAction,
-      [{ id: 1, items: [], name: 'Assets' }, { id: 2, items: [], name: 'Assets/Images' }]
+      [{ id: 11, items: [], name: 'Assets' }, { id: 2, items: [], name: 'Assets/Images' }]
     );
-    const assetsAccordion = screen.getByRole('button', { name: 'Assets' });
+    const assetsRow = getProjectRow('Assets');
 
-    fireEvent.click(assetsAccordion, { ctrlKey: true });
+    fireEvent.click(assetsRow, { ctrlKey: true });
 
     expect(screen.queryByRole('heading', { name: 'Images' })).not.toBeInTheDocument();
-    expect(onAction).toHaveBeenCalledWith('select', AssetType.ProjectFolder, 1, { id: 1, isExtended: true, isRange: false });
+    expect(onAction).toHaveBeenCalledWith('select', AssetType.ProjectFolder, 11, { id: 11, isExtended: true, isRange: false });
 
-    fireEvent.click(assetsAccordion);
+    fireEvent.click(assetsRow);
 
     expect(screen.getByRole('heading', { name: 'Images' })).toBeInTheDocument();
-    expect(onAction).toHaveBeenLastCalledWith('select', AssetType.ProjectFolder, 1, { id: 1, isExtended: false, isRange: false });
+    expect(onAction).toHaveBeenCalledWith('select', AssetType.ProjectFolder, 11, { id: 11, isExtended: false, isRange: false });
   });
 
   test('hides the expand icon when a folder no longer has children', async () => {
@@ -374,26 +381,27 @@ describe('ProjectSection', () => {
       .fn<(action: string, assetType: AssetType, id: number, data?: unknown) => Promise<void>>()
       .mockResolvedValue();
     const { rerender } = renderProjectSection(onAction, [
-      { id: 1, items: [], name: 'Assets' },
+      { id: 11, items: [], name: 'Assets' },
       { id: 2, items: [], name: 'Assets/Images' }
     ]);
-    const assetsAccordion = screen.getByRole('button', { name: 'Assets' });
+    const assetsRow = getProjectRow('Assets');
 
-    await user.click(assetsAccordion);
-    expect(within(assetsAccordion).getByTestId('ExpandMoreIcon')).toBeInTheDocument();
+    await user.click(assetsRow);
+    expect(within(assetsRow).getByTestId('ExpandMoreIcon')).toBeInTheDocument();
 
+    const folder: ProjectContent = { data: null, id: 11, name: 'Assets', parentId: ProjectItemId.RootFolder, type: AssetType.ProjectFolder, version: 0 };
     rerender(
       <ProjectStructureContext.Provider
         value={{
           expandedItemIds: new Set(),
-          childrenIdsByParentId: {},
-          contentById: {},
+          childrenIdsByParentId: { [ProjectItemId.RootFolder]: [folder.id], [folder.id]: [] },
+          contentById: { [folder.id]: folder },
           isPasting: false,
           onAction,
           projectName: 'Initial project',
           projectPath: '/tmp/project',
           selection: [],
-          visibleProjectItems: []
+          visibleProjectItems: [{ id: folder.id, depth: 0 }]
         }}
       >
         <ProjectSection />
@@ -421,9 +429,9 @@ describe('ProjectSection', () => {
       onAction,
       [
         { id: 0, items: ['00015', 'missing'], name: '' },
-        { id: 1, items: [], name: 'Assets' }
+        { id: 11, items: [], name: 'Assets' }
       ],
-      [{ data: null, id: 15, name: 'Main bundle', parentId: 0, type: 2, version: 1 }]
+      [{ data: null, id: 15, name: 'Main bundle', parentId: ProjectItemId.RootFolder, type: 2, version: 1 }]
     );
 
     expect(screen.getByRole('heading', { name: 'Main bundle' })).toBeInTheDocument();
@@ -462,7 +470,7 @@ describe('ProjectSection', () => {
     expect(onAction).toHaveBeenCalledWith('rename', AssetType.Bundle, 2, 'Main bundle');
   });
 
-  test('dispatches delete for a non-project item', async () => {
+  test('opens the delete dialog for a non-project item', async () => {
     const user = userEvent.setup();
     const onAction = jest.fn<ProjectActionHandler>();
     renderProjectSection(
@@ -474,7 +482,7 @@ describe('ProjectSection', () => {
     openContextMenu('default_bundle');
     await user.click(screen.getByRole('menuitem', { name: 'common.delete' }));
 
-    expect(onAction).toHaveBeenCalledWith('delete', AssetType.Bundle, 2);
+    expect(onAction).toHaveBeenCalledWith('open-delete-modal', AssetType.Bundle, 2);
   });
 
   test('renders bundle folders and texture atlases beneath an expandable bundle', async () => {
@@ -493,7 +501,7 @@ describe('ProjectSection', () => {
       ]
     );
 
-    await user.click(screen.getByRole('button', { name: 'default_bundle' }));
+    await user.click(screen.getByRole('heading', { name: 'default_bundle' }));
 
     expect(screen.getByRole('heading', { name: 'Sprites' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Characters' })).toBeInTheDocument();
@@ -566,13 +574,13 @@ describe('ProjectSection', () => {
       .fn<(action: string, assetType: AssetType, id: number, data?: unknown) => Promise<void>>()
       .mockResolvedValue();
 
-    renderProjectSection(onAction, [{ id: 2, items: [], name: 'Assets' }, { id: 1, items: [], name: 'Assets/Images' }]);
+    renderProjectSection(onAction, [{ id: 2, items: [], name: 'Assets' }, { id: 11, items: [], name: 'Assets/Images' }]);
 
-    await user.click(screen.getByRole('button', { name: 'Assets' }));
+    await user.click(getProjectRow('Assets'));
     openContextMenu('Images');
     await user.click(screen.getByRole('menuitem', { name: 'folder.add' }));
 
-    expect(onAction).toHaveBeenCalledWith('add-folder', AssetType.ProjectFolder, 1);
+    expect(onAction).toHaveBeenCalledWith('add-folder', AssetType.ProjectFolder, 11);
   });
 
   test('dispatches the parent folder ID when adding a bundle to a folder', async () => {
@@ -581,13 +589,13 @@ describe('ProjectSection', () => {
       .fn<(action: string, assetType: AssetType, id: number, data?: unknown) => Promise<void>>()
       .mockResolvedValue();
 
-    renderProjectSection(onAction, [{ id: 2, items: [], name: 'Assets' }, { id: 1, items: [], name: 'Assets/Images' }]);
+    renderProjectSection(onAction, [{ id: 2, items: [], name: 'Assets' }, { id: 11, items: [], name: 'Assets/Images' }]);
 
-    await user.click(screen.getByRole('button', { name: 'Assets' }));
+    await user.click(getProjectRow('Assets'));
     openContextMenu('Images');
     await user.click(screen.getByRole('menuitem', { name: 'bundle.add' }));
 
-    expect(onAction).toHaveBeenCalledWith('add-bundle', AssetType.ProjectFolder, 1);
+    expect(onAction).toHaveBeenCalledWith('add-bundle', AssetType.ProjectFolder, 11);
   });
 
   test('moves a folder only when it is dropped on another project folder', () => {
@@ -604,7 +612,7 @@ describe('ProjectSection', () => {
     };
 
     renderProjectSection(onAction, [
-      { id: 1, items: [], name: 'Assets' },
+      { id: 11, items: [], name: 'Assets' },
       { id: 2, items: [], name: 'Resources' }
     ]);
 
@@ -618,7 +626,7 @@ describe('ProjectSection', () => {
     fireEvent.dragOver(target as HTMLElement, { dataTransfer });
     fireEvent.drop(target as HTMLElement, { dataTransfer });
 
-    expect(onAction).toHaveBeenCalledWith('move', AssetType.ProjectFolder, 1, 2);
+    expect(onAction).toHaveBeenCalledWith('move', AssetType.ProjectFolder, 11, 2);
   });
 
   test('moves a folder to the root when it is dropped on the project item', () => {
@@ -634,7 +642,7 @@ describe('ProjectSection', () => {
       types: ['application/x-manticore-project-folder']
     };
 
-    renderProjectSection(onAction, [{ id: 1, items: [], name: 'Assets' }]);
+    renderProjectSection(onAction, [{ id: 11, items: [], name: 'Assets' }]);
 
     const source = screen.getByRole('heading', { name: 'Assets' }).closest('[draggable="true"]');
     const projectItem = screen.getByRole('heading', { name: 'Initial project' }).parentElement?.parentElement;
@@ -646,7 +654,7 @@ describe('ProjectSection', () => {
     fireEvent.dragOver(projectItem as HTMLElement, { dataTransfer });
     fireEvent.drop(projectItem as HTMLElement, { dataTransfer });
 
-    expect(onAction).toHaveBeenCalledWith('move', AssetType.ProjectFolder, 1, 0);
+    expect(onAction).toHaveBeenCalledWith('move', AssetType.ProjectFolder, 11, ProjectItemId.RootFolder);
   });
 
   test('moves a bundle into a project folder and back to the root', () => {
@@ -712,7 +720,7 @@ describe('ProjectSection', () => {
       { data: null, id: 6, name: 'Characters', parentId: 2, type: AssetType.TextureAtlas, version: 0 },
       { data: null, id: 7, name: 'Hero', parentId: 2, type: AssetType.Image, version: 0 }
     ]);
-    await user.click(screen.getByRole('button', { name: 'Main' }));
+    await user.click(screen.getByRole('heading', { name: 'Main' }));
 
     const getItem = (name: string) => screen.getByRole('heading', { name }).closest('[draggable="true"]') as HTMLElement;
     const move = (sourceName: string, targetName: string, dragType: string) => {
@@ -748,12 +756,12 @@ describe('ProjectSection', () => {
       [{ data: null, id: 2, name: 'default_bundle', parentId: 3, type: 2, version: 0 }]
     );
 
-    const assetsAccordion = screen.getByRole('button', { name: 'Assets' });
+    const assetsRow = getProjectRow('Assets');
     expect(screen.queryByRole('heading', { name: 'default_bundle' })).not.toBeInTheDocument();
 
-    await user.click(assetsAccordion);
+    await user.click(assetsRow);
 
-    expect(screen.getByRole('heading', { name: 'default_bundle' }).parentElement?.parentElement?.parentElement).toHaveStyle({ paddingLeft: '8px' });
+    expect(getProjectRow('default_bundle').parentElement).toHaveStyle({ paddingLeft: '16px' });
   });
 
   test('renames a folder using its ID', async () => {
@@ -762,7 +770,7 @@ describe('ProjectSection', () => {
       .fn<(action: string, assetType: AssetType, id: number, data?: unknown) => Promise<void>>()
       .mockResolvedValue();
 
-    renderProjectSection(onAction, [{ id: 1, items: [], name: 'Assets' }]);
+    renderProjectSection(onAction, [{ id: 11, items: [], name: 'Assets' }]);
 
     openContextMenu('Assets');
     await user.click(screen.getByRole('menuitem', { name: 'common.rename' }));
@@ -771,6 +779,6 @@ describe('ProjectSection', () => {
     await user.type(input, 'Resources');
     await user.click(screen.getByRole('button', { name: 'common.saveRename' }));
 
-    expect(onAction).toHaveBeenCalledWith('rename', AssetType.ProjectFolder, 1, 'Resources');
+    expect(onAction).toHaveBeenCalledWith('rename', AssetType.ProjectFolder, 11, 'Resources');
   });
 });

@@ -10,45 +10,36 @@ import { loadPreviewUrl } from '../helpers';
 import type { FrameData } from '../types';
 
 import { ANIMATION_PREVIEW_SX } from './constants';
-import { type InputValues, loadMaxFrameSize } from './helpers';
+import type { InputValues } from './helpers';
 
 type AnimationPreviewProps = {
-  animationId?: number;
   contentById: Readonly<Record<number, ProjectContent>>;
   frames: readonly FrameData[];
   inputValues: InputValues;
-  onFrameSizesLoad: (width: number, height: number) => void;
   playing: boolean;
   projectPath: string;
-  selectedSpriteIds: ReadonlySet<number>;
+  selectedFrameIndex: number;
 };
 
 const AnimationPreview = ({
-  animationId,
   contentById,
   frames,
   inputValues,
-  onFrameSizesLoad,
   playing,
   projectPath,
-  selectedSpriteIds
+  selectedFrameIndex
 }: AnimationPreviewProps) => {
-  const [previewFrameIndex, setPreviewFrameIndex] = useState(0);
-  const [previewUrl, setPreviewUrl] = useState('');
-  const selectedFrameIndex = frames.findIndex((frame) => selectedSpriteIds.has(frame.spriteId));
+  const [previewFrameIndex, setPreviewFrameIndex] = useState(Math.max(0, selectedFrameIndex));
+  const [loaded, setLoaded] = useState<{ id: number; projectPath: string; url: string }>();
   const previewFrame = frames[previewFrameIndex] ?? frames[0];
   const previewImage = previewFrame ? contentById[previewFrame.spriteId] : undefined;
   const { animationOffsetX, animationOffsetY, fps, height: characterHeight, width: characterWidth } = inputValues;
   const previewScale = characterWidth && characterHeight ? SPRITE_PREVIEW_SIZE / Math.max(characterWidth, characterHeight) : 1;
   const previewOffsetX = animationOffsetX + (previewFrame?.offsetX ?? 0);
   const previewOffsetY = animationOffsetY + (previewFrame?.offsetY ?? 0);
-  useEffect(() => {
-    setPreviewFrameIndex(0);
-  }, [animationId]);
-  useEffect(() => {
-    if (selectedFrameIndex < 0) return;
-    setPreviewFrameIndex(selectedFrameIndex);
-  }, [selectedFrameIndex]);
+  const previewUrl = previewImage?.type === AssetType.Image && loaded?.projectPath === projectPath && loaded.id === previewImage.id
+    ? loaded.url
+    : '';
   useEffect(() => {
     if (!playing || frames.length < 2 || !fps) return;
     const interval = window.setInterval(
@@ -58,33 +49,19 @@ const AnimationPreview = ({
     return () => window.clearInterval(interval);
   }, [fps, frames.length, playing]);
   useEffect(() => {
-    if (!previewImage || previewImage.type !== AssetType.Image) {
-      setPreviewUrl('');
-      return;
-    }
+    if (!previewImage || previewImage.type !== AssetType.Image) return;
     const state = { active: true };
     void loadPreviewUrl(projectPath, previewImage.id)
       .then((url) => {
-        if (state.active) setPreviewUrl(url);
+        if (state.active) setLoaded({ id: previewImage.id, projectPath, url });
       })
       .catch(() => {
-        if (state.active) setPreviewUrl('');
+        if (state.active) setLoaded(undefined);
       });
     return () => {
       state.active = false;
     };
   }, [previewImage, projectPath]);
-  useEffect(() => {
-    const state = { active: true };
-    void loadMaxFrameSize(projectPath, frames)
-      .then((size) => {
-        if (state.active && size) onFrameSizesLoad(size.width, size.height);
-      })
-      .catch(() => undefined);
-    return () => {
-      state.active = false;
-    };
-  }, [frames, onFrameSizesLoad, projectPath]);
 
   return (
     <Box sx={ANIMATION_PREVIEW_SX.root}>

@@ -1,7 +1,8 @@
 import { expect, test } from '@jest/globals'
-import { getRuntimeGlyphMetrics, getRuntimeKerning } from '../../../../../../../../../../packages/bitmap-fonts/export-core/adapter/scripts/fixtures/runtimeMetrics'
 import type { ExportProjectData } from '@snowb/export-core'
 import type { AdaptedFont } from '@snowb/font-core'
+
+import { getRuntimeGlyphMetrics, getRuntimeKerning } from '../../../../../../../../../../packages/bitmap-fonts/export-core/adapter/scripts/fixtures/runtimeMetrics'
 
 const project = (): ExportProjectData => ({
   name: 'Example',

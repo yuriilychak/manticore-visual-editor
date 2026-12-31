@@ -1,8 +1,8 @@
+import type { ProjectContent } from '@manticore/project/types';
 import { createContext, useContext } from 'react';
 
 import type { ProjectActionHandler } from '../../../types';
 
-import type { ProjectContent } from '@manticore/project/types';
 import type { VisibleProjectItem } from './types';
 
 type ProjectStructureContextValue = {

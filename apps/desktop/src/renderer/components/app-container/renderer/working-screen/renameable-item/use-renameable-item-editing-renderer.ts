@@ -1,4 +1,4 @@
-import { type ChangeEvent, type ChangeEventHandler, useCallback, useRef, useState } from 'react';
+import { type ChangeEvent, type ChangeEventHandler, useCallback, useState } from 'react';
 
 import type { RenameableItemEditingActionHandler } from './types';
 
@@ -8,9 +8,7 @@ export const useRenameableItemEditingRenderer = (
 ) => {
   const [editedName, setEditedName] = useState(name);
   const trimmedName = editedName.trim();
-  const trimmedNameRef = useRef(trimmedName);
-  trimmedNameRef.current = trimmedName;
-  const handleAction = useCallback((action: string) => void onAction(action, trimmedNameRef.current), [onAction]);
+  const handleAction = useCallback((action: string) => void onAction(action, trimmedName), [onAction, trimmedName]);
 
   const handleSubmit: ChangeEventHandler<HTMLFormElement> = event => {
     event.preventDefault();
