@@ -4,13 +4,26 @@ use serde::Serialize;
 
 use tiny_skia::{FillRule, Mask, Path, PathBuilder, Transform};
 
-struct Outline {
+pub(super) struct Outline {
     path: PathBuilder,
     scale: f32,
     baseline: f32,
     sharp: f32,
 }
+impl Default for Outline {
+    fn default() -> Self {
+        Self {
+            path: PathBuilder::new(),
+            scale: 1.,
+            baseline: 0.,
+            sharp: 0.,
+        }
+    }
+}
 impl Outline {
+    pub(super) fn finish(self) -> Option<Path> {
+        self.path.finish()
+    }
     fn point(&self, x: f32, y: f32) -> (f32, f32) {
         let snap = |v: f32| v + self.sharp * ((v + 0.5).floor() - v);
         (snap(x * self.scale), snap(self.baseline - y * self.scale))

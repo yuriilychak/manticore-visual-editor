@@ -4,6 +4,8 @@ import path from 'node:path';
 import { createCanvas } from '@napi-rs/canvas';
 import type { Font } from 'fontkit/core';
 
+import type { NativeTools } from '../native-tools';
+
 import {
   EOT_FONT_DATA_SIZE_OFFSET,
   EOT_HEADER_BYTES,
@@ -78,4 +80,27 @@ export async function createFontPreview(filePath: string): Promise<Buffer> {
   const font = await parseFont(await readFile(filePath), path.extname(filePath).toLowerCase());
   const codePoints = getFontCodePoints(font);
   return renderFontPreview(font, selectFontSample(font, codePoints));
+}
+
+export async function loadFontPreviews(tools: NativeTools, paths: string[]) {
+  const previews: { path: string; content: ArrayBuffer }[] = [];
+  for (let i = 0; i < paths.length; i += 16) {
+    const batch = paths.slice(i, i + 16);
+    const results = await tools.inspectFonts(batch.map((filePath) => ({ filePath })));
+    for (const [index, filePath] of batch.entries()) {
+      const bytes = results[index];
+      if (bytes.length) {
+        previews.push({ path: filePath, content: bytes.buffer as ArrayBuffer });
+        continue;
+      }
+      // Isolate unsupported sources just as in the asset import worker.
+      try {
+        const fallback = await createFontPreview(filePath);
+        previews.push({ path: filePath, content: Uint8Array.from(fallback).buffer });
+      } catch {
+        // A file without a usable preview can still be selected for import.
+      }
+    }
+  }
+  return previews;
 }

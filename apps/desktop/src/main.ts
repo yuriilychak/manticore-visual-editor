@@ -3,7 +3,6 @@ import type { ProjectImageInfo, ProjectImagePolygonSettingsInput } from '@mantic
 import type { ProjectSpritesheets } from '@manticore/project';
 import {
   applyProjectImagePolygonSettings,
-  createFontPreview,
   createProject,
   createProjectAtlasFolder,
   createProjectBitmapFont,
@@ -17,6 +16,7 @@ import {
   getProjectInfo,
   importProjectAssets,
   isAssetName,
+  loadFontPreviews,
   loadProjectBitmapFontData,
   loadProjectBitmapFontStatus,
   loadProjectFontDetails,
@@ -211,18 +211,9 @@ ipcMain.handle('project:select-import-files', async (event) => {
     : await dialog.showOpenDialog(options);
   return result.canceled ? [] : result.filePaths;
 });
-ipcMain.handle('project:load-import-font-previews', async (_event, filePaths: string[]) => {
-  const previews = await Promise.allSettled(
-    filePaths.map(async (filePath) => {
-      const content = await createFontPreview(filePath);
-      return {
-        content: content.buffer.slice(content.byteOffset, content.byteOffset + content.byteLength),
-        path: filePath
-      };
-    })
-  );
-  return previews.flatMap((result) => (result.status === 'fulfilled' ? [result.value] : []));
-});
+ipcMain.handle('project:load-import-font-previews', (_event, filePaths: string[]) =>
+  loadFontPreviews(NATIVE_TOOLS, filePaths)
+);
 ipcMain.handle('project:load-image-source', (_event, projectPath: string, id: number) =>
   loadProjectImageSource(projectPath, id)
 );
@@ -273,7 +264,8 @@ ipcMain.handle(
   (event, projectPath: string, bundleId: number, assets: ImportProjectAsset[], jobId: string) =>
     importProjectAssets(projectPath, bundleId, assets, (result) =>
       event.sender.send('project:import-assets-progress', jobId, result),
-      NATIVE_TOOLS.importImages.bind(NATIVE_TOOLS)
+      NATIVE_TOOLS.importImages.bind(NATIVE_TOOLS),
+      NATIVE_TOOLS.inspectFonts.bind(NATIVE_TOOLS)
     )
 );
 ipcMain.handle('project:delete-content', (_event, projectPath: string, ids: number[]) =>

@@ -289,3 +289,32 @@ test('rejects a short decoded crop and restarts before the next atlas', async ()
     await rm(stage, { recursive: true, force: true });
   }
 });
+
+test('font inspection preserves the source, falls back per file and invalidates changed previews', async () => {
+  const dir = await mkdtemp(resolve(tmpdir(), 'native-font-'));
+  const filePath = resolve(dir, 'source.ttf');
+  const assetPath = resolve(dir, 'asset');
+  const font = await readFile(
+    resolve(__dirname, '../import-asset-file-pool/__tests__/fixtures/NotoSansLycian-Regular.ttf')
+  );
+  try {
+    await writeFile(filePath, font);
+    const [bad, preview] = await TOOLS.inspectFonts([{ filePath: resolve(dir, 'missing') }, { filePath }]);
+    expect(bad.length).toBe(0);
+    expect(Buffer.from(preview.subarray(0, 8)).toString('hex')).toBe('89504e470d0a1a0a');
+    const [saved] = await TOOLS.inspectFonts([{ filePath, assetPath }]);
+    expect([...saved]).toEqual([1]);
+    expect(await readFile(resolve(assetPath, 'source'))).toEqual(font);
+    expect(await readFile(resolve(assetPath, 'preview.png'))).toEqual(Buffer.from(preview));
+    const info = JSON.parse(await readFile(resolve(assetPath, 'font-info.json'), 'utf8'));
+    expect(info.familyName).toBe('Noto Sans Lycian');
+    expect(info.unicodeBlocks).toContainEqual({ name: 'Lycian', glyphCount: 29 });
+    const [duplicate] = await TOOLS.inspectFonts([{ filePath, assetPath }]);
+    expect(duplicate.length).toBeGreaterThan(1);
+    await writeFile(filePath, Buffer.alloc(font.length));
+    expect((await TOOLS.inspectFonts([{ filePath }]))[0].length).toBe(0);
+    expect(await readFile(resolve(assetPath, 'source'))).toEqual(font);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

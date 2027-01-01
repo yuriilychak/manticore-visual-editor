@@ -1,5 +1,6 @@
 mod compose;
 pub use compose::compose;
+pub mod inspect;
 mod project;
 mod raster;
 mod source;
@@ -13,6 +14,7 @@ use std::{collections::BTreeMap, io::Read};
 type Result<T> = std::result::Result<T, &'static str>;
 #[derive(Default)]
 pub struct Fonts {
+    pub inspections: inspect::Cache,
     sources: Vec<Vec<u8>>,
     preview: Option<bitmap_font_compositor::Preview>,
     generation: u64,

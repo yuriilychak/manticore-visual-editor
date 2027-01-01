@@ -45,6 +45,11 @@ enum Command {
     EncodePages {
         pages: Vec<Page>,
     },
+    InspectFonts {
+        tasks: Vec<fonts::inspect::Task>,
+        blocks: Vec<(String, u32, u32)>,
+        samples: Vec<String>,
+    },
     InspectImages {
         paths: Vec<std::path::PathBuf>,
     },
@@ -96,6 +101,17 @@ fn reply(
         }
         Ok(Command::RasterGlyphs { job }) => font_reply(fonts.raster(job)),
         Ok(Command::FontPairs { job }) => font_reply(fonts.pairs(job)),
+        Ok(Command::InspectFonts {
+            tasks,
+            blocks,
+            samples,
+        }) => {
+            if tasks.is_empty() || tasks.len() > 16 || blocks.len() > 256 || samples.len() > 64 {
+                return json!({"id":id,"error":"Invalid font inspection request"});
+            }
+            *buffers = fonts.inspections.run(&tasks, &blocks, &samples);
+            json!({"id":id,"buffers":buffers.iter().map(Vec::len).collect::<Vec<_>>()})
+        }
         Ok(Command::InspectImages { paths }) => json!({"id":id,"result":import::inspect(&paths)}),
         Ok(Command::ImportImages { tasks }) => {
             json!({"id":id,"result":import::materialize(&tasks)})

@@ -51,9 +51,9 @@ For reproduction, use Node with `--import tsx` and `performance.now()`. Call `ra
 
 [Import previews](../packages/project/src/import-asset-file-pool/font-preview.ts) use Fontkit and Canvas. The [asset builder](../packages/project/src/import-asset-file-pool/font-asset-builder.ts) parses the font again, constructs ranges and scans code points for every Unicode block. The editor already has [native normalization](src/fonts/source.rs).
 
-- [ ] Add a bounded inspection batch using the existing normalizer, face metadata, Rustybuzz shaping and native rasterization. Preserve sample priority, first-face selection, glyph count, names, sorted ranges, Unicode block counts and the existing preview dimensions. Stop searching once the fallback sample is full.
-- [ ] Route the preview handlers in [desktop main](../apps/desktop/src/main.ts) and [project IPC](../packages/project/src/electron-ipc.ts) plus the asset worker through the same implementation. Reuse inspection results only for unchanged source bytes. Preserve original source files, per-file failures and input order.
-- [ ] Test TTF, OTF, WOFF, WOFF2, uncompressed EOT, variable fonts, sparse symbol sets and malformed files. Match font-info.json fields exactly and review preview differences in shaping, centering and antialiasing. Preserve existing format acceptance and working fallbacks until covered. Measure previewing and importing the same selection together.
+- [x] Add a bounded inspection batch using the existing normalizer, face metadata, Rustybuzz shaping and native rasterization. Preserve sample priority, first-face selection, glyph count, names, sorted ranges, Unicode block counts and the existing preview dimensions. Stop searching once the fallback sample is full.
+- [x] Route the preview handlers in [desktop main](../apps/desktop/src/main.ts) and [project IPC](../packages/project/src/electron-ipc.ts) plus the asset worker through the same implementation. Reuse inspection results only for unchanged source bytes. Preserve original source files, per-file failures and input order.
+- [x] Test TTF, OTF, WOFF, WOFF2, uncompressed EOT, variable fonts, sparse symbol sets and malformed files. Match font-info.json fields exactly and review preview differences in shaping, centering and antialiasing. Preserve existing format acceptance and working fallbacks until covered. Measure previewing and importing the same selection together.
 
 ## 4. Simplify sprite metadata after profiling
 
@@ -105,3 +105,9 @@ The same editor fixture passed baked and composite preview hashes, MBF bytes and
 A separate alternating run of the old and fused text paths on 96 DejaVu Sans glyphs at 72 px (four warmups, 20 samples) reduced median batch time from 18.44 to 11.88 ms and p95 from 29.81 to 19.95 ms. MGLY bytes matched. This measured Node and the release worker without Electron.
 
 Generation tokens and immutable page reuse reduced preview uploads from 1,126,889 to 521,262 bytes in the same editor fixture. Saved generation owns the buffers decoded from MBFP, skips canvas construction and passes them directly to the existing bounded project encoder. Live export still takes an independent copy. Saving borrows immutable pages until the codec copies them into the owned file. All editor hashes matched. Frame timings varied during concurrent checks, so these byte savings are the measured benefit. Saved generation can run without any live preview session. Keeping the project encoder avoids coupling publication to the lifetime of that session.
+
+### Font inspection results
+
+Compared the parsed font-info.json output against Fontkit for Noto Sans Lycian, DejaVu Sans, Ubuntu variable fonts, Nimbus Mono PS OTF, EB Garamond WOFF and Roboto Slab and Font Awesome WOFF2. Fields matched. Reviewed the transparent thumbnails for positioning and tested EOT wrapping, corrupt input, source replacement and destination conflicts. The native rasterizer can differ at antialiased edges.
+
+An alternating Node benchmark of preview plus materialization for DejaVu Sans (four warmups, 20 samples) measured 52.79 ms median and 86.70 ms p95 with the prior in-process builder, 1.53 and 2.26 ms with a cached native inspection, and 8.44 and 15.25 ms with a freshly started native process. These exclude the dialog, project config update and renderer IPC.

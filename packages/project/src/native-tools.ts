@@ -13,6 +13,7 @@ import {
   type ProjectImageCrop,
   serializeProjectImagePolygonSettings
 } from './image-polygon-settings';
+import { FONT_PREVIEW_SAMPLES, FONT_UNICODE_BLOCKS } from './import-asset-file-pool/constants';
 import type { ImportAssetFileTask } from './import-asset-file-pool/types';
 import type { AtlasAlgorithm, AtlasImage, AtlasLayout, DecodeSpriteCrop } from './types';
 
@@ -253,6 +254,24 @@ export class NativeTools {
         polygonSettings: serializeProjectImagePolygonSettings(settings)
       };
     });
+  }
+
+  // An empty result requests the compatibility reader for this file only.
+  async inspectFonts(tasks: readonly { filePath: string; assetPath?: string }[]) {
+    const results: Uint8Array[] = [];
+    for (let i = 0; i < tasks.length; i += 16) {
+      const batch = tasks.slice(i, i + 16).map(({ filePath, assetPath }) => ({ filePath, assetPath }));
+      const output = await this.#request({
+        command: 'inspect_fonts',
+        blocks: FONT_UNICODE_BLOCKS,
+        samples: FONT_PREVIEW_SAMPLES,
+        tasks: batch
+      });
+      if (!Array.isArray(output) || output.length !== batch.length || output.some((b) => !(b instanceof Uint8Array)))
+        throw new Error('Invalid native font inspection response');
+      results.push(...output);
+    }
+    return results;
   }
 
   async importImages(tasks: readonly ImportAssetFileTask[]) {

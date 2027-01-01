@@ -44,7 +44,7 @@ import {
 import type { ImportProjectAsset } from './project';
 import type { ProjectImagePolygonSettingsInput } from './image-polygon-settings';
 import type { ProjectImageInfo } from './image-info';
-import { createFontPreview } from './import-asset-file-pool/font-preview';
+import { loadFontPreviews } from './import-asset-file-pool/font-preview';
 import type { ProjectInfo, ProjectSpritesheets } from './types';
 
 type RegisterProjectIpcOptions = {
@@ -124,18 +124,9 @@ export const registerProjectIpcHandlers = ({
     });
     return result.canceled ? [] : result.filePaths;
   });
-  ipcMain.handle('project:load-import-font-previews', async (_event, filePaths: string[]) => {
-    const previews = await Promise.allSettled(
-      filePaths.map(async (filePath) => {
-        const content = await createFontPreview(filePath);
-        return {
-          content: content.buffer.slice(content.byteOffset, content.byteOffset + content.byteLength),
-          path: filePath
-        };
-      })
-    );
-    return previews.flatMap((result) => (result.status === 'fulfilled' ? [result.value] : []));
-  });
+  ipcMain.handle('project:load-import-font-previews', (_event, filePaths: string[]) =>
+    loadFontPreviews(tools, filePaths)
+  );
   ipcMain.handle('project:load-image-source', (_event, projectPath: string, id: number) =>
     loadProjectImageSource(projectPath, id)
   );
@@ -177,7 +168,8 @@ export const registerProjectIpcHandlers = ({
     (event, projectPath: string, bundleId: number, assets: ImportProjectAsset[], jobId: string) =>
       importProjectAssets(projectPath, bundleId, assets, (result) =>
         event.sender.send('project:import-assets-progress', jobId, result),
-        tools.importImages.bind(tools)
+        tools.importImages.bind(tools),
+        tools.inspectFonts.bind(tools)
       )
   );
   ipcMain.handle('project:delete-content', (_event, projectPath: string, ids: number[]) =>

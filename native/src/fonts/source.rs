@@ -50,7 +50,7 @@ fn collection(bytes: &[u8]) -> Option<Vec<u8>> {
     Some(output)
 }
 
-fn sfnt(data: &[u8]) -> bool {
+pub(super) fn sfnt(data: &[u8]) -> bool {
     matches!(
         data.get(..4),
         Some(b"\0\x01\0\0" | b"OTTO" | b"true" | b"typ1")
@@ -88,7 +88,7 @@ pub fn normalize(mut data: Vec<u8>) -> Result<Vec<u8>> {
     Ok(data)
 }
 
-fn name(face: &Face, id: u16) -> Option<String> {
+pub(super) fn name(face: &Face, id: u16) -> Option<String> {
     face.names()
         .into_iter()
         .filter(|n| n.name_id == id)

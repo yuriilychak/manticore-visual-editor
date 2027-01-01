@@ -67,6 +67,6 @@ export type {
   ProjectImagePolygonSettingsInput
 } from './image-polygon-settings';
 export { createQuadPolygonSettings, serializeProjectImagePolygonSettings } from './image-polygon-settings';
-export { createFontPreview } from './import-asset-file-pool/font-preview';
+export { createFontPreview, loadFontPreviews } from './import-asset-file-pool/font-preview';
 export { decodeAtlasMetadata, encodeAtlasMetadata } from './atlas/metadata';
 export type { AtlasMetadata, AtlasPiece, RuntimeSprite } from './atlas/metadata';

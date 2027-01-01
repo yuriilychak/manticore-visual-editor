@@ -26,3 +26,7 @@ The [compositor](crates/bitmap-font-compositor) is linked directly into the nati
 - Preserve the current fallback and manual kerning rules. Verify pattern fills, gradients, outlines, shadows, composite layers and baked glyphs against saved projects.
 - Keep page placement and directory serialization deterministic. Reuse the native page encoder and version-checked publication transaction. Return only changed previews and final metadata over IPC.
 - Compare one worker with multiple workers using the same TTF, OTF, TTC and variable sources. Include spaces, negative bearings, combining marks, non-Latin text, mixed fallback faces and image glyphs. Check metrics, pixels, restored MBFP snapshots, MBF output and cancellation. Measure peak memory and edit latency on large character sets before retiring the existing worker path.
+
+## Import inspection
+
+The main project worker handles `inspect_fonts` in groups of up to 16 files with at most four parallel reads. A preview returns PNG bytes. An import writes the original bytes, metadata and preview into a newly created directory and returns one success byte or an error message. An empty result sends just that file to the compatibility reader. The worker retains up to 16 inspections totaling 32 MiB, checking original file bytes on every reuse. A failed write never deletes an existing asset.

@@ -6,6 +6,7 @@ import path from 'node:path';
 import { createCanvas, loadImage } from '@napi-rs/canvas';
 
 import { AssetType } from '../../asset-type';
+import { NativeTools } from '../../native-tools';
 import { createProject, getProjectAssetFolderPath, getProjectInfo, importProjectAssets, loadProjectFontDetails } from '../../project';
 import { materializeImportAssetFiles } from '../import-asset-file-pool';
 
@@ -47,6 +48,20 @@ test('imports a font with a transparent white preview and Unicode coverage', asy
     expect(info.familyName).toBe('Noto Sans Lycian');
     expect(info.codePointRanges.some(([start, end]: number[]) => start <= 0x10280 && end >= 0x10280)).toBe(true);
     expect(info.unicodeBlocks.find((block: { name: string }) => block.name === 'Lycian').glyphCount).toBeGreaterThan(0);
+    const tools = new NativeTools(path.resolve(__dirname, '../../../../../native/target/release/manticore-tools'));
+    try {
+      const [thumbnail] = await tools.inspectFonts([{ filePath: fontPath }]);
+      expect(thumbnail.length).toBeGreaterThan(0);
+      const [native] = await importProjectAssets(
+        projectPath, 2, [{ filePath: fontPath }], undefined, undefined, tools.inspectFonts.bind(tools)
+      );
+      expect(native.error).toBeNull();
+      const imported = await loadProjectFontDetails(projectPath, native.asset!.id);
+      expect(imported.info).toEqual(info);
+      expect(Buffer.from(imported.preview)).toEqual(Buffer.from(thumbnail));
+    } finally {
+      tools.stop();
+    }
     const details = await loadProjectFontDetails(projectPath, 3);
     expect(details.info).toEqual(info);
     expect(Buffer.from(details.preview)).toEqual(preview);

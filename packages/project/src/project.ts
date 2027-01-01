@@ -762,7 +762,8 @@ export async function importProjectAssets(
   bundleId: number,
   assets: readonly ImportProjectAsset[],
   onResult: (result: ImportProjectAssetResult) => void = () => undefined,
-  importImages?: typeof materializeImportAssetFiles
+  importImages?: typeof materializeImportAssetFiles,
+  inspectFonts?: import('./native-tools').NativeTools['inspectFonts']
 ): Promise<ImportProjectAssetResult[]> {
   const config = await ProjectConfigProxy.load(projectPath);
   if (!config.content.some((item) => item.id === bundleId && item.type === AssetType.Bundle))
@@ -809,9 +810,17 @@ export async function importProjectAssets(
     imageSettings: plan.imageSettings,
     index
   }));
-  const fileErrors = await materializeImportAssetFiles(
-    importImages ? tasks.filter((task) => task.assetType !== AssetType.Image) : tasks
-  );
+  const fonts = tasks.filter((task) => task.assetType === AssetType.Font);
+  const remaining = tasks.filter((task) => task.assetType === AssetType.Image ? !importImages : !inspectFonts);
+  const fileErrors = new Map<number, string>();
+  if (inspectFonts && fonts.length) {
+    const results = await inspectFonts(fonts);
+    for (const [i, bytes] of results.entries()) {
+      if (!bytes.length) remaining.push(fonts[i]);
+      else if (bytes.length !== 1 || bytes[0] !== 1) fileErrors.set(fonts[i].index, new TextDecoder().decode(bytes));
+    }
+  }
+  for (const [index, error] of await materializeImportAssetFiles(remaining)) fileErrors.set(index, error);
   if (importImages) {
     const images = tasks.filter((task) => task.assetType === AssetType.Image);
     for (const [index, error] of await importImages(images)) fileErrors.set(index, error);
