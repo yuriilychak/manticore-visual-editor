@@ -4,6 +4,8 @@ Electron owns project authorization, staging, publication and cancellation. The 
 
 Interactive mesh edits need immediate geometry results. The [font workers](FONT_WORKERS.md) link the shared Rust compositor for generation. The native tool handles final page encoding for both sprites and fonts.
 
+See the [package migration plan](PACKAGE_MIGRATION_PLAN.md) for measured TypeScript costs and proposed native work.
+
 ## Generate an atlas
 
 Run `npm run dev` and generate a rectangular or polygon sprite atlas. The build needs a C compiler for libwebp and a C++ compiler for etcpak. The Linux x64 distribution packages the executable outside ASAR in `resources/bin`. The old `MANTICORE_NATIVE_ATLAS` flag has been retired.

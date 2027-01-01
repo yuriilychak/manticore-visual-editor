@@ -73,7 +73,13 @@ app.once('browser-window-created', (_event, window) => {
           }, 25);
           try {
             const ms = await run(`import('/benchmark.ts').then(m => m.measure(${native}))`);
-            results.push({ ms, nativeCpuMs: nativeCpuMs() - before, peak: Math.max(peak, sampleRss()) });
+            results.push({
+              ms,
+              rendererPeakKiB: app.getAppMetrics().find(({ pid }) => pid === window.webContents.getOSProcessId())
+                ?.memory.peakWorkingSetSize,
+              nativeCpuMs: nativeCpuMs() - before,
+              peak: Math.max(peak, sampleRss())
+            });
           } finally {
             clearInterval(timer);
           }

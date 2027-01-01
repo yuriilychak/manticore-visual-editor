@@ -1,4 +1,5 @@
 import { type ChildProcessByStdio, spawn } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { availableParallelism, freemem } from 'node:os';
 import path from 'node:path';
 import type { Readable, Writable } from 'node:stream';
@@ -14,6 +15,15 @@ import {
 } from './image-polygon-settings';
 import type { ImportAssetFileTask } from './import-asset-file-pool/types';
 import type { AtlasAlgorithm, AtlasImage, AtlasLayout, DecodeSpriteCrop } from './types';
+
+function nativePeakKiB(pid?: number) {
+  if (!pid || process.platform !== 'linux') return;
+  try {
+    return Number(readFileSync(`/proc/${pid}/status`, 'utf8').match(/^VmHWM:\s+(\d+)/m)?.[1]);
+  } catch {
+    return; // The process can exit before the sample.
+  }
+}
 
 const MAX_FONT_BYTES = 256 * 1024 ** 2;
 
@@ -390,10 +400,34 @@ export class NativeTools {
     if (this.#pending.size >= 8) throw new Error('Native tools queue is full');
     const id = ++this.#nextId;
     const line = JSON.stringify({ id, ...request }) + '\n';
+    const profiling = process.env.MANTICORE_PROFILE === '1';
+    const started = profiling ? performance.now() : 0;
     return new Promise((resolve, reject) => {
       const abort = () => this.#cancel(id, new Error('Atlas generation cancelled'));
       const job: Pending = {
-        resolve,
+        resolve: profiling
+          ? (result) => {
+              const { command, operation } = request as { command: string; operation?: string };
+              const bytes = (buffers: readonly Uint8Array[]) => buffers.reduce((n, b) => n + b.byteLength, 0);
+              const received =
+                Array.isArray(result) && result[0] instanceof Uint8Array
+                  ? bytes(result)
+                  : Buffer.byteLength(JSON.stringify(result));
+              console.log(
+                'NATIVE_PROFILE',
+                JSON.stringify({
+                  op: operation ?? command,
+                  ms: performance.now() - started,
+                  sent: Buffer.byteLength(line) + bytes(payload ?? []),
+                  received,
+                  pid: this.#child?.pid,
+                  nativePeakKiB: nativePeakKiB(this.#child?.pid),
+                  mainPeakKiB: process.resourceUsage().maxRSS
+                })
+              );
+              resolve(result);
+            }
+          : resolve,
         reject,
         line,
         payload,

@@ -444,7 +444,14 @@ async function run() {
       const started = performance.now();
       await engine().preview.render(source, geometry, text, size);
       const uploadsBefore = previewUploads;
-      for (let i = 0; i < 20; i++) await engine().preview.render(source, geometry, text, size);
+      const samples = [];
+      for (let i = 0; i < 20; i++) {
+        const start = performance.now();
+        await engine().preview.render(source, geometry, text, size);
+        samples.push(performance.now() - start);
+      }
+      samples.sort((a, b) => a - b);
+      console.log('PROFILE warm frame median/p95 ms', (samples[9] + samples[10]) / 2, samples[18]);
       if (uploadsBefore !== previewUploads) throw new Error('Repeated preview uploaded the atlas again');
       console.log('20 warm preview frames', level, (performance.now() - started).toFixed(1), 'ms');
     }
