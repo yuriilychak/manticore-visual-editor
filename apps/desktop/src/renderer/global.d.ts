@@ -37,7 +37,7 @@ declare global {
       openProject: () => Promise<ProjectInfo>;
       loadImportImages?: (
         filePaths: string[]
-      ) => Promise<Array<{ content: ArrayBuffer; name: string; path: string; type: string }>>;
+      ) => Promise<Array<{ content: ArrayBuffer; name: string; path: string; type: string; polygonSettings?: Uint8Array }>>;
       loadImportFontPreviews?: (filePaths: string[]) => Promise<Array<{ content: ArrayBuffer; path: string }>>;
       loadImageSource?: (projectPath: string, id: number) => Promise<ArrayBuffer>;
       loadFontDetails?: (projectPath: string, id: number) => Promise<ProjectFontDetails>;

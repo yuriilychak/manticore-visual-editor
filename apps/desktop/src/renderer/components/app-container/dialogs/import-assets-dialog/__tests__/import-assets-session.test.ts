@@ -27,3 +27,20 @@ test('releases imported bitmaps before submission and keeps the cropped transpar
   session.remove('a.png');
   expect(session.getAsset('a.png')).toEqual({ filePath: 'a.png' });
 });
+
+test('mixed batches use prepared PNGs directly and match fallback images by path', async () => {
+  const session = new ImportAssetsSession();
+  const previous = Object.getOwnPropertyDescriptor(URL, 'createObjectURL');
+  Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: () => 'blob:native' });
+  try {
+    const png = { content: new ArrayBuffer(1), name: 'native.png', type: 'image/png', path: 'native.png' };
+    const polygonSettings = Uint8Array.of(1, 2);
+    const result = await session.importImages([{ ...png, polygonSettings }, { ...png, path: 'fallback.png' }]);
+    expect(result).toEqual({ 'native.png': 'blob:native' });
+    expect(session.getAsset('native.png').polygonSettings).toBe(polygonSettings);
+    expect(session.getAsset('fallback.png').polygonSettings).toBeDefined();
+  } finally {
+    if (previous) Object.defineProperty(URL, 'createObjectURL', previous);
+    else Reflect.deleteProperty(URL, 'createObjectURL');
+  }
+});

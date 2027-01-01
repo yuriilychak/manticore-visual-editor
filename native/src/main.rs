@@ -1,4 +1,6 @@
+mod import;
 mod metadata;
+mod source;
 mod sprite;
 use maxrects_packer::atlas::pack_rotated_square;
 use serde::{Deserialize, Serialize};
@@ -18,6 +20,8 @@ struct Image {
 #[derive(Deserialize)]
 #[serde(tag = "command", rename_all = "snake_case")]
 enum Command {
+    InspectImages { paths: Vec<std::path::PathBuf> },
+    ImportImages { tasks: Vec<import::Task> },
     PackPolygons { side: u16, polygons: Vec<Vec<i32>> },
     RenderSprites { job: sprite::Job },
     PackQuad { images: Vec<Image> },
@@ -82,6 +86,10 @@ fn reply(line: &str, mut progress: impl FnMut(u64, &str) -> io::Result<()>) -> V
         return json!({"id":null,"error":"Invalid request ID"});
     };
     match serde_json::from_value::<Command>(request) {
+        Ok(Command::InspectImages { paths }) => json!({"id":id,"result":import::inspect(&paths)}),
+        Ok(Command::ImportImages { tasks }) => {
+            json!({"id":id,"result":import::materialize(&tasks)})
+        }
         Ok(Command::RenderSprites { job }) => match job.render(|step| progress(id, step)) {
             Ok(rendered) => json!({"id":id,"result":rendered}),
             Err(error) => json!({"id":id,"error":error.to_string()}),

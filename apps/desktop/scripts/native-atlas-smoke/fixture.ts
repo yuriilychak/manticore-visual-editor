@@ -40,13 +40,21 @@ async function build(parentPath: string, native: boolean, name: string) {
         triangles: Uint8Array.from([0, 1, 2])
       }));
     }
+    const filePath = parentPath + (grayscale ? '/gray-' : '/') + width + '.' + format;
+    const [loaded] = await api.loadImportImages!([filePath]);
+    if (!!loaded.polygonSettings !== (native && !grayscale)) throw new Error('Unexpected image import backend');
+    if (loaded.polygonSettings) {
+      const preview = await createImageBitmap(new Blob([loaded.content], { type: 'image/png' }));
+      if (preview.width !== 256 || preview.height !== 256) throw new Error('Invalid native preview');
+      preview.close();
+    }
     const [result] = await api.importAssets!(
       project.path,
       2,
       [
         {
-          filePath: parentPath + (grayscale ? '/gray-' : '/') + width + '.' + format,
-          polygonSettings: serializeProjectImagePolygonSettings(settings)
+          filePath,
+          polygonSettings: (!polygon && loaded.polygonSettings) || serializeProjectImagePolygonSettings(settings)
         }
       ],
       String(width)
@@ -83,7 +91,8 @@ async function build(parentPath: string, native: boolean, name: string) {
     imageIds,
     updateProgress: (_index, _progress, step) => steps.push(step)
   }).build();
-  if (!steps.includes('details.atlasGenerationEncodingWebp')) throw new Error('Missing WebP progress for ' + name + ' ' + steps.join(', '));
+  if (!steps.includes('details.atlasGenerationEncodingWebp'))
+    throw new Error('Missing WebP progress for ' + name + ' ' + steps.join(', '));
   if (steps.includes('details.atlasGenerationPadding') === (native && !grayscale))
     throw new Error('Unexpected render fallback for ' + name);
   const { quad } = await api.loadTextureAtlas!(project.path, atlas.id);

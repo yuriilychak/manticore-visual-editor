@@ -3,7 +3,7 @@ use png::{BitDepth, ColorType};
 use rayon::prelude::*;
 use serde::Deserialize;
 use std::fs::File;
-use std::io::{BufReader, BufWriter, Write};
+use std::io::{BufWriter, Write};
 use std::path::{Path, PathBuf};
 use texcompress::shared::texture::premultiply_rgba;
 use texture_atlas_clusterizer_algo::apply_page_margins;
@@ -45,70 +45,15 @@ struct Crop {
     height: u16,
 }
 
-struct Pixels {
-    data: Vec<u8>,
-    channels: usize,
-}
-
-fn decode_image(mut decoder: impl image::ImageDecoder, source: &Size) -> Result<Option<Pixels>> {
-    if decoder.icc_profile()?.is_some()
-        || decoder.orientation()? != image::metadata::Orientation::NoTransforms
-    {
-        return Ok(None);
-    }
-    if decoder.dimensions() != (source.width, source.height) {
-        return Err("Image dimensions changed".into());
-    }
-    let data = image::DynamicImage::from_decoder(decoder)?
-        .into_rgba8()
-        .into_raw();
-    Ok(Some(Pixels { data, channels: 4 }))
-}
+use crate::source::Pixels;
 
 impl Sprite {
     fn decode(&self, assets: &Path) -> Result<Option<Pixels>> {
-        let file = File::open(assets.join(format!("{:05}", self.id)).join("source"))?;
-        let reader = BufReader::new(file);
-        match self.source.format.as_str() {
-            "jpg" | "jpeg" => {
-                return decode_image(image::codecs::jpeg::JpegDecoder::new(reader)?, &self.source);
-            }
-            "bmp" => {
-                return decode_image(image::codecs::bmp::BmpDecoder::new(reader)?, &self.source);
-            }
-            "webp" => {
-                let decoder = image::codecs::webp::WebPDecoder::new(reader)?;
-                if decoder.has_animation() {
-                    return Ok(None);
-                }
-                return decode_image(decoder, &self.source);
-            }
-            "png" => (),
-            _ => return Ok(None),
-        }
-        let mut decoder = png::Decoder::new(reader);
-        decoder.set_transformations(png::Transformations::EXPAND);
-        let mut reader = decoder.read_info()?;
-        let info = reader.info();
-        if info.animation_control.is_some()
-            || info.icc_profile.is_some()
-            || info.exif_metadata.is_some()
-            || info.bit_depth == BitDepth::Sixteen
-            || (info.srgb.is_none() && (info.gama_chunk.is_some() || info.chrm_chunk.is_some()))
-        {
-            return Ok(None);
-        }
-        if (info.width, info.height) != (self.source.width, self.source.height) {
-            return Err("PNG dimensions changed".into());
-        }
-        let mut data = vec![0; reader.output_buffer_size()];
-        let frame = reader.next_frame(&mut data)?;
-        let channels = match frame.color_type {
-            ColorType::Rgb => 3,
-            ColorType::Rgba => 4,
-            _ => return Ok(None),
-        };
-        Ok(Some(Pixels { data, channels }))
+        crate::source::decode(
+            &assets.join(format!("{:05}", self.id)).join("source"),
+            &self.source.format,
+            Some((self.source.width, self.source.height)),
+        )
     }
 
     fn draw(&self, pixels: &Pixels, surface: &mut Surface, records: &mut Vec<u8>) -> Result<()> {
@@ -357,7 +302,7 @@ mod tests {
             },
             points: Some(vec![0, 0, 3, 0, 3, 2, 0, 2]),
         };
-        let pixels = decode_image(BmpDecoder::new(bytes).unwrap(), &sprite.source)
+        let pixels = crate::source::decode_image(BmpDecoder::new(bytes).unwrap(), Some((3, 2)))
             .unwrap()
             .unwrap();
         let mut surface = Surface::default();

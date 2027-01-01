@@ -1,4 +1,5 @@
 export { registerAtlasOutput, withAtlasJob, type NativeSpriteJob, type NativeStep } from './atlas-output';
+export type { ImportAssetFileTask } from './import-asset-file-pool/types';
 export { AssetType } from './asset-type';
 export { registerProjectIpcHandlers } from './electron-ipc';
 export { isAssetName, isProjectContent } from './content';

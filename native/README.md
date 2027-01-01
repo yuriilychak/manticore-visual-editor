@@ -28,7 +28,9 @@ Each stdin line contains one JSON request. Each stdout line echoes the request I
    - TypeScript assembles validated runtime records and assigns stable animation keys. Rust serializes quads, polygon and mesh pieces, slice nine, sprite names and animation streams. During rollout project storage compares the staged MTA1 file byte for byte with the TypeScript encoder and rechecks source versions before publication. A mismatch aborts the transaction.
 
 3. **Verify and switch.** Compare metadata, preview and runtime pixels across representative projects. Measure cold and warm generation time and peak memory across processes for small, dense and 4096-square atlases. The Linux x64 AppImage passed an extract-and-run smoke test with native polygon packing, PNG import, quad packing, sprite export and layout reload. The Linux benchmark also cancels a separate native 4096-square export during WebP encoding and checks the previous output file, staging cleanup and process restart.
-4. **Expand by operation.** Migrate image import, font export and bundle compression separately. Share job implementations with headless CLI commands. Preserve project formats and add parity tests for each operation before retiring its worker and WASM adapters.
+4. **Image import.** The dialog calls `inspect_images` in batches of 16. Rust decodes up to four files at a time, finds bounds at alpha > 1, checks transparency inside the crop and builds 256-square PNG thumbnails. Unsupported files use the original browser path. The project serializer retains its quad settings format. After validation and ID reservation, `import_images` copies sources and writes settings in parallel. Font source import still uses the font worker.
+
+5. **Expand by operation.** Migrate font export and bundle compression separately. Share job implementations with headless CLI commands. Preserve project formats and add parity tests for each operation before retiring its worker and WASM adapters.
 
 ## Checks
 

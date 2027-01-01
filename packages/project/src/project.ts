@@ -759,7 +759,8 @@ export async function importProjectAssets(
   projectPath: string,
   bundleId: number,
   assets: readonly ImportProjectAsset[],
-  onResult: (result: ImportProjectAssetResult) => void = () => undefined
+  onResult: (result: ImportProjectAssetResult) => void = () => undefined,
+  importImages?: typeof materializeImportAssetFiles
 ): Promise<ImportProjectAssetResult[]> {
   const config = await ProjectConfigProxy.load(projectPath);
   if (!config.content.some((item) => item.id === bundleId && item.type === AssetType.Bundle))
@@ -799,15 +800,20 @@ export async function importProjectAssets(
     }
   });
 
+  const tasks = Array.from(plans, ([index, plan]) => ({
+    assetPath: path.join(projectPath, 'src', 'assets', String(plan.id).padStart(5, '0')),
+    assetType: plan.assetType,
+    filePath: assets[index].filePath,
+    imageSettings: plan.imageSettings,
+    index
+  }));
   const fileErrors = await materializeImportAssetFiles(
-    Array.from(plans, ([index, plan]) => ({
-      assetPath: path.join(projectPath, 'src', 'assets', String(plan.id).padStart(5, '0')),
-      assetType: plan.assetType,
-      filePath: assets[index].filePath,
-      imageSettings: plan.imageSettings,
-      index
-    }))
+    importImages ? tasks.filter((task) => task.assetType !== AssetType.Image) : tasks
   );
+  if (importImages) {
+    const images = tasks.filter((task) => task.assetType === AssetType.Image);
+    for (const [index, error] of await importImages(images)) fileErrors.set(index, error);
+  }
 
   const results: ImportProjectAssetResult[] = [];
   for (const [index, { filePath }] of assets.entries()) {
@@ -819,9 +825,15 @@ export async function importProjectAssets(
       continue;
     }
 
+    const fileError = fileErrors.get(index);
+    if (fileError) {
+      // Only the builder knows whether it created the destination directory.
+      const result = { asset: null, error: fileError, filePath };
+      results.push(result);
+      onResult(result);
+      continue;
+    }
     try {
-      const fileError = fileErrors.get(index);
-      if (fileError) throw new Error(fileError);
       const asset = await config.addAsset(plan.name, bundleId, plan.assetType, plan.id);
       const result = { asset, error: null, filePath };
       results.push(result);

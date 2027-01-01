@@ -6,7 +6,7 @@ import { ImagePolygonizer } from 'image-polygonizer';
 
 import { inspectAlpha } from '../../inspect-alpha';
 
-type LoadedImage = { content: BlobPart; name: string; path: string; type: string };
+type LoadedImage = { polygonSettings?: Uint8Array; content: BlobPart; name: string; path: string; type: string };
 type LoadedFontPreview = { content: BlobPart; path: string };
 
 export class ImportAssetsSession {
@@ -17,16 +17,26 @@ export class ImportAssetsSession {
 
   async importImages(loadedImages: readonly LoadedImage[]) {
     const generation = this.#generation;
-    const files = loadedImages.map(({ content, name, type }) => new File([content], name, { type }));
-    const imageConfigs = await this.#imagePolygonizer.importImages(files as unknown as FileList);
     const previewUrls: Record<string, string> = {};
+    const fallback = loadedImages.filter(({ polygonSettings }) => !polygonSettings);
+    for (const { content, path, polygonSettings } of loadedImages) {
+      if (!polygonSettings) continue;
+      this.remove(path);
+      this.#imageSettings.set(path, polygonSettings);
+      const url = URL.createObjectURL(new Blob([content], { type: 'image/png' }));
+      this.#previewUrls.set(path, url);
+      previewUrls[path] = url;
+    }
+    if (!fallback.length) return previewUrls;
+    const files = fallback.map(({ content, name, type }) => new File([content], name, { type }));
+    const imageConfigs = await this.#imagePolygonizer.importImages(files as unknown as FileList);
 
     try {
       // The dialog supplies bounded batches. One invalid file must not skip the other assets.
       await Promise.allSettled(
         imageConfigs.map(async (image, index) => {
           if (generation !== this.#generation) return;
-          const path = loadedImages[index].path;
+          const path = fallback[index].path;
           const { height, width } = image.src;
           const alpha = await inspectAlpha({ bitmap: image.src, threshold: 1 }, true);
           if (generation !== this.#generation) return;

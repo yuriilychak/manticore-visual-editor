@@ -223,9 +223,10 @@ ipcMain.handle('project:select-import-files', async (event) => {
     : await dialog.showOpenDialog(options);
   return result.canceled ? [] : result.filePaths;
 });
-ipcMain.handle('project:load-import-images', async (_event, filePaths: string[]) =>
-  Promise.all(
-    filePaths.map(async (filePath) => {
+ipcMain.handle('project:load-import-images', async (_event, filePaths: string[]) => {
+  const prepared = NATIVE_TOOLS && filePaths.length <= 16 ? await NATIVE_TOOLS.inspectImages(filePaths) : undefined;
+  return Promise.all(
+    filePaths.map(async (filePath,index) => {
       const extension = path.extname(filePath).toLocaleLowerCase();
       const type = {
         '.avif': 'image/avif',
@@ -239,6 +240,8 @@ ipcMain.handle('project:load-import-images', async (_event, filePaths: string[])
       }[extension];
       if (!type) throw new Error('Image type is not supported.');
 
+      const image = prepared?.[index];
+      if (image) return { ...image, name: path.basename(filePath), path:filePath, type };
       const content = await readFile(filePath);
       return {
         content: content.buffer.slice(content.byteOffset, content.byteOffset + content.byteLength),
@@ -247,8 +250,8 @@ ipcMain.handle('project:load-import-images', async (_event, filePaths: string[])
         type
       };
     })
-  )
-);
+  );
+});
 ipcMain.handle('project:load-import-font-previews', async (_event, filePaths: string[]) => {
   const previews = await Promise.allSettled(
     filePaths.map(async (filePath) => {
@@ -310,7 +313,8 @@ ipcMain.handle(
   'project:import-assets',
   (event, projectPath: string, bundleId: number, assets: ImportProjectAsset[], jobId: string) =>
     importProjectAssets(projectPath, bundleId, assets, (result) =>
-      event.sender.send('project:import-assets-progress', jobId, result)
+      event.sender.send('project:import-assets-progress', jobId, result),
+      NATIVE_TOOLS?.importImages.bind(NATIVE_TOOLS)
     )
 );
 ipcMain.handle('project:delete-content', (_event, projectPath: string, ids: number[]) =>

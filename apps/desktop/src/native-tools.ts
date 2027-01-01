@@ -1,4 +1,9 @@
-import type { NativeSpriteJob, NativeStep } from '@manticore/project';
+import type { ImportAssetFileTask, NativeSpriteJob, NativeStep } from '@manticore/project';
+import {
+  createQuadPolygonSettings,
+  serializeProjectImagePolygonSettings,
+  type ProjectImageCrop
+} from '@manticore/project/image-polygon-settings';
 import type { AtlasImage, AtlasLayout } from 'atlas-packer';
 import { type ChildProcessByStdio, spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
@@ -61,6 +66,62 @@ export class NativeTools {
       }
     });
     return child;
+  }
+
+  async inspectImages(paths: string[]) {
+    type Inspection = {
+      width: number;
+      height: number;
+      crop: ProjectImageCrop;
+      cropHasTransparency: boolean;
+      preview: number[];
+    };
+    const images = (await this.#request({ command: 'inspect_images', paths })) as (Inspection | null)[];
+    if (images.length !== paths.length) throw new Error('Invalid image inspection response');
+    return images.map((image, index) => {
+      if (!image) return null;
+      const { width, height, crop, cropHasTransparency, preview } = image;
+      const format = paths[index].split('.').pop()!.toLowerCase().replace(/^jpg$/, 'jpeg');
+      const settings = createQuadPolygonSettings(
+        {
+          crop,
+          cropHasTransparency,
+          alphaThreshold: 1,
+          maxPointCount: 256,
+          minimalDistance: 8,
+          polygonsApplied: false
+        },
+        { format, width, height }
+      );
+      return {
+        content: Uint8Array.from(preview).buffer,
+        polygonSettings: serializeProjectImagePolygonSettings(settings)
+      };
+    });
+  }
+
+  async importImages(tasks: readonly ImportAssetFileTask[]) {
+    const errors = new Map<number, string>();
+    for (let i = 0; i < tasks.length; i += 64) {
+      const batch = tasks.slice(i, i + 64);
+      try {
+        const result = (await this.#request({
+          command: 'import_images',
+          tasks: batch.map(({ assetPath, filePath, imageSettings }) => ({
+            assetPath,
+            filePath,
+            imageSettings: Array.from(imageSettings!)
+          }))
+        })) as (string | null)[];
+        if (result.length !== batch.length) throw new Error('Invalid image import response');
+        result.forEach((error, index) => {
+          if (error) errors.set(batch[index].index, error);
+        });
+      } catch (error) {
+        for (const task of batch) errors.set(task.index, String(error));
+      }
+    }
+    return errors;
   }
 
   async packQuad(images: readonly AtlasImage[], signal?: AbortSignal): Promise<AtlasLayout | null> {
