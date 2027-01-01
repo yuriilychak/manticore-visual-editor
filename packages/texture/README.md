@@ -8,9 +8,9 @@ This folder groups the packages that transform source images into packed, optimi
 2. The [native packing API](../../native/README.md#packing-api) places rectangular or polygonal image regions into atlas pages.
 3. The [native rasterizer](../../native/crates/atlas-rasterizer) draws decoded RGBA pixels into a square sprite page with polygon clipping and quarter-turn rotations.
 4. Rust applies color margins around sprite or glyph rectangles and writes a straight-alpha `.preview.png`. It premultiplies the RGBA page once and encodes `.webp`, `.dxt5` and `.etc2` from those pixels. All three formats retain the original alpha as input. Block compression can quantize it.
-5. Project storage commits the staged images with the sprite layout and [runtime metadata](ATLAS_METADATA_PROPOSAL.md) or versioned bitmap font binaries.
+5. Project storage commits the staged images with the sprite layout and [runtime metadata](../../docs/binary-formats/sprite-atlas.md) or versioned bitmap font binaries.
 
-See the [shared atlas output contract and implementation log](ATLAS_OUTPUT_PIPELINE_PROPOSAL.md) for progress, ownership and alpha handling.
+See the [native pipeline](../../native/README.md#execution-and-threading) for worker ownership and cancellation. Game-side verification is still open. Check that the WebP loader preserves premultiplied bytes and compare translucent edges against DXT5 and ETC2 in the game renderer.
 
 The Rust crates for image polygonization, rasterization and color margins belong to the [native Cargo workspace](../../native/Cargo.toml). Only image polygonization and color margins also have renderer builds for mesh editing and font tools. Each shared algorithm has the following layout where applicable.
 

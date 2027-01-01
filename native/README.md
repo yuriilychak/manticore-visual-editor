@@ -4,8 +4,6 @@ Electron owns project authorization, staging, publication and cancellation. The 
 
 Interactive mesh edits need immediate geometry results. The [font workers](FONT_WORKERS.md) link the shared Rust compositor for generation. The native tool handles final page encoding for both sprites and fonts.
 
-See the [package migration plan](PACKAGE_MIGRATION_PLAN.md) for measured TypeScript costs and proposed native work.
-
 ## Generate an atlas
 
 Run `npm run dev` and generate a rectangular or polygon sprite atlas. The build needs a C compiler for libwebp and a C++ compiler for etcpak. The Linux x64 distribution packages the executable outside ASAR in `resources/bin`. The old `MANTICORE_NATIVE_ATLAS` flag has been retired.
@@ -66,6 +64,22 @@ cargo test --locked --manifest-path native/Cargo.toml -p atlas-rasterizer
 npm run test --workspace @manticore/project -- atlas-output native-tools
 npm run test --workspace @manticore/desktop -- atlas-preview-builder
 ```
+
+## Font and atlas measurements
+
+Set `MANTICORE_PROFILE=1` when running the bitmap font editor or native atlas smoke test to log native request counts, payload sizes, queue-inclusive latency and Linux memory high-water marks. Profiling adds serialization overhead. Byte counts exclude progress, crop callbacks and reply framing.
+
+Local comparisons used four warmups and 20 timed samples per path. The table shows median operation times. Full editor latency under memory pressure and during multilingual edits remains unmeasured.
+
+| Operation | Original | Native pipeline |
+| --- | ---: | ---: |
+| 96 DejaVu Sans glyphs at 72 px | 18.44 ms | 11.88 ms |
+| DejaVu Sans preview and import | 52.79 ms | 8.44 ms fresh, 1.53 ms cached |
+| Prepare 500 animated quads | 147.52 ms | 84.57 ms |
+| Prepare 500 animated meshes | 151.29 ms | 85.02 ms |
+| Find alpha bounds in a legacy 1024² PNG | 29.70 ms with cached Canvas fields | 4.50 ms |
+
+The mixed Lycian and fallback editor fixture went from 149 to 97 text requests. Reusing preview pages reduced uploads from 1,126,889 to 521,262 bytes. Baked and composite preview hashes and MBF bytes matched. Saved exports use the project encoder because they can run without a live editor session.
 
 ## Linux atlas benchmark
 

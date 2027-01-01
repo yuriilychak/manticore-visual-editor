@@ -1,4 +1,4 @@
-# Compact runtime atlas metadata
+# Sprite atlas metadata (MTA1)
 
 **Binary format v1**. Generate one `atlas.mta` beside the runtime `atlas.webp`. The scene editor and future bundles use the same metadata bytes and placements. Load the metadata once, build the sprite and clip indexes in memory, then release the encoded bytes. Keep the existing editor files editable.
 
@@ -6,9 +6,9 @@ Write raw binary. Compression belongs to the bundle layer. Every atlas uses the 
 
 ## Texture contract
 
-The renderer decodes the first image frame with WebCodecs or the browser bitmap decoder. The worker copies visible pixels directly into WASM memory. Rust converts native channel order to straight RGBA8 and restores transparent padding without a Canvas readback. It clips polygon boundaries with eight vertical samples per pixel and rotates each piece in quarter turns. Edge coverage can differ from the previous Canvas renderer.
+The [native sprite pipeline](../../native/src/sprite.rs) composites straight RGBA pixels in placement order. The renderer supplies decoded crops for unsupported sources. The rasterizer clips polygon boundaries and rotates each piece in quarter turns.
 
-After applying margins, Generate saves the straight-alpha `atlas.preview.png` for the editor. The Rust compressor premultiplies a separate copy once for `atlas.webp`. The [shared WebP encoder](README.md#export-webp-textures) compares candidates in premultiplied space and rejects decoded RGB above alpha. Bitmap font WebP textures follow the same premultiplied alpha contract.
+After applying margins, Generate saves the straight-alpha `atlas.preview.png` for the editor. The Rust compressor premultiplies a separate copy once for `atlas.webp`. The [shared WebP encoder](../../packages/texture/README.md#export-webp-textures) compares candidates in premultiplied space and rejects decoded RGB above alpha. Bitmap font WebP textures follow the same premultiplied alpha contract.
 
 Decode sprite WebP to raw RGBA8 without automatic premultiplication or color conversion. Use the same premultiplied blending as the previous runtime PNG. A conventional image viewer can darken translucent edges by multiplying RGB again.
 
@@ -18,12 +18,12 @@ Copy `atlas.webp` and `atlas.mta` unchanged. Keep `quad.json` and `atlas.preview
 
 ## What Generate has today
 
-| Input                                                                                                                                                                                                                 | What to carry into the runtime                                                                                                                                                                |
-| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [AtlasPreviewBuilder](../../apps/desktop/src/renderer/components/app-container/renderer/working-screen/detail-section/atlas-preview/atlas-preview-builder.ts) and [packer](../../native/src/packing.rs) | Page dimensions and final placements. One image can have several independently rotated pieces. The existing `quad.json` records placements but lacks the vertices and triangles to draw them. |
-| [Image settings](../project/src/image-polygon-settings.ts) and [sprite size](../project/src/image-info.ts)                                                                                                            | Cropped pixel bounds, active geometry and optional Slice9 insets. Discard authoring controls such as threshold, point limits and padding settings once applied.                               |
-| [Project types](../project/src/types.ts) and [persistence](../project/src/project.ts)                                                                                                                                 | One project-wide `src/spritesheets.json` contains named characters, skins, clips and ordered frames. A frame references an image ID, never a polygon.                                         |
-| [Animation preview](../../apps/desktop/src/renderer/components/app-container/renderer/working-screen/detail-section/atlas-preview/configure-spritesheets-dialog/animation-settings-section/animation-preview.tsx)     | The preview draws the original source at animation offset plus frame offset. Rendering a cropped sprite at that same position would shift the visible pixels.                                 |
+| Input                                                                                                                                                                                                             | What to carry into the runtime                                                                                                                                                                |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [AtlasPreviewBuilder](../../apps/desktop/src/renderer/components/app-container/renderer/working-screen/detail-section/atlas-preview/atlas-preview-builder.ts) and [packer](../../native/src/packing.rs)           | Page dimensions and final placements. One image can have several independently rotated pieces. The existing `quad.json` records placements but lacks the vertices and triangles to draw them. |
+| [Image settings](../../packages/project/src/image-polygon-settings.ts) and [sprite size](../../packages/project/src/image-info.ts)                                                                                | Cropped pixel bounds, active geometry and optional Slice9 insets. Discard authoring controls such as threshold, point limits and padding settings once applied.                               |
+| [Project types](../../packages/project/src/types.ts) and [persistence](../../packages/project/src/project.ts)                                                                                                     | One project-wide `src/spritesheets.json` contains named characters, skins, clips and ordered frames. A frame references an image ID, never a polygon.                                         |
+| [Animation preview](../../apps/desktop/src/renderer/components/app-container/renderer/working-screen/detail-section/atlas-preview/configure-spritesheets-dialog/animation-settings-section/animation-preview.tsx) | The preview draws the original source at animation offset plus frame offset. Rendering a cropped sprite at that same position would shift the visible pixels.                                 |
 
 ## Runtime contract
 
@@ -85,7 +85,7 @@ The **Internal** toggle in image details persists as `imageInfo.internal`. It de
 | On       | 0                 | Editor-authored assets reference the image by ID. No name lookup entry.   | 0           |
 | Off      | 1                 | The same ID references work and game code can request the sprite by name. | 1–32        |
 
-Use the exact [project asset name](../project/src/content.ts) from `ProjectContent.name`, with 1–32 printable ASCII characters (0x20–0x7E). On the last character only, set bit 7. For example, `Play` encodes as `50 6C 61 F9`. No length byte, terminator byte or padding is needed. Decode until bit 7 is set, clearing it before validating each character. Reject invalid characters, truncated names or a missing end marker within 32 bytes. Never truncate on export.
+Use the exact [project asset name](../../packages/project/src/content.ts) from `ProjectContent.name`, with 1–32 printable ASCII characters (0x20–0x7E). On the last character only, set bit 7. For example, `Play` encodes as `50 6C 61 F9`. No length byte, terminator byte or padding is needed. Decode until bit 7 is set, clearing it before validating each character. Reject invalid characters, truncated names or a missing end marker within 32 bytes. Never truncate on export.
 
 Build a case-sensitive name-to-local-index map per atlas while reading sprites. Require unique public names across all folders in that atlas. Report both image paths on conflict. Internal images do not participate in this check. Renaming a public image changes its lookup key while ID-based references remain intact. Animation frames continue to use compact local indices resolved from image IDs.
 
@@ -120,7 +120,7 @@ Only the alpha crop size survives export. Omit the editor’s size mode, origina
 
 These editor toggles are mutually exclusive. Both apply to quads, including meshes with a full rectangular crop boundary. Leave polygon outlines unchanged.
 
-**Scale fix** (`colorMargin`) affects only the pixels produced by the [atlas output worker](atlas-output-pipeline/src/worker.ts). It changes no metadata bytes.
+**Scale fix** (`colorMargin`) affects only the pixels produced by the [native page encoder](../../native/src/page.rs). It changes no metadata bytes.
 
 **Rotation fix** (`transparentPadding`) includes one transparent texel on every side of the rendered rectangle. Apply it once at export, regardless of the packing angle. Keep the existing two-pixel packing margin and pass the original interior rectangle to the worker. Verify that the inner ring is in bounds, has zero alpha before compression and contains no neighboring sprite pixels. Leave the other pixel as a guard. Never scale the source image to fill the expanded rectangle.
 
@@ -156,7 +156,7 @@ Geometry type and triangle encoding are independent. **A 33-point polygon stays 
 | Polygon  | 3–256 boundary points                                                                 | Explicit triangles using boundary indices           |
 | Mesh     | Rectangular or polygonal boundary followed by inner points, up to 256 points combined | Explicit mesh triangles indexing the combined array |
 
-Use the quad shortcut only for a full rectangle with the implicit topology. A rectangular outline with inner points is a mesh. The [automatic polygonizer input](../../apps/desktop/src/renderer/components/app-container/renderer/working-screen/detail-section/image-details/controller/helpers.ts) currently caps generation at 32 points. The runtime format accepts the full 256 points allowed by [project validation](../project/src/image-polygon-settings.ts) without simplifying the outline.
+Use the quad shortcut only for a full rectangle with the implicit topology. A rectangular outline with inner points is a mesh. The [automatic polygonizer input](../../apps/desktop/src/renderer/components/app-container/renderer/working-screen/detail-section/image-details/controller/helpers.ts) currently caps generation at 32 points. The runtime format accepts the full 256 points allowed by [project validation](../../packages/project/src/image-polygon-settings.ts) without simplifying the outline.
 
 #### Piece record
 
@@ -329,9 +329,9 @@ For a 60 × 60 quad with Slice9 insets (8, 6, 8, 6), the six added bytes are `08
 
 ## Generation and loading
 
-The desktop builder packs square power-of-two pages from 32 to 4096 and passes the final layout, pixels and source versions to project storage. [Metadata preparation](../project/src/atlas/export.ts) reads saved spritesheets and image settings, recovers missing legacy alpha bounds from source pixels and checks for stale inputs. The project stages the binary with all image outputs and restores the previous files if installation fails. The editor continues to read `quad.json` for previews.
+The desktop builder packs square power-of-two pages from 32 to 4096 and passes the final layout, pixels and source versions to project storage. [Metadata preparation](../../packages/project/src/atlas/export.ts) reads saved spritesheets and image settings, recovers missing legacy alpha bounds from source pixels and checks for stale inputs. The project stages the binary with all image outputs and restores the previous files if installation fails. The editor continues to read `quad.json` for previews.
 
-Regenerate an older atlas to create its binary. To inspect a generated file, pass its bytes to the [TypeScript decoder](../project/src/atlas/metadata.ts).
+Regenerate an older atlas to create its binary. To inspect a generated file, pass its bytes to the [TypeScript decoder](../../packages/project/src/atlas/metadata.ts).
 
 ```ts
 import { decodeAtlasMetadata } from '@manticore/project/atlas';

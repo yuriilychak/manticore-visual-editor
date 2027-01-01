@@ -1,5 +1,7 @@
 # Bitmap font packages
 
+See the [runtime font layout](../../docs/binary-formats/bitmap-font.md) and [editor binary layouts](../../docs/binary-formats/bitmap-font-editor.md).
+
 These packages load font sources, render glyphs, save editable projects (`.mbfp`), and export runtime fonts (`.mbf`) and atlas pages. The [desktop editor](../../apps/desktop/src/renderer/components/app-container/renderer/working-screen/detail-section/bitmap-font-details/edit-bitmap-font-dialog/edit-content) supplies font assets and saved project data, displays previews, and writes changes through the desktop asset store.
 
 ## Package boundaries
@@ -26,7 +28,7 @@ Desktop builds link the compositor into [manticore-tools](../../native/FONT_WORK
 2. Decode saved bytes with `await project.open(bytes)`. Map the project to editor state in desktop. For strict generation call `restore(cache, input)` with the saved v3 snapshot. This path uses the saved metric and kerning directories and validates retained glyphs without rasterizing the source fonts again.
 3. For editing, supply an immutable `GenerationInput` with the mapped project, output settings, glyph groups, image sources, mip sizes and style adapters. `generate()` shares matching work between preview and save. Treat the returned family, atlas canvases, directories and straight-alpha pixels as borrowed, read-only data. `project.save()` captures the matching family into owned MBFP bytes.
 4. Use `previewGeometry()` and `preview.render()` for the current text, zoom and baseline span. A new frame supersedes the previous request. The UI paints the returned frame and handles input and guides. Measurement and preview accept abort signals. Generation and runtime export accept an `Operation` with an optional signal and progress callback. Cancelled consumers discard their result while shared work may finish.
-5. `exportRuntime()` requires a matching preview or restored snapshot. It returns named MBF files and transferable copies of completed RGBA pages. Desktop adds the destination and submits them through the [shared output pipeline](../texture/ATLAS_OUTPUT_PIPELINE_PROPOSAL.md). The lossless PNG preview keeps straight alpha. The worker premultiplies the adaptive WebP runtime texture exactly once for the shared sprite shader. The project bridge commits the complete generation.
+5. `exportRuntime()` requires a matching preview or restored snapshot. It returns named MBF files and transferable copies of completed RGBA pages. Desktop adds the destination and submits them through the [shared output pipeline](../texture/README.md#current-atlas-pipeline). The lossless PNG preview keeps straight alpha. The worker premultiplies the adaptive WebP runtime texture exactly once for the shared sprite shader. The project bridge commits the complete generation.
 6. Call `dispose()` on close. This rejects pending worker tasks, releases preview and session caches, terminates the workers and unregisters owned browser faces. A disposed session cannot be reopened.
 
 Workers are created on demand. The engine reserves one logical processor when possible and uses one worker when the browser gives no estimate. Desktop generation workers forward batches to the [native session](../../native/FONT_WORKERS.md). The native session retains the preview atlas and index between frames.

@@ -1,12 +1,6 @@
-# Bitmap font runtime binary: revised draft
+# Bitmap font runtime layout (MBF1)
 
-> Historical design notes. The compositor now lives in [the native workspace](../../../native/crates/bitmap-font-compositor). See the [bitmap font guide](../README.md) for current build and test commands.
-
-This document records the intended runtime format and the choices still open.
-The preview Generate action now writes local main/side binaries with PNG previews
-and WebP textures into the asset's `generated` folder. Bundle ID remapping and
-the game loader remain separate work. The editor's `project.mbfp` is a separate
-format. The legacy BMFont exporters have been removed.
+These design notes include proposed bundle and loader behavior. For the exact bytes emitted by Generate, see the [Rust runtime writer](../../native/crates/bitmap-font-compositor/src/runtime_binary.rs). The [bitmap font guide](../../packages/bitmap-fonts/README.md) covers building and testing. Editable projects use a [separate format](bitmap-font-editor.md).
 
 ## Rendering model
 
@@ -44,14 +38,14 @@ like a sprite atlas. A preview texel (200, 80, 40, 128) enters the WebP
 encoder as (100, 40, 20, 128). Regenerate older straight-alpha WebPs before
 using the shared sprite shader. The MBF binary has no alpha-mode flag.
 
-| Boundary | Required representation |
-| --- | --- |
-| Canvas to Rust | Read tightly packed row-major RGBA8 with straight alpha. The first row is the top of the image. |
-| Rust scaling and baking | Weight colors by coverage while filtering or blending. Return straight RGBA8 after dividing by the resulting alpha where it is positive. |
-| Editor MGLY and draw commands | Basic, baked, pattern and painted rasters carry straight color. For tinted masks, use coverage from alpha and the separate straight RGBA tint. Ignore mask RGB at zero coverage. |
-| Atlas and project snapshot | Reserve two pixels around composite sprites. Quads address the interior. Expand margin RGB once during the preview build, preserving alpha. Store the completed RGBA bytes, including transparent RGB, alongside the display canvas. |
-| PNG and WebP | Preserve straight RGBA in the preview PNG. Premultiply a copy once before WebP encoding. Reject lossy candidates with changed alpha, RGB above alpha or excessive local color error. |
-| Game renderer | Decode raw RGBA8 and skip premultiplication on upload. Use `ONE, ONE_MINUS_SRC_ALPHA` for both RGB and alpha. |
+| Boundary                      | Required representation                                                                                                                                                                                                              |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Canvas to Rust                | Read tightly packed row-major RGBA8 with straight alpha. The first row is the top of the image.                                                                                                                                      |
+| Rust scaling and baking       | Weight colors by coverage while filtering or blending. Return straight RGBA8 after dividing by the resulting alpha where it is positive.                                                                                             |
+| Editor MGLY and draw commands | Basic, baked, pattern and painted rasters carry straight color. For tinted masks, use coverage from alpha and the separate straight RGBA tint. Ignore mask RGB at zero coverage.                                                     |
+| Atlas and project snapshot    | Reserve two pixels around composite sprites. Quads address the interior. Expand margin RGB once during the preview build, preserving alpha. Store the completed RGBA bytes, including transparent RGB, alongside the display canvas. |
+| PNG and WebP                  | Preserve straight RGBA in the preview PNG. Premultiply a copy once before WebP encoding. Reject lossy candidates with changed alpha, RGB above alpha or excessive local color error.                                                 |
+| Game renderer                 | Decode raw RGBA8 and skip premultiplication on upload. Use `ONE, ONE_MINUS_SRC_ALPHA` for both RGB and alpha.                                                                                                                        |
 
 For intrinsic color, multiply the entire sampled RGBA by object opacity.
 For a tinted mask, compute `a = sampledAlpha * tintAlpha * objectOpacity`
@@ -157,20 +151,20 @@ validate the count against the file length before allocating or iterating.
 
 ## Field review
 
-| Field | Proposed encoding | Meaning and validation |
-| --- | --- | --- |
-| Base/min/max font size | 7 bits each, store `size - 1` | 4..128. Derive all generated levels from these three values; reject values below 4. |
-| Level count | not stored | The exact mip rule below determines both the count and level order; three count bits would be redundant. |
-| Line height | `u8` **per level** | 1..255 px; zero is invalid. Restrict the editor and validate all rendered levels. |
-| Letter spacing | unsigned 8-bit tenths | 0..25.5 px of extra horizontal tracking. Current `layout.spacing` is packing metadata, not an addition to `xadvance`; a separate editor input is needed. Apply it once after advance and kerning. |
-| Outline width | unsigned 8-bit tenths | 0..25.5 px. Restrict the outline input and validate scaled levels. |
-| Shadow blur | unsigned 5-bit integer | 0..31 px. Restrict shadow and inner-shadow blur if both use this field. |
-| Shadow x/y offset | signed fixed point, width open | Original 9-bit tenths range may be too small. Choose a safe range, then enforce it in the editor and generated levels. |
-| Atlas x/y | 12 bits each | 0..4095 in a 4096 px atlas. One atlas per binary removes the page field. |
-| Quad width/height | 10 bits each | 0..1023 px. Validate every generated text, image, and effect sprite; report an error if one exceeds the range. A zero-sized quad can represent a character without a sprite, such as space. |
-| Advance | signed fixed point, wider than 9 bits | A 128 px glyph can advance beyond 25.5 px. Decide range and precision from actual exports. |
-| Glyph/mask x/y offset | signed fixed point, width open | Placement relative to the glyph origin; must cover trim and effect padding. |
-| Character key | `u32` Unicode scalar | One key identifies one code point, including private-use code points for inline icons. Reject multi-code-point sequences rather than truncating them with `codePointAt(0)`. |
+| Field                  | Proposed encoding                     | Meaning and validation                                                                                                                                                                            |
+| ---------------------- | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Base/min/max font size | 7 bits each, store `size - 1`         | 4..128. Derive all generated levels from these three values; reject values below 4.                                                                                                               |
+| Level count            | not stored                            | The exact mip rule below determines both the count and level order; three count bits would be redundant.                                                                                          |
+| Line height            | `u8` **per level**                    | 1..255 px; zero is invalid. Restrict the editor and validate all rendered levels.                                                                                                                 |
+| Letter spacing         | unsigned 8-bit tenths                 | 0..25.5 px of extra horizontal tracking. Current `layout.spacing` is packing metadata, not an addition to `xadvance`; a separate editor input is needed. Apply it once after advance and kerning. |
+| Outline width          | unsigned 8-bit tenths                 | 0..25.5 px. Restrict the outline input and validate scaled levels.                                                                                                                                |
+| Shadow blur            | unsigned 5-bit integer                | 0..31 px. Restrict shadow and inner-shadow blur if both use this field.                                                                                                                           |
+| Shadow x/y offset      | signed fixed point, width open        | Original 9-bit tenths range may be too small. Choose a safe range, then enforce it in the editor and generated levels.                                                                            |
+| Atlas x/y              | 12 bits each                          | 0..4095 in a 4096 px atlas. One atlas per binary removes the page field.                                                                                                                          |
+| Quad width/height      | 10 bits each                          | 0..1023 px. Validate every generated text, image, and effect sprite; report an error if one exceeds the range. A zero-sized quad can represent a character without a sprite, such as space.       |
+| Advance                | signed fixed point, wider than 9 bits | A 128 px glyph can advance beyond 25.5 px. Decide range and precision from actual exports.                                                                                                        |
+| Glyph/mask x/y offset  | signed fixed point, width open        | Placement relative to the glyph origin; must cover trim and effect padding.                                                                                                                       |
+| Character key          | `u32` Unicode scalar                  | One key identifies one code point, including private-use code points for inline icons. Reject multi-code-point sequences rather than truncating them with `codePointAt(0)`.                       |
 
 A 32-character name is not necessarily 32 UTF-8 bytes. A length-prefixed UTF-8
 string saves padding, but the name limit must say whether it counts Unicode
