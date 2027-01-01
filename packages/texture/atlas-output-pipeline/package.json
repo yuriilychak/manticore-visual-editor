@@ -8,8 +8,9 @@
     "./node": "./src/node.ts"
   },
   "scripts": {
-    "preexport:webp": "npm run build",
-    "export:webp": "node --import tsx src/export-webp.ts",
+    "export:webp": "cargo run --locked --release --manifest-path ../../../native/Cargo.toml -- export-webp",
+    "preexport:webp:wasm": "npm run build",
+    "export:webp:wasm": "node --import tsx src/export-webp.ts",
     "test": "node --import tsx --test src/__tests__/*.test.ts",
     "check": "tsc --noEmit --strict --skipLibCheck --target ES2022 --module ESNext --moduleResolution bundler src/*.ts src/__tests__/*.test.ts",
     "prebuild": "npm -w texture-atlas-clusterizer run build && (test -f ../../../wasm/texture-compressor-algo.wasm || npm -w texture-compressor-algo run build) && npm -w @snowb/export-core run build",

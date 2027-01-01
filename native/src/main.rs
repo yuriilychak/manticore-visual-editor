@@ -1,3 +1,4 @@
+mod export;
 mod import;
 mod metadata;
 mod page;
@@ -162,11 +163,20 @@ fn reply(
     }
 }
 
-fn main() -> io::Result<()> {
-    if std::env::args().nth(1).as_deref() != Some("serve") {
-        eprintln!("Usage: manticore-tools serve");
-        std::process::exit(2);
+fn main() -> export::Result<()> {
+    let args = std::env::args().skip(1).collect::<Vec<_>>();
+    match args.as_slice() {
+        [cmd] if cmd == "serve" => serve().map_err(Into::into),
+        [cmd, kind, input, output] if cmd == "export-webp" => {
+            export::webp(kind, &export::resolve(input), &export::resolve(output))
+        }
+        _ => Err(
+            "Usage: manticore-tools serve | export-webp sprite|font <asset> <new-directory>".into(),
+        ),
     }
+}
+
+fn serve() -> io::Result<()> {
     let mut out = io::stdout().lock();
     let mut input = io::stdin().lock();
     let mut line = String::new();

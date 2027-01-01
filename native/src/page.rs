@@ -7,7 +7,7 @@ type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>
 
 pub fn encode(
     base: &Path,
-    mut page: Vec<u8>,
+    page: Vec<u8>,
     width: u32,
     height: u32,
     font: bool,
@@ -22,12 +22,16 @@ pub fn encode(
     writer.finish()?;
     preview.flush()?;
     progress("png")?;
-    premultiply_rgba(&mut page);
-    let runtime = adaptive_webp(&page, width, height, font)?;
+    let runtime = runtime(page, width, height, font)?;
     File::create_new(base.with_extension("webp"))?.write_all(&runtime)?;
 
     progress("webp")?;
     Ok(())
+}
+
+pub fn runtime(mut page: Vec<u8>, width: u32, height: u32, font: bool) -> Result<webp::WebPMemory> {
+    premultiply_rgba(&mut page);
+    adaptive_webp(&page, width, height, font)
 }
 
 fn adaptive_webp(page: &[u8], width: u32, height: u32, font: bool) -> Result<webp::WebPMemory> {
