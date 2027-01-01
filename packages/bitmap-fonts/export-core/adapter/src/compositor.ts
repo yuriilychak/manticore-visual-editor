@@ -70,6 +70,7 @@ export type ComposeFont = (
     | 'validateMetrics'
     | 'validateKerning'
     | 'validateAtlas'
+    | 'textBatch'
     | 'textGlyph'
     | 'imageGlyph'
     | 'grid'

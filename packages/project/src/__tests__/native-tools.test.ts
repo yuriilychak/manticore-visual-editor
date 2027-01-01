@@ -87,10 +87,11 @@ test('font workers normalize sliced assets, share sources and preserve mask orde
       letters: ['𐊀', ' ', '⭐'],
       size: 24,
       sharp: 0,
-      masks: true,
-      outline: true
+      masks: false,
+      outline: false
     });
-    expect(glyphs[0]?.alpha?.length).toBeGreaterThan(0);
+    expect(glyphs[0]?.width).toBeGreaterThan(0);
+    expect(glyphs[0]).not.toHaveProperty('alpha');
     expect(glyphs[1]).toMatchObject({ letter: ' ', width: 0 });
     expect(glyphs[2]).toBeNull();
     await expect(worker.fontPairs({ font: 0, text: '𐊀𐊁', start: 0, end: 3, size: 24 })).rejects.toThrow();

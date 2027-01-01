@@ -119,10 +119,7 @@ export class NativeTools {
   }
 
   async rasterGlyphs(job: unknown) {
-    const glyphs = (await this.#request({ command: 'raster_glyphs', job })) as Array<{ alpha?: string } | null>;
-    return glyphs.map((glyph) =>
-      glyph?.alpha ? { ...glyph, alpha: Uint8Array.from(Buffer.from(glyph.alpha, 'base64')) } : glyph
-    );
+    return this.#request({ command: 'raster_glyphs', job }) as Promise<Array<{ letter: string; width: number } | null>>;
   }
 
   async composeFont(operation: string, inputs: Uint8Array[]) {
@@ -142,7 +139,10 @@ export class NativeTools {
       undefined,
       inputs
     );
-    if (!Array.isArray(result) || result.length !== (operation === 'previewSource' ? 1 : inputs.length))
+    if (
+      !Array.isArray(result) ||
+      (operation !== 'textBatch' && result.length !== (operation === 'previewSource' ? 1 : inputs.length))
+    )
       throw new Error('Incomplete compositor batch');
     return result as Uint8Array[];
   }

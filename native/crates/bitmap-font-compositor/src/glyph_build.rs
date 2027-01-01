@@ -21,6 +21,21 @@ const TEXT_STROKE: u16 = 8;
 const CANVAS_STROKE: u16 = 9;
 
 pub fn build_glyph(request: &[u8]) -> Result<Vec<u8>, &'static str> {
+    build(request, None)
+}
+
+/// Reuse the shared style directory for all glyphs in one native batch.
+pub struct TextRaster<'a> {
+    pub letter: char,
+    pub basic: &'a [u8],
+    pub stroke: Option<&'a [u8]>,
+}
+
+pub fn build_text(request: &[u8], raster: TextRaster<'_>) -> Result<Vec<u8>, &'static str> {
+    build(request, Some(raster))
+}
+
+fn build<'a>(request: &'a [u8], raster: Option<TextRaster<'a>>) -> Result<Vec<u8>, &'static str> {
     if request.len() < HEADER_SIZE || request.get(..4) != Some(MAGIC) {
         return Err("invalid glyph build request");
     }
@@ -75,6 +90,23 @@ pub fn build_glyph(request: &[u8]) -> Result<Vec<u8>, &'static str> {
     if cursor != request.len() {
         return Err("trailing multi-level glyph bytes");
     }
+    let glyph_id = if let Some(raster) = raster {
+        if source_kind != 2
+            || records[0].1 != BASIC
+            || records
+                .iter()
+                .any(|&(level, kind, _)| level != 0 || kind >= TEXT_STROKE)
+        {
+            return Err("invalid text style directory");
+        }
+        records[0].2 = raster.basic;
+        if let Some(stroke) = raster.stroke {
+            records.push((0, TEXT_STROKE, stroke));
+        }
+        raster.letter as u32
+    } else {
+        glyph_id
+    };
     let mut binary: Option<Vec<u8>> = None;
     let mut index = 0;
     let mut expected_level = 0u16;

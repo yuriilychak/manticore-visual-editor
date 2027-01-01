@@ -41,7 +41,7 @@ pub use runtime_metrics::{calculate as calculate_metrics, raster_origins, scale_
 pub use source_kerning::extract as source_kerning;
 pub use text_grid::extract as extract_text_grid;
 pub use vector_outline::rasterize as rasterize_text;
-pub use vector_outline::rasterize_auto as rasterize_outline;
+pub use vector_outline::{rasterize_auto as rasterize_outline, stroke_path};
 
 #[derive(Clone, Copy)]
 struct Crop {

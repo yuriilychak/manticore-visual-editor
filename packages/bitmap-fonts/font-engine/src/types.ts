@@ -19,7 +19,7 @@ import type {
 } from '@snowb/export-core/compositor';
 import type { GlyphBuildSettings, GlyphLevelBuildSettings } from '@snowb/export-core/glyph-build-request';
 import type { GlyphGroup } from '@snowb/export-core/glyphGroups';
-import type { AdaptedFont, FontReference, LetterSize, NativeFace, PathCommand } from '@snowb/font-core';
+import type { AdaptedFont, FontReference, LetterSize, NativeFace } from '@snowb/font-core';
 import type { FontRenderConfig, GlyphItem } from '@snowb/font-renderer';
 import type { GlyphLayerCache } from '@snowb/project-core';
 
@@ -332,7 +332,7 @@ export type ChunkFont = Omit<FontRenderConfig, 'fonts'> & {
 
 export type CharacterRange = { letters: string[]; start: number; end: number };
 
-export type NativeGlyph = LetterSize & { alpha?: Uint8Array; commands?: PathCommand[] };
+export type NativeGlyph = LetterSize;
 
 export interface NativeFonts {
   compose: ComposeFont;
@@ -344,8 +344,6 @@ export interface NativeFonts {
     size: number;
     sharp: number;
     axes?: Record<string, number>;
-    masks: boolean;
-    outline: boolean;
   }): Promise<(NativeGlyph | null)[]>;
   pairs(job: {
     font: number;

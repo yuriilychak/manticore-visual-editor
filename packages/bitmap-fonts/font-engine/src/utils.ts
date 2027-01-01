@@ -158,16 +158,7 @@ export async function rasterize(
       : { font, glyphs: new Map<string, GlyphItem>(), fills: new Map<string, Uint8Array>() };
     for (const item of native) {
       if (!item) continue;
-      const { letter, width, height, alpha } = item;
-      result.glyphs.set(letter, new GlyphItem(item));
-      if (!alpha) continue;
-      if (alpha.length !== width * height) throw new Error('Invalid native glyph mask');
-      const basic = new Uint8Array(4 + alpha.length * 4);
-      const header = new DataView(basic.buffer);
-      header.setUint16(0, width, true);
-      header.setUint16(2, height, true);
-      for (let i = 0; i < alpha.length; i++) if (alpha[i]) header.setUint32(4 + i * 4, 0xffffff00 | alpha[i]);
-      result.fills.set(letter, basic);
+      result.glyphs.set(item.letter, new GlyphItem(item));
     }
     return result;
   }
@@ -210,16 +201,9 @@ async function rasterizeFallback(
   return { font, glyphs, fills };
 }
 
-function outlineRequest(letter: string, config: TextOutlineConfig, native?: NativeGlyph | null) {
+function outlineRequest(letter: string, config: TextOutlineConfig) {
   const stroke = config.stroke;
   if (!stroke || stroke.strokeType !== 0 || stroke.width <= 0) return null;
-  if (native?.commands)
-    return encodeTextOutlineAutoRequest({
-      strokeWidth: stroke.width,
-      lineCap: stroke.lineCap,
-      lineJoin: stroke.lineJoin,
-      commands: native.commands
-    });
   const font = resolveGlyphFont(letter, config.font);
   if (!font) return null;
   const baseline = Math.ceil((font.ascender * config.font.size) / font.unitsPerEm);
@@ -246,10 +230,10 @@ export async function applyTextEffects(
   compose?: ComposeFont
 ) {
   const outlines: Uint8Array[] = [];
-  const cells = chunk.letters.slice(chunk.start, chunk.end).flatMap((letter, index) => {
+  const cells = chunk.letters.slice(chunk.start, chunk.end).flatMap((letter) => {
     const basic = fills.get(letter);
     if (!basic) return [];
-    const request = outlineRequest(letter, { font, stroke: chunk.stroke }, chunk.native?.[index]);
+    const request = outlineRequest(letter, { font, stroke: chunk.stroke });
     return [{ letter, basic, fill: glyphs.get(letter)!, outline: request ? outlines.push(request) - 1 : -1 }];
   });
   if (!cells.length) return [];

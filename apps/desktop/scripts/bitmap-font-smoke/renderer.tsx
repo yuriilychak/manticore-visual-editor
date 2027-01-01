@@ -465,7 +465,7 @@ async function run() {
       'preview',
       'mips',
       'imageGlyph',
-      'textGlyph',
+      'textBatch',
       'metrics',
       'directory',
       composit ? 'composite' : 'baked',

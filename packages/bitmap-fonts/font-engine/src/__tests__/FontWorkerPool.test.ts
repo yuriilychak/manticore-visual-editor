@@ -175,3 +175,33 @@ test('native font slots start jobs without an initialization round trip', async 
   await task;
   pool.close();
 });
+
+test('native text sends only missing letters to fallback and merges in source order', async () => {
+  const worker = new TestWorker();
+  const mask = new Uint8Array(9);
+  const native = {
+    async compose(operation: string) {
+      assert.equal(operation, 'textBatch');
+      return [mask, new Uint8Array(), new Uint8Array([0]), mask];
+    }
+  } as unknown as NativeFonts;
+  const pool = new FontWorkerPool(1, () => worker as unknown as Worker, native);
+  const task = pool.run('text', {
+    font: { fonts: [{ id: 0 }], size: 24, sharp: 0 },
+    letters: ['A', '★', ' ', 'A'],
+    start: 0,
+    end: 4,
+    settings: {}
+  } as never);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(worker.messages.length, 1);
+  const message = worker.messages[0];
+  assert.equal(message.kind, 'text');
+  assert.deepEqual(message.input.letters, ['★']);
+  worker.onmessage!(new MessageEvent('message', { data: { result: [{ letter: '★' }] } }));
+  assert.deepEqual(
+    (await task).map(({ letter }) => letter),
+    ['A', '★', 'A']
+  );
+  pool.close();
+});

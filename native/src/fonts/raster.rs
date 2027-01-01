@@ -1,8 +1,8 @@
 use super::{Batch, Result};
-use base64::{Engine, engine::general_purpose::STANDARD};
 use rustybuzz::{Face, ttf_parser::OutlineBuilder};
-use serde_json::{Value, json};
-use tiny_skia::{FillRule, Mask, PathBuilder, PathSegment, Transform};
+use serde::Serialize;
+
+use tiny_skia::{FillRule, Mask, Path, PathBuilder, Transform};
 
 struct Outline {
     path: PathBuilder,
@@ -41,29 +41,52 @@ impl OutlineBuilder for Outline {
     }
 }
 
-pub fn glyph(faces: &[Face<'_>], letter: &str, job: &Batch) -> Result<Value> {
+#[derive(Serialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct Glyph<'a> {
+    pub letter: &'a str,
+    source_id: usize,
+    font_width: f64,
+    font_height: f64,
+    width: usize,
+    height: usize,
+    pub trim_offset_left: i32,
+    pub trim_offset_top: i32,
+    #[serde(skip)]
+    pub basic: Vec<u8>,
+    #[serde(skip)]
+    pub path: Option<Path>,
+}
+
+pub fn glyph<'a>(
+    faces: &[Face<'_>],
+    letter: &'a str,
+    job: &Batch,
+    masks: bool,
+) -> Result<Option<Glyph<'a>>> {
     let mut chars = letter.chars();
     let Some(ch) = chars.next() else {
-        return Ok(Value::Null);
+        return Ok(None);
     };
     if chars.next().is_some() {
-        return Ok(Value::Null);
+        return Ok(None);
     }
     let Some((index, face, gid)) = faces
         .iter()
         .enumerate()
         .find_map(|(i, f)| f.glyph_index(ch).filter(|g| g.0 != 0).map(|g| (i, f, g)))
     else {
-        return Ok(Value::Null);
+        return Ok(None);
     };
     let scale = job.size / f64::from(face.units_per_em());
     let metrics = face.tables().hhea;
-    let mut result = json!({
-        "letter": letter, "sourceId": job.fonts[index],
-        "fontWidth": f64::from(face.glyph_hor_advance(gid).unwrap_or_default()) * scale,
-        "fontHeight": (f64::from(metrics.ascender) - f64::from(metrics.descender)) * scale,
-        "width": 0, "height": 0, "trimOffsetLeft": 0, "trimOffsetTop": 0
-    });
+    let mut result = Glyph {
+        letter,
+        source_id: job.fonts[index],
+        font_width: f64::from(face.glyph_hor_advance(gid).unwrap_or_default()) * scale,
+        font_height: (f64::from(metrics.ascender) - f64::from(metrics.descender)) * scale,
+        ..Default::default()
+    };
     let mut outline = Outline {
         path: PathBuilder::new(),
         scale: scale as f32,
@@ -71,10 +94,10 @@ pub fn glyph(faces: &[Face<'_>], letter: &str, job: &Batch) -> Result<Value> {
         sharp: (job.sharp / 100.) as f32,
     };
     if face.outline_glyph(gid, &mut outline).is_none() {
-        return Ok(result);
+        return Ok(Some(result));
     }
     let Some(path) = outline.path.finish() else {
-        return Ok(result);
+        return Ok(Some(result));
     };
     let bounds = path.compute_tight_bounds().ok_or("Invalid glyph bounds")?;
     let x = bounds.left().floor();
@@ -82,7 +105,7 @@ pub fn glyph(faces: &[Face<'_>], letter: &str, job: &Batch) -> Result<Value> {
     let w = (bounds.right().ceil() - x) as u32;
     let h = (bounds.bottom().ceil() - y) as u32;
     if w == 0 || h == 0 {
-        return Ok(result);
+        return Ok(Some(result));
     }
     if w.max(h) > 4096 || u64::from(w) * u64::from(h) * job.letters.len() as u64 > 16777216 {
         return Err("Glyph exceeds mask budget");
@@ -105,36 +128,29 @@ pub fn glyph(faces: &[Face<'_>], letter: &str, job: &Batch) -> Result<Value> {
         }
     }
     if bottom == 0 {
-        return Ok(result);
+        return Ok(Some(result));
     }
-    result["width"] = json!(right - left);
-    result["height"] = json!(bottom - top);
-    result["trimOffsetLeft"] = json!(-x - left as f32);
-    result["trimOffsetTop"] = json!(-y - top as f32);
-    if job.masks {
-        let alpha = rows
+    result.width = right - left;
+    result.height = bottom - top;
+    result.trim_offset_left = -x as i32 - left as i32;
+    result.trim_offset_top = -y as i32 - top as i32;
+    if masks {
+        let mut pixels = Vec::with_capacity(4 + result.width * result.height * 4);
+        pixels.extend((result.width as u16).to_le_bytes());
+        pixels.extend((result.height as u16).to_le_bytes());
+        for &alpha in rows
             .skip(top)
-            .take(bottom - top)
-            .flat_map(|r| r[left..right].iter().copied())
-            .collect::<Vec<_>>();
-        result["alpha"] = json!(STANDARD.encode(alpha));
+            .take(result.height)
+            .flat_map(|row| &row[left..right])
+        {
+            pixels.extend(if alpha == 0 {
+                [0; 4]
+            } else {
+                [255, 255, 255, alpha]
+            });
+        }
+        result.basic = pixels;
+        result.path = Some(path);
     }
-    if job.outline {
-        result["commands"] = Value::Array(
-            path.segments()
-                .map(|segment| match segment {
-                    PathSegment::MoveTo(p) => json!({"type":"M","x":p.x,"y":p.y}),
-                    PathSegment::LineTo(p) => json!({"type":"L","x":p.x,"y":p.y}),
-                    PathSegment::QuadTo(a, p) => {
-                        json!({"type":"Q","x1":a.x,"y1":a.y,"x":p.x,"y":p.y})
-                    }
-                    PathSegment::CubicTo(a, b, p) => {
-                        json!({"type":"C","x1":a.x,"y1":a.y,"x2":b.x,"y2":b.y,"x":p.x,"y":p.y})
-                    }
-                    PathSegment::Close => json!({"type":"Z"}),
-                })
-                .collect(),
-        );
-    }
-    Ok(result)
+    Ok(Some(result))
 }

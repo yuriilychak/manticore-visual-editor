@@ -3,6 +3,7 @@ pub use compose::compose;
 mod project;
 mod raster;
 mod source;
+mod text;
 use rayon::prelude::*;
 use rustybuzz::{Face, Variation, ttf_parser::Tag};
 use serde::Deserialize;
@@ -25,8 +26,6 @@ pub struct Batch {
     sharp: f64,
     #[serde(default)]
     axes: BTreeMap<String, f32>,
-    masks: bool,
-    outline: bool,
 }
 #[derive(Deserialize)]
 pub struct Pairs {
@@ -82,7 +81,7 @@ impl Fonts {
         face.set_variations(&variations);
         Ok(face)
     }
-    pub fn raster(&self, job: Batch) -> Result<Value> {
+    fn faces(&self, job: &Batch) -> Result<Vec<Face<'_>>> {
         if job.letters.len() > 128
             || job.fonts.is_empty()
             || job.fonts.len() > 256
@@ -98,12 +97,16 @@ impl Fonts {
             .iter()
             .map(|&id| self.face(id, &job.axes))
             .collect::<Result<Vec<_>>>()?;
+        Ok(faces)
+    }
+    pub fn raster(&self, job: Batch) -> Result<Value> {
+        let faces = self.faces(&job)?;
         let glyphs = job
             .letters
             .par_iter()
-            .map(|letter| raster::glyph(&faces, letter, &job))
+            .map(|letter| raster::glyph(&faces, letter, &job, false))
             .collect::<Result<Vec<_>>>()?;
-        Ok(Value::Array(glyphs))
+        Ok(json!(glyphs))
     }
     pub fn pairs(&self, job: Pairs) -> Result<Value> {
         let face = self.face(job.font, &job.axes)?;
@@ -188,7 +191,7 @@ impl Fonts {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use base64::{Engine, engine::general_purpose::STANDARD};
+
     const FONT: &[u8] = include_bytes!(
         "../../../packages/project/src/import-asset-file-pool/__tests__/fixtures/NotoSansLycian-Regular.ttf"
     );
@@ -234,29 +237,40 @@ mod tests {
         assert_eq!(info["family"], "Noto Sans Lycian Regular");
         assert!(fonts.sources.is_empty());
         fonts.open(&mut &FONT[..], FONT.len(), None, false).unwrap();
-        let render = |threads, masks| {
-            rayon::ThreadPoolBuilder::new().num_threads(threads).build().unwrap().install(||{
-      fonts.raster(serde_json::from_value(json!({"fonts":[0],"letters":["𐊀"," ","⭐","𐊁"],"size":36,"sharp":50,"masks":masks,"outline":masks})).unwrap()).unwrap()
-    })
+        let header = json!({"fonts":[0],"letters":["𐊀"," ","⭐","𐊁"],"size":36,"sharp":50});
+        let measured = fonts
+            .raster(serde_json::from_value(header.clone()).unwrap())
+            .unwrap();
+        // GBRQ v3 with the placeholder basic raster and a solid white gradient.
+        let mut style = b"GBRQ".to_vec();
+        style.extend([3, 0, 1, 0, 0, 0, 0, 0, 68, 0, 0, 0, 2, 0, 2, 0]);
+        style.extend([1, 0, 0, 0, 8, 0, 0, 0, 4, 0, 0, 0, 24, 0, 0, 0]);
+        style.extend([1, 0, 1, 0, 255, 255, 255, 255]);
+        style.extend([
+            1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 255, 255, 255, 255,
+        ]);
+        let render = |threads| {
+            rayon::ThreadPoolBuilder::new()
+                .num_threads(threads)
+                .build()
+                .unwrap()
+                .install(|| fonts.text(header.to_string().as_bytes(), &style).unwrap())
         };
-        let glyphs = render(1, true);
-        assert_eq!(glyphs, render(4, true));
-        let measured = render(2, false);
+        let glyphs = render(1);
+        assert_eq!(glyphs, render(4));
         for i in [0, 3] {
-            let g = &glyphs[i];
-            assert_eq!(g["sourceId"], 0);
-            assert!(g["commands"].as_array().unwrap().len() > 1);
-            let alpha = STANDARD.decode(g["alpha"].as_str().unwrap()).unwrap();
-            assert!(alpha.iter().any(|&a| a > 0));
-            assert_eq!(
-                alpha.len() as u64,
-                g["width"].as_u64().unwrap() * g["height"].as_u64().unwrap()
-            );
-            assert_eq!(measured[i]["width"], g["width"]);
+            assert_eq!(measured[i]["sourceId"], 0);
+            assert!(measured[i]["width"].as_u64().unwrap() > 0);
             assert!(measured[i]["alpha"].is_null());
+            assert!(bitmap_font_compositor::valid_glyph(
+                &glyphs[i][8..],
+                0x10280 + u32::from(i == 3),
+                1,
+                0
+            ));
         }
-        assert!(glyphs[1]["fontWidth"].as_f64().unwrap() > 0.);
-        assert_eq!(glyphs[1]["width"], 0);
-        assert!(glyphs[2].is_null());
+        assert!(measured[1]["fontWidth"].as_f64().unwrap() > 0.);
+        assert_eq!(glyphs[1], [0]);
+        assert!(glyphs[2].is_empty());
     }
 }

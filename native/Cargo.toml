@@ -25,7 +25,6 @@ libwebp-sys = "0.9.6"
 texcompress = { path = "crates/texture-compressor" }
 polygon-pack = { path = "crates/polygon-pack" }
 image = { version = "0.25", default-features = false, features = ["jpeg", "bmp", "webp"] }
-base64 = "0.22.1"
 rustybuzz = "0.20.1"
 tiny-skia = { version = "0.12.0", default-features = false, features = ["std"] }
 wuff = "0.2.10"

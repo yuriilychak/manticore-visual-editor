@@ -34,6 +34,12 @@ pub fn compose(
             .map_err(|_| "Incomplete compositor input")?;
         requests.push(bytes);
     }
+    if operation == "textBatch" {
+        let [header, style] = requests.as_slice() else {
+            return Err("Expected text header and style");
+        };
+        return fonts.text(header, style);
+    }
     if operation == "previewSource" {
         let directory = requests.remove(0);
         fonts.preview = Some(core::Preview::new(directory, requests)?);

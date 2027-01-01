@@ -1,5 +1,6 @@
 import { packBakedGlyphLevels, packCompositePage } from '@snowb/export-core/compositor';
 
+import { nativeText } from './nativeText';
 import type {
   IFontWorkerPool,
   JobInput,
@@ -162,19 +163,31 @@ export class FontWorkerPool implements IFontWorkerPool {
       }
       let input = task.input;
       if (this.#native && (task.kind === 'measure' || task.kind === 'text')) {
-        const { font, letters, start, end, stroke } = input as TextChunk;
-        if (font.fonts.length) {
+        const chunk = input as TextChunk;
+        const { font, letters, start, end } = chunk;
+        if (font.fonts.length && task.kind === 'text') {
+          const { missing, merge } = await nativeText(this.#native, chunk);
+          if (this.#failure) return;
+          if (!missing.length) {
+            slot.running = undefined;
+            task.cleanup?.();
+            task.resolve(merge());
+            this.#dispatch();
+            return;
+          }
+          const resolve = task.resolve;
+          task.resolve = (result) => resolve(merge(result as JobResult<'text'>));
+          input = { ...chunk, letters: missing, start: 0, end: missing.length, font: { ...font, fonts: [] } };
+        } else if (font.fonts.length) {
           const native = await this.#native.raster({
             fonts: font.fonts.map(({ id }) => id),
             letters: letters.slice(start, end),
             size: font.size,
             sharp: font.sharp,
-            axes: font.variationSettings,
-            masks: task.kind === 'text',
-            outline: stroke?.strokeType === 0 && stroke.width > 0
+            axes: font.variationSettings
           });
           if (this.#failure) return;
-          input = { ...(input as TextChunk), native, font: { ...font, fonts: [] } };
+          input = { ...chunk, native, font: { ...font, fonts: [] } };
         }
       }
       const message = { kind: task.kind, input, ...(this.#native ? { native: true } : {}) };

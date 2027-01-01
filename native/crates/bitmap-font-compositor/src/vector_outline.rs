@@ -152,7 +152,31 @@ pub fn rasterize(input: &[u8]) -> Result<Vec<u8>, &'static str> {
 /// GPTH v2: crops the vector stroke and returns path-to-raster translation
 /// as signed i32 x/y, followed by packed straight-alpha white pixels.
 pub fn rasterize_auto(input: &[u8]) -> Result<Vec<u8>, &'static str> {
-    let request = parse_request(input, 2)?;
+    cropped(parse_request(input, 2)?)
+}
+
+pub fn stroke_path(path: Path, stroke_width: f32, flags: u16) -> Result<Vec<u8>, &'static str> {
+    if !(0.0..=1024.0).contains(&stroke_width)
+        || flags > 10
+        || flags & 3 == 3
+        || path.verbs().len() > 65536
+        || path
+            .points()
+            .iter()
+            .any(|p| p.x.abs() > 8192. || p.y.abs() > 8192.)
+    {
+        return Err("invalid native stroke");
+    }
+    cropped(Request {
+        path,
+        stroke_width,
+        flags,
+        width: 0,
+        height: 0,
+    })
+}
+
+fn cropped(request: Request) -> Result<Vec<u8>, &'static str> {
     let bounds = request.path.bounds();
     let mut left = bounds.left();
     let mut top = bounds.top();

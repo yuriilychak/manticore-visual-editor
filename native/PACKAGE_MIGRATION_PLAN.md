@@ -29,9 +29,9 @@ For reproduction, use Node with `--import tsx` and `performance.now()`. Call `ra
 
 [FontWorkerPool](../packages/bitmap-fonts/font-engine/src/FontWorkerPool.ts) requests rasterization. [Rust](src/fonts/raster.rs) base64-encodes alpha in JSON, [NativeTools](../packages/project/src/native-tools.ts) decodes it, and the pool posts the result to a browser worker. [utils.ts](../packages/bitmap-fonts/font-engine/src/utils.ts) expands alpha to white RGBA and builds another request for Rust. A batch of 128 masks at 128² starts at 2 MiB of alpha and expands to 8 MiB of RGBA before effects.
 
-- [ ] Refactor the rasterizer to return typed metrics, masks and paths internally. Add a batched text operation in the existing [font session](src/fonts/mod.rs). Supply ordered source IDs, axes, size, sharpness, letters and common style once per chunk. Send binary pattern data once. Reuse the compositor and existing Rayon pool, batch limits and cancellation behavior.
-- [ ] Return ordered metrics, final MGLY bytes and trim bounds, with explicit missing indices. Keep measurement metrics-only. Avoid sending alpha, paths and intermediate RGBA across IPC for supported glyphs. Split oversized batches by bytes as well as count.
-- [ ] Dispatch only missing glyphs to the browser fallback and merge by original index. Preserve whitespace, advances, negative bearings, repeated letters, fallback order, per-chunk reuse and superseded edits. Keep browser image handling separate.
+- [x] Refactor the rasterizer to return typed metrics, masks and paths internally. Add a batched text operation in the existing [font session](src/fonts/mod.rs). Supply ordered source IDs, axes, size, sharpness, letters and common style once per chunk. Send binary pattern data once. Reuse the compositor and existing Rayon pool, batch limits and cancellation behavior.
+- [x] Return ordered metrics, final MGLY bytes and trim bounds, with explicit missing indices. Keep measurement metrics-only. Avoid sending alpha, paths and intermediate RGBA across IPC for supported glyphs. Split oversized batches by bytes as well as count.
+- [x] Dispatch only missing glyphs to the browser fallback and merge by original index. Preserve whitespace, advances, negative bearings, repeated letters, fallback order, per-chunk reuse and superseded edits. Keep browser image handling separate.
 - [ ] Compare single-thread and multi-thread results against existing fixtures, including variable fonts, outline modes, gradients, patterns, shadows and mixed sources. Require identical preview and MBF hashes for the supported reference cases. Remove the old imported-mask round trip after parity.
 
 ## 2. Reduce page copies on save, restore and export
@@ -95,3 +95,7 @@ npm run lint
 Set `MANTICORE_PROFILE=1` for either smoke test to log successful native requests, queue-inclusive latency, request bytes, result payload bytes and Linux process high-water marks. The byte counters exclude progress events, browser crop callbacks and reply framing. Profiling JSON results carries extra serialization cost. Use the same setting for both runs.
 
 On the mixed Lycian and fallback smoke fixture the unmodified pipeline passed the saved hashes. One run made 86 raster, 23 glyph, 20 outline and 20 textGlyph requests (389,166 bytes total across both directions). Four warm preview series of 20 frames had medians of 0.80–1.25 ms and p95 of 1.0–1.4 ms. The baked and composite rebuilds including polling took 323.5 and 325.0 ms. These single-run timings are diagnostic.
+
+### Fused text results
+
+The same editor fixture passed baked and composite preview hashes, MBF bytes and snapshot restoration. Text-related traffic fell to 97 requests and 280,351 bytes, including measurement and fallback. The initial rebuild samples (336.8 and 353.6 ms) were slower during concurrent builds, so the request reduction alone does not establish an editor latency improvement.
