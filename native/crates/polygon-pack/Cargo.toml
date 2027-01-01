@@ -1,0 +1,10 @@
+[package]
+name = "polygon-pack"
+version = "0.1.0"
+edition = "2021"
+description = "Rust no-fit-polygon engine for SVGnest."
+license = "MIT"
+
+[dependencies]
+clipper2-rs = "0.3"
+rayon = "1"

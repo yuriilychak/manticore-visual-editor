@@ -1,3 +1,5 @@
+import type { SpriteCrop } from '@manticore/project/types';
+
 // Direct WebCodecs decode avoids Blob creation and a second bitmap allocation.
 // Delegate orientation and non-packed formats (including SVG) to Chromium.
 export const decodeSprite = async (source: ArrayBuffer, format: string) => {
@@ -45,3 +47,19 @@ export const decodeSprite = async (source: ArrayBuffer, format: string) => {
     bitmap.close();
   }
 };
+
+// The first byte tells the native rasterizer how to normalize the packed crop.
+// Preserve faint straight RGB instead of converting through premultiplied RGBA.
+export async function readSpriteCrop(frame: VideoFrame, { x, y, width, height }: SpriteCrop, premultiplied: boolean) {
+  const rect = { x, y, width, height };
+  const format = frame.format;
+  const packed =
+    (format === 'BGRA' || format === 'RGBA' || format === 'BGRX' || format === 'RGBX') &&
+    frame.colorSpace.primaries === 'bt709' &&
+    frame.colorSpace.transfer === 'iec61966-2-1';
+  const bytes = new Uint8Array(1 + width * height * 4);
+  bytes[0] = packed ? Number(format.startsWith('B')) + 2 * Number(format.endsWith('X')) : 0;
+  if (premultiplied) bytes[0] |= 4;
+  await frame.copyTo(bytes.subarray(1), packed ? { rect } : { rect, format: 'RGBA', colorSpace: 'srgb' });
+  return bytes;
+}

@@ -12,7 +12,6 @@ const electron: string = createRequire(import.meta.url)('electron');
 const root = fileURLToPath(new URL('.', import.meta.url));
 const profile = await mkdtemp(join(tmpdir(), 'bitmap-font-smoke-'));
 try {
-  const packages = join(root, '../../../../packages');
   await bundle({
     entryPoints: {
       main: join(root, 'main.ts'),
@@ -23,15 +22,6 @@ try {
     bundle: true,
     format: 'cjs',
     external: ['electron', '@manticore/project/asset-worker', createRequire(import.meta.url).resolve('@napi-rs/canvas')]
-  });
-  await bundle({
-    entryPoints: [join(packages, 'texture/atlas-output-pipeline/src/worker.ts')],
-    outfile: join(profile, 'atlas-worker.mjs'),
-    platform: 'node',
-    target: 'node20',
-    bundle: true,
-    format: 'esm',
-    loader: { '.wasm': 'binary' }
   });
   const workers = Number(process.env.FONT_SMOKE_WORKERS);
   const variable = process.env.FONT_SMOKE_VARIABLE;
@@ -47,7 +37,7 @@ try {
   });
   await new Promise<void>((resolve, reject) => {
     const child = spawn(electron, [join(profile, 'main.js')], {
-      env: { ...process.env, FONT_SMOKE_PROFILE: profile },
+      env: { ...process.env, FONT_SMOKE_PROFILE: profile, FONT_SMOKE_TOOLS: join(root, '../../../../native/target/release/manticore-tools') },
       stdio: 'inherit'
     });
     child.once('error', reject);

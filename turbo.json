@@ -5,14 +5,42 @@
       "dependsOn": ["^build"],
       "outputs": ["dist/**"]
     },
-    "atlas-rasterizer-algo#build": {
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/build-wasm.sh"],
-      "outputs": ["$TURBO_ROOT$/wasm/atlas-rasterizer-algo.wasm"]
+    "@manticore/desktop#build": {
+      "dependsOn": ["^build"],
+      "cache": false
+    },
+    "atlas-output-pipeline#test": {
+      "dependsOn": ["^test"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/native/Cargo.*",
+        "$TURBO_ROOT$/native/src/**",
+        "$TURBO_ROOT$/native/crates/**",
+        "$TURBO_ROOT$/packages/project/src/native-tools.ts",
+        "$TURBO_ROOT$/packages/texture/*/core/src/**",
+        "$TURBO_ROOT$/packages/bitmap-fonts/export-core/core/src/**"
+      ],
+      "outputs": []
+    },
+    "@manticore/project#test": {
+      "dependsOn": ["^test"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/native/Cargo.*",
+        "$TURBO_ROOT$/native/src/**",
+        "$TURBO_ROOT$/native/tests/**",
+        "$TURBO_ROOT$/native/crates/**",
+        "$TURBO_ROOT$/packages/texture/*/core/src/**",
+        "$TURBO_ROOT$/packages/texture/*/core/Cargo.toml",
+        "$TURBO_ROOT$/packages/texture/atlas-output-pipeline/src/index.ts"
+      ],
+      "outputs": []
     },
     "bitmap-font-compositor#build": {
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/build-wasm.sh",
+        "$TURBO_ROOT$/native/crates/maxrects-packer/**",
         "$TURBO_ROOT$/packages/texture/texture-atlas-clusterizer/core/src/**",
         "$TURBO_ROOT$/packages/texture/texture-atlas-clusterizer/core/Cargo.toml"
       ],
@@ -23,28 +51,16 @@
       "outputs": ["$TURBO_ROOT$/wasm/delaunay-triangulation-algo.wasm"]
     },
     "image-polygonizer-algo#build": {
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/build-wasm.sh"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/build-wasm.sh", "$TURBO_ROOT$/native/Cargo.*"],
       "outputs": ["$TURBO_ROOT$/wasm/image-polygonizer-algo.wasm"]
-    },
-    "maxrects-packer-algo#build": {
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/build-wasm.sh"],
-      "outputs": ["$TURBO_ROOT$/wasm/maxrects-packer-algo.wasm"]
-    },
-    "poygon-pack-algo#build": {
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/build-wasm.sh"],
-      "outputs": ["$TURBO_ROOT$/wasm/poygon-pack-algo.wasm"]
     },
     "ray-casting-algo#build": {
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/build-wasm.sh"],
       "outputs": ["$TURBO_ROOT$/wasm/ray-casting-algo.wasm"]
     },
     "texture-atlas-clusterizer-algo#build": {
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/build-wasm.sh"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/build-wasm.sh", "$TURBO_ROOT$/native/Cargo.*"],
       "outputs": ["$TURBO_ROOT$/wasm/texture-atlas-clusterizer-algo.wasm"]
-    },
-    "texture-compressor-algo#build": {
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/build-wasm.sh"],
-      "outputs": ["$TURBO_ROOT$/wasm/texture-compressor-algo.wasm"]
     },
     "check": {
       "dependsOn": ["^check"],
@@ -63,7 +79,6 @@
       "outputs": ["coverage/**"]
     },
     "dev": {
-      "passThroughEnv": ["MANTICORE_NATIVE_ATLAS"],
       "cache": false,
       "persistent": true
     },

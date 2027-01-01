@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { type AtlasPage, encodeAtlasPage, prepareAtlasPage, validateAtlasPage } from '../index';
+import { validateAtlasJobs, prepareAtlasPage, validateAtlasPage } from '../index';
 
 const sprite = { x: 2, y: 2, width: 4, height: 4, scaleFix: false };
 function page() {
@@ -35,52 +35,26 @@ test('processes only unfinished pages with sprites, preserving view offsets', as
   assert.equal(new Uint8Array(input.pixels.buffer)[0], 0);
 });
 
-test('one straight RGBA source feeds all variants and optional debug PNGs', async () => {
-  const input = page();
-  const steps: string[] = [];
-  const result = await encodeAtlasPage(
-    input,
-    {
-      async encodePng({ pixels }) {
-        return pixels.slice(0, 8);
-      },
-      async compress(format, source) {
-        assert.equal(source.debug, true);
-        assert.deepEqual(source.pixels, page().pixels);
-        return {
-          ...source,
-          data: new Uint8Array([1]),
-          debugRgba: source.pixels.map(() => (format === 'dxt5' ? 2 : 3))
-        };
-      }
-    },
-    true,
-    (step) => steps.push(step)
-  );
-  assert.deepEqual(steps, ['png', 'dxt5', 'etc2']);
-  assert.deepEqual(result.png, input.pixels.slice(0, 8));
-  assert.equal(result.dxt5.previewPng?.[0], 2);
-  assert.equal(result.etc2.previewPng?.[0], 3);
+const fontPage = (name = 'font') => ({
+  assetId: 42,
+  name,
+  width: 8,
+  height: 8,
+  pixels: new Uint8Array(256),
+  marginsApplied: true as const
 });
 
-test('a failed variant stops the page before further work', async () => {
-  const steps: string[] = [];
-  await assert.rejects(
-    encodeAtlasPage(
-      page(),
-      {
-        async encodePng(input: AtlasPage) {
-          return input.pixels;
-        },
-        async compress(format, source) {
-          steps.push(format);
-          return { ...source, width: 16, data: source.pixels };
-        }
-      },
-      false,
-      (step) => steps.push(step)
-    ),
-    /dimensions/
-  );
-  assert.deepEqual(steps, ['png', 'dxt5']);
+test('invalid destinations and duplicate pages fail before transfer', async () => {
+  const job = fontPage();
+  for (const change of [
+    { assetId: -1 },
+    { assetId: 65536 },
+    { name: '..' },
+    { name: 'a/b' },
+    { subfolder: '../outside' },
+    { subfolder: '/root' },
+    { subfolder: 'C:\\tmp' }
+  ])
+    assert.throws(() => validateAtlasJobs([{ ...job, ...change }]));
+  assert.throws(() => validateAtlasJobs([job, fontPage('FONT')]), /Duplicate/);
 });

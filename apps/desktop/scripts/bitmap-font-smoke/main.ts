@@ -6,6 +6,7 @@ import process from 'node:process';
 import { setTimeout } from 'node:timers';
 
 import { registerAtlasOutput } from '../../../../packages/project/src/atlas-output';
+import { NativeTools } from '../../../../packages/project/src/native-tools';
 import {
   createProject,
   createProjectBitmapFont,
@@ -35,7 +36,9 @@ app.whenReady().then(async () => {
     height: 960,
     webPreferences: { backgroundThrottling: false, preload: path.join(profile, 'preload.js') }
   });
-  registerAtlasOutput(ipcMain)(win.webContents, projectPath);
+  const tools = new NativeTools(process.env.FONT_SMOKE_TOOLS!);
+  app.on('will-quit', () => tools.stop());
+  registerAtlasOutput(ipcMain, tools)(win.webContents, projectPath);
   win.webContents.on('console-message', ({ message: text }) => {
     console.log(text);
     if (text === 'SMOKE_PASS') {

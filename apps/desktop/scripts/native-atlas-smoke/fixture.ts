@@ -11,7 +11,7 @@ import {
 
 export async function generate(parentPath: string, native: boolean) {
   const api = window.manticore!;
-  if (!!api.packPolygons !== native || !!api.packQuad !== native || !!api.renderSprites !== native)
+  if (!api.packAtlas || !api.renderSprites)
     throw new Error('Unexpected atlas backend');
   const ids: Record<string, number> = {};
   for (const name of ['Sprites', 'Polygons', 'Formats']) ids[name] = await build(parentPath, native, name);
@@ -60,7 +60,7 @@ async function build(parentPath: string, native: boolean, name: string) {
     }
     const filePath = parentPath + (grayscale ? '/gray-' : '/') + width + '.' + format;
     const [loaded] = await api.loadImportImages!([filePath]);
-    if (!!loaded.polygonSettings !== (native && !grayscale)) throw new Error('Unexpected image import backend');
+    if (!!loaded.polygonSettings !== !grayscale) throw new Error('Unexpected image import backend');
     if (loaded.polygonSettings) {
       const preview = await createImageBitmap(new Blob([loaded.content], { type: 'image/png' }));
       if (preview.width !== 256 || preview.height !== 256) throw new Error('Invalid native preview');
@@ -132,6 +132,7 @@ async function build(parentPath: string, native: boolean, name: string) {
   }
   const steps: string[] = [];
   await new AtlasPreviewBuilder({
+    useBrowserDecoder: !native,
     projectPath: project.path,
     atlasId: atlas.id,
     atlasIndex: 0,

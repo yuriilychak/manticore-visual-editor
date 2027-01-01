@@ -1,0 +1,6 @@
+[package]
+name = "maxrects-packer"
+version = "0.1.0"
+edition = "2021"
+description = "Max rectangle 2D bin packer"
+license = "MIT"

@@ -29,15 +29,11 @@
       "@snowb/export-core/glyph-build-request": ["../../packages/bitmap-fonts/export-core/adapter/src/glyphBuildRequest.ts"],
       "@snowb/export-core/packed-glyph-pixels": ["../../packages/bitmap-fonts/export-core/adapter/src/packedGlyphPixels.ts"],
       "atlas-output-pipeline": ["../../packages/texture/atlas-output-pipeline/src/index.ts"],
-      "atlas-packer": ["../../packages/texture/atlas-packer/src/index.ts"],
-      "polygon-pack": ["../../packages/texture/polygon-pack/adapter/src/index.ts"],
       "texture-atlas-clusterizer": ["../../packages/texture/texture-atlas-clusterizer/adapter/src/index.ts"],
       "image-polygonizer": ["../../packages/texture/image-polygonizer/adapter/src/index.ts"],
       "image-polygonizer/alpha-bounds": ["../../packages/texture/image-polygonizer/adapter/src/alpha-bounds.ts"],
       "ray-casting": ["../../packages/texture/ray-casting/adapter/src/index.ts"],
-      "delaunay-triangulation": ["../../packages/texture/delaunay-triangulation/adapter/src/index.ts"],
-      "maxrects-packer": ["../../packages/texture/maxrects-packer/adapter/src/index.ts"],
-      "maxrects-packer/rectangles": ["../../packages/texture/maxrects-packer/adapter/src/rectangles.ts"]
+      "delaunay-triangulation": ["../../packages/texture/delaunay-triangulation/adapter/src/index.ts"]
     }
   },
   "include": ["src", "scripts/bitmap-font-smoke", "scripts/native-atlas-smoke", "vite.config.ts", "rollup.config.mts"],

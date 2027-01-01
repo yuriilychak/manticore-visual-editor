@@ -14,7 +14,6 @@
     "check": "tsc --noEmit"
   },
   "dependencies": {
-    "atlas-packer": "file:../../atlas-packer",
     "texture-atlas-clusterizer-algo": "file:../core"
   },
   "devDependencies": {

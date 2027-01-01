@@ -28,6 +28,7 @@ import {
   moveProjectBundle,
   moveProjectContent,
   moveProjectFolder,
+  NativeTools,
   registerAtlasOutput,
   renameProject,
   renameProjectAtlasFolder,
@@ -38,18 +39,13 @@ import {
   renameProjectTextureAtlas,
   saveProjectBitmapFontData,
   saveProjectImageInfo,
-  saveProjectSpritesheets,
-  withAtlasJob
+  saveProjectSpritesheets
 } from '@manticore/project';
 import { app, BrowserWindow, dialog, ipcMain, type OpenDialogOptions, shell } from 'electron';
 import { readFile, stat, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-
-import { NativeTools } from './native-tools';
-
-const IS_NATIVE_ATLAS = process.env.MANTICORE_NATIVE_ATLAS === '1' ||
-  (process.env.MANTICORE_NATIVE_ATLAS === undefined && process.platform === 'linux' && process.arch === 'x64');
 const IS_DEVELOPMENT = !app.isPackaged;
+const DEVELOPMENT_ORIGIN = `http://127.0.0.1:${Number(process.env.ATLAS_SMOKE_PORT) || 5173}`;
 const WINDOW_ICON_PATH = path.join(__dirname, '../build/icon.png');
 
 type RestoredProject = { error?: string; project: ProjectInfo | null };
@@ -65,7 +61,6 @@ async function createWindow(language?: string, restoreProject = false): Promise<
     minHeight: 600,
     frame: false,
     webPreferences: {
-      additionalArguments: IS_NATIVE_ATLAS ? ['--native-atlas'] : [],
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
@@ -76,7 +71,7 @@ async function createWindow(language?: string, restoreProject = false): Promise<
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   window.webContents.on('will-navigate', (event, navigationUrl) => {
     const location = new URL(navigationUrl);
-    const isAllowed = IS_DEVELOPMENT ? location.origin === 'http://127.0.0.1:5173' : location.protocol === 'file:';
+    const isAllowed = IS_DEVELOPMENT ? location.origin === DEVELOPMENT_ORIGIN : location.protocol === 'file:';
 
     if (!isAllowed) event.preventDefault();
   });
@@ -84,7 +79,7 @@ async function createWindow(language?: string, restoreProject = false): Promise<
   window.on('unmaximize', () => window.webContents.send('window:maximize-change', false));
 
   if (IS_DEVELOPMENT) {
-    const url = new URL('http://127.0.0.1:5173');
+    const url = new URL(DEVELOPMENT_ORIGIN);
     if (language) url.searchParams.set('language', language);
     if (restoreProject) url.searchParams.set('restoreProject', 'true');
 
@@ -126,24 +121,13 @@ async function restoreLastOpenedProject(): Promise<RestoredProject> {
   }
 }
 
-const NATIVE_TOOLS = IS_NATIVE_ATLAS
-  ? new NativeTools(
-      IS_DEVELOPMENT
-        ? path.resolve(__dirname, '../../../native/target/release/manticore-tools')
-        : path.join(process.resourcesPath, 'bin/manticore-tools')
-    )
-  : undefined;
-if (NATIVE_TOOLS) {
-  ipcMain.handle('atlas:pack-polygons', ({ sender }, side, polygons, token, jobId) =>
-    withAtlasJob(sender, jobId, (signal) => NATIVE_TOOLS.packPolygons(side, polygons, (iteration) => {
-      if (!sender.isDestroyed()) sender.send('atlas:packing-progress', token, iteration);
-    }, signal))
-  );
-  ipcMain.handle('atlas:pack-quad', ({ sender }, images, jobId) =>
-    withAtlasJob(sender, jobId, (signal) => NATIVE_TOOLS.packQuad(images, signal))
-  );
-  app.on('before-quit', () => NATIVE_TOOLS.stop());
-}
+const EXECUTABLE = process.platform === 'win32' ? 'manticore-tools.exe' : 'manticore-tools';
+const NATIVE_TOOLS = new NativeTools(
+  IS_DEVELOPMENT
+    ? path.resolve(__dirname, '../../../native/target/release', EXECUTABLE)
+    : path.join(process.resourcesPath, 'bin', EXECUTABLE)
+);
+app.on('before-quit', () => NATIVE_TOOLS.stop());
 
 ipcMain.handle('window:minimize', (event) => getWindow(event.sender)?.minimize());
 ipcMain.handle('window:create', (_event, language: string) => createWindow(language));
@@ -158,12 +142,7 @@ ipcMain.handle('window:toggle-maximize', (event) => {
 
   return window.isMaximized();
 });
-const trackAtlasProject = registerAtlasOutput(
-  ipcMain,
-  NATIVE_TOOLS?.renderSprites.bind(NATIVE_TOOLS),
-  NATIVE_TOOLS?.encodePage.bind(NATIVE_TOOLS),
-  NATIVE_TOOLS?.prepareImage.bind(NATIVE_TOOLS)
-);
+const trackAtlasProject = registerAtlasOutput(ipcMain, NATIVE_TOOLS);
 ipcMain.handle('project:select-location', async (event) => {
   const options: OpenDialogOptions = {
     properties: ['createDirectory', 'openDirectory']
@@ -228,35 +207,6 @@ ipcMain.handle('project:select-import-files', async (event) => {
     : await dialog.showOpenDialog(options);
   return result.canceled ? [] : result.filePaths;
 });
-ipcMain.handle('project:load-import-images', async (_event, filePaths: string[]) => {
-  const prepared = NATIVE_TOOLS && filePaths.length <= 16 ? await NATIVE_TOOLS.inspectImages(filePaths) : undefined;
-  return Promise.all(
-    filePaths.map(async (filePath,index) => {
-      const extension = path.extname(filePath).toLocaleLowerCase();
-      const type = {
-        '.avif': 'image/avif',
-        '.bmp': 'image/bmp',
-        '.gif': 'image/gif',
-        '.jpeg': 'image/jpeg',
-        '.jpg': 'image/jpeg',
-        '.png': 'image/png',
-        '.svg': 'image/svg+xml',
-        '.webp': 'image/webp'
-      }[extension];
-      if (!type) throw new Error('Image type is not supported.');
-
-      const image = prepared?.[index];
-      if (image) return { ...image, name: path.basename(filePath), path:filePath, type };
-      const content = await readFile(filePath);
-      return {
-        content: content.buffer.slice(content.byteOffset, content.byteOffset + content.byteLength),
-        name: path.basename(filePath),
-        path: filePath,
-        type
-      };
-    })
-  );
-});
 ipcMain.handle('project:load-import-font-previews', async (_event, filePaths: string[]) => {
   const previews = await Promise.allSettled(
     filePaths.map(async (filePath) => {
@@ -319,7 +269,7 @@ ipcMain.handle(
   (event, projectPath: string, bundleId: number, assets: ImportProjectAsset[], jobId: string) =>
     importProjectAssets(projectPath, bundleId, assets, (result) =>
       event.sender.send('project:import-assets-progress', jobId, result),
-      NATIVE_TOOLS?.importImages.bind(NATIVE_TOOLS)
+      NATIVE_TOOLS.importImages.bind(NATIVE_TOOLS)
     )
 );
 ipcMain.handle('project:delete-content', (_event, projectPath: string, ids: number[]) =>

@@ -32,8 +32,8 @@
     "build:worker": "esbuild src/import-asset-file-pool/asset-worker.ts --bundle --platform=node --format=cjs --target=node20 --packages=external --outfile=dist/asset-worker.cjs",
     "check": "tsc --noEmit",
     "dev:worker": "npm run build:worker -- --watch",
-    "pretest": "npm run build:worker && npm run build -w atlas-output-pipeline",
-    "test": "NODE_OPTIONS=--import=tsx jest --config jest.config.mts --runInBand"
+    "pretest": "npm run build:worker && cargo build --release --locked --manifest-path ../../native/Cargo.toml",
+    "test": "cargo test --locked --workspace --manifest-path ../../native/Cargo.toml && NODE_OPTIONS=--import=tsx jest --config jest.config.mts --runInBand"
   },
   "dependencies": {
     "@napi-rs/canvas": "^1.2.1",

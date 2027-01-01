@@ -5,12 +5,9 @@
     "moduleResolution": "bundler",
     "strict": true,
     "noEmit": true,
-    "skipLibCheck": true,
-    "baseUrl": ".",
-    "paths": {
-      "atlas-packer": ["../../atlas-packer/src/index.ts"],
-      "polygon-pack": ["../../polygon-pack/adapter/src/index.ts"]
-    }
+    "skipLibCheck": true
   },
-  "include": ["src"]
+  "include": [
+    "src"
+  ]
 }

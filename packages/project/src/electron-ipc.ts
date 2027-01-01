@@ -1,8 +1,9 @@
-import { readFile, stat } from 'node:fs/promises';
+import { stat } from 'node:fs/promises';
 import path from 'node:path';
 
 import type { BrowserWindow, IpcMain, OpenDialogOptions, WebContents } from 'electron';
 
+import type { NativeTools } from './native-tools';
 import { registerAtlasOutput } from './atlas-output';
 import { isAssetName } from './content';
 import {
@@ -55,6 +56,7 @@ type RegisterProjectIpcOptions = {
   };
   getWindow: (sender: WebContents) => BrowserWindow | null;
   ipcMain: IpcMain;
+  tools: NativeTools;
   onProjectOpened: (projectPath: string) => Promise<void>;
   restoreLastOpenedProject: () => Promise<{ error?: string; project: ProjectInfo | null }>;
 };
@@ -69,10 +71,11 @@ export const registerProjectIpcHandlers = ({
   dialog,
   getWindow,
   ipcMain,
+  tools,
   onProjectOpened,
   restoreLastOpenedProject
 }: RegisterProjectIpcOptions): void => {
-  const trackAtlasProject = registerAtlasOutput(ipcMain);
+  const trackAtlasProject = registerAtlasOutput(ipcMain, tools);
   ipcMain.handle('project:select-location', async (event) => {
     const result = await getDialogResult(dialog, getWindow(event.sender), {
       properties: ['createDirectory', 'openDirectory']
@@ -121,32 +124,6 @@ export const registerProjectIpcHandlers = ({
     });
     return result.canceled ? [] : result.filePaths;
   });
-  ipcMain.handle('project:load-import-images', async (_event, filePaths: string[]) =>
-    Promise.all(
-      filePaths.map(async (filePath) => {
-        const type = (
-          {
-            '.avif': 'image/avif',
-            '.bmp': 'image/bmp',
-            '.gif': 'image/gif',
-            '.jpeg': 'image/jpeg',
-            '.jpg': 'image/jpeg',
-            '.png': 'image/png',
-            '.svg': 'image/svg+xml',
-            '.webp': 'image/webp'
-          } as Record<string, string | undefined>
-        )[path.extname(filePath).toLocaleLowerCase()];
-        if (!type) throw new Error('Image type is not supported.');
-        const content = await readFile(filePath);
-        return {
-          content: content.buffer.slice(content.byteOffset, content.byteOffset + content.byteLength),
-          name: path.basename(filePath),
-          path: filePath,
-          type
-        };
-      })
-    )
-  );
   ipcMain.handle('project:load-import-font-previews', async (_event, filePaths: string[]) => {
     const previews = await Promise.allSettled(
       filePaths.map(async (filePath) => {
@@ -199,7 +176,8 @@ export const registerProjectIpcHandlers = ({
     'project:import-assets',
     (event, projectPath: string, bundleId: number, assets: ImportProjectAsset[], jobId: string) =>
       importProjectAssets(projectPath, bundleId, assets, (result) =>
-        event.sender.send('project:import-assets-progress', jobId, result)
+        event.sender.send('project:import-assets-progress', jobId, result),
+        tools.importImages.bind(tools)
       )
   );
   ipcMain.handle('project:delete-content', (_event, projectPath: string, ids: number[]) =>

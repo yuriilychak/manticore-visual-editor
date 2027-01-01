@@ -4,24 +4,18 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts",
-    "./node": "./src/node.ts"
+    ".": "./src/index.ts"
   },
   "scripts": {
     "export:webp": "cargo run --locked --release --manifest-path ../../../native/Cargo.toml -- export-webp",
     "compress:runtime": "cargo run --locked --release --manifest-path ../../../native/Cargo.toml -- compress",
-    "preexport:webp:wasm": "npm run build",
-    "export:webp:wasm": "node --import tsx src/export-webp.ts",
+    "pretest": "cargo build --release --locked --manifest-path ../../../native/Cargo.toml && npm run build -w texture-atlas-clusterizer-algo -w @snowb/export-core",
     "test": "node --import tsx --test src/__tests__/*.test.ts",
-    "check": "tsc --noEmit --strict --skipLibCheck --target ES2022 --module ESNext --moduleResolution bundler src/*.ts src/__tests__/*.test.ts",
-    "prebuild": "npm -w texture-atlas-clusterizer run build && (test -f ../../../wasm/texture-compressor-algo.wasm || npm -w texture-compressor-algo run build) && npm -w @snowb/export-core run build",
-    "build": "esbuild src/worker.ts --bundle --target=node20 --platform=node --format=esm --loader:.wasm=binary --outfile=dist/worker.mjs",
-    "pretest": "npm run build"
+    "check": "tsc --noEmit --strict --skipLibCheck --target ES2022 --module ESNext --moduleResolution bundler src/*.ts src/__tests__/*.test.ts"
   },
   "devDependencies": {
     "@jsquash/webp": "^1.6.0",
     "@types/pngjs": "^6.0.5",
-    "esbuild": "^0.28.2",
     "pngjs": "^7.0.0",
     "tsx": "^4.23.15",
     "typescript": "~5.7.0"

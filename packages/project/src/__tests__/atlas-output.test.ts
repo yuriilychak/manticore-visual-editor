@@ -22,11 +22,14 @@ import {
   saveProjectSpritesheets,
   saveProjectTextureAtlas
 } from '../project';
+import { NativeTools } from '../native-tools';
 import { ProjectConfigProxy } from '../project-config-proxy';
 
-const worker = path.resolve(__dirname, '../../../texture/atlas-output-pipeline/dist/worker.mjs');
+const tools = new NativeTools(path.resolve(__dirname, '../../../../native/target/release/manticore-tools'));
+const encode = tools.encodePages.bind(tools);
 let root: string;
 afterEach(async () => {
+  tools.stop();
   if (root) await rm(root, { recursive: true, force: true });
 });
 async function open() {
@@ -36,7 +39,7 @@ async function open() {
   return project;
 }
 
-test('font workers stage main and side pages with MBFs and preserve a prior generation on failure or stale version', async () => {
+test('native exports stage main and side pages with MBFs and preserve a prior generation on failure or stale version', async () => {
   const project = await open();
   const { id } = await createProjectBitmapFont(project, 2, 'Test');
   await saveProjectBitmapFontData(project, id, new Uint8Array([1]));
@@ -50,7 +53,18 @@ test('font workers stage main and side pages with MBFs and preserve a prior gene
     height: 8,
     pixels: new Uint8Array(256)
   }));
-  await exportProjectAtlas(project, { kind: 'font', id, version: 1, files, jobs }, worker, () => {});
+  const events: string[] = [];
+  const counts: number[] = [];
+  await exportProjectAtlas(project, { kind: 'font', id, version: 1, files, jobs }, encode, (event) => {
+    events.push(event.name + '/' + event.step);
+    if (event.step === 'complete') counts.push(event.completed);
+  });
+  expect(counts).toEqual([1, 2]);
+  for (const job of jobs) {
+    expect(events.filter((entry) => entry.startsWith(job.name + '/'))).toEqual(
+      ['png', 'webp', 'complete'].map((step) => job.name + '/' + step)
+    );
+  }
   const asset = path.join(project, 'src/assets', String(id).padStart(5, '0'));
   const generated = path.join(asset, 'generated');
   expect((await readdir(generated)).sort()).toEqual([
@@ -90,7 +104,7 @@ test('sprite metadata, runtime WebP and editor preview commit together and roll 
     height: 32
   };
   const jobs = [{ ...job, pixels: new Uint8Array(4096) }];
-  await exportProjectAtlas(project, { kind: 'sprite', id, quad, jobs }, worker, () => {});
+  await exportProjectAtlas(project, { kind: 'sprite', id, quad, jobs }, encode, () => {});
   const old = await loadProjectTextureAtlas(project, id);
   const dir = path.join(project, 'src/assets', String(id).padStart(5, '0'));
   const files = await readdir(dir);
@@ -105,7 +119,7 @@ test('sprite metadata, runtime WebP and editor preview commit together and roll 
     exportProjectAtlas(
       project,
       { kind: 'sprite', id, quad: invalid, jobs: [{ ...job, pixels: new Uint8Array(4096).fill(255) }] },
-      worker,
+      encode,
       () => {}
     )
   ).rejects.toThrow('layout is invalid');
@@ -131,7 +145,7 @@ test('sprite metadata, runtime WebP and editor preview commit together and roll 
     await writeFile(path.join(stage, 'atlas.webp'), 'partial');
   }, quad)).rejects.toThrow();
   expect(await readFile(path.join(dir, 'atlas.dxt5'), 'utf8')).toBe('legacy');
-  await exportProjectAtlas(project, { kind: 'sprite', id, quad, jobs: [{ ...job, pixels: new Uint8Array(4096) }] }, worker, () => {});
+  await exportProjectAtlas(project, { kind: 'sprite', id, quad, jobs: [{ ...job, pixels: new Uint8Array(4096) }] }, encode, () => {});
   expect(await readdir(dir)).not.toContain('atlas.dxt5');
   expect(await readdir(dir)).not.toContain('atlas.png');
   expect(await loadProjectTextureAtlas(project, id)).toEqual(old);
@@ -143,7 +157,7 @@ test('only the window that opened a project may export into it', async () => {
     handle(channel: string, callback: typeof handle) {
       if (channel === 'project:export-atlas') handle = callback;
     }
-  } as never);
+  } as never, tools);
   const sender = { isDestroyed: () => false };
   track(sender as never, '/open');
   await expect(handle({ sender }, '/other', {}, '1')).rejects.toThrow('not open');
@@ -207,7 +221,7 @@ test('real sprite job publishes the cropped animation and visibility changes, an
           }
         ]
       },
-      worker,
+      encode,
       () => {}
     );
   await generate();
@@ -326,7 +340,7 @@ test('cancellation is scoped to a window and releases its job id', async () => {
     handle(channel: string, handler: typeof cancel) {
       if (channel === 'atlas:cancel') cancel = handler;
     }
-  } as never);
+  } as never, tools);
 
   const wait = (sender: EventEmitter) =>
     withAtlasJob(sender as never, '1', async (signal) => {

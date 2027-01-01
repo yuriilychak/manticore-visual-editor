@@ -118,8 +118,7 @@ pub fn apply_page_margins(page: &mut [u8], width: u16, height: u16, records: &[u
     // Polygon bounds can overlap. Every cluster reads the same original page,
     // and later records win even when a cluster is completely transparent.
     let source = page.to_vec();
-    let mut cluster = Vec::new();
-    for record in records {
+    let compute = |scratch: &mut Scratch, cluster: &mut Vec<u8>, record: &[u8; 8]| {
         let [x, y, w, h] = rect(record);
         let start = usize::from(y - 2) * stride + usize::from(x - 2) * 4;
         let row_bytes = usize::from(w + 4) * 4;
@@ -130,12 +129,53 @@ pub fn apply_page_margins(page: &mut [u8], width: u16, height: u16, records: &[u
             let offset = start + row * stride;
             cluster.extend_from_slice(&source[offset..offset + row_bytes]);
         }
-        // Scale fix also extrudes alpha. Sprite export always preserves the
-        // original alpha, so use the RGB-only path for both settings.
-        scratch.apply_color_margin(&mut cluster, w + 4, h + 4, 2, false);
+        // Sprite export preserves alpha even when the display uses scale fix.
+        scratch.apply_color_margin(cluster, w + 4, h + 4, 2, false);
+        (start, row_bytes)
+    };
+    let mut commit = |(start, row_bytes), cluster: &[u8]| {
         for (row, pixels) in cluster.chunks_exact(row_bytes).enumerate() {
             let offset = start + row * stride;
             page[offset..offset + row_bytes].copy_from_slice(pixels);
+        }
+    };
+    #[cfg(target_arch = "wasm32")]
+    {
+        let mut cluster = Vec::new();
+        for record in records {
+            commit(compute(&mut scratch, &mut cluster, record), &cluster);
+        }
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        use rayon::prelude::*;
+        // Bound the number of live flood-fill buffers and the sum of padded
+        // pixels. A single larger piece always runs alone.
+        let mut remaining = records;
+        while !remaining.is_empty() {
+            let mut pixels = 0;
+            let mut count = 0;
+            for record in remaining.iter().take(64) {
+                let [_, _, w, h] = rect(record);
+                pixels += usize::from(w + 4) * usize::from(h + 4);
+                if count > 0 && pixels > 1024 * 1024 {
+                    break;
+                }
+                count += 1;
+            }
+            let (batch, rest) = remaining.split_at(count);
+            let results = batch
+                .par_iter()
+                .map_init(Scratch::default, |scratch, record| {
+                    let mut cluster = Vec::new();
+                    let position = compute(scratch, &mut cluster, record);
+                    (position, cluster)
+                })
+                .collect::<Vec<_>>();
+            for (position, cluster) in results {
+                commit(position, &cluster);
+            }
+            remaining = rest;
         }
     }
     true

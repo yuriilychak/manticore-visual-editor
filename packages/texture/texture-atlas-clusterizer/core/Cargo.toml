@@ -1,4 +1,5 @@
 [package]
+workspace = "../../../../native"
 name = "texture-atlas-clusterizer-algo"
 version = "0.1.0"
 edition = "2021"
@@ -12,9 +13,5 @@ crate-type = ["cdylib", "rlib"]
 default = ["wasm"]
 wasm = []
 
-[profile.release]
-opt-level = "z"
-lto = true
-codegen-units = 1
-panic = "abort"
-strip = "debuginfo"
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+rayon = "1"

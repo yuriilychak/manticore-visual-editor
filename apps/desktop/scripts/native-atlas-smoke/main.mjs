@@ -1,4 +1,5 @@
 import { app } from 'electron';
+import { execFileSync } from 'node:child_process';
 import console from 'node:console';
 import { readFileSync } from 'node:fs';
 import { readdir, stat, writeFile } from 'node:fs/promises';
@@ -8,6 +9,24 @@ import process from 'node:process';
 import { clearInterval, setInterval, setTimeout } from 'node:timers';
 
 const BENCHMARK = process.env.ATLAS_BENCHMARK;
+const CLOCK_TICKS = BENCHMARK ? Number(execFileSync('getconf', ['CLK_TCK'], { encoding: 'utf8' })) : 0;
+function nativeCpuMs() {
+  const children = readFileSync(`/proc/self/task/${process.pid}/children`, 'utf8').trim().split(/\s+/);
+  for (const pid of children) {
+    if (!pid) continue;
+    try {
+      const stat = readFileSync(`/proc/${pid}/stat`, 'utf8');
+      if (!stat.includes('(manticore-tools)')) continue;
+      // Linux stat fields 14 and 15 include all worker threads.
+      const fields = stat.slice(stat.lastIndexOf(')') + 2).split(' ');
+      return Math.round(((Number(fields[11]) + Number(fields[12])) * 1000) / CLOCK_TICKS);
+    } catch (error) {
+      if (error.code !== 'ENOENT' && error.code !== 'ESRCH') throw error;
+    }
+  }
+  throw new Error('Expected a running native process after fixture import');
+}
+
 function sampleRss() {
   // Electron tracks Chromium processes but not our directly spawned Rust child.
   const pids = new Set(app.getAppMetrics().map(({ pid }) => pid));
@@ -33,7 +52,7 @@ app.once('browser-window-created', (_event, window) => {
   window.webContents.on('console-message', ({ message }) => console.log(message));
   window.webContents.once('did-finish-load', async () => {
     try {
-      const native = process.env.MANTICORE_NATIVE_ATLAS === '1';
+      const native = process.env.ATLAS_SMOKE_NATIVE_DECODE === '1';
       if (BENCHMARK) {
         window.webContents.closeDevTools();
         const run = (expression) => window.webContents.executeJavaScript(expression);
@@ -43,13 +62,14 @@ app.once('browser-window-created', (_event, window) => {
         const baseline = sampleRss();
         const results = [];
         for (let index = 0; index < 4; index++) {
+          const before = nativeCpuMs();
           let peak = sampleRss();
           const timer = setInterval(() => {
             peak = Math.max(peak, sampleRss());
           }, 25);
           try {
             const ms = await run(`import('/benchmark.ts').then(m => m.measure(${native}))`);
-            results.push({ ms, peak: Math.max(peak, sampleRss()) });
+            results.push({ ms, nativeCpuMs: nativeCpuMs() - before, peak: Math.max(peak, sampleRss()) });
           } finally {
             clearInterval(timer);
           }

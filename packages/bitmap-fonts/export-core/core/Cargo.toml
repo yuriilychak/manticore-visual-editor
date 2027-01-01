@@ -9,7 +9,7 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 png = "0.17.16"
 texture-atlas-clusterizer-algo = { path = "../../../texture/texture-atlas-clusterizer/core", default-features = false }
-maxrects-packer = { path = "../../../texture/maxrects-packer/core", default-features = false }
+maxrects-packer = { path = "../../../../native/crates/maxrects-packer" }
 tiny-skia = { version = "0.12.0", default-features = false, features = ["std"] }
 rustybuzz = "0.20.1"
 

@@ -16,7 +16,7 @@ const ROOT = fileURLToPath(new URL('.', import.meta.url));
 const ELECTRON: string = createRequire(import.meta.url)('electron');
 
 async function generate(root: string, native: boolean, benchmark?: BenchmarkName) {
-  const profile = await mkdtemp(join(root, native ? 'native-' : 'wasm-'));
+  const profile = await mkdtemp(join(root, native ? 'native-' : 'browser-'));
   if (benchmark) {
     const { size } = CASES[benchmark];
     const tile = new PNG({ width: size, height: size });
@@ -67,8 +67,9 @@ async function generate(root: string, native: boolean, benchmark?: BenchmarkName
       env: {
         ...process.env,
         ATLAS_BENCHMARK: benchmark ?? '',
+        ATLAS_SMOKE_PORT: new URL(server.resolvedUrls!.local[0]).port,
         ATLAS_SMOKE_PROFILE: profile,
-        MANTICORE_NATIVE_ATLAS: native ? '1' : '0'
+        ATLAS_SMOKE_NATIVE_DECODE: native ? '1' : '0'
       }
     });
     child.once('error', reject);
@@ -83,7 +84,7 @@ async function generate(root: string, native: boolean, benchmark?: BenchmarkName
 const server = await createServer({
   root: ROOT,
   configFile: join(ROOT, '../../vite.config.ts'),
-  server: { host: '127.0.0.1', port: 5173, strictPort: true }
+  server: { host: '127.0.0.1', port: 5173, strictPort: false, hmr: false }
 });
 const root = await mkdtemp(join(tmpdir(), 'atlas-smoke-'));
 try {
@@ -93,7 +94,7 @@ try {
     : [undefined];
   for (const benchmark of benchmarks) {
     const names = benchmark ? [benchmark] : ['Sprites', 'Polygons', 'Formats', 'Fonts', 'Grayscale'];
-    const wasm = await generate(root, false, benchmark);
+    const browser = await generate(root, false, benchmark);
     const native = await generate(root, true, benchmark);
     for (const name of names)
       for (const file of name === 'Fonts'
@@ -101,7 +102,7 @@ try {
             ['mbf', 'preview.png', 'webp'].map((ext) => 'generated/' + page + '.' + ext)
           )
         : ['quad.json', 'atlas.mta', 'atlas.preview.png', 'atlas.webp']) {
-        const reference = await readFile(join(wasm(name), file));
+        const reference = await readFile(join(browser(name), file));
         const actual = await readFile(join(native(name), file));
         if (benchmark && file === 'quad.json') {
           const { width, height, items } = JSON.parse(actual.toString());
@@ -116,7 +117,7 @@ try {
           continue;
         }
         if (file.endsWith('.webp') && !reference.equals(actual)) {
-          // Native libwebp and the WASM codec can choose different lossless bitstreams.
+          // Compare decoded pixels if the encoded streams differ.
           const decoder = await createDecoder({
             wasmBinary: await readFile(new URL(import.meta.resolve('@jsquash/webp/codec/dec/webp_dec.wasm')))
           });

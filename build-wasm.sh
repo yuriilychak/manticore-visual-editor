@@ -26,6 +26,17 @@ for option in "$@"; do
     esac
 done
 
+# Shared Cargo workspace members keep renderer artifacts and release settings
+# separate from the native binary and from each other.
+case "$npm_package_name" in
+    image-polygonizer-algo|texture-atlas-clusterizer-algo)
+        export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/target}"
+        export CARGO_PROFILE_RELEASE_LTO=true CARGO_PROFILE_RELEASE_PANIC=abort
+        export CARGO_PROFILE_RELEASE_OPT_LEVEL=z CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1
+        export CARGO_PROFILE_RELEASE_STRIP=debuginfo
+        ;;
+esac
+
 case "$mode" in
     cargo)
         target=wasm32-unknown-unknown

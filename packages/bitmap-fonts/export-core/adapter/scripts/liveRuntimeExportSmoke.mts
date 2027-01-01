@@ -1,21 +1,16 @@
-import { encodeAtlasPage, prepareAtlasPage } from '../../../../texture/atlas-output-pipeline/src/index';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { execFile } from 'node:child_process';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 
 import { createCanvas, GlobalFonts, loadImage } from '@napi-rs/canvas';
 import { build } from 'esbuild';
 
-import {
-  dxt5_compress_chunk,
-  dxt5_prepare,
-  etc2_compress_chunk,
-  etc2_prepare,
-  initSync as initCompressor,
-  tex_finalize,
-  tex_init
-} from '../../../../texture/texture-compressor/adapter/src/wasm_glue';
-import { TextureCompressor } from '../../../../texture/texture-compressor/adapter/src/texture-compressor';
+import { NativeTools } from '../../../../project/src/native-tools';
+import { prepareAtlasPage } from '../../../../texture/atlas-output-pipeline/src/index';
 import {
   apply_color_margin,
   initSync as initMargins
@@ -42,17 +37,9 @@ globalThis.fetch = (async (input: RequestInfo | URL) => {
   } as Response;
 }) as typeof fetch;
 
-const {
-  createBasicGlyphBinary,
-  encodeAtlasPng,
-  packBakedGlyphLevels,
-  setMipImageGlyphEffects,
-  writeRuntimeFontWithRust
-} = await import('../src/compositorWasm');
+const { createBasicGlyphBinary, packBakedGlyphLevels, setMipImageGlyphEffects, writeRuntimeFontWithRust } =
+  await import('../src/compositorWasm');
 assert.ok(GlobalFonts.registerFromPath(FONT_PATH, 'ExportSmoke'));
-const compressorWasm = await readFile(
-  new URL('../../../../../wasm/texture-compressor-algo.wasm', import.meta.url)
-);
 const marginWasm = await readFile(new URL('../../../../../wasm/texture-atlas-clusterizer-algo.wasm', import.meta.url));
 async function workerModule(path: string): Promise<URL> {
   const result = await build({
@@ -67,15 +54,8 @@ async function workerModule(path: string): Promise<URL> {
 }
 // Node 20 workers need a JavaScript entry point even when the parent uses tsx.
 const workerBootstrap = await workerModule('./browserWorkerThread.mts');
-const compressorWorker = await workerModule('../../../../texture/texture-compressor/adapter/src/worker.ts');
 const marginWorker = await workerModule('../../../../texture/texture-atlas-clusterizer/adapter/src/worker.ts');
-initCompressor(compressorWasm);
 initMargins(marginWasm);
-const compressor = await TextureCompressor.create({
-  wasmBinary: Uint8Array.from(compressorWasm).buffer,
-  numWorkers: 2,
-  workerSource: () => new BrowserWorkerThread(workerBootstrap, compressorWorker) as unknown as Worker
-});
 const clusterizer = await TextureAtlasClusterizer.create({
   wasmBinary: Uint8Array.from(marginWasm).buffer,
   numWorkers: 2,
@@ -100,31 +80,23 @@ function render(letter: string, size: number): { pixels: Uint8Array; advance: nu
   };
 }
 
-function compress(format: 'dxt5' | 'etc2', pixels: Uint8Array, side: number): Uint8Array {
-  const id = format === 'dxt5' ? 1 : 0;
-  tex_init(id);
-  const prepared =
-    format === 'dxt5' ? dxt5_prepare(pixels, side, side, false) : etc2_prepare(pixels, side, side, false, false);
-  const headerSize = format === 'dxt5' ? 8 : 4;
-  const blockSize = format === 'dxt5' ? 64 : 80;
-  const dimensions = new DataView(prepared.buffer, prepared.byteOffset, prepared.byteLength);
-  const chunks: Uint8Array[] = [];
-  for (let offset = headerSize; offset < prepared.length; offset += blockSize) {
-    const block = prepared.subarray(offset, offset + blockSize);
-    assert.equal(block.length, blockSize);
-    chunks.push(format === 'dxt5' ? dxt5_compress_chunk(block, false) : etc2_compress_chunk(block));
+async function exportPage(source: { width: number; height: number; pixels: Uint8Array }) {
+  const directory = await mkdtemp(join(tmpdir(), 'live-export-'));
+  const executable = fileURLToPath(new URL('../../../../../native/target/release/manticore-tools', import.meta.url));
+  const tools = new NativeTools(executable);
+  try {
+    await tools.encodePages(directory, [{ ...source, assetId: 1, name: 'font', marginsApplied: true }], () => {});
+    const blocks = join(directory, 'blocks');
+    await promisify(execFile)(executable, ['compress', join(directory, 'font.webp'), blocks]);
+    const size = Math.ceil(source.width / 4) * Math.ceil(source.height / 4) * 16;
+    for (const format of ['dxt5', 'etc2']) {
+      assert.equal((await readFile(join(blocks, 'font.' + format))).length, size);
+    }
+    return await readFile(join(directory, 'font.preview.png'));
+  } finally {
+    tools.stop();
+    await rm(directory, { recursive: true, force: true });
   }
-  const joined = new Uint8Array(chunks.reduce((sum, chunk) => sum + chunk.length, 0));
-  let offset = 0;
-  for (const chunk of chunks) {
-    joined.set(chunk, offset);
-    offset += chunk.length;
-  }
-  const finalized = tex_finalize(joined, dimensions.getUint16(0, true), dimensions.getUint16(2, true), id, false);
-  const view = new DataView(finalized.buffer, finalized.byteOffset, finalized.byteLength);
-  const result = finalized.subarray(4, 4 + view.getUint32(0, true));
-  assert.ok(result.length > 16);
-  return result;
 }
 
 const glyphs: RuntimeGlyph[] = [];
@@ -189,22 +161,10 @@ for (const { letter, page } of CHARACTERS) {
   );
   assert.deepEqual(workerPixels, pixels, `${letter} worker color margins differ`);
   assert.notDeepEqual(workerPixels, new Uint8ClampedArray(atlas.pixels), `${letter} margins did not change the atlas`);
-  const output = await encodeAtlasPage(
-    { ...source, marginsApplied: true },
-    {
-      encodePng: (page) => encodeAtlasPng(packGlyphPixels(page)),
-      compress: compressor.compress.bind(compressor)
-    }
-  );
-  const png = Buffer.from(output.png);
+  const png = await exportPage(source);
   pngByPage.set(page, png);
   assert.deepEqual([...png.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
-  const dxt5 = compress('dxt5', new Uint8Array(pixels), atlas.width);
-  const etc2 = compress('etc2', new Uint8Array(pixels), atlas.width);
-  assert.deepEqual(output.dxt5.data, dxt5);
-  assert.deepEqual(output.etc2.data, etc2);
   assert.deepEqual(workerPixels, pixels, 'Encoding mutated the preview');
-  assert.ok(dxt5.length > 0 && etc2.length > 0);
   glyphs.push({
     codePoint: glyphId,
     binaryId: page,
@@ -226,7 +186,7 @@ for (const { letter, page } of CHARACTERS) {
       ]
     }))
   });
-  console.log(`${letter}: ${atlas.width}x${atlas.width}, PNG ${png.length}, DXT5 ${dxt5.length}, ETC2 ${etc2.length}`);
+  console.log(`${letter}: ${atlas.width}x${atlas.width}, PNG ${png.length}, native DXT5 and ETC2 verified`);
 }
 clusterizer.terminate();
 

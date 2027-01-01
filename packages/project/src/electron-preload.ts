@@ -1,6 +1,6 @@
 import type { IpcRenderer } from 'electron';
 
-import type { ProjectContent } from './types';
+import type { DecodeSpriteCrop, ProjectContent, SpriteCrop } from './types';
 import type { BitmapFontGeneratedFile, BitmapFontImageAsset } from './project';
 import type { ImagePreparation, ProjectImagePolygonSettingsInput } from './image-polygon-settings';
 import type { ProjectImageInfo } from './image-info';
@@ -10,7 +10,7 @@ import type { AtlasOutputJob, AtlasOutputProgress } from '../../texture/atlas-ou
 import type { AtlasExport, NativeExport } from './atlas-output';
 
 let sequence = 0;
-async function exportAtlas(ipc: IpcRenderer, projectPath: string, request: AtlasExport | NativeExport, progress: (event: AtlasOutputProgress) => void, jobId?: string) {
+async function exportAtlas(ipc: IpcRenderer, projectPath: string, request: AtlasExport | NativeExport, progress: (event: AtlasOutputProgress) => void, jobId?: string, decode?: DecodeSpriteCrop) {
   const token = String(++sequence);
   const received = new Set<AtlasOutputProgress['step']>();
   const listener = (_event: Electron.IpcRendererEvent, id: string, event: AtlasOutputProgress) => {
@@ -18,6 +18,15 @@ async function exportAtlas(ipc: IpcRenderer, projectPath: string, request: Atlas
     if (request.kind === 'native-sprite') received.add(event.step);
     progress(event);
   };
+  const onCrop = async (_event: Electron.IpcRendererEvent, id: string, sequence: number, crop: SpriteCrop) => {
+    if (id !== token || !decode) return;
+    try {
+      ipc.send('project:decoded-crop', sequence, await decode(crop));
+    } catch (error) {
+      ipc.send('project:decoded-crop', sequence, error instanceof Error ? error.message : String(error));
+    }
+  };
+  if (decode) ipc.on('project:decode-crop', onCrop);
   ipc.on('project:atlas-progress', listener);
   try {
     const result = await ipc.invoke('project:export-atlas', projectPath, request, token, jobId);
@@ -29,16 +38,15 @@ async function exportAtlas(ipc: IpcRenderer, projectPath: string, request: Atlas
     }
     return result.rendered;
   } finally {
+    if (decode) ipc.removeListener('project:decode-crop', onCrop);
     ipc.removeListener('project:atlas-progress', listener);
   }
 }
 
-export const createProjectBridge = (ipcRenderer: IpcRenderer, nativeAtlas = false) => ({
+export const createProjectBridge = (ipcRenderer: IpcRenderer) => ({
   cancelAtlas: (jobId: string) => ipcRenderer.invoke('atlas:cancel', jobId),
-  renderSprites: nativeAtlas
-    ? (projectPath: string, id: number, quad: ProjectTextureAtlasQuad, inputVersions: Record<number, string>, progress: (event: AtlasOutputProgress) => void, jobId?: string) =>
-        exportAtlas(ipcRenderer, projectPath, { kind: 'native-sprite', id, quad, inputVersions }, progress, jobId)
-    : undefined,
+  renderSprites: (projectPath: string, id: number, quad: ProjectTextureAtlasQuad, inputVersions: Record<number, string>, progress: (event: AtlasOutputProgress) => void, jobId?: string, decode?: DecodeSpriteCrop, browser = false) =>
+    exportAtlas(ipcRenderer, projectPath, { kind: 'native-sprite', id, quad, inputVersions, browser, canDecode: !!decode }, progress, jobId, decode),
   canCreateProject: (options: { name: string; parentPath: string }) =>
     ipcRenderer.invoke('project:can-create', options),
   createProject: (options: { name: string; parentPath: string }) => ipcRenderer.invoke('project:create', options),
@@ -70,9 +78,7 @@ export const createProjectBridge = (ipcRenderer: IpcRenderer, nativeAtlas = fals
     ipcRenderer.invoke('project:save-image-info', projectPath, id, imageInfo),
   loadImportImages: (filePaths: string[]) => ipcRenderer.invoke('project:load-import-images', filePaths),
   loadImportFontPreviews: (filePaths: string[]) => ipcRenderer.invoke('project:load-import-font-previews', filePaths),
-  prepareImage: nativeAtlas
-    ? (projectPath:string,id:number,options:ImagePreparation)=>ipcRenderer.invoke('project:prepare-image',projectPath,id,options)
-    : undefined,
+  prepareImage: (projectPath:string,id:number,options:ImagePreparation)=>ipcRenderer.invoke('project:prepare-image',projectPath,id,options),
   loadImageSource: (projectPath: string, id: number) =>
     ipcRenderer.invoke('project:load-image-source', projectPath, id),
   loadFontDetails: (projectPath: string, id: number) =>

@@ -30,7 +30,7 @@ npm run dev
 
 In the app, choose **New Project** to create a project folder or **Open Project** to open an existing one. Import images or fonts into the project, then add an atlas or bitmap font inside a bundle to prepare output assets.
 
-Linux x64 uses native Rust for image import, automatic polygon preparation, sprite atlases and bitmap font page encoding by default. Unsupported inputs use the browser or WASM path. Interactive editing stays in the renderer. Run `MANTICORE_NATIVE_ATLAS=0 npm run dev` to use the previous pipeline for comparison. See the [native migration plan](native/README.md) for cancellation, packaging and benchmarks.
+The desktop app requires `manticore-tools` for image import, automatic polygon preparation, sprite packing, rasterization, color margins and page encoding for sprites and bitmap fonts. The renderer handles interactive editing, font composition and decoding sources unsupported by the native decoder. See the [native pipeline](native/README.md) for threading, cancellation, packaging and benchmarks.
 
 ## Project data
 
@@ -43,8 +43,9 @@ Regenerate sprite atlases and bitmap fonts to create WebP textures. The editor c
 | Path | Purpose |
 | --- | --- |
 | `apps/desktop` | Electron main/preload processes and React renderer |
+| `native` | Rust workspace, asset process, packing and compression |
 | `packages/project` | Project persistence, asset import, and the asset worker |
-| `packages/texture` | Atlas packing, image processing, compression, and Rust/WASM algorithms |
+| `packages/texture` | Atlas orchestration, page validation and shared renderer algorithms |
 | `packages/bitmap-fonts` | Font parsing, rendering, and runtime export support |
 
 Texture packages generally split browser-facing TypeScript code into `adapter/` and CPU-intensive Rust/WASM code into `core/`. The bitmap font editor UI itself lives in the desktop renderer. See [texture package notes](packages/texture/README.md) and [bitmap font notes](packages/bitmap-fonts/README.md) for details.
@@ -63,7 +64,7 @@ npm run build         # build workspaces in dependency order
 
 To run a script for one workspace, use `npm run <script> --workspace <package-name>` if that workspace defines it. For example, `npm run test --workspace @manticore/desktop` runs the desktop Jest suite.
 
-Every Rust core uses [build-wasm.sh](build-wasm.sh) from its npm workspace. Run `npm run build --workspace ray-casting-algo` for a release build or `npm run dev --workspace ray-casting-algo` for a debug build. Both write `wasm/<npm-package-name>.wasm` in the repository root. Git ignores this shared directory. When packing a core with npm, the script temporarily stages its binary under `pkg/` inside the workspace. Run `npm run clean --workspace ray-casting-algo` to remove the binary and Cargo build directory.
+Renderer WASM cores use [build-wasm.sh](build-wasm.sh) from its npm workspace. Run `npm run build --workspace ray-casting-algo` for a release build or `npm run dev --workspace ray-casting-algo` for a debug build. Both write `wasm/<npm-package-name>.wasm` in the repository root. Git ignores this shared directory. When packing a core with npm, the script temporarily stages its binary under `pkg/` inside the workspace. Run `npm run clean --workspace ray-casting-algo` to remove the binary and Cargo build directory.
 
 The build command selects `cargo` for raw WASM or a wasm-pack target (`web` or `no-modules`) for wasm-bindgen. The second argument names the Rust artifact or generated bindings. Add `--simd` for SIMD128.
 

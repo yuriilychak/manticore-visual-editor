@@ -17,7 +17,7 @@ test('native export delivers trailing progress when the invoke response arrives 
       return { rendered: true, events };
     }
   });
-  const api = createProjectBridge(ipc as unknown as IpcRenderer, true);
+  const api = createProjectBridge(ipc as unknown as IpcRenderer);
   const steps: string[] = [];
   const quad = { width: 32, height: 32, items: [], outdated: false };
   await expect(api.renderSprites!('/open', 3, quad, {}, ({ step }) => steps.push(step))).resolves.toBe(true);

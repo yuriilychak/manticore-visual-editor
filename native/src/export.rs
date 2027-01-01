@@ -19,7 +19,7 @@ fn read_png(path: &Path) -> Result<(Vec<u8>, u32, u32)> {
     decoder.set_transformations(png::Transformations::normalize_to_color8());
     let mut reader = decoder.read_info()?;
     let (width, height) = reader.info().size();
-    if width.max(height) > 16383 || u64::from(width) * u64::from(height) > 64 * 1024 * 1024 {
+    if width.max(height) > 16383 {
         return Err("Preview exceeds the native page limit".into());
     }
     let mut bytes = vec![0; reader.output_buffer_size()];

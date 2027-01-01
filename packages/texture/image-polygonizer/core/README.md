@@ -69,4 +69,3 @@ The release build uses `opt-level = "z"` (size optimisation) and LTO to minimise
 | Crate | Purpose |
 |---|---|
 | `wasm-bindgen` | JavaScript ↔ WASM bindings |
-| `console_error_panic_hook` | Human-readable panic messages in the browser console |

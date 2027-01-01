@@ -43,7 +43,7 @@ export async function prepare(parentPath: string, name: BenchmarkName) {
 export async function measure(native: boolean) {
   usedBrowser = false;
   const start = performance.now();
-  await new AtlasPreviewBuilder(options).build();
+  await new AtlasPreviewBuilder({ ...options, useBrowserDecoder: !native }).build();
   const ms = performance.now() - start;
   if (usedBrowser === native) throw new Error('Unexpected atlas backend');
   return Math.round(ms);
@@ -63,6 +63,6 @@ export async function checkCancellation() {
   } catch (error) {
     if (!controller.signal.aborted || !String(error).includes('Atlas generation cancelled')) throw error;
   }
-  const layout = await window.manticore!.packQuad!([{ id: 7, width: 12, height: 28 }]);
+  const layout = await window.manticore!.packAtlas!([{ id: 7, width: 12, height: 28 }]);
   if (layout?.width !== 32) throw new Error('Native process did not recover after cancellation');
 }

@@ -1,3 +1,5 @@
+mod yuva;
+
 use png::{BitDepth, ColorType};
 use std::fs::File;
 use std::io::{BufWriter, Write};
@@ -29,12 +31,23 @@ pub fn encode(
     Ok(())
 }
 
-pub fn runtime(mut page: Vec<u8>, width: u32, height: u32, font: bool) -> Result<webp::WebPMemory> {
+pub fn runtime(mut page: Vec<u8>, width: u32, height: u32, font: bool) -> Result<Vec<u8>> {
     premultiply_rgba(&mut page);
-    adaptive_webp(&page, width, height, font)
+    // Font jobs already run in parallel. Bound simultaneous encoder scratch
+    // space to two candidates on desktop-sized sprite pages.
+    let parallel = !font
+        && (1024 * 1024..=4096 * 4096).contains(&(width * height))
+        && rayon::current_num_threads() > 1;
+    adaptive_webp(&page, width, height, font, parallel)
 }
 
-fn adaptive_webp(page: &[u8], width: u32, height: u32, font: bool) -> Result<webp::WebPMemory> {
+fn adaptive_webp(
+    page: &[u8],
+    width: u32,
+    height: u32,
+    font: bool,
+    parallel: bool,
+) -> Result<Vec<u8>> {
     let encoder = webp::Encoder::from_rgba(page, width, height);
     let mut config = webp::WebPConfig::new().map_err(|_| "WebP configuration failed")?;
     config.exact = 1;
@@ -45,38 +58,53 @@ fn adaptive_webp(page: &[u8], width: u32, height: u32, font: bool) -> Result<web
             .encode_advanced(config)
             .map_err(|e| format!("WebP encoding failed: {e:?}"))
     };
-    let mut best = encode(&config)?;
-    // Fast lossless mode can beat the default predictor search on repetitive
-    // tiles. Keep the smaller stream before comparing lossy candidates.
-    let method = config.method;
-    config.method = 0;
-    {
-        let fast = encode(&config)?;
-        if fast.len() < best.len() {
-            best = fast;
+
+    // Fast lossless sets a size ceiling for both searches. Keep the default
+    // method on ties, just as when it was evaluated first.
+    let mut fast_config = config;
+    fast_config.method = 0;
+    let fast = encode(&fast_config)?;
+    let ceiling = fast.len();
+    let lossy = |mut limit: usize| -> Result<Option<Vec<u8>>> {
+        let mut image = yuva::Yuva::new(page, width, height)?;
+        let mut best = None;
+        for quality in [75., 85., 95.] {
+            let candidate = image.encode(quality)?;
+            if candidate.len() >= limit {
+                continue;
+            }
+            if let Some(decoded) = webp::Decoder::new(candidate).decode()
+                && decoded.is_alpha()
+                && decoded.width() == width
+                && decoded.height() == height
+                && acceptable(page, &decoded, width as usize, height as usize, font)
+            {
+                limit = candidate.len();
+                best = Some(candidate.to_vec());
+            }
         }
+        Ok(best)
+    };
+
+    if !parallel {
+        let exact = std::cmp::min_by_key(encode(&config)?, fast, |bytes| bytes.len());
+        return Ok(lossy(exact.len())?.unwrap_or_else(|| exact.to_vec()));
     }
-    config.method = method;
-    config.lossless = 0;
-    for quality in [75., 85., 95.] {
-        config.quality = quality;
-        let candidate = encode(&config)?;
-        if candidate.len() >= best.len() {
-            continue;
-        }
-        if let Some(decoded) = webp::Decoder::new(&candidate).decode()
-            && decoded.is_alpha()
-            && decoded.width() == width
-            && decoded.height() == height
-            && acceptable(page, &decoded, width as usize, height as usize, font)
-        {
-            best = candidate;
-        }
-    }
-    Ok(best)
+
+    // WebPMemory stays on its encoding thread. Only copy compressed streams
+    // that can win, and share the original RGBA slice across both searches.
+    let (lossless, lossy) = rayon::join(
+        || encode(&config).map(|bytes| (bytes.len() <= ceiling).then(|| bytes.to_vec())),
+        || lossy(ceiling),
+    );
+    Ok(lossless?
+        .into_iter()
+        .chain(lossy?)
+        .min_by_key(Vec::len)
+        .unwrap_or_else(|| fast.to_vec()))
 }
 
-// Match atlas-output-pipeline/webp.ts sprite and font limits on each 8x8 tile.
+// Check sprite and font limits locally so transparent space cannot mask a damaged glyph.
 fn acceptable(source: &[u8], decoded: &[u8], width: usize, height: usize, font: bool) -> bool {
     let (peak, rms) = if font { (16, 4) } else { (32, 8) };
     for y in (0..height).step_by(8) {
@@ -131,7 +159,11 @@ mod tests {
         }
         page[3] = 128;
         let encoder = webp::Encoder::from_rgba(&page, 256, 256);
-        let encoded = adaptive_webp(&page, 256, 256, false).unwrap();
+        let encoded = adaptive_webp(&page, 256, 256, false, false).unwrap();
+        assert_eq!(
+            encoded,
+            adaptive_webp(&page, 256, 256, false, true).unwrap()
+        );
         for method in [0, 4] {
             let mut config = webp::WebPConfig::new().unwrap();
             config.exact = 1;
@@ -142,6 +174,21 @@ mod tests {
         }
         let decoded = webp::Decoder::new(&encoded).decode().unwrap();
         assert_eq!(&*decoded, page);
+    }
+
+    #[test]
+    fn parallel_search_keeps_the_same_lossy_stream() {
+        let mut seed = 17u32;
+        let mut page = Vec::new();
+        for i in 0..128 * 128 {
+            seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+            let value = 80 + (i % 128) as u8 + (seed >> 28) as u8;
+            page.extend_from_slice(&[value, value, value, 160 + (i % 96) as u8]);
+        }
+        premultiply_rgba(&mut page);
+        let serial = adaptive_webp(&page, 128, 128, false, false).unwrap();
+        assert!(serial.windows(4).any(|chunk| chunk == b"VP8 "));
+        assert_eq!(serial, adaptive_webp(&page, 128, 128, false, true).unwrap());
     }
 
     #[test]

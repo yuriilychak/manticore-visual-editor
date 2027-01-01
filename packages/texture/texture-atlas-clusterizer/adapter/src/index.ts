@@ -1,5 +1,6 @@
-import { ATLAS_PADDING } from 'atlas-packer';
 import { TextureAtlasClusterWorkerPool, type ColorMarginCluster } from './worker_pool';
+
+const ATLAS_PADDING = 2;
 
 export type TextureAtlasSprite = { height: number; scaleFix: boolean; width: number; x: number; y: number };
 

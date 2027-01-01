@@ -1,7 +1,6 @@
 import commonjs from '@rollup/plugin-commonjs';
 import { nodeResolve } from '@rollup/plugin-node-resolve';
 import typescript from '@rollup/plugin-typescript';
-import { readFileSync } from 'node:fs';
 import { builtinModules } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -29,14 +28,6 @@ export default defineConfig({
     sourcemap: true
   },
   plugins: [
-    {
-      name: 'atlas-worker',
-      buildStart() {
-        const worker = path.join(WORKSPACE_ROOT, 'packages/texture/atlas-output-pipeline/dist/worker.mjs');
-        this.addWatchFile(worker);
-        this.emitFile({ type: 'asset', fileName: 'atlas-worker.mjs', source: readFileSync(worker) });
-      }
-    },
     nodeResolve({ preferBuiltins: true }),
     commonjs(),
     typescript({
@@ -45,11 +36,9 @@ export default defineConfig({
       filterRoot: WORKSPACE_ROOT,
       include: [
         'apps/desktop/src/main.ts',
-        'apps/desktop/src/native-tools.ts',
         'apps/desktop/src/preload.ts',
         'packages/project/src/**/*.ts',
-        'packages/texture/atlas-output-pipeline/src/index.ts',
-        'packages/texture/atlas-output-pipeline/src/node.ts'
+        'packages/texture/atlas-output-pipeline/src/index.ts'
       ],
       target: 'ES2022',
       module: 'ESNext',

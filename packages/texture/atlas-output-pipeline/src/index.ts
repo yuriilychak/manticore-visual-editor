@@ -1,4 +1,4 @@
-/** Input pages contain straight RGBA8. The worker premultiplies sprite and font WebP textures once, after preview encoding. */
+/** Input pages contain straight RGBA8. Rust premultiplies sprite and font WebP textures once, after preview encoding. */
 export interface AtlasPage {
   pixels: Uint8Array;
   width: number;
@@ -16,24 +16,8 @@ export interface AtlasSprite {
 export type AtlasInput = AtlasPage &
   ({ marginsApplied: true; sprites?: never } | { marginsApplied: false; sprites: readonly AtlasSprite[] });
 
-export type AtlasFormat = 'dxt5' | 'etc2';
-export type EncodingStep = 'colorMargins' | 'png' | AtlasFormat;
-
 export interface MarginProcessor {
   applyColorMargins(pixels: Uint8ClampedArray, width: number, sprites: readonly AtlasSprite[]): Promise<void>;
-}
-
-interface Encoders {
-  encodePng(page: AtlasPage): Promise<Uint8Array>;
-  compress(
-    format: AtlasFormat,
-    page: AtlasPage & { debug: boolean }
-  ): Promise<{
-    width: number;
-    height: number;
-    data: Uint8Array;
-    debugRgba?: Uint8Array;
-  }>;
 }
 
 export function validateAtlasPage(input: AtlasInput) {
@@ -74,31 +58,6 @@ export async function prepareAtlasPage(input: AtlasInput, processor: MarginProce
   );
 }
 
-/** Encode a completed page. The storage transaction belongs to the caller. */
-export async function encodeAtlasPage(
-  input: AtlasPage & { marginsApplied: true; sprites?: never },
-  encoders: Encoders,
-  debug = false,
-  onEncoded?: (step: 'png' | AtlasFormat) => void
-) {
-  validateAtlasPage(input);
-  const { width, height, pixels } = input;
-  const png = await encoders.encodePng({ width, height, pixels });
-  onEncoded?.('png');
-  async function encode(format: AtlasFormat) {
-    const result = await encoders.compress(format, { width, height, pixels, debug });
-    if (result.width !== width || result.height !== height) throw new Error(`Unexpected ${format} atlas dimensions`);
-    const preview = debug ? result.debugRgba : undefined;
-    if (debug && preview?.length !== pixels.length) throw new Error(`Invalid ${format} preview`);
-    const previewPng = preview ? await encoders.encodePng({ width, height, pixels: preview }) : undefined;
-    onEncoded?.(format);
-    return { data: result.data, previewPng };
-  }
-  const dxt5 = await encode('dxt5');
-  const etc2 = await encode('etc2');
-  return { png, dxt5, etc2 };
-}
-
 export type AtlasOutputJob = AtlasInput & {
   assetId: number;
   name: string;
@@ -106,8 +65,7 @@ export type AtlasOutputJob = AtlasInput & {
   includeCompressedPreviews?: boolean;
 };
 
-export type AtlasOutputMode = 'sprite' | 'font' | 'sprite-png' | 'variants' | 'sprite-webp' | 'font-webp';
-export type AtlasOutputStep = EncodingStep | 'webp' | 'complete';
+export type AtlasOutputStep = 'colorMargins' | 'png' | 'webp' | 'complete';
 export interface AtlasOutputProgress {
   assetId: number;
   name: string;
