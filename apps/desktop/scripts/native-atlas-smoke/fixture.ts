@@ -15,7 +15,7 @@ export async function generate(parentPath: string, native: boolean) {
     throw new Error('Unexpected atlas backend');
   const ids: Record<string, number> = {};
   for (const name of ['Sprites', 'Polygons', 'Formats']) ids[name] = await build(parentPath, native, name);
-  if (native) await build(parentPath, native, 'Grayscale');
+  ids.Grayscale = await build(parentPath, native, 'Grayscale');
   const project = await api.createProject({ name: 'Fonts', parentPath });
   const font = await api.createProjectBitmapFont!(project.path, 2, 'Labels');
   ids.Fonts = font.id;

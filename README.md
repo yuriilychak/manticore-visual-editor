@@ -30,13 +30,13 @@ npm run dev
 
 In the app, choose **New Project** to create a project folder or **Open Project** to open an existing one. Import images or fonts into the project, then add an atlas or bitmap font inside a bundle to prepare output assets.
 
-Linux x64 uses native Rust for sprite atlas generation by default. Unsupported inputs use the browser or WASM path. Run `MANTICORE_NATIVE_ATLAS=0 npm run dev` to use the previous pipeline for comparison. See the [native migration plan](native/README.md) for cancellation, packaging and benchmarks.
+Linux x64 uses native Rust for image import, automatic polygon preparation, sprite atlases and bitmap font page encoding by default. Unsupported inputs use the browser or WASM path. Interactive editing stays in the renderer. Run `MANTICORE_NATIVE_ATLAS=0 npm run dev` to use the previous pipeline for comparison. See the [native migration plan](native/README.md) for cancellation, packaging and benchmarks.
 
 ## Project data
 
 Projects are directories on disk. A new project starts with `src/config.json`, which stores its name and content tree, plus a default bundle. Imported and generated assets live under `src/assets/` in numbered directories. Sprite atlas generation writes a premultiplied runtime `atlas.webp` (upload raw RGBA without a second premultiplication), a straight-alpha editor `atlas.preview.png`, `quad.json`, and one [runtime metadata file](packages/texture/ATLAS_METADATA_PROPOSAL.md) named `atlas.mta`. Bitmap font generation writes a runtime `.mbf`, a premultiplied `.webp` and a lossless straight-alpha `.preview.png` per page. Keep the project directory together when moving or backing it up.
 
-Regenerate sprite atlases and bitmap fonts to create WebP textures. The editor can display older atlases and marks them outdated. Successful regeneration removes obsolete runtime PNG, ETC2 and DXT5 files. GPU texture compression is deferred to bundle creation. Every sprite keeps its image ID. To expose a name for game code, turn off **Internal** in image details and click **Apply** before generating. Public names must be unique within the atlas. Keep all frames of a character on the same atlas.
+Regenerate sprite atlases and bitmap fonts to create WebP textures. The editor can display older atlases and marks them outdated. Successful regeneration removes obsolete runtime PNG, ETC2 and DXT5 files. For bundle preparation, [compress runtime textures separately](packages/texture/README.md#compress-a-runtime-page). Every sprite keeps its image ID. To expose a name for game code, turn off **Internal** in image details and click **Apply** before generating. Public names must be unique within the atlas. Keep all frames of a character on the same atlas.
 
 ## Repository layout
 

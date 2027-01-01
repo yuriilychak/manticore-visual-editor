@@ -26,8 +26,9 @@ enum Command {
     PrepareImage {
         job: import::Transform,
     },
-    EncodeFont {
+    EncodePage {
         base: std::path::PathBuf,
+        margins: Option<Vec<[u16; 4]>>,
         width: u32,
         height: u32,
     },
@@ -120,8 +121,9 @@ fn reply(
             Ok(result) => json!({"id":id,"result":result}),
             Err(error) => json!({"id":id,"error":error.to_string()}),
         },
-        Ok(Command::EncodeFont {
+        Ok(Command::EncodePage {
             base,
+            margins,
             width,
             height,
         }) => {
@@ -130,13 +132,32 @@ fn reply(
                 || width.max(height) > 16383
                 || u64::from(width) * u64::from(height) > 64 * 1024 * 1024
             {
-                return json!({"id":id,"error":"Invalid font dimensions"});
+                return json!({"id":id,"error":"Invalid atlas page dimensions"});
             }
             let mut pixels = vec![0; (width * height * 4) as usize];
             if let Err(error) = input.read_exact(&mut pixels) {
                 return json!({"id":id,"error":error.to_string()});
             }
-            match page::encode(&base, pixels, width, height, true, |step| {
+            let font = margins.is_none();
+            if let Some(rects) = margins {
+                let records = rects
+                    .into_iter()
+                    .flatten()
+                    .flat_map(u16::to_le_bytes)
+                    .collect::<Vec<_>>();
+                if !texture_atlas_clusterizer_algo::apply_page_margins(
+                    &mut pixels,
+                    width as u16,
+                    height as u16,
+                    &records,
+                ) {
+                    return json!({"id":id,"error":"Invalid sprite margins"});
+                }
+                if let Err(error) = progress(id, "colorMargins") {
+                    return json!({"id":id,"error":error.to_string()});
+                }
+            }
+            match page::encode(&base, pixels, width, height, font, |step| {
                 progress(id, step)
             }) {
                 Ok(()) => json!({"id":id,"result":true}),

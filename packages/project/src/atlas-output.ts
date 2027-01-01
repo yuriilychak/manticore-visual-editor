@@ -28,7 +28,7 @@ export type AtlasExport =
       jobs: AtlasOutputJob[];
     };
 
-type EncodeFont = (
+type EncodePage = (
   base: string,
   job: AtlasOutputJob,
   progress: (step: NativeStep) => void,
@@ -41,17 +41,31 @@ export async function exportProjectAtlas(
   workerPath: string,
   report: (progress: AtlasOutputProgress) => void,
   signal?: AbortSignal,
-  encodeFont?: EncodeFont
+  encodePage?: EncodePage
 ) {
   const { id, jobs } = request;
   validateAtlasJobs(jobs);
   if (!jobs.length || jobs.some((job) => job.assetId !== id)) throw new Error('Invalid atlas asset');
-  const write = (directory: string) =>
+  const writeWorker = (directory: string) =>
     new AtlasOutputPipeline(workerPath, {
       projectPath,
       output: request.kind,
       resolveDirectory: () => directory
     }).exportAtlasImages(jobs, projectPath, report, signal);
+  const write = async (directory: string) => {
+    if (!encodePage || jobs.some(({ width, height }) => width * height > 64 * 1024 * 1024))
+      return writeWorker(directory);
+    for (const [index, job] of jobs.entries()) {
+      const event = { assetId: id, name: job.name, total: jobs.length };
+      await encodePage(
+        path.join(directory, job.name),
+        job,
+        (step) => report({ ...event, step, completed: index }),
+        signal
+      );
+      report({ ...event, step: 'complete', completed: index + 1 });
+    }
+  };
   if (request.kind === 'font') {
     if (
       jobs.length > 65 ||
@@ -65,20 +79,7 @@ export async function exportProjectAtlas(
       )
     )
       throw new Error('Invalid bitmap font pages');
-    const writeFont = async (directory: string) => {
-      if (!encodeFont || jobs.some(({ width, height }) => width * height > 64 * 1024 * 1024)) return write(directory);
-      for (const [index, job] of jobs.entries()) {
-        const event = { assetId: id, name: job.name, total: jobs.length };
-        await encodeFont(
-          path.join(directory, job.name),
-          job,
-          (step) => report({ ...event, step, completed: index }),
-          signal
-        );
-        report({ ...event, step: 'complete', completed: index + 1 });
-      }
-    };
-    return saveProjectBitmapFontGeneration(projectPath, id, request.version, request.files, writeFont);
+    return saveProjectBitmapFontGeneration(projectPath, id, request.version, request.files, write);
   }
   const [job] = jobs;
   if (
@@ -200,7 +201,7 @@ export async function withAtlasJob<T>(
 export function registerAtlasOutput(
   ipcMain: IpcMain,
   render?: RenderSprites,
-  encodeFont?: EncodeFont,
+  encodePage?: EncodePage,
   prepareImage?: (source: string, format: string, options: ImagePreparation) => Promise<PreparedImage | null>
 ) {
   const workerPath = path
@@ -258,7 +259,7 @@ export function registerAtlasOutput(
             );
             return { rendered, events };
           }
-          return exportProjectAtlas(projectPath, request, workerPath, report, signal, encodeFont);
+          return exportProjectAtlas(projectPath, request, workerPath, report, signal, encodePage);
         });
         pending = run.then(
           () => undefined,

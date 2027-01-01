@@ -92,7 +92,7 @@ try {
     ? (Object.keys(CASES) as BenchmarkName[])
     : [undefined];
   for (const benchmark of benchmarks) {
-    const names = benchmark ? [benchmark] : ['Sprites', 'Polygons', 'Formats', 'Fonts'];
+    const names = benchmark ? [benchmark] : ['Sprites', 'Polygons', 'Formats', 'Fonts', 'Grayscale'];
     const wasm = await generate(root, false, benchmark);
     const native = await generate(root, true, benchmark);
     for (const name of names)

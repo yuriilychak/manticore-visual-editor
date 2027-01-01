@@ -4,7 +4,8 @@ import {
   type ImagePreparation,
   type PreparedImage,
   type ProjectImageCrop,
-  serializeProjectImagePolygonSettings} from '@manticore/project/image-polygon-settings';
+  serializeProjectImagePolygonSettings
+} from '@manticore/project/image-polygon-settings';
 import type { AtlasOutputJob } from 'atlas-output-pipeline';
 import type { AtlasImage, AtlasLayout } from 'atlas-packer';
 import { type ChildProcessByStdio, spawn } from 'node:child_process';
@@ -163,22 +164,28 @@ export class NativeTools {
     return this.#request({ command: 'pack_polygons', side, polygons }, signal, undefined, iteration);
   }
 
-  async encodeFont(
+  async encodePage(
     base: string,
-    { width, height, pixels }: AtlasOutputJob,
+    { width, height, pixels, sprites }: AtlasOutputJob,
     progress: (step: NativeStep) => void,
     signal?: AbortSignal
   ) {
     if (width > 16383 || height > 16383 || width * height > 64 * 1024 * 1024 || pixels.length !== width * height * 4)
-      throw new Error('Invalid font page dimensions');
+      throw new Error('Invalid atlas page dimensions');
     const result = await this.#request(
-      { command: 'encode_font', base, width, height },
+      {
+        command: 'encode_page',
+        base,
+        width,
+        height,
+        margins: sprites?.map(({ x, y, width, height }) => [x, y, width, height])
+      },
       signal,
       progress,
       undefined,
       pixels
     );
-    if (result !== true) throw new Error('Invalid font export response');
+    if (result !== true) throw new Error('Invalid native page export response');
   }
 
   async renderSprites(
