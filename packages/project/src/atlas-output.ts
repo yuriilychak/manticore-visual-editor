@@ -23,12 +23,20 @@ export type AtlasExport =
       jobs: AtlasOutputJob[];
     };
 
+type EncodeFont = (
+  base: string,
+  job: AtlasOutputJob,
+  progress: (step: NativeStep) => void,
+  signal?: AbortSignal
+) => Promise<void>;
+
 export async function exportProjectAtlas(
   projectPath: string,
   request: AtlasExport,
   workerPath: string,
   report: (progress: AtlasOutputProgress) => void,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  encodeFont?: EncodeFont
 ) {
   const { id, jobs } = request;
   validateAtlasJobs(jobs);
@@ -52,7 +60,20 @@ export async function exportProjectAtlas(
       )
     )
       throw new Error('Invalid bitmap font pages');
-    return saveProjectBitmapFontGeneration(projectPath, id, request.version, request.files, write);
+    const writeFont = async (directory: string) => {
+      if (!encodeFont || jobs.some(({ width, height }) => width * height > 64 * 1024 * 1024)) return write(directory);
+      for (const [index, job] of jobs.entries()) {
+        const event = { assetId: id, name: job.name, total: jobs.length };
+        await encodeFont(
+          path.join(directory, job.name),
+          job,
+          (step) => report({ ...event, step, completed: index }),
+          signal
+        );
+        report({ ...event, step: 'complete', completed: index + 1 });
+      }
+    };
+    return saveProjectBitmapFontGeneration(projectPath, id, request.version, request.files, writeFont);
   }
   const [job] = jobs;
   if (
@@ -171,7 +192,7 @@ export async function withAtlasJob<T>(
   }
 }
 
-export function registerAtlasOutput(ipcMain: IpcMain, render?: RenderSprites) {
+export function registerAtlasOutput(ipcMain: IpcMain, render?: RenderSprites, encodeFont?: EncodeFont) {
   const workerPath = path
     .join(__dirname, 'atlas-worker.mjs')
     .replace(`app.asar${path.sep}`, `app.asar.unpacked${path.sep}`);
@@ -216,7 +237,7 @@ export function registerAtlasOutput(ipcMain: IpcMain, render?: RenderSprites) {
             );
             return { rendered, events };
           }
-          return exportProjectAtlas(projectPath, request, workerPath, report, signal);
+          return exportProjectAtlas(projectPath, request, workerPath, report, signal, encodeFont);
         });
         pending = run.then(
           () => undefined,

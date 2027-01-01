@@ -12,6 +12,20 @@ export async function generate(parentPath: string, native: boolean) {
   const ids: Record<string, number> = {};
   for (const name of ['Sprites', 'Polygons', 'Formats']) ids[name] = await build(parentPath, native, name);
   if (native) await build(parentPath, native, 'Grayscale');
+  const project = await api.createProject({ name: 'Fonts', parentPath });
+  const font = await api.createProjectBitmapFont!(project.path, 2, 'Labels');
+  ids.Fonts = font.id;
+  await api.saveBitmapFontData!(project.path, font.id, Uint8Array.of(1));
+  const jobs = ['font', 'font-1'].map((name, index) => {
+    const width = 16 - index,
+      height = 8 + index;
+    const pixels = new Uint8Array(width * height * 4);
+    for (let i = 0; i < pixels.length; i += 4) pixels.set([100, 88, 155, (i * 7) % 256], i);
+    return { name, assetId: font.id, subfolder: 'generated', marginsApplied: true as const, width, height, pixels };
+  });
+  const files = jobs.map(({ name }) => ({ name: name + '.mbf', data: Uint8Array.of(1, 2, 3) }));
+  const status = await api.saveBitmapFontGeneration!(project.path, font.id, 1, files, jobs, () => {});
+  if (status.generatedVersion !== 1) throw new Error('Font publication failed');
   return ids;
 }
 

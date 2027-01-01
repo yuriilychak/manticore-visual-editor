@@ -1,5 +1,6 @@
 mod import;
 mod metadata;
+mod page;
 mod source;
 mod sprite;
 use maxrects_packer::atlas::pack_rotated_square;
@@ -20,11 +21,27 @@ struct Image {
 #[derive(Deserialize)]
 #[serde(tag = "command", rename_all = "snake_case")]
 enum Command {
-    InspectImages { paths: Vec<std::path::PathBuf> },
-    ImportImages { tasks: Vec<import::Task> },
-    PackPolygons { side: u16, polygons: Vec<Vec<i32>> },
-    RenderSprites { job: sprite::Job },
-    PackQuad { images: Vec<Image> },
+    EncodeFont {
+        base: std::path::PathBuf,
+        width: u32,
+        height: u32,
+    },
+    InspectImages {
+        paths: Vec<std::path::PathBuf>,
+    },
+    ImportImages {
+        tasks: Vec<import::Task>,
+    },
+    PackPolygons {
+        side: u16,
+        polygons: Vec<Vec<i32>>,
+    },
+    RenderSprites {
+        job: sprite::Job,
+    },
+    PackQuad {
+        images: Vec<Image>,
+    },
 }
 
 #[derive(Serialize)]
@@ -78,7 +95,11 @@ fn pack_quad(images: &[Image]) -> Result<Option<Layout>, &'static str> {
     Ok(None)
 }
 
-fn reply(line: &str, mut progress: impl FnMut(u64, &str) -> io::Result<()>) -> Value {
+fn reply(
+    line: &str,
+    input: &mut impl io::Read,
+    mut progress: impl FnMut(u64, &str) -> io::Result<()>,
+) -> Value {
     let Ok(request) = serde_json::from_str::<Value>(line) else {
         return json!({"id":null,"error":"Invalid JSON"});
     };
@@ -89,6 +110,29 @@ fn reply(line: &str, mut progress: impl FnMut(u64, &str) -> io::Result<()>) -> V
         Ok(Command::InspectImages { paths }) => json!({"id":id,"result":import::inspect(&paths)}),
         Ok(Command::ImportImages { tasks }) => {
             json!({"id":id,"result":import::materialize(&tasks)})
+        }
+        Ok(Command::EncodeFont {
+            base,
+            width,
+            height,
+        }) => {
+            if width == 0
+                || height == 0
+                || width.max(height) > 16383
+                || u64::from(width) * u64::from(height) > 64 * 1024 * 1024
+            {
+                return json!({"id":id,"error":"Invalid font dimensions"});
+            }
+            let mut pixels = vec![0; (width * height * 4) as usize];
+            if let Err(error) = input.read_exact(&mut pixels) {
+                return json!({"id":id,"error":error.to_string()});
+            }
+            match page::encode(&base, pixels, width, height, true, |step| {
+                progress(id, step)
+            }) {
+                Ok(()) => json!({"id":id,"result":true}),
+                Err(error) => json!({"id":id,"error":error.to_string()}),
+            }
         }
         Ok(Command::RenderSprites { job }) => match job.render(|step| progress(id, step)) {
             Ok(rendered) => json!({"id":id,"result":rendered}),
@@ -124,11 +168,14 @@ fn main() -> io::Result<()> {
         std::process::exit(2);
     }
     let mut out = io::stdout().lock();
-    for line in io::stdin().lock().lines() {
-        let response = reply(&line?, |id, step| {
+    let mut input = io::stdin().lock();
+    let mut line = String::new();
+    while input.read_line(&mut line)? != 0 {
+        let response = reply(&line, &mut input, |id, step| {
             writeln!(out, "{}", json!({"id":id,"step":step}))?;
             out.flush()
         });
+        line.clear();
         writeln!(out, "{response}")?;
         out.flush()?;
     }
@@ -140,7 +187,7 @@ mod tests {
     use super::*;
 
     fn reply(line: &str) -> Value {
-        super::reply(line, |_, _| panic!("unexpected progress"))
+        super::reply(line, &mut io::empty(), |_, _| panic!("unexpected progress"))
     }
 
     #[test]

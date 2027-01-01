@@ -158,7 +158,11 @@ ipcMain.handle('window:toggle-maximize', (event) => {
 
   return window.isMaximized();
 });
-const trackAtlasProject = registerAtlasOutput(ipcMain, NATIVE_TOOLS?.renderSprites.bind(NATIVE_TOOLS));
+const trackAtlasProject = registerAtlasOutput(
+  ipcMain,
+  NATIVE_TOOLS?.renderSprites.bind(NATIVE_TOOLS),
+  NATIVE_TOOLS?.encodeFont.bind(NATIVE_TOOLS)
+);
 ipcMain.handle('project:select-location', async (event) => {
   const options: OpenDialogOptions = {
     properties: ['createDirectory', 'openDirectory']

@@ -92,11 +92,15 @@ try {
     ? (Object.keys(CASES) as BenchmarkName[])
     : [undefined];
   for (const benchmark of benchmarks) {
-    const names = benchmark ? [benchmark] : ['Sprites', 'Polygons', 'Formats'];
+    const names = benchmark ? [benchmark] : ['Sprites', 'Polygons', 'Formats', 'Fonts'];
     const wasm = await generate(root, false, benchmark);
     const native = await generate(root, true, benchmark);
     for (const name of names)
-      for (const file of ['quad.json', 'atlas.mta', 'atlas.preview.png', 'atlas.webp']) {
+      for (const file of name === 'Fonts'
+        ? ['font', 'font-1'].flatMap((page) =>
+            ['mbf', 'preview.png', 'webp'].map((ext) => 'generated/' + page + '.' + ext)
+          )
+        : ['quad.json', 'atlas.mta', 'atlas.preview.png', 'atlas.webp']) {
         const reference = await readFile(join(wasm(name), file));
         const actual = await readFile(join(native(name), file));
         if (benchmark && file === 'quad.json') {
@@ -104,7 +108,14 @@ try {
           const { side, count } = CASES[benchmark];
           assert.deepEqual([width, height, items.length], [side, side, count]);
         }
-        if (file === 'atlas.webp' && !reference.equals(actual)) {
+        if (name === 'Fonts' && file.endsWith('.png')) {
+          const a = PNG.sync.read(reference),
+            b = PNG.sync.read(actual);
+          assert.deepEqual([a.width, a.height], [b.width, b.height]);
+          assert.deepEqual(a.data, b.data);
+          continue;
+        }
+        if (file.endsWith('.webp') && !reference.equals(actual)) {
           // Native libwebp and the WASM codec can choose different lossless bitstreams.
           const decoder = await createDecoder({
             wasmBinary: await readFile(new URL(import.meta.resolve('@jsquash/webp/codec/dec/webp_dec.wasm')))

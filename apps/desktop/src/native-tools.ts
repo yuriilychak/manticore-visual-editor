@@ -4,6 +4,7 @@ import {
   serializeProjectImagePolygonSettings,
   type ProjectImageCrop
 } from '@manticore/project/image-polygon-settings';
+import type { AtlasOutputJob } from 'atlas-output-pipeline';
 import type { AtlasImage, AtlasLayout } from 'atlas-packer';
 import { type ChildProcessByStdio, spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
@@ -15,6 +16,7 @@ type Pending = {
   resolve: (result: unknown) => void;
   reject: (error: Error) => void;
   line: string;
+  payload?: Uint8Array;
   timer?: ReturnType<typeof setTimeout>;
   cleanup: () => void;
 };
@@ -151,6 +153,24 @@ export class NativeTools {
     return this.#request({ command: 'pack_polygons', side, polygons }, signal, undefined, iteration);
   }
 
+  async encodeFont(
+    base: string,
+    { width, height, pixels }: AtlasOutputJob,
+    progress: (step: NativeStep) => void,
+    signal?: AbortSignal
+  ) {
+    if (width > 16383 || height > 16383 || width * height > 64 * 1024 * 1024 || pixels.length !== width * height * 4)
+      throw new Error('Invalid font page dimensions');
+    const result = await this.#request(
+      { command: 'encode_font', base, width, height },
+      signal,
+      progress,
+      undefined,
+      pixels
+    );
+    if (result !== true) throw new Error('Invalid font export response');
+  }
+
   async renderSprites(
     job: NativeSpriteJob,
     progress: (step: NativeStep) => void,
@@ -165,7 +185,8 @@ export class NativeTools {
     request: object,
     signal?: AbortSignal,
     progress?: Pending['progress'],
-    iteration?: Pending['iteration']
+    iteration?: Pending['iteration'],
+    payload?: Uint8Array
   ): Promise<unknown> {
     signal?.throwIfAborted();
     if (this.#pending.size >= 8) throw new Error('Native tools queue is full');
@@ -177,6 +198,7 @@ export class NativeTools {
         resolve,
         reject,
         line,
+        payload,
         progress,
         iteration,
         cleanup: () => {
@@ -200,7 +222,10 @@ export class NativeTools {
     this.#active = id;
     job.timer = setTimeout(() => this.#cancel(id, new Error('Native atlas operation timed out')), 120000);
     try {
-      (this.#child ?? this.#start()).stdin.write(job.line);
+      const { stdin } = this.#child ?? this.#start();
+      stdin.write(job.line);
+      // The header determines the exact payload length. No pixel arrays in JSON.
+      if (job.payload) stdin.write(job.payload);
     } catch (error) {
       this.stop(error as Error);
     }

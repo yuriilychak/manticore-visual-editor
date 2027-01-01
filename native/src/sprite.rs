@@ -1,11 +1,9 @@
 use atlas_rasterizer::Surface;
-use png::{BitDepth, ColorType};
 use rayon::prelude::*;
 use serde::Deserialize;
 use std::fs::File;
-use std::io::{BufWriter, Write};
+use std::io::Write;
 use std::path::{Path, PathBuf};
-use texcompress::shared::texture::premultiply_rgba;
 use texture_atlas_clusterizer_algo::apply_page_margins;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
@@ -178,96 +176,10 @@ impl Job {
         }
         progress("colorMargins")?;
         let side = u32::from(self.side);
-        let mut preview = BufWriter::new(File::create_new(self.stage.join("atlas.preview.png"))?);
-        let mut encoder = png::Encoder::new(&mut preview, side, side);
-        encoder.set_color(ColorType::Rgba);
-        encoder.set_depth(BitDepth::Eight);
-        let mut writer = encoder.write_header()?;
-        writer.write_image_data(&page)?;
-        writer.finish()?;
-        preview.flush()?;
-        progress("png")?;
-        premultiply_rgba(&mut page);
-        let runtime = adaptive_webp(&page, side)?;
-        File::create_new(self.stage.join("atlas.webp"))?.write_all(&runtime)?;
+        crate::page::encode(&self.stage.join("atlas"), page, side, side, false, progress)?;
         File::create_new(self.stage.join("atlas.mta"))?.write_all(&self.metadata.encode()?)?;
-        progress("webp")?;
         Ok(true)
     }
-}
-
-fn adaptive_webp(page: &[u8], side: u32) -> Result<webp::WebPMemory> {
-    let encoder = webp::Encoder::from_rgba(page, side, side);
-    let mut config = webp::WebPConfig::new().map_err(|_| "WebP configuration failed")?;
-    config.exact = 1;
-    config.lossless = 1;
-    config.quality = 75.;
-    let encode = |config: &webp::WebPConfig| {
-        encoder
-            .encode_advanced(config)
-            .map_err(|e| format!("WebP encoding failed: {e:?}"))
-    };
-    let mut best = encode(&config)?;
-    // Fast lossless mode can beat the default predictor search on repetitive
-    // tiles. Keep the smaller stream before comparing lossy candidates.
-    let method = config.method;
-    config.method = 0;
-    {
-        let fast = encode(&config)?;
-        if fast.len() < best.len() {
-            best = fast;
-        }
-    }
-    config.method = method;
-    config.lossless = 0;
-    for quality in [75., 85., 95.] {
-        config.quality = quality;
-        let candidate = encode(&config)?;
-        if candidate.len() >= best.len() {
-            continue;
-        }
-        if let Some(decoded) = webp::Decoder::new(&candidate).decode()
-            && decoded.is_alpha()
-            && decoded.width() == side
-            && decoded.height() == side
-            && acceptable(page, &decoded, side as usize)
-        {
-            best = candidate;
-        }
-    }
-    Ok(best)
-}
-
-// Match atlas-output-pipeline/webp.ts sprite limits on each 8x8 tile.
-// Atlas sides are powers of two >= 32.
-fn acceptable(source: &[u8], decoded: &[u8], side: usize) -> bool {
-    for y in (0..side).step_by(8) {
-        for x in (0..side).step_by(8) {
-            let mut visible = 0;
-            let mut squared = 0;
-            for row in y..y + 8 {
-                for col in x..x + 8 {
-                    let i = (row * side + col) * 4;
-                    let alpha = source[i + 3];
-                    if decoded[i + 3] != alpha {
-                        return false;
-                    }
-                    visible += u32::from(alpha != 0);
-                    for c in i..i + 3 {
-                        let delta = source[c].abs_diff(decoded[c]);
-                        if decoded[c] > alpha || delta > 32 {
-                            return false;
-                        }
-                        squared += u32::from(delta).pow(2);
-                    }
-                }
-            }
-            if squared > visible * 3 * 8 * 8 {
-                return false;
-            }
-        }
-    }
-    true
 }
 
 #[cfg(test)]
@@ -315,44 +227,5 @@ mod tests {
         assert_eq!(at(2, 3), [1, 1, 88, 255]);
         assert_eq!(at(3, 4), [2, 0, 88, 255]);
         assert_eq!(records, [2, 0, 2, 0, 2, 0, 3, 0]);
-    }
-
-    #[test]
-    fn adaptive_webp_keeps_the_smaller_lossless_candidate() {
-        let mut page = Vec::new();
-        for y in 0..256u16 {
-            for x in 0..256u16 {
-                page.extend_from_slice(&[x as u8, y as u8, (x ^ y) as u8, 255]);
-            }
-        }
-        page[3] = 128;
-        let encoder = webp::Encoder::from_rgba(&page, 256, 256);
-        let encoded = adaptive_webp(&page, 256).unwrap();
-        for method in [0, 4] {
-            let mut config = webp::WebPConfig::new().unwrap();
-            config.exact = 1;
-            config.lossless = 1;
-            config.quality = 75.;
-            config.method = method;
-            assert!(encoded.len() <= encoder.encode_advanced(&config).unwrap().len());
-        }
-        let decoded = webp::Decoder::new(&encoded).decode().unwrap();
-        assert_eq!(&*decoded, page);
-    }
-
-    #[test]
-    fn webp_bounds_are_local_and_preserve_premultiplied_alpha() {
-        let mut source = vec![0; 32 * 32 * 4];
-        source[3] = 64;
-        let mut decoded = source.clone();
-        assert!(acceptable(&source, &decoded, 32));
-        decoded[0] = 14;
-        assert!(!acceptable(&source, &decoded, 32));
-        decoded[0] = 0;
-        decoded[3] = 63;
-        assert!(!acceptable(&source, &decoded, 32));
-        decoded[3] = 64;
-        decoded[4] = 1;
-        assert!(!acceptable(&source, &decoded, 32));
     }
 }
