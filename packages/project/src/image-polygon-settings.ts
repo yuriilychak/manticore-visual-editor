@@ -22,6 +22,12 @@ export type ProjectImagePolygonSettings = {
 
 export type ProjectImagePolygonSettingsInput = Omit<ProjectImagePolygonSettings, 'colorMargin' | 'meshesEnabled' | 'offset' | 'polygons' | 'transparentPadding'> & Partial<Pick<ProjectImagePolygonSettings, 'colorMargin' | 'meshesEnabled' | 'offset' | 'polygons' | 'transparentPadding'>>;
 
+export type ImagePreparation = Pick<ProjectImagePolygonSettings, 'alphaThreshold' | 'minimalDistance' | 'maxPointCount'> & { generatePolygons: boolean };
+export type PreparedImage = Pick<ProjectImagePolygonSettings, 'alphaCrop' | 'crop' | 'cropHasTransparency' | 'source'> & {
+  offset?: number;
+  polygons?: { points: number[]; triangles: number[] }[];
+};
+
 type SerializedProjectImagePolygonSettings = Omit<ProjectImagePolygonSettings, 'polygons'> & {
   polygons: { meshPoints?: number[]; meshTriangles?: number[]; points: number[]; triangles: number[] }[];
 };

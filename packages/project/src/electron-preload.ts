@@ -2,7 +2,7 @@ import type { IpcRenderer } from 'electron';
 
 import type { ProjectContent } from './types';
 import type { BitmapFontGeneratedFile, BitmapFontImageAsset } from './project';
-import type { ProjectImagePolygonSettingsInput } from './image-polygon-settings';
+import type { ImagePreparation, ProjectImagePolygonSettingsInput } from './image-polygon-settings';
 import type { ProjectImageInfo } from './image-info';
 import type { ProjectSpritesheets, ProjectTextureAtlasQuad } from './types';
 
@@ -70,6 +70,9 @@ export const createProjectBridge = (ipcRenderer: IpcRenderer, nativeAtlas = fals
     ipcRenderer.invoke('project:save-image-info', projectPath, id, imageInfo),
   loadImportImages: (filePaths: string[]) => ipcRenderer.invoke('project:load-import-images', filePaths),
   loadImportFontPreviews: (filePaths: string[]) => ipcRenderer.invoke('project:load-import-font-previews', filePaths),
+  prepareImage: nativeAtlas
+    ? (projectPath:string,id:number,options:ImagePreparation)=>ipcRenderer.invoke('project:prepare-image',projectPath,id,options)
+    : undefined,
   loadImageSource: (projectPath: string, id: number) =>
     ipcRenderer.invoke('project:load-image-source', projectPath, id),
   loadFontDetails: (projectPath: string, id: number) =>

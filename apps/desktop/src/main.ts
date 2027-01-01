@@ -161,7 +161,8 @@ ipcMain.handle('window:toggle-maximize', (event) => {
 const trackAtlasProject = registerAtlasOutput(
   ipcMain,
   NATIVE_TOOLS?.renderSprites.bind(NATIVE_TOOLS),
-  NATIVE_TOOLS?.encodeFont.bind(NATIVE_TOOLS)
+  NATIVE_TOOLS?.encodeFont.bind(NATIVE_TOOLS),
+  NATIVE_TOOLS?.prepareImage.bind(NATIVE_TOOLS)
 );
 ipcMain.handle('project:select-location', async (event) => {
   const options: OpenDialogOptions = {

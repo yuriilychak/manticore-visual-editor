@@ -142,8 +142,7 @@ const useImageDetails = ({ id }: ProjectContent) => {
           transparentPadding
         });
       } else if (hasPolygonConfigurationChanges) {
-        const source = await loadSource!(projectPath, id);
-        const settings = await createImageUpdate(source, {
+        const settings = await createImageUpdate(projectPath, id, {
           alphaThreshold,
           colorMargin,
           format: metadata.format,

@@ -9,8 +9,13 @@ import {
 } from '../../texture/atlas-output-pipeline/src/index';
 import { AtlasOutputPipeline } from '../../texture/atlas-output-pipeline/src/node';
 import type { AtlasMetadata } from './atlas/metadata';
-import type { ProjectImageCrop, ProjectImageSource } from './image-polygon-settings';
-import { type BitmapFontGeneratedFile, saveProjectBitmapFontGeneration, saveProjectTextureAtlas } from './project';
+import type { ImagePreparation, PreparedImage, ProjectImageCrop, ProjectImageSource } from './image-polygon-settings';
+import {
+  type BitmapFontGeneratedFile,
+  loadProjectImageMetadata,
+  saveProjectBitmapFontGeneration,
+  saveProjectTextureAtlas
+} from './project';
 import type { ProjectTextureAtlasQuad } from './types';
 
 export type AtlasExport =
@@ -192,11 +197,27 @@ export async function withAtlasJob<T>(
   }
 }
 
-export function registerAtlasOutput(ipcMain: IpcMain, render?: RenderSprites, encodeFont?: EncodeFont) {
+export function registerAtlasOutput(
+  ipcMain: IpcMain,
+  render?: RenderSprites,
+  encodeFont?: EncodeFont,
+  prepareImage?: (source: string, format: string, options: ImagePreparation) => Promise<PreparedImage | null>
+) {
   const workerPath = path
     .join(__dirname, 'atlas-worker.mjs')
     .replace(`app.asar${path.sep}`, `app.asar.unpacked${path.sep}`);
   const opened = new WeakMap<WebContents, string>();
+  if (prepareImage)
+    ipcMain.handle(
+      'project:prepare-image',
+      async ({ sender }, projectPath: string, id: number, options: ImagePreparation) => {
+        if (!projectPath || opened.get(sender) !== projectPath || !Number.isInteger(id) || id < 1 || id > 65535)
+          throw new Error('Invalid image project or ID');
+        const { format } = await loadProjectImageMetadata(projectPath, id);
+        const source = path.join(projectPath, 'src', 'assets', String(id).padStart(5, '0'), 'source');
+        return prepareImage(source, format, options);
+      }
+    );
   // One batch at a time across windows so concurrent exports share the machine budget.
   let pending = Promise.resolve();
   ipcMain.handle('atlas:cancel', ({ sender }, jobId: string) => {

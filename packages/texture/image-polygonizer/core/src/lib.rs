@@ -1,3 +1,4 @@
+#[cfg(feature = "bindings")]
 use wasm_bindgen::prelude::*;
 
 mod bitmask;
@@ -23,7 +24,7 @@ use triangulation::triangulate_polygon;
 /// Returns a Uint16Array in the same binary layout as `PolygonData.serialize`.
 /// `minimal_distance` is the RDP epsilon (integer pixels), `max_point_count`
 /// is the vertex-limit cap.  `offset=32` and `outline=2` are baked in.
-#[wasm_bindgen]
+#[cfg_attr(feature = "bindings", wasm_bindgen)]
 pub fn polygonize(
     pixels: &[u8],
     width: u16,
@@ -32,8 +33,46 @@ pub fn polygonize(
     minimal_distance: u8,
     max_point_count: u8,
 ) -> Vec<u16> {
-    const OFFSET: u8 = 32;
-    const OUTLINE: u8 = 2;
+    let geometry = polygonize_geometry(
+        pixels,
+        width,
+        height,
+        alpha_threshold,
+        minimal_distance,
+        max_point_count,
+    );
+    pg_serialize(
+        &geometry.alpha_mask,
+        &geometry.raw_contours,
+        &geometry.polygons,
+        &geometry.triangles,
+        alpha_threshold,
+        minimal_distance,
+        max_point_count,
+        OFFSET,
+        OUTLINE,
+    )
+}
+
+pub const OFFSET: u8 = 32;
+const OUTLINE: u8 = 2;
+
+pub struct Geometry {
+    alpha_mask: Vec<u8>,
+    raw_contours: Vec<Vec<u16>>,
+    pub polygons: Vec<Vec<u16>>,
+    pub triangles: Vec<Vec<u16>>,
+}
+
+/// The desktop process consumes just the final geometry without serializing the full mask.
+pub fn polygonize_geometry(
+    pixels: &[u8],
+    width: u16,
+    height: u16,
+    alpha_threshold: u8,
+    minimal_distance: u8,
+    max_point_count: u8,
+) -> Geometry {
     const CONTOUR_PAD: u8 = 1;
 
     let mask_w = width + OFFSET as u16 * 2;
@@ -52,17 +91,12 @@ pub fn polygonize(
 
     let triangles: Vec<Vec<u16>> = filtered.iter().map(|p| triangulate_polygon(p)).collect();
 
-    pg_serialize(
-        &alpha_mask,
-        &raw_contours,
-        &filtered,
-        &triangles,
-        alpha_threshold,
-        minimal_distance,
-        max_point_count,
-        OFFSET,
-        OUTLINE,
-    )
+    Geometry {
+        alpha_mask,
+        raw_contours,
+        polygons: filtered,
+        triangles,
+    }
 }
 
 /// Triangulate one simple polygon expressed as flat `[x0, y0, x1, y1, …]`
@@ -70,7 +104,7 @@ pub fn polygonize(
 ///
 /// Odd-length input cannot represent coordinate pairs and is rejected with an
 /// empty result rather than being passed to the triangulator.
-#[wasm_bindgen]
+#[cfg_attr(feature = "bindings", wasm_bindgen)]
 pub fn triangulate(points: &[u16]) -> Vec<u16> {
     if points.len() % 2 != 0 {
         return Vec::new();

@@ -1,9 +1,10 @@
 import type { ImportAssetFileTask, NativeSpriteJob, NativeStep } from '@manticore/project';
 import {
   createQuadPolygonSettings,
-  serializeProjectImagePolygonSettings,
-  type ProjectImageCrop
-} from '@manticore/project/image-polygon-settings';
+  type ImagePreparation,
+  type PreparedImage,
+  type ProjectImageCrop,
+  serializeProjectImagePolygonSettings} from '@manticore/project/image-polygon-settings';
 import type { AtlasOutputJob } from 'atlas-output-pipeline';
 import type { AtlasImage, AtlasLayout } from 'atlas-packer';
 import { type ChildProcessByStdio, spawn } from 'node:child_process';
@@ -68,6 +69,15 @@ export class NativeTools {
       }
     });
     return child;
+  }
+
+  async prepareImage(
+    path: string,
+    format: string,
+    { alphaThreshold, generatePolygons, maxPointCount, minimalDistance }: ImagePreparation
+  ) {
+    const job = { path, format, alphaThreshold, generatePolygons, maxPointCount, minimalDistance };
+    return this.#request({ command: 'prepare_image', job }) as Promise<PreparedImage | null>;
   }
 
   async inspectImages(paths: string[]) {

@@ -26,7 +26,7 @@ pub struct Inspection {
     preview: Vec<u8>,
 }
 
-fn bounds(p: &Pixels) -> (Crop, bool) {
+fn bounds(p: &Pixels, threshold: u8) -> (Crop, bool) {
     let (w, h) = (p.width, p.height);
     let full = Crop {
         x: 0,
@@ -40,7 +40,7 @@ fn bounds(p: &Pixels) -> (Crop, bool) {
     let (mut x, mut y, mut right, mut bottom) = (w, h, 0, 0);
     for (row, line) in p.data.chunks_exact(4 * w as usize).enumerate() {
         for (col, pixel) in line.chunks_exact(4).enumerate() {
-            if pixel[3] <= 1 {
+            if pixel[3] <= threshold {
                 continue;
             }
             x = x.min(col as u32);
@@ -71,7 +71,7 @@ fn bounds(p: &Pixels) -> (Crop, bool) {
 fn inspect_one(path: &Path) -> Option<Inspection> {
     let format = path.extension()?.to_str()?.to_ascii_lowercase();
     let pixels = decode(path, &format, None).ok()??;
-    let (crop, crop_has_transparency) = bounds(&pixels);
+    let (crop, crop_has_transparency) = bounds(&pixels, 1);
     let Pixels {
         data,
         width,
@@ -152,6 +152,82 @@ pub fn materialize(tasks: &[Task]) -> Vec<Option<String>> {
         .collect()
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Transform {
+    path: PathBuf,
+    format: String,
+    alpha_threshold: u8,
+    minimal_distance: u16,
+    max_point_count: u16,
+    generate_polygons: bool,
+}
+
+impl Transform {
+    pub fn prepare(self) -> crate::export::Result<serde_json::Value> {
+        use image_polygonizer_algo::{OFFSET, polygonize_geometry};
+        use serde_json::{Value, json};
+        let Some(p) = decode(&self.path, &self.format, None)? else {
+            return Ok(Value::Null);
+        };
+        let (crop, transparent) = bounds(&p, self.alpha_threshold);
+        let mut settings = json!({"source":{"format":self.format,"width":p.width,"height":p.height},"crop":crop,"cropHasTransparency":transparent});
+        if !self.generate_polygons {
+            return Ok(settings);
+        }
+        let mut rgba = Vec::with_capacity((crop.width * crop.height * 4) as usize);
+        for row in crop.y..crop.y + crop.height {
+            let start = (row * p.width + crop.x) as usize * p.channels;
+            let line = &p.data[start..start + crop.width as usize * p.channels];
+            if p.channels == 4 {
+                rgba.extend_from_slice(line);
+            } else {
+                rgba.extend(line.chunks_exact(3).flat_map(|c| [c[0], c[1], c[2], 255]));
+            }
+        }
+        // The WASM entry point takes an 8-bit distance and caps automatic outlines at 32.
+        let geometry = polygonize_geometry(
+            &rgba,
+            crop.width as u16,
+            crop.height as u16,
+            self.alpha_threshold.max(1),
+            self.minimal_distance as u8,
+            self.max_point_count.min(32) as u8,
+        );
+        let (mut left, mut top, mut right, mut bottom) = (i32::MAX, i32::MAX, i32::MIN, i32::MIN);
+        let mut polygons = Vec::new();
+        for (mut points, triangles) in geometry.polygons.into_iter().zip(geometry.triangles) {
+            for pair in points.chunks_exact_mut(2) {
+                pair[0] += crop.x as u16;
+                pair[1] += crop.y as u16;
+                let x = i32::from(pair[0]) - i32::from(OFFSET);
+                let y = i32::from(pair[1]) - i32::from(OFFSET);
+                left = left.min(x);
+                top = top.min(y);
+                right = right.max(x);
+                bottom = bottom.max(y);
+            }
+            if !points.is_empty() && !triangles.is_empty() {
+                polygons.push(json!({"points":points,"triangles":triangles}));
+            }
+        }
+        if polygons.is_empty() {
+            return Ok(settings);
+        }
+        let has_alpha = p.channels == 4
+            && (top.max(0)..(bottom + 1).min(p.height as i32)).any(|y| {
+                (left.max(0)..(right + 1).min(p.width as i32))
+                    .any(|x| p.data[(y as usize * p.width as usize + x as usize) * 4 + 3] < 255)
+            });
+        settings["cropHasTransparency"] = json!(has_alpha);
+        settings["crop"] = json!({"x":left,"y":top,"width":right-left+1,"height":bottom-top+1});
+        settings["offset"] = json!(OFFSET);
+        settings["alphaCrop"] = json!(crop);
+        settings["polygons"] = json!(polygons);
+        Ok(settings)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -165,7 +241,7 @@ mod tests {
         };
         p.data[3] = 1;
         assert_eq!(
-            bounds(&p),
+            bounds(&p, 1),
             (
                 Crop {
                     x: 0,
@@ -178,7 +254,7 @@ mod tests {
         );
         p.data[19] = 255;
         assert_eq!(
-            bounds(&p),
+            bounds(&p, 1),
             (
                 Crop {
                     x: 1,
@@ -191,7 +267,7 @@ mod tests {
         );
         p.data[23] = 254;
         assert_eq!(
-            bounds(&p),
+            bounds(&p, 1),
             (
                 Crop {
                     x: 1,

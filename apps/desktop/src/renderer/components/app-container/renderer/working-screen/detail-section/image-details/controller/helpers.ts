@@ -132,7 +132,29 @@ const createPolygonSettings = async (
   }
 };
 
-export const createImageUpdate = async (source: ArrayBuffer, options: ImageTransformOptions) => {
+export const createImageUpdate = async (projectPath: string, id: number, options: ImageTransformOptions) => {
+  const prepared = await window.manticore?.prepareImage?.(projectPath, id, options);
+  if (prepared) {
+    const { alphaThreshold, colorMargin, generatePolygons, maxPointCount, meshesEnabled, minimalDistance, slice9, transparentPadding } = options;
+    const configuration = { alphaThreshold, colorMargin, maxPointCount, meshesEnabled, minimalDistance, slice9, transparentPadding };
+    const { polygons, ...geometry } = prepared;
+    const settings = { ...configuration, ...geometry, polygonsApplied: generatePolygons };
+    if (!polygons) return createQuadPolygonSettings(settings, prepared.source);
+    return {
+      ...settings,
+      polygons: polygons.map(({ points, triangles }) => ({
+        points: Uint16Array.from(points),
+        triangles: Uint8Array.from(triangles),
+        meshPoints: new Uint16Array(0),
+        meshTriangles: new Uint8Array(0)
+      }))
+    };
+  }
+  const source = await window.manticore!.loadImageSource!(projectPath, id);
+  return createBrowserImageUpdate(source, options);
+};
+
+export const createBrowserImageUpdate = async (source: ArrayBuffer, options: ImageTransformOptions) => {
   const sourceBitmap = await createImageBitmap(new Blob([source], { type: `image/${options.format}` }));
   try {
     const { crop, cropHasTransparency } = await inspectAlpha({ bitmap: sourceBitmap, threshold: options.alphaThreshold });

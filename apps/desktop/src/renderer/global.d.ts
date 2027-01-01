@@ -3,7 +3,7 @@ import type { BitmapFontGeneratedFile, BitmapFontImageAsset } from '@manticore/p
 import type { BitmapFontGenerationStatus } from '@manticore/project';
 import type { ProjectFontDetails } from '@manticore/project';
 import type { ProjectImageInfo } from '@manticore/project';
-import type { ProjectImagePolygonSettingsInput } from '@manticore/project';
+import type { ImagePreparation, PreparedImage, ProjectImagePolygonSettingsInput } from '@manticore/project/image-polygon-settings';
 import type { ProjectContent } from '@manticore/project/types';
 import type { ProjectTextureAtlasQuad } from '@manticore/project/types';
 import type { ProjectSpritesheets } from '@manticore/project/types';
@@ -39,6 +39,7 @@ declare global {
         filePaths: string[]
       ) => Promise<Array<{ content: ArrayBuffer; name: string; path: string; type: string; polygonSettings?: Uint8Array }>>;
       loadImportFontPreviews?: (filePaths: string[]) => Promise<Array<{ content: ArrayBuffer; path: string }>>;
+      prepareImage?: (projectPath:string,id:number,options:ImagePreparation)=>Promise<PreparedImage|null>;
       loadImageSource?: (projectPath: string, id: number) => Promise<ArrayBuffer>;
       loadFontDetails?: (projectPath: string, id: number) => Promise<ProjectFontDetails>;
       loadFontSource?: (projectPath: string, id: number) => Promise<ArrayBuffer>;

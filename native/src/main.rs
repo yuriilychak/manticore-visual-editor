@@ -23,6 +23,9 @@ struct Image {
 #[derive(Deserialize)]
 #[serde(tag = "command", rename_all = "snake_case")]
 enum Command {
+    PrepareImage {
+        job: import::Transform,
+    },
     EncodeFont {
         base: std::path::PathBuf,
         width: u32,
@@ -113,6 +116,10 @@ fn reply(
         Ok(Command::ImportImages { tasks }) => {
             json!({"id":id,"result":import::materialize(&tasks)})
         }
+        Ok(Command::PrepareImage { job }) => match job.prepare() {
+            Ok(result) => json!({"id":id,"result":result}),
+            Err(error) => json!({"id":id,"error":error.to_string()}),
+        },
         Ok(Command::EncodeFont {
             base,
             width,

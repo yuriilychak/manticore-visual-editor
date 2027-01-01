@@ -122,7 +122,7 @@ const useMultipleImageDetails = (imageIds: readonly number[]) => {
                     transparentPadding
                   }
                 : hasPolygonConfigurationChanges
-                  ? await createImageUpdate(await loadSource!(projectPath, id), {
+                  ? await createImageUpdate(projectPath, id, {
                       alphaThreshold,
                       colorMargin,
                       format: metadata.format,

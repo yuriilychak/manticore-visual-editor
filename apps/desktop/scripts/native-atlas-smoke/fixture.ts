@@ -4,6 +4,10 @@ import {
 } from '@manticore/project/image-polygon-settings';
 
 import { AtlasPreviewBuilder } from '../../src/renderer/components/app-container/renderer/working-screen/detail-section/atlas-preview/atlas-preview-builder';
+import {
+  createBrowserImageUpdate,
+  createImageUpdate
+} from '../../src/renderer/components/app-container/renderer/working-screen/detail-section/image-details/controller/helpers';
 
 export async function generate(parentPath: string, native: boolean) {
   const api = window.manticore!;
@@ -74,6 +78,35 @@ async function build(parentPath: string, native: boolean, name: string) {
       String(width)
     );
     if (!result.asset) throw new Error(result.error ?? 'Image import failed');
+    if (native && name === 'Sprites' && width === 28) {
+      const id = result.asset.id;
+      const source = await api.loadImageSource!(project.path, id);
+      for (const generatePolygons of [false, true]) {
+        const options = {
+          generatePolygons,
+          alphaThreshold: 1,
+          maxPointCount: 32,
+          minimalDistance: 1,
+          colorMargin: false,
+          transparentPadding: false,
+          meshesEnabled: false,
+          format: 'png'
+        };
+        const expected = await createBrowserImageUpdate(source, options);
+        const prepared = await api.prepareImage!(project.path, id, options);
+        if (!prepared || (generatePolygons && !prepared.polygons?.length)) throw new Error('Native geometry missing');
+        const actual = await createImageUpdate(project.path, id, options);
+        const normalize = (value: unknown) =>
+          JSON.stringify(value, (_key, item) =>
+            item && typeof item === 'object' && !Array.isArray(item)
+              ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => a.localeCompare(b)))
+              : item
+          );
+        if (normalize(actual) !== normalize(expected))
+          throw new Error('Image geometry differs: ' + normalize(actual) + ' / ' + normalize(expected));
+      }
+      console.log('Native quad and polygon settings match');
+    }
     await api.moveProjectContent!(project.path, result.asset.id, atlas.id);
     imageIds.push(result.asset.id);
   }
