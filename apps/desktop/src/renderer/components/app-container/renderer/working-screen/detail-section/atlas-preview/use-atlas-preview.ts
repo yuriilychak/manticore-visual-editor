@@ -1,5 +1,5 @@
 import type { ProjectTextureAtlasQuad } from '@manticore/project/types';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { AssetType } from '../../../../../../../types';
@@ -13,6 +13,9 @@ type Preview = { projectPath: string; atlasId: number; quad: ProjectTextureAtlas
 export const useAtlasPreview = (atlasIds: readonly number[]) => {
   const { t } = useTranslation();
   const { childrenIdsByParentId, contentById, projectPath } = useProjectContent();
+  const active = useRef<AbortController | null>(null);
+  const cancel = useCallback(() => active.current?.abort(), []);
+  useEffect(() => cancel, [cancel, projectPath]);
   const [applying, setApplying] = useState(false);
   const [error, setError] = useState('');
   const [preview, setPreview] = useState<Preview>(null);
@@ -69,11 +72,12 @@ export const useAtlasPreview = (atlasIds: readonly number[]) => {
   );
 
   const generateAtlas = useCallback(
-    async (atlasId: number, atlasIndex: number, imageIds: readonly number[]) => {
+    async (atlasId: number, atlasIndex: number, imageIds: readonly number[], signal: AbortSignal) => {
       await new AtlasPreviewBuilder({
         atlasId,
         atlasIndex,
         imageIds,
+        signal,
         projectPath,
         updateProgress
       }).build();
@@ -83,15 +87,19 @@ export const useAtlasPreview = (atlasIds: readonly number[]) => {
   );
 
   const generate = useCallback(async () => {
+    if (active.current) return;
+    const controller = new AbortController();
+    active.current = controller;
     setApplying(true);
     setError('');
     setGenerationProgress({ atlas: 0, progress: 0, status: '', total: generatableAtlases.length });
     try {
       for (const [index, { atlasId, imageIds }] of generatableAtlases.entries())
-        await generateAtlas(atlasId, index, imageIds);
+        await generateAtlas(atlasId, index, imageIds, controller.signal);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Could not generate texture atlas.');
+      if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : 'Could not generate texture atlas.');
     } finally {
+      active.current = null;
       setApplying(false);
       setGenerationProgress(null);
     }
@@ -99,6 +107,7 @@ export const useAtlasPreview = (atlasIds: readonly number[]) => {
 
   return {
     applying,
+    cancel,
     error,
     generate,
     generationProgress,

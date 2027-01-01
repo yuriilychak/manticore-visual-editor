@@ -45,6 +45,7 @@ export default defineConfig({
       filterRoot: WORKSPACE_ROOT,
       include: [
         'apps/desktop/src/main.ts',
+        'apps/desktop/src/native-tools.ts',
         'apps/desktop/src/preload.ts',
         'packages/project/src/**/*.ts',
         'packages/texture/atlas-output-pipeline/src/index.ts',

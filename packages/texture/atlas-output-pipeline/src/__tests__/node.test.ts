@@ -108,3 +108,17 @@ test('sprite output premultiplies exactly once and leaves the editor preview str
   assert.deepEqual(await firstPixel('padded.preview.png'), [213, 120, 255, 0]);
   assert.deepEqual(await firstPixel('padded.png'), [0, 0, 0, 0]);
 });
+
+test('abort stops an active fallback encoder and allows another export', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'atlas-abort-'));
+  try {
+    const pipeline = new AtlasOutputPipeline(worker, { projectPath: root, resolveDirectory: () => root });
+    const controller = new AbortController();
+    const pending = pipeline.exportAtlasImages([page()], root, undefined, controller.signal);
+    controller.abort();
+    await assert.rejects(pending, { name: 'AbortError' });
+    await pipeline.exportAtlasImages([page()], root);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

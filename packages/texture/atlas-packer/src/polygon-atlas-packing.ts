@@ -121,7 +121,7 @@ const atlasItemsFromPolygonPlacements = (placements: Awaited<ReturnType<typeof p
 };
 
 /** Packs non-rectangular image polygons into the smallest fitting power-of-two square. */
-export const packPolygonAtlasImages = async (images: readonly AtlasPolygonImage[], { onInput, onProgress }: PolygonPackingOptions): Promise<AtlasLayout | null> => {
+export const packPolygonAtlasImages = async (images: readonly AtlasPolygonImage[], { onInput, onProgress, packPolygons, signal }: PolygonPackingOptions): Promise<AtlasLayout | null> => {
   const inputs = flattenPolygons(images);
   const bounds = inputs.map(({ points }) => polygonBounds(points));
   const totalArea = bounds.reduce((total, { height, width }) => total + (width + ATLAS_PADDING * 2) * (height + ATLAS_PADDING * 2), 0);
@@ -129,10 +129,20 @@ export const packPolygonAtlasImages = async (images: readonly AtlasPolygonImage[
   const squareRootArea = Math.sqrt(totalArea);
   let size = nextPowerOfTwo(Math.max(Math.ceil(squareRootArea), largestSide));
   while (size <= MAX_POWER_OF_TWO_ATLAS_SIZE) {
+    signal?.throwIfAborted();
     const arrangedInputs = arrangePolygonsInRows(inputs, size);
     onInput?.(arrangedInputs, size);
+    if (packPolygons && inputs.length <= 256 && inputs.reduce((n, part) => n + part.points.length, 0) <= 16384) {
+      onProgress?.(0, POLYGON_PACKING_ITERATIONS);
+      const placements = await packPolygons(size, arrangedInputs.map(({ points }) => Array.from(points)),
+        (iteration) => onProgress?.(iteration, POLYGON_PACKING_ITERATIONS));
+      const items = atlasItemsFromPolygonPlacements(placements, arrangedInputs, inputs, size);
+      if (items) return { height: size, items, width: size };
+      size *= 2;
+      continue;
+    }
     try {
-      const placements = await packPolygonsInSquare(arrangedInputs, size, POLYGON_ATLAS_PACKING_CONFIG, POLYGON_PACKING_ITERATIONS, onProgress);
+      const placements = await packPolygonsInSquare(arrangedInputs, size, POLYGON_ATLAS_PACKING_CONFIG, POLYGON_PACKING_ITERATIONS, onProgress, signal);
       const items = atlasItemsFromPolygonPlacements(placements, arrangedInputs, inputs, size);
       if (items) return { height: size, items, width: size };
     } catch { /* Try the next atlas size. */ }

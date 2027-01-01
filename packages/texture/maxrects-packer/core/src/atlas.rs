@@ -47,11 +47,12 @@ struct Item {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Placement {
-    id: u16,
-    x: u16,
-    y: u16,
-    rotated: bool,
+pub struct Placement {
+    /// Index in the input dimensions.
+    pub id: u16,
+    pub x: u16,
+    pub y: u16,
+    pub rotated: bool,
 }
 
 struct PackResult {
@@ -347,8 +348,7 @@ fn pack_auto_items(items: &[Item]) -> PackResult {
     last_attempt.unwrap_or_else(|| pack_fixed(&items, 4096, false))
 }
 
-/** Rust entry point for atlas consumers that share this packing algorithm. */
-pub fn pack_auto_positions(dimensions: &[(u16, u16)]) -> Option<Vec<(usize, u16, u16)>> {
+fn items_from_dimensions(dimensions: &[(u16, u16)]) -> Option<Vec<Item>> {
     if dimensions.len() > 32768 || dimensions.iter().any(|&(width, height)| width == 0 || height == 0 || width > 4096 || height > 4096) {
         return None;
     }
@@ -357,6 +357,21 @@ pub fn pack_auto_positions(dimensions: &[(u16, u16)]) -> Option<Vec<(usize, u16,
         width,
         height,
     }).collect();
+    Some(items)
+}
+
+/// Pack a fixed square with rotation, without the WASM wire format.
+pub fn pack_rotated_square(dimensions: &[(u16, u16)], size: u16) -> Option<Vec<Placement>> {
+    if !(1..=4096).contains(&size) {
+        return None;
+    }
+    let packed = pack_fixed(&items_from_dimensions(dimensions)?, size, true);
+    (!packed.overflow).then_some(packed.placements)
+}
+
+/** Rust entry point for atlas consumers that share this packing algorithm. */
+pub fn pack_auto_positions(dimensions: &[(u16, u16)]) -> Option<Vec<(usize, u16, u16)>> {
+    let items = items_from_dimensions(dimensions)?;
     let packed = pack_auto_items(&items);
     if packed.overflow { return None; }
     Some(packed.placements.into_iter().map(|item| (item.id as usize, item.x, item.y)).collect())

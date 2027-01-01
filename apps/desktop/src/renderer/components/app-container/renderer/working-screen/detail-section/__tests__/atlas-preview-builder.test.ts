@@ -92,7 +92,8 @@ test.each([true, false])('sprite output submits one raw page with quad and await
     },
     expect.objectContaining({ width: 32, height: 32 }),
     expect.any(Function),
-    { 7: '1/2' }
+    { 7: '1/2' },
+    expect.any(String)
   );
 });
 
@@ -188,5 +189,37 @@ test('development reloads the rasterizer after an incompatible WASM build', asyn
     replaced.restore();
     if (previous) Object.defineProperty(globalThis, 'fetch', previous);
     else Reflect.deleteProperty(globalThis, 'fetch');
+  }
+});
+
+test('cancelling during metadata loading stops the batch before packing', async () => {
+  const controller = new AbortController();
+  const cancelAtlas = jest.fn(async () => {});
+  const saveTextureAtlas = jest.fn();
+  const loadImageMetadata = jest.fn(async () => {
+    controller.abort();
+    return {};
+  });
+  const previous = Object.getOwnPropertyDescriptor(window, 'manticore');
+  Object.defineProperty(window, 'manticore', {
+    configurable: true,
+    value: { cancelAtlas, loadImageMetadata, loadImageSource: jest.fn(), saveTextureAtlas }
+  });
+  try {
+    const builder = new AtlasPreviewBuilder({
+      atlasIndex: 0,
+      atlasId: 42,
+      imageIds: [1, 2, 3, 4, 5, 6],
+      projectPath: '/project',
+      updateProgress: jest.fn(),
+      signal: controller.signal
+    });
+    await expect(builder.build()).rejects.toMatchObject({ name: 'AbortError' });
+    expect(loadImageMetadata).toHaveBeenCalledTimes(1);
+    expect(cancelAtlas).toHaveBeenCalledTimes(1);
+    expect(saveTextureAtlas).not.toHaveBeenCalled();
+  } finally {
+    if (previous) Object.defineProperty(window, 'manticore', previous);
+    else Reflect.deleteProperty(window, 'manticore');
   }
 });

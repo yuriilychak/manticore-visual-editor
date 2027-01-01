@@ -6,7 +6,7 @@ Desktop asset editor for the Manticore 2.0 engine. It organizes project content,
 
 - Create and open folder-based projects; organize assets into folders, bundles, and texture atlases.
 - Import image and font files, inspect image metadata, and edit image polygons and meshes.
-- Pack sprites into texture atlases with Rust/WASM and generate runtime WebP textures and PNG previews.
+- Pack sprites into texture atlases with Rust and generate runtime WebP textures and PNG previews.
 - Configure spritesheet characters, skins, animations, and frames for an atlas.
 - Design bitmap fonts from imported font sources and generate runtime font and atlas files.
 
@@ -14,6 +14,7 @@ Desktop asset editor for the Manticore 2.0 engine. It organizes project content,
 
 - Node.js 20.19+ or 22.12+ and npm (the repository uses npm workspaces and `package-lock.json`).
 - Rust with the `wasm32-unknown-unknown` target and `wasm-pack` for builds that compile texture and mesh algorithms to WebAssembly.
+- A C compiler and build tools for native libwebp.
 - Linux x64 for the configured AppImage packaging target.
 
 ## Get started
@@ -25,9 +26,11 @@ npm ci
 npm run dev
 ```
 
-`npm run dev` prepares the project asset worker and mesh WASM modules, then starts Vite for the React renderer, a worker build watcher, a Rollup watcher for Electron's main and preload processes, and Electron. The renderer has hot reload; Electron restarts when the main process changes. The development window opens DevTools.
+`npm run dev` builds the native Rust tool and prepares the project asset worker and mesh WASM modules, then starts Vite for the React renderer, a worker build watcher, a Rollup watcher for Electron's main and preload processes, and Electron. The renderer has hot reload; Electron restarts when the main process changes. The development window opens DevTools.
 
 In the app, choose **New Project** to create a project folder or **Open Project** to open an existing one. Import images or fonts into the project, then add an atlas or bitmap font inside a bundle to prepare output assets.
+
+Linux x64 uses native Rust for sprite atlas generation by default. Unsupported inputs use the browser or WASM path. Run `MANTICORE_NATIVE_ATLAS=0 npm run dev` to use the previous pipeline for comparison. See the [native migration plan](native/README.md) for cancellation, packaging and benchmarks.
 
 ## Project data
 

@@ -12,7 +12,7 @@ type AtlasPreviewProps = { atlasIds: readonly number[] };
 const AtlasPreview: FC<AtlasPreviewProps> = ({ atlasIds }) => {
   const { t } = useTranslation();
   const [spritesheetsOpen, setSpritesheetsOpen] = useState(false);
-  const { applying, error, generate, generationProgress, generatableAtlases, preview } = useAtlasPreview(atlasIds);
+  const { applying, cancel, error, generate, generationProgress, generatableAtlases, preview } = useAtlasPreview(atlasIds);
   const atlasId = atlasIds.length === 1 ? atlasIds[0] : undefined;
 
   return (
@@ -26,7 +26,7 @@ const AtlasPreview: FC<AtlasPreviewProps> = ({ atlasIds }) => {
       p={2}
       role="region"
     >
-      <AtlasGenerationProgressDialog open={applying} progress={generationProgress} total={generatableAtlases.length} />
+      <AtlasGenerationProgressDialog onCancel={cancel} open={applying} progress={generationProgress} total={generatableAtlases.length} />
       {spritesheetsOpen && atlasId !== undefined && (
         <ConfigureSpritesheetsDialog atlasId={atlasId} onClose={() => setSpritesheetsOpen(false)} open={spritesheetsOpen} />
       )}

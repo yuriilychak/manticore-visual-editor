@@ -38,7 +38,7 @@ const completeLayout = (placements: Placement[][] | undefined, inputs: readonly 
 };
 
 /** Adapts SVGnest's worker/WASM polygon engine to the one-square atlas API. */
-export const packPolygonsInSquare = async (inputs: readonly PolygonPackingInput[], size: number, config: PolygonPackingConfig, iterations = POLYGON_PACKING_ITERATIONS, onProgress?: PolygonPackingProgress): Promise<PolygonPackingPlacement[] | null> => new Promise((resolve) => {
+export const packPolygonsInSquare = async (inputs: readonly PolygonPackingInput[], size: number, config: PolygonPackingConfig, iterations = POLYGON_PACKING_ITERATIONS, onProgress?: PolygonPackingProgress, signal?: AbortSignal): Promise<PolygonPackingPlacement[] | null> => new Promise((resolve) => {
   if (!inputs.length) { resolve(null); return; }
   const packer = new PolygonPack();
   const bin = square(size);
@@ -51,9 +51,13 @@ export const packPolygonsInSquare = async (inputs: readonly PolygonPackingInput[
     if (settled) return;
     settled = true;
     if (timeout) clearTimeout(timeout);
+    signal?.removeEventListener('abort', abort);
     packer.terminate();
     resolve(result);
   };
+  const abort = () => finish(null);
+  if (signal?.aborted) return abort();
+  signal?.addEventListener('abort', abort);
   try {
     onProgress?.(0, maximumIterations);
     if (!packer.start(config, [bin, ...inputs.map(part)], bin.source, () => undefined, (result) => {

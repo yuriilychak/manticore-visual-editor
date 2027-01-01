@@ -8,6 +8,7 @@ import type { ProjectContent } from '@manticore/project/types';
 import type { ProjectTextureAtlasQuad } from '@manticore/project/types';
 import type { ProjectSpritesheets } from '@manticore/project/types';
 import type { AtlasOutputJob, AtlasOutputProgress } from 'atlas-output-pipeline';
+import type { AtlasImage, AtlasLayout, PolygonPackingOptions } from 'atlas-packer';
 
 import type {
   NewProjectOptions,
@@ -17,11 +18,17 @@ import type {
   WindowControls
 } from './types';
 
+type PackPolygons = NonNullable<PolygonPackingOptions['packPolygons']>;
+
 export {};
 
 declare global {
   interface Window {
     manticore?: {
+      cancelAtlas?: (jobId: string) => Promise<void>;
+      renderSprites?: (projectPath: string, id: number, quad: ProjectTextureAtlasQuad, inputVersions: Record<number, string>, progress: (event: AtlasOutputProgress) => void, jobId?: string) => Promise<boolean>;
+      packPolygons?: (...args: [...Parameters<PackPolygons>, jobId?: string]) => ReturnType<PackPolygons>;
+      packQuad?: (images: readonly AtlasImage[], jobId?: string) => Promise<AtlasLayout | null>;
       createWindow: (language: string) => Promise<void>;
       createProjectFolder: (projectPath: string, parentId: number, name: string) => Promise<ProjectContent>;
       createProjectBundle: (projectPath: string, parentId: number, name: string) => Promise<ProjectContent>;
@@ -59,7 +66,8 @@ declare global {
         job: AtlasOutputJob,
         quad: ProjectTextureAtlasQuad,
         progress: (event: AtlasOutputProgress) => void,
-        inputVersions?: Record<number, string>
+        inputVersions?: Record<number, string>,
+        jobId?: string
       ) => Promise<ProjectContent>;
       saveSpritesheets?: (projectPath: string, spritesheets: ProjectSpritesheets) => Promise<void>;
       selectImportFiles?: () => Promise<string[]>;

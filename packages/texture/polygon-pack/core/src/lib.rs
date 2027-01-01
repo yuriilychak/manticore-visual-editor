@@ -1,3 +1,6 @@
+#[cfg(not(target_arch = "wasm32"))]
+pub mod native;
+#[cfg(target_arch = "wasm32")]
 use wasm_bindgen::prelude::*;
 use crate::binary::{parse_frame, Reader};
 
@@ -17,7 +20,7 @@ mod protocol;
 const COMPACT_PREPARE_REQUEST: u8 = 0x93;
 const PREPARE_COORDINATE_SCALE: f64 = 100_000.0;
 
-#[wasm_bindgen(js_name = generate)]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen(js_name = generate))]
 pub fn generate_bytes(request: Vec<u8>) -> Vec<u8> {
     if let Some((command, flags, payload)) = parse_frame(&request) {
         if flags != 0 { return Vec::new(); }

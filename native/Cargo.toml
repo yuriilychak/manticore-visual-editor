@@ -1,0 +1,18 @@
+[package]
+name = "manticore-tools"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+maxrects-packer = { path = "../packages/texture/maxrects-packer/core", default-features = false }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+atlas-rasterizer = { path = "../packages/texture/atlas-rasterizer/core" }
+texture-atlas-clusterizer-algo = { path = "../packages/texture/texture-atlas-clusterizer/core", default-features = false }
+png = "0.17.16"
+rayon = "1"
+webp = { version = "0.3", default-features = false }
+texcompress = { path = "../packages/texture/texture-compressor/core" }
+poygon-pack-algo = { path = "../packages/texture/polygon-pack/core" }
+image = { version = "0.25", default-features = false, features = ["jpeg", "bmp", "webp"] }

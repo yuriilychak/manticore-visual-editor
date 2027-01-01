@@ -38,12 +38,17 @@ import {
   renameProjectTextureAtlas,
   saveProjectBitmapFontData,
   saveProjectImageInfo,
-  saveProjectSpritesheets
+  saveProjectSpritesheets,
+  withAtlasJob
 } from '@manticore/project';
 import { app, BrowserWindow, dialog, ipcMain, type OpenDialogOptions, shell } from 'electron';
 import { readFile, stat, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
+import { NativeTools } from './native-tools';
+
+const IS_NATIVE_ATLAS = process.env.MANTICORE_NATIVE_ATLAS === '1' ||
+  (process.env.MANTICORE_NATIVE_ATLAS === undefined && process.platform === 'linux' && process.arch === 'x64');
 const IS_DEVELOPMENT = !app.isPackaged;
 const WINDOW_ICON_PATH = path.join(__dirname, '../build/icon.png');
 
@@ -60,6 +65,7 @@ async function createWindow(language?: string, restoreProject = false): Promise<
     minHeight: 600,
     frame: false,
     webPreferences: {
+      additionalArguments: IS_NATIVE_ATLAS ? ['--native-atlas'] : [],
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
@@ -120,6 +126,25 @@ async function restoreLastOpenedProject(): Promise<RestoredProject> {
   }
 }
 
+const NATIVE_TOOLS = IS_NATIVE_ATLAS
+  ? new NativeTools(
+      IS_DEVELOPMENT
+        ? path.resolve(__dirname, '../../../native/target/release/manticore-tools')
+        : path.join(process.resourcesPath, 'bin/manticore-tools')
+    )
+  : undefined;
+if (NATIVE_TOOLS) {
+  ipcMain.handle('atlas:pack-polygons', ({ sender }, side, polygons, token, jobId) =>
+    withAtlasJob(sender, jobId, (signal) => NATIVE_TOOLS.packPolygons(side, polygons, (iteration) => {
+      if (!sender.isDestroyed()) sender.send('atlas:packing-progress', token, iteration);
+    }, signal))
+  );
+  ipcMain.handle('atlas:pack-quad', ({ sender }, images, jobId) =>
+    withAtlasJob(sender, jobId, (signal) => NATIVE_TOOLS.packQuad(images, signal))
+  );
+  app.on('before-quit', () => NATIVE_TOOLS.stop());
+}
+
 ipcMain.handle('window:minimize', (event) => getWindow(event.sender)?.minimize());
 ipcMain.handle('window:create', (_event, language: string) => createWindow(language));
 ipcMain.handle('window:close', (event) => getWindow(event.sender)?.close());
@@ -133,7 +158,7 @@ ipcMain.handle('window:toggle-maximize', (event) => {
 
   return window.isMaximized();
 });
-const trackAtlasProject = registerAtlasOutput(ipcMain);
+const trackAtlasProject = registerAtlasOutput(ipcMain, NATIVE_TOOLS?.renderSprites.bind(NATIVE_TOOLS));
 ipcMain.handle('project:select-location', async (event) => {
   const options: OpenDialogOptions = {
     properties: ['createDirectory', 'openDirectory']

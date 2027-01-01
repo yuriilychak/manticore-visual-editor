@@ -14,6 +14,10 @@ export type AtlasPlacement = {
 export type AtlasLayout = { height: number; items: AtlasPlacement[]; width: number };
 export type AtlasPackingInput = { id: number; polygonIndex?: number; points: Float32Array; sourceId: number };
 export type PolygonPackingOptions = {
+  signal?: AbortSignal;
+  packPolygons?: (side: number, polygons: number[][], progress: (iteration: number) => void) =>
+    Promise<Array<{ id: number; rotation: number; x: number; y: number }> | null>;
+  packQuad?: (images: readonly AtlasImage[]) => Promise<AtlasLayout | null>;
   onError?: (message: string) => void;
   onInput?: (inputs: readonly AtlasPackingInput[], size: number) => void;
   onProgress?: (completedIterations: number, totalIterations: number) => void;

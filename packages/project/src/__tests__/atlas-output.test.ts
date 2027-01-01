@@ -1,3 +1,4 @@
+import { EventEmitter } from 'node:events';
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -7,7 +8,7 @@ import { createCanvas } from '@napi-rs/canvas';
 
 import { AssetType } from '../asset-type';
 import { decodeAtlasMetadata } from '../atlas/metadata';
-import { exportProjectAtlas } from '../atlas-output';
+import { exportProjectAtlas, registerAtlasOutput, withAtlasJob } from '../atlas-output';
 import { createQuadPolygonSettings, serializeProjectImagePolygonSettings } from '../image-polygon-settings';
 import {
   createProject,
@@ -110,6 +111,15 @@ test('sprite metadata, runtime WebP and editor preview commit together and roll 
   ).rejects.toThrow('layout is invalid');
   expect(await loadProjectTextureAtlas(project, id)).toEqual(old);
 
+  const previousMetadata = await readFile(path.join(dir, 'atlas.mta'));
+  await expect(saveProjectTextureAtlas(project, id, async (stage) => {
+    await writeFile(path.join(stage, 'atlas.mta'), 'wrong format');
+    return 'metadata-written' as const;
+  }, quad)).rejects.toThrow('Native atlas metadata differs');
+  expect(await readFile(path.join(dir, 'atlas.mta'))).toEqual(previousMetadata);
+  expect(await loadProjectTextureAtlas(project, id)).toEqual(old);
+  expect(await readdir(dir)).toEqual(files);
+
   // A legacy page can still be displayed. Retire old variants only after successful regeneration.
   await rm(path.join(dir, 'atlas.webp'));
   await writeFile(path.join(dir, 'atlas.png'), Buffer.from(old.image));
@@ -128,11 +138,10 @@ test('sprite metadata, runtime WebP and editor preview commit together and roll 
 });
 
 test('only the window that opened a project may export into it', async () => {
-  const { registerAtlasOutput } = await import('../atlas-output');
   let handle!: (event: { sender: unknown }, path: string, request: unknown, token: string) => Promise<unknown>;
   const track = registerAtlasOutput({
-    handle(_channel: string, callback: typeof handle) {
-      handle = callback;
+    handle(channel: string, callback: typeof handle) {
+      if (channel === 'project:export-atlas') handle = callback;
     }
   } as never);
   const sender = { isDestroyed: () => false };
@@ -229,6 +238,13 @@ test('real sprite job publishes the cropped animation and visibility changes, an
   expect((await loadProjectTextureAtlas(project, id)).quad.outdated).toBe(true);
   await generate();
   const previous = await read();
+  const controller = new AbortController();
+  await expect(saveProjectTextureAtlas(project, id, async (stage) => {
+    await writeFile(path.join(stage, 'atlas.webp'), 'cancelled');
+    controller.abort();
+  }, quad, undefined, controller.signal)).rejects.toThrow(/abort/i);
+  expect(await read()).toEqual(previous);
+  expect((await readdir(dir(id))).some(name => name.startsWith('.atlas-'))).toBe(false);
   await expect(generate('stale')).rejects.toThrow(/changed while packing/);
   expect(decodeAtlasMetadata(previous).sprites[0].name).toBe('Body');
   await expect(
@@ -300,4 +316,30 @@ test('pre-encoded export recovers legacy alpha bounds independently from the pol
     boxY: 2,
     pieces: [{ rotation: 180, points: [0, 0, 10, 0, 10, 10, 0, 10] }]
   });
+});
+
+test('cancellation is scoped to a window and releases its job id', async () => {
+  const first = new EventEmitter();
+  const second = new EventEmitter();
+  let cancel!: (event: { sender: EventEmitter }, id: string) => void;
+  registerAtlasOutput({
+    handle(channel: string, handler: typeof cancel) {
+      if (channel === 'atlas:cancel') cancel = handler;
+    }
+  } as never);
+
+  const wait = (sender: EventEmitter) =>
+    withAtlasJob(sender as never, '1', async (signal) => {
+      await new Promise<void>((resolve) => signal!.addEventListener('abort', () => resolve()));
+      signal!.throwIfAborted();
+    });
+  const active = wait(first);
+  const other = wait(second);
+  cancel({ sender: first }, '1');
+  await expect(active).rejects.toThrow('cancelled');
+  expect(first.listenerCount('destroyed')).toBe(0);
+  expect(second.listenerCount('destroyed')).toBe(1);
+  second.emit('destroyed');
+  await expect(other).rejects.toThrow('cancelled');
+  await expect(withAtlasJob(first as never, '1', async () => 42)).resolves.toBe(42);
 });

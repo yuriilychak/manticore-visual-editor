@@ -7,23 +7,38 @@ import type { ProjectImageInfo } from './image-info';
 import type { ProjectSpritesheets, ProjectTextureAtlasQuad } from './types';
 
 import type { AtlasOutputJob, AtlasOutputProgress } from '../../texture/atlas-output-pipeline/src/index';
-import type { AtlasExport } from './atlas-output';
+import type { AtlasExport, NativeExport } from './atlas-output';
 
 let sequence = 0;
-async function exportAtlas(ipc: IpcRenderer, projectPath: string, request: AtlasExport, progress: (event: AtlasOutputProgress) => void) {
+async function exportAtlas(ipc: IpcRenderer, projectPath: string, request: AtlasExport | NativeExport, progress: (event: AtlasOutputProgress) => void, jobId?: string) {
   const token = String(++sequence);
+  const received = new Set<AtlasOutputProgress['step']>();
   const listener = (_event: Electron.IpcRendererEvent, id: string, event: AtlasOutputProgress) => {
-    if (id === token) progress(event);
+    if (id !== token) return;
+    if (request.kind === 'native-sprite') received.add(event.step);
+    progress(event);
   };
   ipc.on('project:atlas-progress', listener);
   try {
-    return await ipc.invoke('project:export-atlas', projectPath, request, token);
+    const result = await ipc.invoke('project:export-atlas', projectPath, request, token, jobId);
+    if (request.kind !== 'native-sprite') return result;
+    // The invoke response can overtake the separate progress channel on short jobs.
+    // A native sprite export has one page and emits each stage once.
+    for (const event of result.events as AtlasOutputProgress[]) {
+      if (!received.has(event.step)) progress(event);
+    }
+    return result.rendered;
   } finally {
     ipc.removeListener('project:atlas-progress', listener);
   }
 }
 
-export const createProjectBridge = (ipcRenderer: IpcRenderer) => ({
+export const createProjectBridge = (ipcRenderer: IpcRenderer, nativeAtlas = false) => ({
+  cancelAtlas: (jobId: string) => ipcRenderer.invoke('atlas:cancel', jobId),
+  renderSprites: nativeAtlas
+    ? (projectPath: string, id: number, quad: ProjectTextureAtlasQuad, inputVersions: Record<number, string>, progress: (event: AtlasOutputProgress) => void, jobId?: string) =>
+        exportAtlas(ipcRenderer, projectPath, { kind: 'native-sprite', id, quad, inputVersions }, progress, jobId)
+    : undefined,
   canCreateProject: (options: { name: string; parentPath: string }) =>
     ipcRenderer.invoke('project:can-create', options),
   createProject: (options: { name: string; parentPath: string }) => ipcRenderer.invoke('project:create', options),
@@ -110,8 +125,8 @@ export const createProjectBridge = (ipcRenderer: IpcRenderer) => ({
   renameProjectBitmapFont: (projectPath: string, id: number, name: string) =>
     ipcRenderer.invoke('project:rename-bitmap-font', projectPath, id, name),
   restoreLastOpenedProject: () => ipcRenderer.invoke('project:restore-last-opened'),
-  saveTextureAtlas: (projectPath: string, id: number, job: AtlasOutputJob, quad: ProjectTextureAtlasQuad, progress: (event: AtlasOutputProgress) => void, inputVersions?: Record<number, string>) =>
-    exportAtlas(ipcRenderer, projectPath, {kind:'sprite', id, jobs:[job], quad, inputVersions}, progress),
+  saveTextureAtlas: (projectPath: string, id: number, job: AtlasOutputJob, quad: ProjectTextureAtlasQuad, progress: (event: AtlasOutputProgress) => void, inputVersions?: Record<number, string>, jobId?: string) =>
+    exportAtlas(ipcRenderer, projectPath, {kind:'sprite', id, jobs:[job], quad, inputVersions}, progress, jobId),
   saveSpritesheets: (projectPath: string, spritesheets: ProjectSpritesheets) =>
     ipcRenderer.invoke('project:save-spritesheets', projectPath, spritesheets),
   selectImportFiles: () => ipcRenderer.invoke('project:select-import-files'),

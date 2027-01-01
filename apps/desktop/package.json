@@ -5,16 +5,21 @@
   "private": true,
   "main": "dist/main.cjs",
   "scripts": {
+    "build:native": "cargo build --release --locked --manifest-path ../../native/Cargo.toml",
+    "dev:native": "MANTICORE_NATIVE_ATLAS=1 npm run dev",
     "prepare:mesh-wasm": "npm run build -w ray-casting-algo -w delaunay-triangulation-algo -w image-polygonizer-algo -w poygon-pack-algo",
-    "predev": "npm --workspace @manticore/project run build:worker && npm run build -w maxrects-packer-algo -w atlas-rasterizer-algo && npm --workspace atlas-output-pipeline run build && npm run prepare:mesh-wasm",
+    "predev": "npm run build:native && npm --workspace @manticore/project run build:worker && npm run build -w maxrects-packer-algo -w atlas-rasterizer-algo && npm --workspace atlas-output-pipeline run build && npm run prepare:mesh-wasm",
     "dev": "concurrently -k -n vite,worker,main,electron -c cyan,blue,magenta,green \"vite --host 127.0.0.1\" \"npm --workspace @manticore/project run dev:worker\" \"NODE_OPTIONS=--import=tsx rollup --config rollup.config.mts --watch\" \"wait-on tcp:5173 file:dist/main.cjs && electronmon dist/main.cjs\"",
     "prebuild": "npm --workspace @manticore/project run build:worker && npm run build -w maxrects-packer-algo -w atlas-rasterizer-algo && npm --workspace atlas-output-pipeline run build && npm run prepare:mesh-wasm",
     "build": "vite build && NODE_OPTIONS=--import=tsx rollup --config rollup.config.mts",
-    "dist": "npm run build && electron-builder --linux --x64",
-    "dist:dir": "npm run build && electron-builder --dir",
+    "dist": "npm run build:native && npm run build && electron-builder --linux --x64",
+    "dist:dir": "npm run build:native && npm run build && electron-builder --dir",
     "check": "tsc --noEmit",
-    "lint": "eslint src scripts/bitmap-font-smoke vite.config.ts rollup.config.mts",
-    "pretest": "npm run build -w maxrects-packer-algo -w atlas-rasterizer-algo && npm --workspace @snowb/export-core run build",
+    "lint": "eslint src scripts/bitmap-font-smoke scripts/native-atlas-smoke vite.config.ts rollup.config.mts",
+    "pretest": "npm run build:native && npm run build -w maxrects-packer-algo -w atlas-rasterizer-algo && npm --workspace @snowb/export-core run build",
+    "pretest:native-atlas": "npm run predev && NODE_OPTIONS=--import=tsx rollup --config rollup.config.mts",
+    "test:native-atlas": "tsx scripts/native-atlas-smoke/run.mts",
+    "benchmark:native-atlas": "npm run test:native-atlas -- --benchmark",
     "test:bitmap-font-editor": "tsx scripts/bitmap-font-smoke/run.mts",
     "test": "NODE_OPTIONS=--import=tsx jest --config jest.config.mts --runInBand",
     "test:coverage": "NODE_OPTIONS=--import=tsx jest --config jest.config.mts --coverage --runInBand",
@@ -86,12 +91,16 @@
     "directories": {
       "output": "release"
     },
+    "extraResources": [
+      { "from": "../../native/target/release/manticore-tools", "to": "bin/manticore-tools" }
+    ],
     "asarUnpack": ["dist/atlas-worker.mjs"],
     "files": [
       "dist/**/*",
       "package.json"
     ],
     "linux": {
+      "executableName": "manticore-visual-editor",
       "category": "Development",
       "target": [
         "AppImage"

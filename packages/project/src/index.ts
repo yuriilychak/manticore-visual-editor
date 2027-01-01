@@ -1,4 +1,4 @@
-export { registerAtlasOutput } from './atlas-output';
+export { registerAtlasOutput, withAtlasJob, type NativeSpriteJob, type NativeStep } from './atlas-output';
 export { AssetType } from './asset-type';
 export { registerProjectIpcHandlers } from './electron-ipc';
 export { isAssetName, isProjectContent } from './content';

@@ -29,6 +29,20 @@ pub struct Surface {
 }
 
 impl Surface {
+    /// Mutable RGBA crop allocated by prepare.
+    pub fn source_mut(&mut self) -> &mut [u8] {
+        &mut self.source
+    }
+
+    /// Crop-local polygon vertices allocated by prepare.
+    pub fn points_mut(&mut self) -> &mut [[u16; 2]] {
+        &mut self.points
+    }
+
+    pub fn into_pixels(self) -> Vec<u8> {
+        self.page
+    }
+
     pub fn start(&mut self, side: u16) -> bool {
         if !(32..=MAX_SIDE).contains(&side) || !side.is_power_of_two() {
             return false;

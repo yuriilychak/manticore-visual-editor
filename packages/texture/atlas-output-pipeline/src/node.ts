@@ -26,7 +26,8 @@ export class AtlasOutputPipeline {
   async exportAtlasImages(
     jobs: readonly AtlasOutputJob[],
     projectPath: string,
-    onProgress?: (event: AtlasOutputProgress) => void
+    onProgress?: (event: AtlasOutputProgress) => void,
+    signal?: AbortSignal
   ): Promise<void> {
     if (!projectPath || projectPath !== this.storage.projectPath) throw new Error('Project is not open');
     validateAtlasJobs(jobs);
@@ -45,8 +46,15 @@ export class AtlasOutputPipeline {
     let next = 0,
       completed = 0,
       stopped = false;
+    let abort: (() => void) | undefined;
     try {
+      signal?.throwIfAborted();
       await new Promise<void>((resolve, reject) => {
+        abort = () => {
+          stopped = true;
+          reject(signal?.reason);
+        };
+        signal?.addEventListener('abort', abort);
         for (let i = 0; i < count; i++) {
           const worker = new Worker(this.workerPath);
           workers.push(worker);
@@ -93,6 +101,7 @@ export class AtlasOutputPipeline {
       });
     } finally {
       stopped = true;
+      if (abort) signal?.removeEventListener('abort', abort);
       await Promise.all(workers.map((worker) => worker.terminate()));
     }
   }

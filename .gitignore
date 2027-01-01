@@ -24,3 +24,4 @@ packages/**/core/dist/
 
 # Built embedded bitmap font editor.
 apps/desktop/src/renderer/public/bitmap-font-editor/
+/native/target/

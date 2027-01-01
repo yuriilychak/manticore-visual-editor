@@ -13,6 +13,7 @@ type SourceImage = { id: number; metadata: ProjectImageMetadata };
 type AtlasPreviewBuilderOptions = {
   atlasId: number;
   atlasIndex: number;
+  signal?: AbortSignal;
   imageIds: readonly number[];
   projectPath: string;
   updateProgress: (atlasIndex: number, progress: number, localeKey: string, values?: Record<string, number>) => void;
@@ -21,7 +22,7 @@ type AtlasPreviewBuilderOptions = {
 type AtlasProjectApi = {
   loadImageMetadata: (projectPath: string, id: number) => Promise<ProjectImageMetadata>;
   loadImageSource: (projectPath: string, id: number) => Promise<ArrayBuffer>;
-  saveTextureAtlas: (projectPath: string, id: number, job: AtlasOutputJob, quad: ProjectTextureAtlasQuad, progress: (event: AtlasOutputProgress) => void, inputVersions: Record<number, string>) => Promise<unknown>;
+  saveTextureAtlas: (projectPath: string, id: number, job: AtlasOutputJob, quad: ProjectTextureAtlasQuad, progress: (event: AtlasOutputProgress) => void, inputVersions: Record<number, string>, jobId: string) => Promise<unknown>;
 };
 
 const send = <T = void>(worker: Worker, request: SurfaceRequest) =>
@@ -48,21 +49,37 @@ const toAtlasPolygons = ({ polygonSettings: { crop, offset, polygons, polygonsAp
   return valid;
 };
 
+let sequence = 0;
+
 export class AtlasPreviewBuilder {
+  readonly #jobId = String(++sequence);
   readonly #options: AtlasPreviewBuilderOptions;
   constructor(options: AtlasPreviewBuilderOptions) {
     this.#options = options;
   }
 
   async build(): Promise<void> {
+    const { signal } = this.#options;
+    signal?.throwIfAborted();
+    const cancel = () => { void window.manticore?.cancelAtlas?.(this.#jobId); };
+    signal?.addEventListener('abort', cancel);
+    try {
+      await this.#generate();
+    } finally {
+      signal?.removeEventListener('abort', cancel);
+    }
+  }
+
+  async #generate(): Promise<void> {
     this.#projectApi();
     this.#updateProgress(0, 'details.atlasGenerationPreparing');
     this.#updateProgress(0.05, 'details.atlasGenerationLoadingImages');
     const images = await this.#loadImages();
     this.#updateProgress(0.15, 'details.atlasGenerationPacking');
+    this.#options.signal?.throwIfAborted();
     const layout = await this.#packImages(images);
+    this.#options.signal?.throwIfAborted();
     const { width, height } = layout;
-    const { data, sprites } = await this.#drawAtlas(images, layout);
     const quad: ProjectTextureAtlasQuad = {
       height, width, outdated: false,
       items: layout.items.map(({ id, localX, localY, polygonIndex, rotated, rotation, x, y }) =>
@@ -76,6 +93,25 @@ export class AtlasPreviewBuilder {
       const { transparentPadding, polygonsApplied } = metadata.polygonSettings;
       if (transparentPadding && !polygonsApplied) rotationFixIds.add(id);
     }
+    const { projectPath, atlasId } = this.#options;
+    const report = ({ step }: AtlasOutputProgress) => {
+      if (step === 'colorMargins') this.#updateProgress(0.55, 'details.atlasGenerationEncodingPng');
+      if (step === 'png') this.#updateProgress(0.65, 'details.atlasGenerationEncodingWebp');
+      if (step === 'webp') this.#updateProgress(0.9, 'details.atlasGenerationSaving');
+    };
+    const render = window.manticore?.renderSprites;
+    if (render && images.every(({ metadata }) =>
+      ['png', 'webp', 'jpeg', 'jpg', 'bmp'].includes(metadata.format) && !metadata.polygonSettings.transparentPadding
+    )) {
+      this.#updateProgress(0.2, 'details.atlasGenerationDrawingPolygons');
+      if (await render(projectPath, atlasId, quad, inputVersions, report, this.#jobId)) {
+        this.#updateProgress(1, 'details.atlasGenerationSaving');
+        return;
+      }
+    }
+    this.#options.signal?.throwIfAborted();
+    const { data, sprites } = await this.#drawAtlas(images, layout);
+    this.#options.signal?.throwIfAborted();
     for (const [index, item] of layout.items.entries()) {
       if (!rotationFixIds.has(item.id)) continue;
       const rect = sprites[index];
@@ -93,18 +129,14 @@ export class AtlasPreviewBuilder {
     }
     const page = { width, height, pixels: new Uint8Array(data.buffer, data.byteOffset, data.length) };
     this.#updateProgress(0.45, 'details.atlasGenerationPadding');
-    const { projectPath, atlasId } = this.#options;
     await this.#projectApi().saveTextureAtlas(
       projectPath,
       atlasId,
       { ...page, assetId: atlasId, name: 'atlas', marginsApplied: false, sprites },
       quad,
-      ({ step }) => {
-        if (step === 'colorMargins') this.#updateProgress(0.55, 'details.atlasGenerationEncodingPng');
-        if (step === 'png') this.#updateProgress(0.65, 'details.atlasGenerationEncodingWebp');
-        if (step === 'webp') this.#updateProgress(0.9, 'details.atlasGenerationSaving');
-      },
-      inputVersions
+      report,
+      inputVersions,
+      this.#jobId
     );
     this.#updateProgress(1, 'details.atlasGenerationSaving');
   }
@@ -112,14 +144,21 @@ export class AtlasPreviewBuilder {
   async #loadImages(): Promise<SourceImage[]> {
     const { imageIds, projectPath } = this.#options;
     const { loadImageMetadata } = this.#projectApi();
-    return mapImages(imageIds, async (id) => ({ id, metadata: await loadImageMetadata(projectPath, id) }));
+    return mapImages(imageIds, async (id) => {
+      this.#options.signal?.throwIfAborted();
+      return { id, metadata: await loadImageMetadata(projectPath, id) };
+    });
   }
 
   async #packImages(images: readonly SourceImage[]): Promise<AtlasLayout> {
+    const { packPolygons, packQuad } = window.manticore ?? {};
     let packingError = '';
     const layout = await packAtlasImagesWithPolygons(
       images.map(({ id, metadata }) => ({ height: metadata.croppedHeight, id, polygons: toAtlasPolygons(metadata), width: metadata.croppedWidth })),
       {
+        signal: this.#options.signal,
+        packPolygons: packPolygons && ((side, polygons, progress) => packPolygons(side, polygons, progress, this.#jobId)),
+        packQuad: packQuad && ((rectangles) => packQuad(rectangles, this.#jobId)),
         onError: (message) => { packingError = message; },
         onProgress: (completePlacements, requiredPlacements) => this.#updateProgress(0.15 + completePlacements / requiredPlacements * 0.05, 'details.atlasGenerationPackingProgress', { completePlacements, requiredPlacements })
       }
@@ -139,6 +178,7 @@ export class AtlasPreviewBuilder {
       // Keep compositing order deterministic and reuse a decode for adjacent polygon pieces.
       let index = 0;
       while (index < items.length) {
+        this.#options.signal?.throwIfAborted();
         const groups: AtlasDraw['placements'][] = [];
         let pixels = 0;
         while (index < items.length && groups.length < 4) {

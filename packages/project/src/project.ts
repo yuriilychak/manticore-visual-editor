@@ -3,6 +3,7 @@ import path from 'node:path';
 
 import { AssetType } from './asset-type';
 import { prepareAtlasMetadata } from './atlas/export';
+import type { AtlasMetadata } from './atlas/metadata';
 
 import {
   DEFAULT_BUNDLE_ID,
@@ -565,9 +566,14 @@ export async function loadProjectTextureAtlas(
 export async function saveProjectTextureAtlas(
   projectPath: string,
   id: number,
-  files: ProjectTextureAtlasFiles | WriteAtlasPages,
+  files: ProjectTextureAtlasFiles | ((
+    stage: string,
+    settings: ReadonlyMap<number, ProjectImagePolygonSettings>,
+    runtime: AtlasMetadata
+  ) => Promise<void | 'metadata-written'>),
   quad: ProjectTextureAtlasQuad,
-  inputVersions?: Record<number, string>
+  inputVersions?: Record<number, string>,
+  signal?: AbortSignal
 ): Promise<ProjectContent> {
   const load = async () => {
     const config = await ProjectConfigProxy.load(projectPath);
@@ -586,14 +592,25 @@ export async function saveProjectTextureAtlas(
   const backups: string[] = [];
   const installed: string[] = [];
   try {
-    if (typeof files === 'function') await files(stage);
-    else {
+    let hasMetadata = false;
+    if (typeof files === 'function') {
+      hasMetadata = (await files(stage, metadata.imageSettings, metadata.runtime)) === 'metadata-written';
+    } else {
       await writeFile(path.join(stage, 'atlas.webp'), Buffer.from(files.webp));
       await writeFile(path.join(stage, 'atlas.preview.png'), Buffer.from(files.preview));
     }
-    await writeFile(path.join(stage, 'atlas.mta'), metadata.binary);
+    const metadataFile = path.join(stage, 'atlas.mta');
+    if (hasMetadata) {
+      // Keep the existing encoder as a compatibility check during the native rollout.
+      if (!(await readFile(metadataFile)).equals(metadata.binary))
+        throw new Error('Native atlas metadata differs from the project format');
+    } else {
+      await writeFile(metadataFile, metadata.binary);
+    }
     const config = await load();
     await metadata.verify(config.content, await loadProjectSpritesheets(projectPath));
+    // Once replacement begins, finish the atomic transaction.
+    signal?.throwIfAborted();
     for (const name of [...outputs, 'quad.json', ...obsolete]) {
       try {
         await rename(path.join(assetPath, name), path.join(stage, 'old-' + name));

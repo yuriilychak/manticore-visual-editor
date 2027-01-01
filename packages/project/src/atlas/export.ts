@@ -46,6 +46,7 @@ export async function prepareAtlasMetadata(
     groups.set(item.id, group);
   }
   check(groups.size === images.length, 'Texture atlas layout is invalid.');
+  const imageSettings = new Map<number, ProjectImagePolygonSettings>();
   const boxes = new Map<number, ProjectImageCrop>();
   const sprites: RuntimeSprite[] = [];
   const files = new Map<string, number>();
@@ -70,6 +71,7 @@ export async function prepareAtlasMetadata(
       );
     }
     const settings = deserializeProjectImagePolygonSettings(await readFile(polygonPath));
+    imageSettings.set(image.id, settings);
     const box = await alphaBounds(dir, settings);
     boxes.set(image.id, box);
     const info = files.get(infoPath) === -1 ? undefined : JSON.parse(await readFile(infoPath, 'utf8'));
@@ -81,7 +83,8 @@ export async function prepareAtlasMetadata(
     sprites.push(buildSprite(image.id, name, settings, box, groups.get(image.id)!));
   }
   const { characters, keys } = buildCharacters(atlas, owners, sheets, boxes);
-  const binary = encodeAtlasMetadata({ size: quad.width, sprites, characters });
+  const runtime = { size: quad.width, sprites, characters };
+  const binary = encodeAtlasMetadata(runtime);
   const verify = async (current: ProjectContent[], latest: ProjectSpritesheets) => {
     const message = 'Atlas inputs changed during generation';
     check(
@@ -90,5 +93,5 @@ export async function prepareAtlasMetadata(
     );
     for (const [file, mtime] of files) check((await version(file)) === mtime, message);
   };
-  return { binary, keys, verify };
+  return { binary, keys, verify, imageSettings, runtime };
 }

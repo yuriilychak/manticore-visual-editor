@@ -63,6 +63,7 @@
       "outputs": ["coverage/**"]
     },
     "dev": {
+      "passThroughEnv": ["MANTICORE_NATIVE_ATLAS"],
       "cache": false,
       "persistent": true
     },
