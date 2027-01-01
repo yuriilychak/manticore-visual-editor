@@ -1,5 +1,6 @@
 /** @jest-environment node */
 import { afterEach, expect, test } from '@jest/globals';
+import { createCanvas } from '@napi-rs/canvas';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
@@ -314,6 +315,26 @@ test('font inspection preserves the source, falls back per file and invalidates 
     await writeFile(filePath, Buffer.alloc(font.length));
     expect((await TOOLS.inspectFonts([{ filePath }]))[0].length).toBe(0);
     expect(await readFile(resolve(assetPath, 'source'))).toEqual(font);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('legacy alpha crop scans preserve thresholds and isolate unsupported inputs', async () => {
+  const dir = await mkdtemp(resolve(tmpdir(), 'native-crops-'));
+  try {
+    const source = resolve(dir, 'source');
+    const canvas = createCanvas(8, 4);
+    const context = canvas.getContext('2d');
+    context.fillStyle = 'rgba(255,255,255,0.5)';
+    context.fillRect(1, 1, 5, 2);
+    context.fillStyle = '#fff';
+    context.fillRect(3, 1, 2, 1);
+    await writeFile(source, await canvas.encode('png'));
+    const image = { path: source, width: 8, height: 4, threshold: 1, format: 'png' };
+    await expect(TOOLS.alphaCrops([image, { ...image, format: 'svg' }, { ...image, threshold: 200 }])).resolves.toEqual(
+      [{ x: 1, y: 1, width: 5, height: 2 }, null, { x: 3, y: 1, width: 2, height: 1 }]
+    );
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

@@ -570,10 +570,11 @@ export async function saveProjectTextureAtlas(
     stage: string,
     settings: ReadonlyMap<number, ProjectImagePolygonSettings>,
     runtime: AtlasMetadata
-  ) => Promise<void | 'metadata-written'>),
+  ) => Promise<void | 'metadata-written' | 'native-validated'>),
   quad: ProjectTextureAtlasQuad,
   inputVersions?: Record<number, string>,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  alphaCrops?: import('./native-tools').NativeTools['alphaCrops']
 ): Promise<ProjectContent> {
   const load = async () => {
     const config = await ProjectConfigProxy.load(projectPath);
@@ -583,7 +584,7 @@ export async function saveProjectTextureAtlas(
   };
   const initial = await load();
   const metadata = await prepareAtlasMetadata(
-    projectPath, id, initial.content, quad, await loadProjectSpritesheets(projectPath), inputVersions
+    projectPath, id, initial.content, quad, await loadProjectSpritesheets(projectPath), inputVersions, alphaCrops, signal
   );
   const assetPath = await atlasAssetDirectory(projectPath, id);
   const stage = await mkdtemp(path.join(assetPath, '.atlas-'));
@@ -594,20 +595,20 @@ export async function saveProjectTextureAtlas(
   const backups: string[] = [];
   const installed: string[] = [];
   try {
-    let hasMetadata = false;
+    let writer: void | 'metadata-written' | 'native-validated' = undefined;
     if (typeof files === 'function') {
-      hasMetadata = (await files(stage, metadata.imageSettings, metadata.runtime)) === 'metadata-written';
+      writer = await files(stage, metadata.imageSettings, metadata.runtime);
     } else {
       await writeFile(path.join(stage, 'atlas.webp'), Buffer.from(files.webp));
       await writeFile(path.join(stage, 'atlas.preview.png'), Buffer.from(files.preview));
     }
     const metadataFile = path.join(stage, 'atlas.mta');
-    if (hasMetadata) {
-      // Keep the existing encoder as a compatibility check during the native rollout.
-      if (!(await readFile(metadataFile)).equals(metadata.binary))
+    if (!writer) {
+      await writeFile(metadataFile, metadata.encode());
+    } else if (writer === 'metadata-written' || process.env.MANTICORE_VERIFY_MTA === '1') {
+      // Custom writers and parity runs still use the independent TypeScript oracle.
+      if (!(await readFile(metadataFile)).equals(metadata.encode()))
         throw new Error('Native atlas metadata differs from the project format');
-    } else {
-      await writeFile(metadataFile, metadata.binary);
     }
     const config = await load();
     await metadata.verify(config.content, await loadProjectSpritesheets(projectPath));

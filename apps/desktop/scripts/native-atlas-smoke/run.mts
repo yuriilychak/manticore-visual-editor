@@ -71,6 +71,7 @@ async function generate(root: string, native: boolean, benchmark?: BenchmarkName
         ATLAS_BENCHMARK: benchmark ?? '',
         ATLAS_SMOKE_PORT: new URL(server.resolvedUrls!.local[0]).port,
         ATLAS_SMOKE_PROFILE: profile,
+        MANTICORE_VERIFY_MTA: benchmark ? '0' : '1',
         ATLAS_SMOKE_NATIVE_DECODE: native ? '1' : '0'
       }
     });

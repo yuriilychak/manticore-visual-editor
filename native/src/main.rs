@@ -50,6 +50,9 @@ enum Command {
         blocks: Vec<(String, u32, u32)>,
         samples: Vec<String>,
     },
+    AlphaCrops {
+        images: Vec<import::LegacyImage>,
+    },
     InspectImages {
         paths: Vec<std::path::PathBuf>,
     },
@@ -112,6 +115,10 @@ fn reply(
             *buffers = fonts.inspections.run(&tasks, &blocks, &samples);
             json!({"id":id,"buffers":buffers.iter().map(Vec::len).collect::<Vec<_>>()})
         }
+        Ok(Command::AlphaCrops { images }) if images.len() <= 16 => {
+            json!({"id":id,"result":import::alpha_crops(&images)})
+        }
+        Ok(Command::AlphaCrops { .. }) => json!({"id":id,"error":"Invalid crop batch"}),
         Ok(Command::InspectImages { paths }) => json!({"id":id,"result":import::inspect(&paths)}),
         Ok(Command::ImportImages { tasks }) => {
             json!({"id":id,"result":import::materialize(&tasks)})

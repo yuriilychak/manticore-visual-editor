@@ -126,13 +126,15 @@ export function deserializeProjectImagePolygonSettings(data: Uint8Array): Projec
 }
 
 export const getAlphaCrop = (pixels: { width: number; height: number; data: Uint8ClampedArray }, alphaThreshold: number) => {
-  let minX = pixels.width;
-  let minY = pixels.height;
+  // ImageData can expose these fields through native accessors.
+  const { width, height, data } = pixels;
+  let minX = width;
+  let minY = height;
   let maxX = -1;
   let maxY = -1;
-  for (let y = 0; y < pixels.height; y++) {
-    for (let x = 0; x < pixels.width; x++) {
-      if (pixels.data[(y * pixels.width + x) * 4 + 3] <= alphaThreshold) continue;
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      if (data[(y * width + x) * 4 + 3] <= alphaThreshold) continue;
       minX = Math.min(minX, x);
       minY = Math.min(minY, y);
       maxX = Math.max(maxX, x);
@@ -140,6 +142,6 @@ export const getAlphaCrop = (pixels: { width: number; height: number; data: Uint
     }
   }
   return maxX < 0
-    ? { height: pixels.height, width: pixels.width, x: 0, y: 0 }
+    ? { height, width, x: 0, y: 0 }
     : { height: maxY - minY + 1, width: maxX - minX + 1, x: minX, y: minY };
 };

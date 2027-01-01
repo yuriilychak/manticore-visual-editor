@@ -9,7 +9,7 @@ use std::{
 };
 
 #[derive(Serialize, Debug, PartialEq)]
-struct Crop {
+pub struct Crop {
     x: u32,
     y: u32,
     width: u32,
@@ -66,6 +66,37 @@ fn bounds(p: &Pixels, threshold: u8) -> (Crop, bool) {
         },
         transparent,
     )
+}
+
+#[derive(Deserialize)]
+pub struct LegacyImage {
+    path: PathBuf,
+    format: String,
+    width: u32,
+    height: u32,
+    threshold: u8,
+}
+
+/// Older polygon settings omit the alpha crop. Keep at most two decoded
+/// images alive, and leave unsupported profiles to the compatibility reader.
+pub fn alpha_crops(images: &[LegacyImage]) -> Vec<Option<Crop>> {
+    images
+        .chunks(2)
+        .flat_map(|chunk| {
+            chunk
+                .par_iter()
+                .map(|image| {
+                    let pixels = decode(
+                        &image.path,
+                        &image.format,
+                        Some((image.width, image.height)),
+                    )
+                    .ok()??;
+                    Some(bounds(&pixels, image.threshold).0)
+                })
+                .collect::<Vec<_>>()
+        })
+        .collect()
 }
 
 fn inspect_one(path: &Path) -> Option<Inspection> {

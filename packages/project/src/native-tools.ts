@@ -274,6 +274,16 @@ export class NativeTools {
     return results;
   }
 
+  async alphaCrops(
+    images: { path: string; format: string; width: number; height: number; threshold: number }[],
+    signal?: AbortSignal
+  ) {
+    if (images.length > 16) throw new RangeError('Too many legacy crops');
+    const result = await this.#request({ command: 'alpha_crops', images }, signal);
+    if (!Array.isArray(result) || result.length !== images.length) throw new Error('Incomplete alpha crops');
+    return result as (ProjectImageCrop | null)[];
+  }
+
   async importImages(tasks: readonly ImportAssetFileTask[]) {
     const errors = new Map<number, string>();
     for (let i = 0; i < tasks.length; i += 64) {

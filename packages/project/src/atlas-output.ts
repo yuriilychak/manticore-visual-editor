@@ -107,6 +107,7 @@ async function exportNativeSprite(
   request: NativeExport,
   report: (event: AtlasOutputProgress) => void,
   render: RenderSprites,
+  alphaCrops: NativeTools['alphaCrops'],
   signal?: AbortSignal
 ) {
   const { id, quad, inputVersions } = request;
@@ -140,11 +141,12 @@ async function exportNativeSprite(
         signal
       );
       if (!rendered) throw new Error('Sprite decoder unavailable');
-      return 'metadata-written' as const;
+      return 'native-validated' as const;
     },
     quad,
     inputVersions,
-    signal
+    signal,
+    alphaCrops
   );
 }
 
@@ -284,6 +286,7 @@ export function registerAtlasOutput(ipcMain: IpcMain, tools: NativeTools) {
                 request,
                 report,
                 (job, report, signal) => tools.renderSprites(job, report, signal, bridge?.decode),
+                (images, signal) => tools.alphaCrops(images, signal),
                 signal
               );
               return { rendered: true, events };

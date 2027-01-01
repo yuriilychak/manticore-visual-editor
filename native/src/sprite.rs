@@ -192,6 +192,7 @@ impl Job {
         progress: impl FnMut(&str) -> std::io::Result<()>,
         mut decode: impl FnMut(Decode, &mut [u8]) -> std::io::Result<u32>,
     ) -> Result<bool> {
+        let metadata = self.metadata.encode()?;
         let mut surface = Surface::default();
         if self.sprites.is_empty() || self.sprites.len() > 32768 || !surface.start(self.side) {
             return Err("Invalid atlas page".into());
@@ -259,7 +260,7 @@ impl Job {
             false,
             progress,
         )?;
-        File::create_new(self.stage.join("atlas.mta"))?.write_all(&self.metadata.encode()?)?;
+        File::create_new(self.stage.join("atlas.mta"))?.write_all(&metadata)?;
         Ok(true)
     }
 }
