@@ -1,13 +1,11 @@
-import { FontCache } from '@snowb/browser-core';
-import { getFontMipPlan, getFontMipSizes, measureBaseImages } from '@snowb/export-core/compositor-wasm';
-import { FontSourceBuilder } from '@snowb/font-core';
+import { getFontMipPlan, getFontMipSizes, measureBaseImages } from '@snowb/export-core/compositor';
 import { glyphLayerCache, type IProject, projectCodec } from '@snowb/project-core';
 
 import { FontPreview } from './preview';
 import { FontResources } from './resources';
 import { exportRuntime } from './runtime';
 import { SharedFontFamily } from './sharedFontFamily';
-import type { AtlasReuse, GenerationInput, Operation, Resources } from './types';
+import type { AtlasReuse, GenerationInput, NativeFonts, Operation, Resources } from './types';
 
 export { FillType, GradientType, ImageEffectFlag } from './enums';
 export { writeRuntimeFamily } from './runtime';
@@ -27,6 +25,7 @@ export type {
   GradientPaletteItem,
   ImageSource,
   MetricData,
+  NativeFonts,
   Operation,
   PatternTextureData,
   PreviewResult,
@@ -43,24 +42,30 @@ export type {
   VariationInstance
 } from './types';
 
-function initializeSession(patterns: Resources['getPatternImage']) {
-  const resources = new FontResources(patterns);
-  return { resources, families: new SharedFontFamily(resources), preview: new FontPreview(resources.pool) };
+function initializeSession(patterns: Resources['getPatternImage'], native?: NativeFonts) {
+  const resources = new FontResources(patterns, native);
+  return {
+    resources,
+    families: new SharedFontFamily(resources),
+    preview: new FontPreview(resources.pool, resources.compose)
+  };
 }
 
 export class BitmapFontEngine {
-  readonly #faces = new FontCache();
   readonly #patterns: Resources['getPatternImage'];
   #session?: ReturnType<typeof initializeSession>;
   readonly #lifetime = new AbortController();
 
-  constructor(patterns: Resources['getPatternImage'] = () => null) {
+  readonly #native?: NativeFonts;
+
+  constructor(patterns: Resources['getPatternImage'] = () => null, native?: NativeFonts) {
+    this.#native = native;
     this.#patterns = patterns;
   }
 
   initialize() {
     this.#lifetime.signal.throwIfAborted();
-    this.#session ??= initializeSession(this.#patterns);
+    this.#session ??= initializeSession(this.#patterns, this.#native);
   }
 
   #requireSession() {
@@ -72,24 +77,42 @@ export class BitmapFontEngine {
   readonly fonts = {
     load: async (source: ArrayBuffer | ArrayBufferView, index?: number, fallback?: string) => {
       this.#requireSession();
-      const parsed = new FontSourceBuilder(source, fallback).build();
-      const family = index === undefined ? parsed.family : `${parsed.family} [asset ${index}]`;
-      await this.#faces.load(family, parsed.font, !!parsed.variationAxes);
-      this.#lifetime.signal.throwIfAborted();
-      return { ...parsed, family };
+      if (this.#native) {
+        const bytes =
+          source instanceof ArrayBuffer
+            ? new Uint8Array(source)
+            : new Uint8Array(source.buffer, source.byteOffset, source.byteLength);
+        const opentype = await this.#native.open(bytes, fallback);
+        this.#lifetime.signal.throwIfAborted();
+        const { family, variationAxes, variationInstances } = opentype;
+        return {
+          font: bytes.slice().buffer,
+          family: index === undefined ? family : `${family} [asset ${index}]`,
+          opentype,
+          variationAxes: variationAxes.length ? variationAxes : undefined,
+          variationInstances: variationInstances.length ? variationInstances : undefined,
+          defaultVariationSettings: Object.fromEntries(variationAxes.map((axis) => [axis.tag, axis.defaultValue]))
+        };
+      }
+      throw new Error('A native font worker is required for imported fonts');
     }
   };
   readonly project = {
     open: (bytes: ArrayBuffer) => {
       this.#requireSession();
-      return projectCodec.decode(bytes);
+      return projectCodec.open(bytes, this.#native?.compose);
     },
     save: async (project: IProject, input: GenerationInput) => {
       const family = await this.generate(input);
-      const snapshot = glyphLayerCache.capture(family, input.sizes);
+      const snapshot = glyphLayerCache.capture(family, input.sizes, this.#native?.compose);
       await snapshot.capturePackedAtlas(family, input.project, input.groups, !input.output.composit);
       this.#lifetime.signal.throwIfAborted();
-      return projectCodec.encode({ ...project, extensions: { ...project.extensions, glyphLayerCache: snapshot.data } });
+      const bytes = await projectCodec.save(
+        { ...project, extensions: { ...project.extensions, glyphLayerCache: snapshot.data } },
+        this.#native?.compose
+      );
+      this.#lifetime.signal.throwIfAborted();
+      return bytes;
     }
   };
   get preview() {
@@ -124,9 +147,11 @@ export class BitmapFontEngine {
     return this.#requireSession().families.reset;
   }
 
-  readonly measureBaseImages = measureBaseImages;
-  readonly mipPlan = getFontMipPlan;
-  readonly mipSizes = getFontMipSizes;
+  readonly measureBaseImages = (images: Parameters<typeof measureBaseImages>[0]) =>
+    measureBaseImages(images, this.#native?.compose);
+  readonly mipPlan = (base: number, min: number, max: number) => getFontMipPlan(base, min, max, this.#native?.compose);
+  readonly mipSizes = (base: number, min: number, max: number) =>
+    getFontMipSizes(base, min, max, this.#native?.compose);
   async generate(input: GenerationInput, reuse?: AtlasReuse, options: Operation = {}) {
     options.signal?.throwIfAborted();
     const family = await this.#requireSession().families.generate(input, reuse, options);
@@ -136,7 +161,7 @@ export class BitmapFontEngine {
   }
 
   async exportRuntime(input: GenerationInput, options: Operation = {}) {
-    const output = await exportRuntime(input, this.#requireSession().families, options);
+    const output = await exportRuntime(input, this.#requireSession().families, options, this.#native?.compose);
     this.#lifetime.signal.throwIfAborted();
     return output;
   }
@@ -148,6 +173,6 @@ export class BitmapFontEngine {
     this.#session?.families.reset();
     this.#session?.resources.pool.close();
     this.#session = undefined;
-    this.#faces.clear();
+    void this.#native?.close();
   }
 }

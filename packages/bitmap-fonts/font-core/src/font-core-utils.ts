@@ -1,6 +1,6 @@
 import { CanvasFontStringBuilder } from './CanvasFontStringBuilder';
 import type {
-  AdaptedFont,
+  FontReference,
   AdaptedPath,
   Canvas2DContext,
   CanvasFontStyle,
@@ -189,7 +189,7 @@ export function getFontBaselinesFromCanvas(text: string, styleConfig: CanvasFont
   };
 }
 
-export function getFontBaselinesFromMetrics(font: AdaptedFont, fontSize: number): FontBaselines {
+export function getFontBaselinesFromMetrics(font: FontReference, fontSize: number): FontBaselines {
   const scale = fontSize / font.unitsPerEm;
 
   // Get key font metrics

@@ -1,5 +1,5 @@
 import { CompositeGlyphLayer, type ExportGlyphData, type ExportProjectData } from '@snowb/export-core';
-import { calculateRasterOrigins } from '@snowb/export-core/compositor-wasm';
+import { calculateRasterOrigins } from '@snowb/export-core/compositor';
 import { getAtlasNames, getAtlasPageByLetter, type GlyphGroup } from '@snowb/export-core/glyphGroups';
 
 import { MipAtlasBuilder } from './MipAtlasBuilder';
@@ -56,7 +56,7 @@ export class CompositeAtlasBuilder implements ICompositeAtlasBuilder {
 
   async #renderLevel(level: ExportProjectData, baseSize: number, baked: boolean): Promise<LevelPreviews> {
     const scale = (level.outputFont?.size ?? level.style.font.size) / baseSize;
-    const style = await scaleGlyphEffectStyle(this.#input.style, scale);
+    const style = await scaleGlyphEffectStyle(this.#input.style, scale, this.#resources.compose);
     const records = await this.#renderGroups(level.glyphList, scale, style);
     const images = new Map<string, Uint8Array>();
     const text = new Map<string, Uint8Array>();
@@ -82,7 +82,8 @@ export class CompositeAtlasBuilder implements ICompositeAtlasBuilder {
 
     const origins = await calculateRasterOrigins(
       pending.map(({ origin }) => origin),
-      baked
+      baked,
+      this.#resources.compose
     );
     const positioned = new Map<number, RetainedPreview>();
     pending.forEach(({ index, binary }, i) => positioned.set(index, { binary, ...origins[i] }));

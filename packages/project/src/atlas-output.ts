@@ -47,7 +47,6 @@ export async function exportProjectAtlas(
       jobs.some(
         (job) =>
           job.subfolder !== 'generated' ||
-          !job.marginsApplied ||
           job.includeCompressedPreviews ||
           !request.files.some((file) => file.name === job.name + '.mbf')
       )
@@ -272,20 +271,18 @@ export function registerAtlasOutput(ipcMain: IpcMain, tools: NativeTools) {
           signal?.throwIfAborted();
           if (sender.isDestroyed() || !projectPath || opened.get(sender) !== projectPath)
             throw new Error('Atlas project is not open in this window');
+          const events: AtlasOutputProgress[] = [];
           const report = (progress: AtlasOutputProgress) => {
+            events.push(progress);
             if (!sender.isDestroyed()) sender.send('project:atlas-progress', token, progress);
           };
           if (request.kind === 'native-sprite') {
-            const events: AtlasOutputProgress[] = [];
             const bridge = request.canDecode ? cropBridge(ipcMain, sender, token) : undefined;
             try {
               await exportNativeSprite(
                 projectPath,
                 request,
-                (event) => {
-                  events.push(event);
-                  report(event);
-                },
+                report,
                 (job, report, signal) => tools.renderSprites(job, report, signal, bridge?.decode),
                 signal
               );
@@ -294,7 +291,8 @@ export function registerAtlasOutput(ipcMain: IpcMain, tools: NativeTools) {
               bridge?.close();
             }
           }
-          return exportProjectAtlas(projectPath, request, tools.encodePages.bind(tools), report, signal);
+          const rendered = await exportProjectAtlas(projectPath, request, tools.encodePages.bind(tools), report, signal);
+          return { rendered, events };
         });
         pending = run.then(
           () => undefined,

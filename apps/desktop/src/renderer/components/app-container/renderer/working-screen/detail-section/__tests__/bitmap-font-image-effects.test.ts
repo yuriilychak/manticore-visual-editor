@@ -4,7 +4,7 @@ import {
   getBakedGlyphPreview,
   getCompositeGlyphDrawLayers,
   scaleImageRaster
-} from '@snowb/export-core/compositor-wasm';
+} from '@snowb/export-core/compositor';
 import { packGlyphPixels, unpackGlyphPixels } from '@snowb/export-core/packed-glyph-pixels';
 import { ImageEffectFlag } from '@snowb/font-engine/enums';
 import { scaleGlyphEffectStyle } from '@snowb/font-engine/utils';

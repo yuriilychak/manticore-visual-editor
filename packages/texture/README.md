@@ -7,7 +7,7 @@ This folder groups the packages that transform source images into packed, optimi
 1. `image-polygonizer` optionally derives opaque polygons from source images.
 2. The [native packing API](../../native/README.md#packing-api) places rectangular or polygonal image regions into atlas pages.
 3. The [native rasterizer](../../native/crates/atlas-rasterizer) draws decoded RGBA pixels into a square sprite page with polygon clipping and quarter-turn rotations.
-4. The desktop uses `manticore-tools` for packing and encoding every sprite and bitmap font page. Generate applies sprite margins with `texture-atlas-clusterizer` and reuses existing font margins. Each page produces a lossless `.preview.png` and an adaptive runtime `.webp`.
+4. Rust applies color margins around sprite or glyph rectangles and writes a straight-alpha `.preview.png`. It premultiplies the RGBA page once and encodes `.webp`, `.dxt5` and `.etc2` from those pixels. All three formats retain the original alpha as input. Block compression can quantize it.
 5. Project storage commits the staged images with the sprite layout and [runtime metadata](ATLAS_METADATA_PROPOSAL.md) or versioned bitmap font binaries.
 
 See the [shared atlas output contract and implementation log](ATLAS_OUTPUT_PIPELINE_PROPOSAL.md) for progress, ownership and alpha handling.
@@ -38,7 +38,7 @@ Run the native compressor on a generated premultiplied WebP and supply a new dir
 npm run compress:runtime -w atlas-output-pipeline -- /project/src/assets/00070/atlas.webp /tmp/atlas-blocks
 ```
 
-The command writes headerless `atlas.dxt5` and `atlas.etc2` blocks and prints the original and padded dimensions as JSON. It repeats edge pixels to align to 4 × 4 blocks. It accepts static WebP up to 8192 pixels per axis and rejects channels above alpha. Use runtime pages only. The compressor does not multiply RGB by alpha again. Generating an atlas in the editor leaves GPU compression for this separate step.
+The command writes headerless `atlas.dxt5` and `atlas.etc2` blocks and prints the original and padded dimensions as JSON. It repeats edge pixels to align to 4 × 4 blocks. It accepts static WebP up to 8192 pixels per axis and rejects channels above alpha. Use runtime pages only. The compressor does not multiply RGB by alpha again. Editor generation writes both formats directly from the lossless source before WebP encoding.
 
 ## Rust geometry conventions
 
@@ -62,11 +62,11 @@ The [Rust crate](../../native/crates/polygon-pack) computes no-fit polygons in p
 
 ### `texture-atlas-clusterizer`
 
-Processes atlas sprite clusters to add color margins around transparent edges. This avoids color bleeding between sprites when GPUs sample, filter, or mipmap atlas textures.
+The [Rust margin processor](../../native/crates/texture-atlas-clusterizer) processes sprite and font clusters to add color margins around transparent edges. This avoids color bleeding between sprites when GPUs sample, filter, or mipmap atlas textures.
 
 ### `texture-compressor`
 
-Compresses completed atlas pixels to GPU-friendly ETC2 and DXT5 formats. The [native compressor](../../native/crates/texture-compressor) parallelizes blocks with Rayon. Run `cargo test --locked --manifest-path native/Cargo.toml -p texcompress` from the repository root.
+Compresses completed atlas pixels to GPU-friendly ETC2 and DXT5 formats. The [native encoder](../../native/src/compress.rs) parallelizes etcpak with Rayon. The Rust texture crate provides independent decoders for verification. Run `cargo test --locked --manifest-path native/Cargo.toml -p texcompress` from the repository root.
 
 ## Adding related packages
 

@@ -1,5 +1,7 @@
 # Shared atlas output pipeline proposal
 
+The proposal below is historical. See the [current native pipeline](README.md#current-atlas-pipeline) for the shipped formats and [encoder](../../native/src/page.rs) for processing order.
+
 Create `packages/texture/atlas-output-pipeline` to export already packed atlas pages for both sprite atlases and bitmap fonts. The caller owns image loading, glyph rendering, packing, placement tables, and runtime metadata. The preview build owns font color margins. This package owns sprite color margins, alpha conversion, PNG, WebP, DXT5, ETC2, and storage of the atlas image files. Encoded buffers stay inside the worker; callers receive progress and a resolved promise after storage completes.
 
 ## Input and completion

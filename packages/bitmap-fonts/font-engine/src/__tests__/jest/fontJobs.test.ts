@@ -1,9 +1,9 @@
 import { expect, jest, test } from '@jest/globals';
-import { createPreviewRenderer } from '@snowb/export-core/compositor-wasm';
+import { createPreviewRenderer } from '@snowb/export-core/compositor';
 
 import { FontJobs } from '../../fontJobs';
 
-jest.mock('@snowb/export-core/compositor-wasm', () => ({
+jest.mock('@snowb/export-core/compositor', () => ({
   createPreviewRenderer: jest.fn(),
   extractSourceKerning: jest.fn(async () => [])
 }));
@@ -15,7 +15,7 @@ function renderer() {
   return {
     scratchByteLength: 0,
     dispose: jest.fn(),
-    render: jest.fn<FontJobs['preview']>(() => ({ width: 1, height: 1, pixels: new Uint8ClampedArray(4) }))
+    render: jest.fn<FontJobs['preview']>(async () => ({ width: 1, height: 1, pixels: new Uint8ClampedArray(4) }))
   };
 }
 

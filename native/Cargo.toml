@@ -1,7 +1,6 @@
 [workspace]
 members = [
     "crates/*",
-    "../packages/texture/texture-atlas-clusterizer/core",
     "../packages/texture/image-polygonizer/core",
 ]
 resolver = "3"
@@ -18,7 +17,7 @@ maxrects-packer = { path = "crates/maxrects-packer" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 atlas-rasterizer = { path = "crates/atlas-rasterizer" }
-texture-atlas-clusterizer-algo = { path = "../packages/texture/texture-atlas-clusterizer/core", default-features = false }
+texture-atlas-clusterizer-algo = { path = "crates/texture-atlas-clusterizer" }
 png = "0.17.16"
 rayon = "1"
 webp = { version = "0.3", default-features = false }
@@ -26,3 +25,9 @@ libwebp-sys = "0.9.6"
 texcompress = { path = "crates/texture-compressor" }
 polygon-pack = { path = "crates/polygon-pack" }
 image = { version = "0.25", default-features = false, features = ["jpeg", "bmp", "webp"] }
+base64 = "0.22.1"
+rustybuzz = "0.20.1"
+tiny-skia = { version = "0.12.0", default-features = false, features = ["std"] }
+wuff = "0.2.10"
+ctt-etcpak = "0.7.1"
+bitmap-font-compositor = { path = "crates/bitmap-font-compositor" }

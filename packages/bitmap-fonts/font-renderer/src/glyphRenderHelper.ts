@@ -14,13 +14,13 @@ export function resolveGlyphFont(letter: string, font: FontRenderConfig): Adapte
         variationSettings[axis.tag] !== undefined && variationSettings[axis.tag] !== axis.defaultValue
     );
 
-  if (!mainFontResource?.opentype) return null;
+  if (!mainFontResource?.opentype || 'nativeId' in mainFontResource.opentype) return null;
   let activeOpentype = mainFontResource.opentype;
   if (hasNonDefaultVariation && variationSettings) activeOpentype = activeOpentype.getVariation(variationSettings);
   if (activeOpentype.charToGlyphIndex(letter) !== 0) return activeOpentype;
   for (let i = 1; i < (font.fonts?.length ?? 0); i++) {
     const fallback = font.fonts[i];
-    if (!fallback.opentype) continue;
+    if (!fallback.opentype || 'nativeId' in fallback.opentype) continue;
     let fallbackOpentype = fallback.opentype;
     if (hasNonDefaultVariation && variationSettings && fallback.variationAxes?.length)
       fallbackOpentype = fallbackOpentype.getVariation(variationSettings);

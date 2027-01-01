@@ -68,7 +68,8 @@ async function initializeEditor({ name, fonts, data }: EditorProject, signal: Ab
     resetStyleStore();
     let savedLayerCache: StoredGlyphLayerCache | null = null;
     if (data) {
-      const decoded = session.project.open(data) as DecodedProject;
+      const decoded = (await session.project.open(data)) as DecodedProject;
+      signal.throwIfAborted();
       savedLayerCache = decoded.extensions?.glyphLayerCache ?? null;
       if (decoded.style?.font) decoded.style.font.fonts = [];
       await deserializeProject(decoded);

@@ -1,5 +1,5 @@
 import { getGlyphBaseAdvance } from './getGlyphBaseAdvance';
-import type { RuntimeKerningPair } from '../../src/compositorWasm';
+import type { RuntimeKerningPair } from '../../src/compositor';
 import type { ExportGlyphData, ExportProjectData } from '../../src/types';
 
 function collectKerning(project: ExportProjectData): { manual: RuntimeKerningPair[]; source: RuntimeKerningPair[] } {
@@ -19,7 +19,7 @@ function collectKerning(project: ExportProjectData): { manual: RuntimeKerningPai
     { text: project.glyphList.map((glyph) => glyph.letter).join(''), size, opentype }
   ];
   for (const group of groups) {
-    if (!group.opentype) continue;
+    if (!group.opentype || 'nativeId' in group.opentype) continue;
     const font =
       group.opentype === opentype && variationSettings && Object.keys(variationSettings).length
         ? group.opentype.getVariation(variationSettings)

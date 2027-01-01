@@ -17,16 +17,9 @@ import { getRuntimeGlyphMetrics, getRuntimeKerning } from './fixtures/runtimeMet
 import { getRuntimeKerningWithRust } from '../src/runtimeMetrics';
 import type { ExportGlyphData, ExportProjectData } from '../src/types';
 
-// Node does not fetch file: URLs; the browser and Vite use their normal fetch.
-globalThis.fetch = (async (input: RequestInfo | URL) => {
-  const bytes = await readFile(input instanceof URL ? input : String(input));
-  return {
-    ok: true,
-    arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)
-  } as Response;
-}) as typeof fetch;
 
 const {
+  stopCompositor,
   bakeCompositeGlyphs,
   calculateRuntimeGlyphMetrics,
   layoutGlyphPreview,
@@ -78,7 +71,7 @@ const {
   setImageGlyphOutlineShadow,
   setImageGlyphOutlineShadowGradient,
   setMipImageGlyphEffects
-} = await import('../src/compositorWasm');
+} = await import('./fixtures/native.mts');
 // Add one format-0 legacy pair to the small repository font in memory.
 // Its first two Lycian letters have glyph IDs 4 and 5.
 const lycian = await readFile(new URL('../../../../project/src/import-asset-file-pool/__tests__/fixtures/NotoSansLycian-Regular.ttf', import.meta.url));
@@ -177,29 +170,24 @@ const frameRequest = {
     list: ['A','B','A'].map((letter,i) => ({ letter, x: i, y: 0, width: 1, height: 1, next: '' }))
   }
 };
-const firstFrame = renderer.render(frameRequest);
+const firstFrame = await renderer.render(frameRequest);
 assert.deepEqual([...firstFrame.pixels], [255,0,0,128,153,0,102,160,204,0,51,160,255,0,0,128]);
-const largeFrame = renderer.render({
+const largeFrame = await renderer.render({
   ...frameRequest, scale: 2, layout: { ...frameRequest.layout, xOffset: 0, width: 100, height: 2 }
 });
 assert.deepEqual([...largeFrame.pixels.slice(0,8)], [255,0,0,255,127,0,128,255]);
-assert.deepEqual(renderer.render(frameRequest),firstFrame);
-assert.ok(renderer.render({...frameRequest,layout:{...frameRequest.layout,list:[]}}).pixels.every(n=>n===0));
-assert.throws(()=>renderer.render({...frameRequest,level:1}),RangeError);
-assert.throws(()=>renderer.render({...frameRequest,scale:NaN}),RangeError);
-assert.throws(()=>renderer.render({...frameRequest,layout:{...frameRequest.layout,width:40000}}),RangeError);
+assert.deepEqual(await renderer.render(frameRequest),firstFrame);
+assert.ok((await renderer.render({...frameRequest,layout:{...frameRequest.layout,list:[]}})).pixels.every(n=>n===0));
+await assert.rejects(()=>renderer.render({...frameRequest,level:1}),RangeError);
+await assert.rejects(()=>renderer.render({...frameRequest,scale:NaN}),RangeError);
+await assert.rejects(()=>renderer.render({...frameRequest,layout:{...frameRequest.layout,width:40000}}),RangeError);
 assert.deepEqual([...redPage],[255,0,0,255]);
-// A zoom-out frees large scratch buffers without clearing the retained source.
+// A zoom-out preserves the retained source.
 const zoomed = { ...frameRequest.layout, width: 2048, height: 1024 };
-renderer.render({ ...frameRequest, layout: zoomed });
-const peakScratch = renderer.scratchByteLength;
-assert.ok(peakScratch >= 8 * 1024 * 1024);
-renderer.render({ ...frameRequest, layout: { ...zoomed, width: 1536 } });
-assert.equal(renderer.scratchByteLength, peakScratch);
-assert.deepEqual(renderer.render(frameRequest), firstFrame);
-assert.equal(renderer.scratchByteLength, 48 + frameRequest.layout.list.length * 20 + firstFrame.pixels.length);
+await renderer.render({ ...frameRequest, layout: zoomed });
+await renderer.render({ ...frameRequest, layout: { ...zoomed, width: 1536 } });
+assert.deepEqual(await renderer.render(frameRequest), firstFrame);
 renderer.dispose();
-assert.equal(renderer.scratchByteLength, 0);
 renderer.dispose();
 assert.throws(()=>renderer.render(frameRequest),/closed/);
 const directory = await buildEditorFontBinary(directorySettings);
@@ -2549,4 +2537,6 @@ assert.deepEqual(atlasPixels.pixels.subarray(center, center + 4), raster.subarra
 await assert.rejects(packBakedGlyphs([glyph, glyph]), RangeError);
 await assert.rejects(packBakedGlyphs([glyph], 1), RangeError);
 
-process.stdout.write('Glyph binary TypeScript/WASM bridge, batch update, baked atlas, and compositor parity passed\n');
+process.stdout.write('Glyph binary native bridge, batch update, baked atlas, and compositor parity passed\n');
+
+stopCompositor();

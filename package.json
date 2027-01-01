@@ -10,7 +10,6 @@
     "packages/texture/*/core",
     "packages/bitmap-fonts/browser-core",
     "packages/bitmap-fonts/export-core/adapter",
-    "packages/bitmap-fonts/export-core/core",
     "packages/bitmap-fonts/font-core",
     "packages/bitmap-fonts/font-renderer",
     "packages/bitmap-fonts/project-core",

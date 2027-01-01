@@ -1,12 +1,12 @@
 import { expect, jest, test } from '@jest/globals';
 import { createCanvas } from '@napi-rs/canvas';
 import type { ExportProjectData } from '@snowb/export-core';
-import { packBakedGlyphLevels } from '@snowb/export-core/compositor-wasm';
+import { packBakedGlyphLevels } from '@snowb/export-core/compositor';
 import { packGlyphPixels } from '@snowb/export-core/packed-glyph-pixels';
 
 import { combineRetainedAtlases } from './atlas-fixture';
 
-jest.mock('@snowb/export-core/compositor-wasm', () => ({ packBakedGlyphLevels: jest.fn() }));
+jest.mock('@snowb/export-core/compositor', () => ({ packBakedGlyphLevels: jest.fn() }));
 Object.defineProperty(globalThis, 'OffscreenCanvas', { value: createCanvas, configurable: true });
 const level = { layout: {}, glyphList: [{ letter: 'A', width: 1, height: 1 }] } as unknown as ExportProjectData;
 const preview = { binary: new Uint8Array([42]), x: -1, y: 2 };

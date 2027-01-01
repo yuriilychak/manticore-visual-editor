@@ -1,6 +1,6 @@
 /** @jest-environment node */
 import { afterEach, expect, test } from '@jest/globals';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 
@@ -10,6 +10,95 @@ const EXECUTABLE = resolve(__dirname, '../../../../native/target/release/mantico
 const TOOLS = new NativeTools(EXECUTABLE);
 
 afterEach(() => TOOLS.stop());
+
+test('native previews retain the last valid snapshot across failed uploads and frames', async () => {
+  // One 1x1 page and one level with no glyphs.
+  const directory = Uint8Array.of(
+    77,
+    65,
+    84,
+    76,
+    1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    1,
+    0,
+    4,
+    0,
+    0,
+    0
+  );
+  const request = new Uint8Array(48);
+  request.set([80, 82, 86, 49]);
+  const view = new DataView(request.buffer);
+  view.setUint32(8, 1, true);
+  view.setUint32(12, 1, true);
+  view.setFloat64(16, 1, true);
+  const frame = () => TOOLS.composeFont('preview', [request]);
+  await expect(frame()).rejects.toThrow('Missing font preview snapshot');
+  await TOOLS.composeFont('previewSource', [directory, new Uint8Array(4)]);
+  await expect(frame()).resolves.toEqual([new Uint8Array(4)]);
+  await expect(TOOLS.composeFont('previewSource', [directory, Uint8Array.of(10)])).rejects.toThrow();
+  await expect(TOOLS.composeFont('preview', [request.slice(0, 8)])).rejects.toThrow();
+  await expect(frame()).resolves.toEqual([new Uint8Array(4)]);
+});
+
+test('binary compositor replies preserve framing across split pixels and rejected batches', async () => {
+  const request = new Uint8Array(12 + 257 * 257 * 4);
+  new DataView(request.buffer).setFloat64(0, 1, true);
+  request.set([1, 1, 1, 1], 8);
+  for (let i = 12; i < request.length; i += 4) request.set([10, 13, 0, 255], i);
+  const [pixels] = await TOOLS.composeFont('scale', [request]);
+  expect(Buffer.from(pixels).equals(request.subarray(8))).toBe(true);
+  await expect(TOOLS.composeFont('glyph', [Uint8Array.of(10), new Uint8Array(4096).fill(10)])).rejects.toThrow();
+  const range = new Uint8Array(new Float64Array([16, 8, 16]).buffer);
+  await expect(TOOLS.composeFont('mips', [range])).resolves.toEqual([Uint8Array.of(8, 16)]);
+  await expect(TOOLS.packAtlas([])).resolves.toBeNull();
+});
+
+test('font workers normalize sliced assets, share sources and preserve mask order', async () => {
+  const worker = TOOLS.createFontWorker();
+  try {
+    const source = await readFile(
+      resolve(__dirname, '../import-asset-file-pool/__tests__/fixtures/NotoSansLycian-Regular.ttf')
+    );
+    const bytes = Buffer.concat([Buffer.of(1), source, Buffer.of(2)]).subarray(1, -1);
+    await expect(worker.openFont(bytes.subarray(0, 3))).rejects.toThrow();
+    const face = await worker.openFont(bytes);
+    expect(face).toMatchObject({ nativeId: 0, family: 'Noto Sans Lycian Regular' });
+    expect(await worker.openFont(source)).toEqual(face);
+    const glyphs = await worker.rasterGlyphs({
+      fonts: [0],
+      letters: ['𐊀', ' ', '⭐'],
+      size: 24,
+      sharp: 0,
+      masks: true,
+      outline: true
+    });
+    expect(glyphs[0]?.alpha?.length).toBeGreaterThan(0);
+    expect(glyphs[1]).toMatchObject({ letter: ' ', width: 0 });
+    expect(glyphs[2]).toBeNull();
+    await expect(worker.fontPairs({ font: 0, text: '𐊀𐊁', start: 0, end: 3, size: 24 })).rejects.toThrow();
+    await expect(worker.fontPairs({ font: 0, text: '𐊀𐊁', start: 0, end: 2, size: 24 })).resolves.toEqual([]);
+  } finally {
+    worker.stop();
+  }
+});
 
 test('native quad layouts respect padding, rotation and size limits across concurrent requests', async () => {
   const cases = [
@@ -141,6 +230,7 @@ test('a failed font batch leaves the next request aligned with its header', asyn
     const jobs = ['first', 'second'].map((name) => ({
       assetId: 1,
       name,
+      subfolder: 'generated',
       width: 8,
       height: 8,
       marginsApplied: true as const,

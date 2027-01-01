@@ -1,6 +1,10 @@
 import { CompositeGlyphEffect, type ExportProjectData } from '@snowb/export-core';
-import { createBasicGlyphBinary, joinPreviewLevels } from '@snowb/export-core/compositor-wasm';
-import { createCompositeGlyphFromSettings } from '@snowb/export-core/glyph-build-request';
+import { createBasicGlyphBinary, encodePreviewLevels, joinPreviewLevels } from '@snowb/export-core/compositor';
+import {
+  createCompositeGlyphFromSettings,
+  encodeGlyphBuildRequest,
+  encodeCompositeGlyphBuildRequest
+} from '@snowb/export-core/glyph-build-request';
 import type { GlyphLayerCache } from '@snowb/project-core';
 
 import { CompositeAtlasBuilder } from './CompositeAtlasBuilder';
@@ -74,7 +78,7 @@ export class FontFamilyBuilder implements IFontFamilyBuilder {
       }
       const images = await this.#renderMipImages(size, index);
       this.#onProgress?.(`Rendering and packing glyphs at ${label}`, index, sizes.length + 1);
-      levels.push(await renderMipLevel(project, size, this.#input, images));
+      levels.push(await renderMipLevel(project, size, this.#input, images, this.#resources.compose));
     }
     return levels;
   }
@@ -82,7 +86,7 @@ export class FontFamilyBuilder implements IFontFamilyBuilder {
   async #renderMipImages(size: number, index: number) {
     const { style, images, sizes } = this.#input;
     const ratio = size / this.#baseSize;
-    const levelStyle = await scaleGlyphEffectStyle(style, ratio);
+    const levelStyle = await scaleGlyphEffectStyle(style, ratio, this.#resources.compose);
     const levelImages = new Map<string, ImageMipSource>();
     await Promise.all(
       images.map(async ({ rawSource, letter, effectFlags, scale }) => {
@@ -98,6 +102,21 @@ export class FontFamilyBuilder implements IFontFamilyBuilder {
   async #assembleGlyphBinaries({ imagePreviews, textPreviews, ...family }: AtlasBuild) {
     const imageBinaries: Array<[string, Uint8Array]> = [];
     const textBinaries: Array<[string, Uint8Array]> = [];
+    const compose = this.#resources.compose;
+    const pending: { letter: string; records: Uint8Array[]; target: [string, Uint8Array] }[] = [];
+    const flush = async () => {
+      if (!compose || !pending.length) return;
+      const binaries = await compose(
+        'join',
+        pending.map(({ letter, records }) => encodePreviewLevels(letter, records))
+      );
+      for (const [index, { letter, records, target }] of pending.entries()) {
+        const binary = binaries[index];
+        target[1] = binary;
+        this.#resources.joined.set(records[0], { letter, records, binary });
+      }
+      pending.length = 0;
+    };
     for (const [index, glyph] of family.levels[0].glyphList.entries()) {
       const image = glyph.type === 'image';
       const previews = image ? imagePreviews : textPreviews;
@@ -112,10 +131,20 @@ export class FontFamilyBuilder implements IFontFamilyBuilder {
         records.push(record ?? (await this.#emptyRecord(image)));
       }
 
-      const binary = this.#cachedBinary(glyph.letter, records) ?? (await joinPreviewLevels(glyph.letter, records));
-      this.#resources.joined.set(records[0], { letter: glyph.letter, records, binary });
-      (image ? imageBinaries : textBinaries).push([glyph.letter, binary]);
+      const cached = this.#cachedBinary(glyph.letter, records);
+      const target: [string, Uint8Array] = [glyph.letter, cached ?? new Uint8Array()];
+      (image ? imageBinaries : textBinaries).push(target);
+      if (cached) continue;
+      if (compose) {
+        pending.push({ letter: glyph.letter, records, target });
+        if (pending.length === 64) await flush();
+      } else {
+        const binary = await joinPreviewLevels(glyph.letter, records);
+        target[1] = binary;
+        this.#resources.joined.set(records[0], { letter: glyph.letter, records, binary });
+      }
     }
+    await flush();
     return { ...family, imageBinaries, textBinaries };
   }
 
@@ -128,11 +157,22 @@ export class FontFamilyBuilder implements IFontFamilyBuilder {
 
   // The joiner assigns the character's scalar ID to the shared empty record.
   async #emptyRecord(image: boolean) {
-    if (image) return (this.#emptyImage ??= await createBasicGlyphBinary(0, new Uint8Array(4)));
-    return (this.#emptyText ??= await createCompositeGlyphFromSettings(
-      0,
-      [{ basic: new Uint8Array(4), gradient: { kind: 0, angle: 0, stops: [{ offset: 0, color: new Uint8Array(4) }] } }],
-      'textMask'
-    ));
+    const cached = image ? this.#emptyImage : this.#emptyText;
+    if (cached) return cached;
+    const compose = this.#resources.compose;
+    const basic = new Uint8Array(4);
+    if (image) {
+      this.#emptyImage = compose
+        ? (await compose('glyph', [encodeGlyphBuildRequest({ glyphId: 0, basic })]))[0]
+        : await createBasicGlyphBinary(0, basic);
+      return this.#emptyImage;
+    }
+    const levels = [
+      { basic, gradient: { kind: 0 as const, angle: 0, stops: [{ offset: 0, color: new Uint8Array(4) }] } }
+    ];
+    this.#emptyText = compose
+      ? (await compose('glyph', [encodeCompositeGlyphBuildRequest(0, levels, 'textMask')]))[0]
+      : await createCompositeGlyphFromSettings(0, levels, 'textMask');
+    return this.#emptyText;
   }
 }

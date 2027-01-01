@@ -1,5 +1,6 @@
 import createDecoder from '@jsquash/webp/codec/dec/webp_dec.js';
 import { createCanvas } from '@napi-rs/canvas';
+import { build } from 'esbuild';
 import { strict as assert } from 'node:assert';
 import { spawn } from 'node:child_process';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -62,10 +63,11 @@ async function generate(root: string, native: boolean, benchmark?: BenchmarkName
     }
   }
   await new Promise<void>((resolve, reject) => {
-    const child = spawn(ELECTRON, [join(ROOT, 'main.mjs')], {
+    const child = spawn(ELECTRON, [join(root, 'main.cjs')], {
       stdio: 'inherit',
       env: {
         ...process.env,
+        ATLAS_SMOKE_MAIN: join(ROOT, '../../dist/main.cjs'),
         ATLAS_BENCHMARK: benchmark ?? '',
         ATLAS_SMOKE_PORT: new URL(server.resolvedUrls!.local[0]).port,
         ATLAS_SMOKE_PROFILE: profile,
@@ -88,6 +90,12 @@ const server = await createServer({
 });
 const root = await mkdtemp(join(tmpdir(), 'atlas-smoke-'));
 try {
+  await build({
+    entryPoints: [join(ROOT, 'main.mts')],
+    outfile: join(root, 'main.cjs'),
+    platform: 'node',
+    format: 'cjs'
+  });
   await server.listen();
   const benchmarks: (BenchmarkName | undefined)[] = process.argv.includes('--benchmark')
     ? (Object.keys(CASES) as BenchmarkName[])
@@ -99,9 +107,9 @@ try {
     for (const name of names)
       for (const file of name === 'Fonts'
         ? ['font', 'font-1'].flatMap((page) =>
-            ['mbf', 'preview.png', 'webp'].map((ext) => 'generated/' + page + '.' + ext)
+            ['mbf', 'preview.png', 'webp', 'dxt5', 'etc2'].map((ext) => 'generated/' + page + '.' + ext)
           )
-        : ['quad.json', 'atlas.mta', 'atlas.preview.png', 'atlas.webp']) {
+        : ['quad.json', 'atlas.mta', 'atlas.preview.png', 'atlas.webp', 'atlas.dxt5', 'atlas.etc2']) {
         const reference = await readFile(join(browser(name), file));
         const actual = await readFile(join(native(name), file));
         if (benchmark && file === 'quad.json') {

@@ -1,6 +1,4 @@
 export { FontkitFontAdapter } from './FontkitFontAdapter';
-export { TtfFromTtcBuilder } from './TtfFromTtcBuilder';
-export { FontSourceBuilder } from './FontSourceBuilder';
 export { CanvasFontStringBuilder } from './CanvasFontStringBuilder';
 export {
   applyCanvasVariationSettings,
@@ -13,6 +11,8 @@ export {
 } from './font-core-utils';
 export type {
   AdaptedFont,
+  FontReference,
+  NativeFace,
   AdaptedGlyph,
   AdaptedPath,
   Canvas2DContext,

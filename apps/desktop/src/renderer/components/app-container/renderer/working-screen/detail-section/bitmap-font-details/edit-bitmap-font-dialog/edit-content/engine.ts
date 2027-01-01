@@ -6,7 +6,7 @@ import { getPatternImage } from './store/style-setter-factory';
 let active: BitmapFontEngine | undefined;
 
 export function mountEngine() {
-  const session = new BitmapFontEngine(getPatternImage);
+  const session = new BitmapFontEngine(getPatternImage,window.manticore?.nativeFonts);
   session.initialize();
   active = session;
   return () => {

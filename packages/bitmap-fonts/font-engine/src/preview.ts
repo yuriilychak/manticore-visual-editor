@@ -1,16 +1,19 @@
-import { layoutGlyphPreview } from '@snowb/export-core/compositor-wasm';
+import { type ComposeFont, layoutGlyphPreview, renderNativePreview } from '@snowb/export-core/compositor';
 
 import type { IFontPreview, IFontWorkerPool, PreviewGeometry, PreviewLayout, PreviewSource } from './types';
 
 export class FontPreview implements IFontPreview {
   readonly #pool: IFontWorkerPool;
+  readonly #compose?: ComposeFont;
+  #idle = Promise.resolve();
   #source?: PreviewSource;
   #ready?: Promise<void>;
   #upload?: AbortController;
   #lastLayout?: PreviewLayout;
   #pending?: AbortController;
 
-  constructor(pool: IFontWorkerPool) {
+  constructor(pool: IFontWorkerPool, compose?: ComposeFont) {
+    this.#compose = compose;
     this.#pool = pool;
   }
 
@@ -19,11 +22,13 @@ export class FontPreview implements IFontPreview {
 
     this.#upload?.abort();
     this.#upload = new AbortController();
-    const ready = this.#pool.run(
-      'previewSource',
-      { directory: font.previewDirectory, pages: font.atlasPixels },
-      this.#upload.signal
-    );
+    const ready = this.#compose
+      ? this.#compose('previewSource', [font.previewDirectory, ...font.atlasPixels]).then(() => {})
+      : this.#pool.run(
+          'previewSource',
+          { directory: font.previewDirectory, pages: font.atlasPixels },
+          this.#upload.signal
+        );
     this.#source = font;
     this.#ready = ready;
     void ready.catch(() => {
@@ -48,7 +53,17 @@ export class FontPreview implements IFontPreview {
     this.#pending = controller;
     const abort = () => controller.abort();
     signal?.addEventListener('abort', abort, { once: true });
+    let release: (() => void) | undefined;
     try {
+      // Keep one native preview in flight. Superseded edits skip the IPC queue.
+      if (this.#compose) {
+        const previous = this.#idle;
+        this.#idle = new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        await previous;
+        controller.signal.throwIfAborted();
+      }
       await this.#prepareSource(font);
       controller.signal.throwIfAborted();
       const { levelIndex, layerScale, lineHeight, sizeRatio, drawYOffset } = geometry;
@@ -63,16 +78,17 @@ export class FontPreview implements IFontPreview {
         cached.lineHeight === lineHeight &&
         cached.span === span
           ? cached.data
-          : await layoutGlyphPreview(level, text, layerScale, lineHeight, span);
+          : await layoutGlyphPreview(level, text, layerScale, lineHeight, span, this.#compose);
       controller.signal.throwIfAborted();
       this.#lastLayout = { level, text, layerScale, lineHeight, span, data };
-      const frame = await this.#pool.run(
-        'preview',
-        { level: levelIndex, layout: data, scale: layerScale, drawYOffset },
-        controller.signal
-      );
+      const request = { level: levelIndex, layout: data, scale: layerScale, drawYOffset };
+      const frame = this.#compose
+        ? await renderNativePreview(this.#compose, request)
+        : await this.#pool.run('preview', request, controller.signal);
+      controller.signal.throwIfAborted();
       return { level, text, scale: layerScale, lineHeight, data, frame };
     } finally {
+      release?.();
       signal?.removeEventListener('abort', abort);
       if (this.#pending === controller) this.#pending = undefined;
     }

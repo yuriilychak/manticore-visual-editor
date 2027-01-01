@@ -12,7 +12,7 @@ import { engine } from '@bitmap-font/engine'
 import { base64ToArrayBuffer } from '@bitmap-font/utils/buffer-utils'
 import { batch, observable, opaqueObject } from '@legendapp/state'
 import {
-  type AdaptedFont,
+  type FontReference,
   getFontBaselinesFromCanvas,
   getFontBaselinesFromMetrics,
 } from '@snowb/font-core'
@@ -211,7 +211,7 @@ function getFontFamily(): string {
 /**
  * Get adapted font instance
  */
-export function getOpentype(): AdaptedFont | null {
+export function getOpentype(): FontReference | null {
   const mainFont = getMainFont()
   return mainFont ? mainFont.opentype : null
 }

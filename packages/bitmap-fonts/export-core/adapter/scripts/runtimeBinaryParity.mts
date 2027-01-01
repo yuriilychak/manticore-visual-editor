@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 
 import { getMipSizes, selectBitmapFontLevel } from './fixtures/mipLevels';
 import {
+  stopCompositor,
   calculateRasterOrigins,
   calculateRuntimeGlyphMetrics,
   getFontMipPlan,
@@ -10,7 +10,7 @@ import {
   measureBaseImages,
   scaleMipMetrics,
   writeRuntimeFontWithRust
-} from '../src/compositorWasm';
+} from './fixtures/native.mts';
 import { getRuntimeGlyphMetrics, getRuntimeKerning } from './fixtures/runtimeMetrics';
 import { getRuntimeKerningWithRust } from '../src/runtimeMetrics';
 import { writeRuntimeFont } from './fixtures/runtimeBinary';
@@ -24,14 +24,6 @@ import {
   type RuntimeLayer
 } from '../src/types';
 
-// Node does not fetch file: URLs; the browser and Vite use their normal fetch.
-globalThis.fetch = (async (input: RequestInfo | URL) => {
-  const bytes = await readFile(input instanceof URL ? input : String(input));
-  return {
-    ok: true,
-    arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)
-  } as Response;
-}) as typeof fetch;
 
 for (let base = 4; base <= 255; base++) {
   for (const [min, max] of [
@@ -71,7 +63,7 @@ assert.deepEqual(await calculateRasterOrigins(origins, true), [
 ]);
 const fractional = [{ kind: 'text' as const, trimLeft: 1.25, trimTop: 2, fillLeft: 2, fillTop: 1.5 }];
 assert.deepEqual(await calculateRasterOrigins(fractional, false), [{ x: -0.75, y: 0.5 }]);
-await assert.rejects(calculateRasterOrigins(fractional, true), /origins/);
+await assert.rejects(calculateRasterOrigins(fractional, true), /origin/);
 
 const sourceFont = {
   unitsPerEm: 1000,
@@ -282,7 +274,7 @@ for (const composit of [false, true]) {
   }
   await assert.rejects(
     writeRuntimeFontWithRust({ ...font, glyphs: atlasGlyphs, sideBinaryIds: [1, 1] }, [2, 2]),
-    /Rust runtime font writer rejected/
+    /Invalid runtime font snapshot/
   );
   const fromAtlas = await writeRuntimeFontWithRust({ ...font, glyphs: atlasGlyphs }, [2, 2]);
   assert.deepEqual(fromAtlas.main, previous.main, 'Atlas main .mbf differs');
@@ -300,3 +292,5 @@ for (const composit of [false, true]) {
 }
 
 console.log('Runtime main and side .mbf parity passed for baked and composite fonts.');
+
+stopCompositor();

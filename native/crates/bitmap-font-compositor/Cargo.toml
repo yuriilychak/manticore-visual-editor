@@ -1,0 +1,10 @@
+[package]
+name = "bitmap-font-compositor"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+maxrects-packer = { path = "../maxrects-packer" }
+tiny-skia = { version = "0.12.0", default-features = false, features = ["std"] }
+rustybuzz = "0.20.1"

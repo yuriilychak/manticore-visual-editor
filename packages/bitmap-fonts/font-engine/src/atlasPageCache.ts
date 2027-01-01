@@ -36,17 +36,8 @@ export class PageCache implements IPageCache {
     const image = context.createImageData(width, height);
     image.data.set(pixels);
     context.putImageData(image, 0, 0);
-    this.#pages.set(canvas, { ...data, pixels, finished: false });
+    this.#pages.set(canvas, { ...data, pixels });
     return canvas;
-  }
-
-  rememberFinishedPage(raw: CanvasSource, canvas: OffscreenCanvas, pixels: Uint8Array) {
-    const data = this.#pages.get(raw);
-    if (data) this.#pages.set(canvas, { ...data, pixels, finished: true });
-  }
-
-  hasFinishedPage(canvas: CanvasSource): canvas is OffscreenCanvas {
-    return this.#pages.get(canvas)?.finished === true;
   }
 
   async bakedPage(entries: BakedEntries, previous?: CanvasSource) {

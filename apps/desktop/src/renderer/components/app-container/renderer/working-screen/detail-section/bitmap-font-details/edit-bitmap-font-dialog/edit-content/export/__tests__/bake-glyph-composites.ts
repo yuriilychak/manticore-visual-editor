@@ -1,5 +1,5 @@
 import { CompositeGlyphEffect } from '@snowb/export-core';
-import { bakeCompositeGlyphs, type CompositeBakeGlyph } from '@snowb/export-core/compositor-wasm';
+import { bakeCompositeGlyphs, type CompositeBakeGlyph } from '@snowb/export-core/compositor';
 
 import type { GlyphComposite } from './glyph-composite';
 

@@ -44,6 +44,9 @@ import {
 import { app, BrowserWindow, dialog, ipcMain, type OpenDialogOptions, shell } from 'electron';
 import { readFile, stat, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+
+import { registerFontWorkers } from './font-worker';
+
 const IS_DEVELOPMENT = !app.isPackaged;
 const DEVELOPMENT_ORIGIN = `http://127.0.0.1:${Number(process.env.ATLAS_SMOKE_PORT) || 5173}`;
 const WINDOW_ICON_PATH = path.join(__dirname, '../build/icon.png');
@@ -142,6 +145,7 @@ ipcMain.handle('window:toggle-maximize', (event) => {
 
   return window.isMaximized();
 });
+registerFontWorkers(ipcMain, NATIVE_TOOLS);
 const trackAtlasProject = registerAtlasOutput(ipcMain, NATIVE_TOOLS);
 ipcMain.handle('project:select-location', async (event) => {
   const options: OpenDialogOptions = {

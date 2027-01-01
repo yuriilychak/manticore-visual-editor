@@ -1,7 +1,6 @@
 import { type ChildProcessByStdio, spawn } from 'node:child_process';
 import { availableParallelism, freemem } from 'node:os';
 import path from 'node:path';
-import { createInterface } from 'node:readline';
 import type { Readable, Writable } from 'node:stream';
 
 import type { AtlasOutputJob, AtlasOutputProgress } from '../../texture/atlas-output-pipeline/src/index';
@@ -15,6 +14,63 @@ import {
 } from './image-polygon-settings';
 import type { ImportAssetFileTask } from './import-asset-file-pool/types';
 import type { AtlasAlgorithm, AtlasImage, AtlasLayout, DecodeSpriteCrop } from './types';
+
+const MAX_FONT_BYTES = 256 * 1024 ** 2;
+
+// A compositor header is followed by exact byte counts. Binary payloads may
+// contain newlines or arrive split across arbitrary stdout chunks.
+async function* replies(stdout: Readable) {
+  let header: Buffer[] = [];
+  let current: { id: number; result: Uint8Array[] } | undefined;
+  let index = 0;
+  let offset = 0;
+  for await (const chunk of stdout) {
+    let rest: Buffer = chunk;
+    while (rest.length) {
+      if (!current) {
+        const end = rest.indexOf(10);
+        if (end === -1) {
+          header.push(rest);
+          break;
+        }
+        header.push(rest.subarray(0, end));
+        const reply = JSON.parse(Buffer.concat(header).toString('utf8'));
+        header = [];
+        rest = rest.subarray(end + 1);
+        if (!('buffers' in reply)) {
+          yield reply;
+          continue;
+        }
+        const lengths: number[] = reply.buffers;
+        if (
+          !Array.isArray(lengths) ||
+          !lengths.length ||
+          lengths.length > 128 ||
+          lengths.some((n) => !Number.isSafeInteger(n) || n < 0) ||
+          lengths.reduce((n, v) => n + v, 0) > MAX_FONT_BYTES
+        )
+          throw new Error('Invalid compositor response length');
+        current = { id: reply.id, result: lengths.map((n) => new Uint8Array(n)) };
+        index = offset = 0;
+      }
+      while (index < current.result.length) {
+        const target = current.result[index];
+        const size = Math.min(rest.length, target.length - offset);
+        target.set(rest.subarray(0, size), offset);
+        rest = rest.subarray(size);
+        offset += size;
+        if (offset !== target.length) break;
+        index++;
+        offset = 0;
+      }
+      if (index === current.result.length) {
+        yield current;
+        current = undefined;
+      }
+    }
+  }
+  if (current || header.length) throw new Error('Incomplete native response');
+}
 
 type Pending = {
   decode?: DecodeSpriteCrop;
@@ -35,12 +91,66 @@ export class NativeTools {
   #nextId = 0;
   #active?: number;
 
-  constructor(executable: string) {
+  readonly #threads?: number;
+
+  createFontWorker() {
+    return new NativeTools(this.#executable, Math.max(1, Math.min(4, availableParallelism() - 1)));
+  }
+
+  async openFont(bytes: Uint8Array, fallback?: string, validate = false) {
+    if (!bytes.length || bytes.length > 64 * 1024 ** 2) throw new Error('Invalid font size');
+    return this.#request(
+      { command: 'open_font', length: bytes.length, fallback, validate },
+      undefined,
+      undefined,
+      undefined,
+      [bytes]
+    );
+  }
+
+  async rasterGlyphs(job: unknown) {
+    const glyphs = (await this.#request({ command: 'raster_glyphs', job })) as Array<{ alpha?: string } | null>;
+    return glyphs.map((glyph) =>
+      glyph?.alpha ? { ...glyph, alpha: Uint8Array.from(Buffer.from(glyph.alpha, 'base64')) } : glyph
+    );
+  }
+
+  async composeFont(operation: string, inputs: Uint8Array[]) {
+    if (
+      typeof operation !== 'string' ||
+      !Array.isArray(inputs) ||
+      !inputs.length ||
+      inputs.length > 128 ||
+      inputs.some((bytes) => !(bytes instanceof Uint8Array)) ||
+      inputs.reduce((n, b) => n + b.length, 0) > (operation === 'previewSource' ? 2 : 1) * MAX_FONT_BYTES
+    )
+      throw new Error('Invalid compositor batch');
+    const result = await this.#request(
+      { command: 'compose_font', operation, lengths: inputs.map((bytes) => bytes.length) },
+      undefined,
+      undefined,
+      undefined,
+      inputs
+    );
+    if (!Array.isArray(result) || result.length !== (operation === 'previewSource' ? 1 : inputs.length))
+      throw new Error('Incomplete compositor batch');
+    return result as Uint8Array[];
+  }
+
+  fontPairs(job: unknown) {
+    return this.#request({ command: 'font_pairs', job });
+  }
+
+  constructor(executable: string, threads?: number) {
+    this.#threads = threads;
     this.#executable = executable;
   }
 
   #start() {
-    const child = spawn(this.#executable, ['serve'], { stdio: ['pipe', 'pipe', 'inherit'] });
+    const child = spawn(this.#executable, ['serve'], {
+      stdio: ['pipe', 'pipe', 'inherit'],
+      env: this.#threads ? { ...process.env, RAYON_NUM_THREADS: String(this.#threads) } : process.env
+    });
     this.#child = child;
     const fail = (error: Error) => {
       if (this.#child === child) this.stop(error);
@@ -48,12 +158,9 @@ export class NativeTools {
     child.on('error', fail);
     child.stdin.on('error', fail);
     child.once('close', (code) => fail(new Error(`Native tools exited (${code})`)));
-    const lines = createInterface({ input: child.stdout });
-    lines.on('error', fail);
-    lines.on('line', (line) => {
-      if (this.#child !== child) return;
-      try {
-        const reply = JSON.parse(line);
+    const consume = async () => {
+      for await (const reply of replies(child.stdout)) {
+        if (this.#child !== child) return;
         const job = reply.id === this.#active ? this.#pending.get(reply.id) : undefined;
         if (job?.decode && reply.decode) {
           const { width, height } = reply.decode;
@@ -68,15 +175,15 @@ export class NativeTools {
               child.stdin.write(bytes);
             })
             .catch((error) => this.#cancel(id, error instanceof Error ? error : new Error(String(error))));
-          return;
+          continue;
         }
         if (job && /^[0-8]$/.test(reply.step)) {
           job.iteration?.(Number(reply.step));
-          return;
+          continue;
         }
         if (job?.progress && ['colorMargins', 'png', 'webp'].includes(reply.step)) {
           job.progress(reply.step, reply.page ?? 0);
-          return;
+          continue;
         }
         if (!job || (!('result' in reply) && typeof reply.error !== 'string')) throw new Error();
         this.#pending.delete(reply.id);
@@ -85,10 +192,9 @@ export class NativeTools {
         if (typeof reply.error === 'string') job.reject(new Error(reply.error));
         else job.resolve(reply.result);
         this.#dispatch();
-      } catch {
-        fail(new Error('Invalid native tools response'));
       }
-    });
+    };
+    void consume().catch((error) => fail(error instanceof Error ? error : new Error('Invalid native tools response')));
     return child;
   }
 
@@ -220,24 +326,23 @@ export class NativeTools {
       let bytes = first.pixels.byteLength;
       let end = start + 1;
       while (
-        first.marginsApplied &&
+        first.subfolder === 'generated' &&
         end < jobs.length &&
         end - start < capacity &&
-        jobs[end].marginsApplied &&
+        jobs[end].subfolder === 'generated' &&
         bytes + jobs[end].pixels.byteLength <= budget
       ) {
         bytes += jobs[end++].pixels.byteLength;
       }
       const batch = jobs.slice(start, end);
-      const pages = batch.map(({ name, width, height }) => ({ base: path.join(directory, name), width, height }));
-      const command =
-        batch.length > 1
-          ? { command: 'encode_fonts', pages }
-          : {
-              command: 'encode_page',
-              ...pages[0],
-              margins: first.sprites?.map(({ x, y, width, height }) => [x, y, width, height])
-            };
+      const pages = batch.map(({ name, width, height, subfolder, sprites }) => ({
+        base: path.join(directory, name),
+        width,
+        height,
+        font: subfolder === 'generated' || !sprites,
+        margins: sprites?.map(({ x, y, width, height }) => [x, y, width, height])
+      }));
+      const command = { command: 'encode_pages', pages };
       const result = await this.#request(
         command,
         signal,

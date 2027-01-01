@@ -1,4 +1,4 @@
-import { assembleAtlasDirectory, isValidAtlasDirectory } from './compositorWasm';
+import { assembleAtlasDirectory, type ComposeFont, isValidAtlasDirectory } from './compositor';
 import { ATLAS_PADDING, getAtlasPageByLetter } from './glyphGroups';
 import type { CompositeGlyphEffect, CompositeGlyphLayerData, ExportProjectData, GlyphGroup } from './types';
 
@@ -7,7 +7,8 @@ export function atlasDirectory(
   levels: readonly ExportProjectData[],
   groups: GlyphGroup[],
   baked: boolean,
-  pages: readonly { width: number; height: number; pixels: Uint8Array; placementData: Uint8Array }[]
+  pages: readonly { width: number; height: number; pixels: Uint8Array; placementData: Uint8Array }[],
+  compose?: ComposeFont
 ) {
   const count = levels[0]?.glyphList.length ?? 0;
   const padding = baked ? levels[0]?.layout.padding : ATLAS_PADDING;
@@ -57,7 +58,7 @@ export function atlasDirectory(
       cursor += 8;
     }
   }
-  return assembleAtlasDirectory(bytes);
+  return compose ? compose('directory', [bytes]).then(([output]) => output) : assembleAtlasDirectory(bytes);
 }
 
 const HEADER_BYTES = 20;
@@ -66,9 +67,9 @@ const GLYPH_BYTES = 20;
 const QUAD_BYTES = 28;
 
 // MATL is variable-length. Validate the whole directory before exposing its records.
-export async function readAtlasDirectory(bytes: Uint8Array) {
+export async function readAtlasDirectory(bytes: Uint8Array, compose?: ComposeFont) {
   const invalid = () => new Error('Invalid saved atlas placement directory');
-  if (!(bytes instanceof Uint8Array) || !(await isValidAtlasDirectory(bytes))) throw invalid();
+  if (!(bytes instanceof Uint8Array) || !(await isValidAtlasDirectory(bytes, compose))) throw invalid();
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const word = (at: number) => view.getUint16(at, true);
   const uint = (at: number) => view.getUint32(at, true);

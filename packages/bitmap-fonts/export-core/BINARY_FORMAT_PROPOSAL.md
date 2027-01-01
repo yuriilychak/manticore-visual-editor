@@ -1,5 +1,7 @@
 # Bitmap font runtime binary: revised draft
 
+> Historical design notes. The compositor now lives in [the native workspace](../../../native/crates/bitmap-font-compositor). See the [bitmap font guide](../README.md) for current build and test commands.
+
 This document records the intended runtime format and the choices still open.
 The preview Generate action now writes local main/side binaries with PNG previews
 and WebP textures into the asset's `generated` folder. Bundle ID remapping and

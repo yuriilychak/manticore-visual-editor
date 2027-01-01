@@ -9,7 +9,7 @@
   "scripts": {
     "export:webp": "cargo run --locked --release --manifest-path ../../../native/Cargo.toml -- export-webp",
     "compress:runtime": "cargo run --locked --release --manifest-path ../../../native/Cargo.toml -- compress",
-    "pretest": "cargo build --release --locked --manifest-path ../../../native/Cargo.toml && npm run build -w texture-atlas-clusterizer-algo -w @snowb/export-core",
+    "pretest": "cargo build --release --locked --manifest-path ../../../native/Cargo.toml",
     "test": "node --import tsx --test src/__tests__/*.test.ts",
     "check": "tsc --noEmit --strict --skipLibCheck --target ES2022 --module ESNext --moduleResolution bundler src/*.ts src/__tests__/*.test.ts"
   },

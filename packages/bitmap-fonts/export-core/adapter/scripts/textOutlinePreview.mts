@@ -5,15 +5,8 @@ import { canvasOutline } from './fixtures/canvasOutline';
 import { fillOutlineInterior } from '../../../../../apps/desktop/src/renderer/components/app-container/renderer/working-screen/detail-section/bitmap-font-details/edit-bitmap-font-dialog/edit-content/export/__tests__/legacy-fill-outline-interior';
 
 globalThis.OffscreenCanvas = createCanvas as unknown as typeof OffscreenCanvas;
-globalThis.fetch = (async (input: RequestInfo | URL) => {
-  const bytes = await readFile(input instanceof URL ? input : String(input));
-  return {
-    ok: true,
-    arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)
-  } as Response;
-}) as typeof fetch;
-const { encodeTextOutlineAutoRequest, rasterizeTextOutlineAuto, unpackGlyphPixels } =
-  await import('../src/compositorWasm');
+const { stopCompositor, encodeTextOutlineAutoRequest, rasterizeTextOutlineAuto, unpackGlyphPixels } =
+  await import('./fixtures/native.mts');
 const fontPath = process.env.MANTICORE_SMOKE_FONT ?? '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf';
 const font = FontkitFontAdapter.create(await readFile(fontPath));
 const strokeWidth = Number(process.env.MANTICORE_OUTLINE_WIDTH ?? 4.5);
@@ -118,3 +111,5 @@ for (const [row, letter] of letters.entries()) {
 const output = process.env.MANTICORE_OUTLINE_PREVIEW ?? '/tmp/text-outline-rust-comparison.png';
 await writeFile(output, await canvas.encode('png'));
 console.log(output);
+
+stopCompositor();

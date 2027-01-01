@@ -2,6 +2,8 @@ import { createProjectBridge } from '@manticore/project/electron-preload';
 import type { AtlasAlgorithm, AtlasImage } from '@manticore/project/types';
 import { contextBridge, ipcRenderer } from 'electron';
 
+import { createNativeFonts } from './font-preload';
+
 let packingSequence = 0;
 async function packAtlas(
   images: readonly AtlasImage[],
@@ -22,6 +24,7 @@ async function packAtlas(
 }
 
 contextBridge.exposeInMainWorld('manticore', {
+  nativeFonts:createNativeFonts(ipcRenderer),
   createWindow: (language: string) => ipcRenderer.invoke('window:create', language),
   ...createProjectBridge(ipcRenderer),
   packAtlas,

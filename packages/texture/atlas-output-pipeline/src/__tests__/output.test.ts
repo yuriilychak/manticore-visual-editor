@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { validateAtlasJobs, prepareAtlasPage, validateAtlasPage } from '../index';
+import { validateAtlasJobs, validateAtlasPage } from '../index';
 
 const sprite = { x: 2, y: 2, width: 4, height: 4, scaleFix: false };
 function page() {
@@ -16,23 +16,6 @@ test('rejects bad dimensions, stride, margin flags and clipped padding before pr
   for (const invalid of [{ x: 1 }, { y: 1 }, { width: 5 }, { height: 5 }, { height: 0 }, { x: 2.5 }])
     assert.throws(() => validateAtlasPage({ ...page(), marginsApplied: false, sprites: [{ ...sprite, ...invalid }] }));
   assert.throws(() => validateAtlasPage({ ...page(), sprites: [] } as never));
-});
-
-test('processes only unfinished pages with sprites, preserving view offsets', async () => {
-  const input = page();
-  let calls = 0;
-  const processor = {
-    async applyColorMargins(data: Uint8ClampedArray) {
-      calls++;
-      data[0] = 20;
-    }
-  };
-  await prepareAtlasPage(input, processor);
-  await prepareAtlasPage({ ...input, marginsApplied: false, sprites: [] }, processor);
-  await prepareAtlasPage({ ...input, marginsApplied: false, sprites: [sprite] }, processor);
-  assert.equal(calls, 1);
-  assert.equal(input.pixels[0], 20);
-  assert.equal(new Uint8Array(input.pixels.buffer)[0], 0);
 });
 
 const fontPage = (name = 'font') => ({

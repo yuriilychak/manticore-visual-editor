@@ -1,85 +1,36 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
-import { performance } from 'node:perf_hooks';
+import { fileURLToPath } from 'node:url';
 
-import { createBasicGlyphBinary, initializeCompositor } from '../src/compositorWasm';
+import { createBasicGlyphBinary, stopCompositor } from './fixtures/native.mts';
 import { packGlyphPixels } from '../src/packedGlyphPixels';
 
-const path =
-  process.argv[2] ??
-  new URL('../../../../../wasm/bitmap-font-compositor.wasm', import.meta.url);
-const module = await WebAssembly.compile(await readFile(path));
-await initializeCompositor(module);
+const fixture = fileURLToPath(new URL('../../../../../native/target/release/examples/glyph_fixture', import.meta.url));
 
 function pixels(side: number) {
   return Uint8Array.from({ length: side * side * 4 }, (_, i) => (i * 31 + (i >> 5)) & 255);
 }
 
-// Isolate each operation from earlier heap growth and from fixture preparation.
-async function measure(name: 'blur' | 'baked' | 'composite', request: Uint8Array, expected: string) {
-  const { exports: wasm } = await WebAssembly.instantiate(module, {});
-  const { memory, alloc, dealloc } = wasm as {
-    memory: WebAssembly.Memory;
-    alloc: (size: number) => number;
-    dealloc: (ptr: number, size: number) => void;
-  };
-  const input = alloc(request.length);
-  new Uint8Array(memory.buffer, input, request.length).set(request);
-  const result = alloc(12);
-  const samples = [];
-  for (let i = 0; i < 7; i++) {
-    const start = performance.now();
-    let output: number;
-    let length: number;
-    if (name === 'blur') {
-      length = (1024 + 30) ** 2 * 4;
-      output = alloc(length);
-      assert.equal(
-        (wasm.blur_composite_mask_packed as (...args: number[]) => number)(
-          input,
-          request.length,
-          1024,
-          1024,
-          5,
-          output,
-          length
-        ),
-        0
-      );
-    } else {
-      const pack = name === 'baked' ? wasm.pack_baked_glyph_levels_packed : wasm.pack_composite_page_packed;
-      assert.equal((pack as (...args: number[]) => number)(input, request.length, result, 12), 0);
-      const view = new DataView(memory.buffer);
-      output = view.getUint32(result, true);
-      length = view.getUint32(result + 4, true);
-    }
-    if (i >= 2) samples.push(performance.now() - start);
-    if (i === 6) {
-      const digest = createHash('sha256')
-        .update(new Uint8Array(memory.buffer, output, length))
-        .digest('hex');
-      console.log(
-        name,
-        (memory.buffer.byteLength / 2 ** 20).toFixed(2),
-        'MiB',
-        samples.sort((a, b) => a - b)[2].toFixed(2),
-        'ms',
-        digest
-      );
-      assert.equal(digest, expected);
-    }
-    dealloc(output, length);
-  }
-  dealloc(result, 12);
-  dealloc(input, request.length);
+// Measure the native process in isolation, excluding JS fixture construction.
+function measure(name: string, input: Uint8Array, expected: string) {
+  const args = name === 'blur' ? ['blurComposite', '1024', '1024', '5'] : [name];
+  const result = spawnSync('/usr/bin/time', ['-f', '%M KiB peak RSS, %e s', fixture, ...args], {
+    input,
+    maxBuffer: 128 * 1024 * 1024
+  });
+  if (result.error) throw result.error;
+  assert.equal(result.status, 0, result.stderr.toString());
+  assert.equal(createHash('sha256').update(result.stdout).digest('hex'), expected);
+  console.log(name, result.stderr.toString().trim());
 }
 
-await measure('blur', pixels(1024), '0fd9d5ea41fd9b4a7ef973712e6aa3eeb1e0c5d31ed61660e8091183d0b77387');
+measure('blur', pixels(1024), '0fd9d5ea41fd9b4a7ef973712e6aa3eeb1e0c5d31ed61660e8091183d0b77387');
 const side = 245;
 const count = 49;
 const raster = packGlyphPixels({ width: side, height: side, pixels: pixels(side) });
 const binary = await createBasicGlyphBinary(0, raster);
+stopCompositor();
 const baked = Buffer.alloc(4 + count * (20 + binary.length));
 baked.writeUInt16LE(count);
 baked.writeUInt16LE(3, 2);
@@ -99,5 +50,5 @@ for (let i = 0; i < count; i++) {
   composite.writeUInt32LE(binary.length, pos + 8);
   composite.set(binary, pos + 12);
 }
-await measure('baked', baked, 'e6cf8ba6abaea04e2da3e9cca19fbe2d6e78dce1168dc77e96e25aaa80c5252a');
-await measure('composite', composite, '44a530d74003ad8990affc2a8d091957fab79211ca8500f8534b5efaeca7e2e9');
+measure('baked', baked, 'e6cf8ba6abaea04e2da3e9cca19fbe2d6e78dce1168dc77e96e25aaa80c5252a');
+measure('composite', composite, '44a530d74003ad8990affc2a8d091957fab79211ca8500f8534b5efaeca7e2e9');

@@ -1,5 +1,5 @@
 import { afterAll, afterEach, expect, jest, test } from '@jest/globals';
-import { blurGlyphPixels, getBakedGlyphPreview } from '@snowb/export-core/compositor-wasm';
+import { getBakedGlyphPreview } from '@snowb/export-core/compositor';
 import { createGlyphFromSettings } from '@snowb/export-core/glyph-build-request';
 import { packGlyphPixels } from '@snowb/export-core/packed-glyph-pixels';
 
@@ -8,11 +8,10 @@ import { BitmapFontEngine } from '../../index';
 import { PatternRaster } from '../../patternRaster';
 import type { StyleData } from '../../types';
 
-jest.mock('@snowb/export-core/compositor-wasm', () => ({
-  getImageGlyphBounds: jest.requireActual<typeof import('@snowb/export-core/compositor-wasm')>(
-    '@snowb/export-core/compositor-wasm'
+jest.mock('@snowb/export-core/compositor', () => ({
+  getImageGlyphBounds: jest.requireActual<typeof import('@snowb/export-core/compositor')>(
+    '@snowb/export-core/compositor'
   ).getImageGlyphBounds,
-  blurGlyphPixels: jest.fn(),
   getBakedGlyphPreview: jest.fn(),
   outlineGlyphPixels: jest.fn()
 }));
@@ -471,7 +470,7 @@ test.each([false, true])('fractional shadow retains float positions with fill %s
     shadow: { blur: 0, offsetX: 0.5, offsetY: 0, color: new Uint8Array([9, 30, 80, 200]), baseOnly: withFill }
   });
   expect(getBakedGlyphPreview).toHaveBeenCalledWith(new Uint8Array([2]));
-  expect(blurGlyphPixels).not.toHaveBeenCalled();
+  expect(createGlyphFromSettings).toHaveBeenCalledTimes(1);
   expect(drawImage).not.toHaveBeenCalled();
   expect(result).toMatchObject({ padding: 1, canvas: { width: 3, height: 3 } });
 });

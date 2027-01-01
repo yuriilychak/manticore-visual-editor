@@ -4,7 +4,6 @@ use serde::Deserialize;
 use std::fs::File;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use texture_atlas_clusterizer_algo::apply_page_margins;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
 
@@ -190,7 +189,7 @@ fn transparent_border(page: &[u8], side: u16, record: &[u8; 8]) -> bool {
 impl Job {
     pub fn render(
         self,
-        mut progress: impl FnMut(&str) -> std::io::Result<()>,
+        progress: impl FnMut(&str) -> std::io::Result<()>,
         mut decode: impl FnMut(Decode, &mut [u8]) -> std::io::Result<u32>,
     ) -> Result<bool> {
         let mut surface = Surface::default();
@@ -240,7 +239,7 @@ impl Job {
                 }
             }
         }
-        let mut page = surface.into_pixels();
+        let page = surface.into_pixels();
         for (sprite, rect) in self.sprites.iter().zip(records.as_chunks::<8>().0) {
             if sprite.check_border && !transparent_border(&page, self.side, rect) {
                 return Err(format!(
@@ -250,12 +249,16 @@ impl Job {
                 .into());
             }
         }
-        if !apply_page_margins(&mut page, self.side, self.side, &records) {
-            return Err("Invalid sprite margins".into());
-        }
-        progress("colorMargins")?;
         let side = u32::from(self.side);
-        crate::page::encode(&self.stage.join("atlas"), page, side, side, false, progress)?;
+        crate::page::encode(
+            &self.stage.join("atlas"),
+            page,
+            Some(&records),
+            side,
+            side,
+            false,
+            progress,
+        )?;
         File::create_new(self.stage.join("atlas.mta"))?.write_all(&self.metadata.encode()?)?;
         Ok(true)
     }

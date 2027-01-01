@@ -1,6 +1,6 @@
 import { engine } from '@bitmap-font/engine'
 import { batch, opaqueObject } from '@legendapp/state'
-import type { AdaptedFont } from '@snowb/font-core'
+import type { FontReference } from '@snowb/font-core'
 import type { GlyphRenderConfig } from '@snowb/font-engine'
 
 import type { GlyphGroup } from '../glyph-groups'
@@ -94,7 +94,7 @@ interface StyleConfig {
   font: FontData & {
     mainFont: FontResource | null
     mainFamily: string
-    opentype: AdaptedFont | null
+    opentype: FontReference | null
     family: string
     minBaseLine: number
     maxBaseLine: number

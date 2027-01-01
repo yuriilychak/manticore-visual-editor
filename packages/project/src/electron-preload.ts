@@ -12,10 +12,10 @@ import type { AtlasExport, NativeExport } from './atlas-output';
 let sequence = 0;
 async function exportAtlas(ipc: IpcRenderer, projectPath: string, request: AtlasExport | NativeExport, progress: (event: AtlasOutputProgress) => void, jobId?: string, decode?: DecodeSpriteCrop) {
   const token = String(++sequence);
-  const received = new Set<AtlasOutputProgress['step']>();
+  let received = 0;
   const listener = (_event: Electron.IpcRendererEvent, id: string, event: AtlasOutputProgress) => {
     if (id !== token) return;
-    if (request.kind === 'native-sprite') received.add(event.step);
+    received++;
     progress(event);
   };
   const onCrop = async (_event: Electron.IpcRendererEvent, id: string, sequence: number, crop: SpriteCrop) => {
@@ -30,12 +30,9 @@ async function exportAtlas(ipc: IpcRenderer, projectPath: string, request: Atlas
   ipc.on('project:atlas-progress', listener);
   try {
     const result = await ipc.invoke('project:export-atlas', projectPath, request, token, jobId);
-    if (request.kind !== 'native-sprite') return result;
-    // The invoke response can overtake the separate progress channel on short jobs.
-    // A native sprite export has one page and emits each stage once.
-    for (const event of result.events as AtlasOutputProgress[]) {
-      if (!received.has(event.step)) progress(event);
-    }
+    // Progress messages arrive in order, but the invoke response can overtake
+    // the last messages. Different pages can emit the same stage.
+    for (const event of result.events.slice(received)) progress(event);
     return result.rendered;
   } finally {
     if (decode) ipc.removeListener('project:decode-crop', onCrop);

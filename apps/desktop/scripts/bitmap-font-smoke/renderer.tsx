@@ -8,6 +8,7 @@ import {
   clearAllImageGlyphs,
   FillType,
   getExportProjectData,
+  getOpentype,
   getPackCanvases,
   glyphStore$,
   GradientType,
@@ -32,13 +33,7 @@ import {
 import { createGlyphGroup } from '@bitmap-font/store/glyph-groups';
 import type { CanvasSource } from '@bitmap-font/store/types';
 import { AssetType, type ProjectContent } from '@manticore/project/types';
-import {
-  createPreviewRenderer,
-  encodeAtlasPng,
-  getFontMipPlan,
-  layoutGlyphPreview
-} from '@snowb/export-core/compositor-wasm';
-import { packGlyphPixels } from '@snowb/export-core/packed-glyph-pixels';
+import { projectCodec } from '@snowb/project-core';
 import i18n from 'i18next';
 import React from 'react';
 import { flushSync } from 'react-dom';
@@ -79,8 +74,34 @@ CanvasRenderingContext2D.prototype.putImageData = function (image: ImageData, x:
 const root = createRoot(document.getElementById('root')!);
 let saved: ArrayBuffer;
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+// SHA-256 of the two mip frames and the main/side MBF files from the
+// reference compositor, using the bundled Noto Sans Lycian fixture.
+const REFERENCE = [
+  [
+    [
+      'cc130fb318819bfc8de6f10af5dcef32547bd6720b6e9e96a495fdb063927851',
+      '4749d1e644b6b2a52bd9ed6ae2e1b4ac45b1807837487ee5038d6d3f22f513fe'
+    ],
+    [
+      '78751b106c451c3938caca247ad9add009c09b815e56d431662487c7726d62f2',
+      '7967ce78fb1e989cd362bdb71d5cfdda8ee6e1a88daa53d9bb6e3ee37526ab96'
+    ]
+  ],
+  [
+    [
+      '48e3018ffb68ff8d0ba5a6523d0084e006730cdffa842db39d4df4af993a3d9d',
+      'c3aed243d6c253e282861bf5506f8603d7d7b52a862e0297b5cef3a8be641888'
+    ],
+    [
+      'b7f7fc75818b76e9a7e3113129f682f9e3140ec993fe882ef8f55cf2e2790f6a',
+      '59cc89215910cfb69b751ec74a896ae36f65fb6344dfc0ad7d231d56cef4ea32'
+    ]
+  ]
+];
 const digest = async (data: BufferSource) =>
-  Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', data))).join('.');
+  Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', data)))
+    .map((value) => value.toString(16).padStart(2, '0'))
+    .join('');
 
 function checkSidebarScrolling() {
   for (const section of ['glyphs', 'fill']) {
@@ -213,14 +234,12 @@ async function run() {
   observer.observe({ type: 'longtask' });
   const buffer = await (await fetch(fontUrl)).arrayBuffer();
   const fonts = [{ id: 1, name: 'NotoSansLycian-Regular.ttf', buffer }];
-  await i18n
-    .use(initReactI18next)
-    .init({
-      lng: 'en',
-      fallbackLng: false,
-      resources: { en: { translation: en }, es: { translation: es } },
-      interpolation: { escapeValue: false }
-    });
+  await i18n.use(initReactI18next).init({
+    lng: 'en',
+    fallbackLng: false,
+    resources: { en: { translation: en }, es: { translation: es } },
+    interpolation: { escapeValue: false }
+  });
   const { id, projectPath } = await fixture;
   const item: ProjectContent = { id, name: 'Smoke', type: AssetType.BitmapFont, version: 0, parentId: 2 };
   const structure: ProjectStructureContextValue = {
@@ -252,8 +271,18 @@ async function run() {
   let finishSave: () => void;
   const closeEditor = () => finishSave();
   const ignoreStatus = () => {};
+  let previewUploads = 0;
+  const operations = new Set<string>();
   async function open(data: ArrayBuffer | null, key: string) {
     const bridge: Partial<NonNullable<Window['manticore']>> = {
+      nativeFonts: {
+        ...window.atlasSmoke.nativeFonts,
+        compose(operation, requests) {
+          operations.add(operation);
+          if (operation === 'previewSource') previewUploads++;
+          return window.atlasSmoke.nativeFonts.compose(operation, requests);
+        }
+      },
       loadBitmapFontData: async () => data,
       loadFontSource: async () => buffer,
       saveBitmapFontData: async (_path, _id, bytes) => {
@@ -287,10 +316,13 @@ async function run() {
     // Exercise both locales without doubling the rendering workload.
     await i18n.changeLanguage(composit ? 'es' : 'en');
     const opened = performance.now();
+    operations.clear();
     await open(null, 'edit' + composit);
     if (documentStyles().some((value, index) => value !== initialStyles[index]))
       throw new Error('Opening the font editor changed global styles');
     console.log('PROFILE editor ready', composit, (performance.now() - opened).toFixed(1));
+    const face = getOpentype();
+    if (!face || !('nativeId' in face)) throw new Error('Imported source did not reach the native worker');
     checkSidebarScrolling();
     const previousPages = getPackCanvases();
     const size = styleStore$.outputFont.size.get();
@@ -307,7 +339,7 @@ async function run() {
     await Promise.all([packStyle(), packStyle(), packStyle()]);
     const pendingRevision = glyphStore$.packing.previewRevision.get();
     const deadline = performance.now() + 30000;
-    const { sizes, selectIndex } = await getFontMipPlan(size, ...styleStore$.outputFont.sizeRange.get());
+    const { sizes, selectIndex } = await engine().mipPlan(size, ...styleStore$.outputFont.sizeRange.get());
     let family;
     // Pattern loading and style setters can schedule a second group measurement.
     while (performance.now() < deadline) {
@@ -367,7 +399,7 @@ async function run() {
     )
       throw new Error('Snapshot replaced on save');
     // Verify the visible canvas, including a zoom that switches to the smaller mip.
-    const reference = await createPreviewRenderer(family.previewDirectory, family.atlasPixels);
+    const [frames, files] = REFERENCE[Number(composit)];
     const source = { ...family, sizes, selectIndex };
     let previewScale = 1;
     for (const level of [1, 0]) {
@@ -389,10 +421,7 @@ async function run() {
         sizeRatio: 1,
         drawYOffset: Math.max(0, (lineHeight - size) / 2)
       };
-      const layout = await layoutGlyphPreview(family.levels[level], text, scale, lineHeight, size);
-      const frame = reference.render({ layout, level, scale, drawYOffset: geometry.drawYOffset });
-      if (!frame.pixels.some((value, index) => index % 4 === 3 && value)) throw new Error('Empty frame');
-      const expectedHash = await digest(frame.pixels);
+      const expectedHash = frames[level];
       const timeout = performance.now() + 5000;
       for (;;) {
         await delay(40);
@@ -401,8 +430,8 @@ async function run() {
         );
         if (
           canvas &&
-          canvas.width === frame.width &&
-          canvas.height === frame.height &&
+          canvas.width > 0 &&
+          canvas.height > 0 &&
           uploads.has(canvas) &&
           (await digest(uploads.get(canvas)!)) === expectedHash
         )
@@ -413,15 +442,43 @@ async function run() {
           );
       }
       const started = performance.now();
+      await engine().preview.render(source, geometry, text, size);
+      const uploadsBefore = previewUploads;
       for (let i = 0; i < 20; i++) await engine().preview.render(source, geometry, text, size);
+      if (uploadsBefore !== previewUploads) throw new Error('Repeated preview uploaded the atlas again');
       console.log('20 warm preview frames', level, (performance.now() - started).toFixed(1), 'ms');
     }
 
-    reference.dispose();
     const before = await exportFiles(generateRuntimeFont);
-    if (before.length !== 6) throw new Error('Incomplete export');
+    for (const op of [
+      'encodeProject',
+      'editorFont',
+      'previewSource',
+      'layout',
+      'preview',
+      'mips',
+      'imageGlyph',
+      'textGlyph',
+      'metrics',
+      'directory',
+      composit ? 'composite' : 'baked',
+      'runtime'
+    ]) {
+      if (!operations.has(op)) throw new Error('Missing native font operation ' + op + ' among ' + [...operations]);
+    }
+    if (before.length !== 10) throw new Error('Incomplete export');
     for (const [index, page] of pages.entries()) {
       const name = index ? 'font-1' : 'font';
+      const mbf = before.find((file) => file.name === name + '.mbf');
+      if (!mbf || (await digest(mbf.data)) !== files[index])
+        throw new Error('Runtime binary differs from the reference for ' + name);
+      for (const ext of ['etc2', 'dxt5']) {
+        if (
+          before.find((file) => file.name === name + '.' + ext)?.data.byteLength !==
+          Math.ceil(page.width / 4) * Math.ceil(page.height / 4) * 16
+        )
+          throw new Error('Invalid ' + ext + ' length');
+      }
       const webp = before.find((file) => file.name === name + '.webp');
       if (!webp) throw new Error('Missing runtime WebP');
       const runtime = await createImageBitmap(new Blob([webp.data], { type: 'image/webp' }));
@@ -429,11 +486,6 @@ async function run() {
       runtime.close();
       const png = before.find((file) => file.name === name + '.preview.png');
       if (!png) throw new Error('Missing atlas PNG');
-      const expected = await encodeAtlasPng(
-        packGlyphPixels({ width: page.width, height: page.height, pixels: family.atlasPixels[index] })
-      );
-      if ((await digest(expected.slice())) !== (await digest(png.data)))
-        throw new Error('Snapshot and PNG differ on page ' + index);
       const image = await createImageBitmap(new Blob([png.data], { type: 'image/png' }));
       const copy = new OffscreenCanvas(image.width, image.height);
       const ctx = copy.getContext('2d')!;
@@ -446,7 +498,7 @@ async function run() {
       };
       const pixels = rgba(page);
       const decoded = rgba(copy);
-      // Canvas readback rounds premultiplied channels. The straight RGBA encoding above must match exactly.
+      // Canvas readback rounds premultiplied channels.
       if (
         !pixels.some(Boolean) ||
         pixels.length !== decoded.length ||
@@ -471,7 +523,20 @@ async function run() {
     if (refreshed[1] !== initial[1]) throw new Error('Dirty group lost the clean page');
     console.log('PROFILE dirty group', composit, (performance.now() - dirty).toFixed(1));
 
+    const referenceProject = projectCodec.encode(projectCodec.decode(saved));
+    if ((await digest(referenceProject.slice())) !== (await digest(saved))) throw new Error('MBFP v3 bytes differ');
+    operations.clear();
     const after = await exportFiles((id) => generateSavedFont(id, saved, fonts));
+    for (const op of [
+      'decodeProject',
+      'editorFont',
+      'validateGlyph',
+      'validateAtlas',
+      'validateMetrics',
+      'validateKerning'
+    ]) {
+      if (!operations.has(op)) throw new Error('Missing native snapshot operation ' + op + ' among ' + [...operations]);
+    }
     if (after.length !== before.length) throw new Error('Missing files after restore');
     for (const [index, file] of before.entries()) {
       if (file.name !== after[index].name || (await digest(file.data)) !== (await digest(after[index].data)))

@@ -44,3 +44,35 @@ test('a failed preview upload can be retried with the same source', async () => 
   assert.equal(uploads, 2);
   preview.dispose();
 });
+
+test('native preview skips superseded frames and keeps the uploaded snapshot', async () => {
+  const calls: string[] = [];
+  let release!: () => void;
+  const upload = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const preview = new FontPreview({} as FontWorkerPool, async (operation) => {
+    calls.push(operation);
+    if (operation === 'previewSource') await upload;
+    return [new Uint8Array(operation === 'layout' ? 32 : 4)];
+  });
+  const source = {
+    sizes: [12],
+    levels: [{ glyphList: [], runtimeMetrics: new Map() } as never],
+    selectIndex: () => 0,
+    atlasPixels: [new Uint8Array(4)],
+    previewDirectory: new Uint8Array()
+  };
+  const geometry = previewGeometry(source, 12, 1, { size: 12, lineHeight: 16 });
+  const render = () => preview.render(source, geometry, '', 12);
+  const first = assert.rejects(render(), { name: 'AbortError' });
+  await Promise.resolve();
+  assert.deepEqual(calls, ['previewSource']);
+  const second = assert.rejects(render(), { name: 'AbortError' });
+  const last = render();
+  release();
+  await Promise.all([first, second, last]);
+  await render();
+  assert.deepEqual(calls, ['previewSource', 'layout', 'preview', 'preview']);
+  preview.dispose();
+});

@@ -1,12 +1,13 @@
 import { CompositeGlyphLayer, type ExportProjectData } from '@snowb/export-core';
 import {
   buildEditorFontBinary,
+  type ComposeFont,
   decodeKerningDirectory,
   decodeMetricDirectory,
   encodeKerningDirectory,
   encodeMetricDirectory,
   isValidGlyphBinary
-} from '@snowb/export-core/compositor-wasm';
+} from '@snowb/export-core/compositor';
 import { getAtlasNames, getAtlasPageByLetter, type GlyphGroup } from '@snowb/export-core/glyphGroups';
 
 import { atlasKeyInputs, packedAtlasKeys, RECOMPUTE_PLACEMENT, restoreAtlasDirectory } from './atlasUtils';
@@ -14,7 +15,13 @@ import type { AtlasRestoreMode, PackedAtlasFamily, StoredGlyphLayerCache } from 
 
 // Each operation binds its own snapshot, including across asynchronous save and restore.
 export class GlyphLayerCache {
-  constructor(readonly data: StoredGlyphLayerCache) {}
+  readonly #compose?: ComposeFont;
+  constructor(
+    readonly data: StoredGlyphLayerCache,
+    compose?: ComposeFont
+  ) {
+    this.#compose = compose;
+  }
 
   #matchesAtlas(base: ExportProjectData, groups: GlyphGroup[], baked: boolean, mode: AtlasRestoreMode) {
     const packed = this.data.packed;
@@ -29,14 +36,17 @@ export class GlyphLayerCache {
 
   #fontDirectory(base: ExportProjectData, groups: GlyphGroup[], baked: boolean) {
     const size = base.outputFont?.size ?? base.style.font.size;
-    return buildEditorFontBinary({
-      composit: !baked,
-      size,
-      sizeRange: base.outputFont?.sizeRange ?? [size, size],
-      levels: this.data.levels,
-      groups,
-      letters: base.glyphList.map(({ letter }) => letter)
-    });
+    return buildEditorFontBinary(
+      {
+        composit: !baked,
+        size,
+        sizeRange: base.outputFont?.sizeRange ?? [size, size],
+        levels: this.data.levels,
+        groups,
+        letters: base.glyphList.map(({ letter }) => letter)
+      },
+      this.#compose
+    );
   }
 
   async capturePackedAtlas(
@@ -49,11 +59,15 @@ export class GlyphLayerCache {
     cache.imageBinaries = family.imageBinaries ?? [];
     cache.textBinaries = family.textBinaries ?? [];
     if (family.levels?.every((level) => level.runtimeMetrics))
-      cache.metricBinary = family.metricBinary ?? (await encodeMetricDirectory(family.levels));
+      cache.metricBinary = family.metricBinary ?? (await encodeMetricDirectory(family.levels, this.#compose));
     if (family.kerningByFirst)
       cache.kerningBinary =
         family.kerningBinary ??
-        (await encodeKerningDirectory(family.kerningByFirst, base.outputFont?.size ?? base.style.font.size));
+        (await encodeKerningDirectory(
+          family.kerningByFirst,
+          base.outputFont?.size ?? base.style.font.size,
+          this.#compose
+        ));
     cache.fontBinary = await this.#fontDirectory(base, groups, baked);
     cache.packed = {
       filledImageStrokes: !baked,
@@ -185,14 +199,41 @@ export class GlyphLayerCache {
         base.glyphList.filter((glyph) => (glyph.type ?? 'text') === type).map((glyph) => glyph.letter)
       );
       const binaries = type === 'image' ? cache.imageBinaries : cache.textBinaries;
+      const compose = this.#compose;
+      const invalid = (letter: string) => new Error(`Invalid saved ${type} glyph for ${letter}.`);
+      const pending: Uint8Array[] = [];
+      const names: string[] = [];
+      let size = 0;
+      const flush = async () => {
+        if (!compose || !pending.length) return;
+        const results = await compose('validateGlyph', pending);
+        for (const [i, letter] of names.entries()) if (results[i]?.[0] !== 1) throw invalid(letter);
+        pending.length = names.length = size = 0;
+      };
       for (const [letter, binary] of binaries ?? []) {
         if (
           !letters.delete(letter) ||
           !(binary instanceof Uint8Array) ||
-          !(await isValidGlyphBinary(binary, letter, cache.levels.length, type))
+          Array.from(letter).length !== 1 ||
+          cache.levels.length > 64
         )
-          throw new Error(`Invalid saved ${type} glyph for ${letter}.`);
+          throw invalid(letter);
+        if (!compose) {
+          if (!(await isValidGlyphBinary(binary, letter, cache.levels.length, type))) throw invalid(letter);
+          continue;
+        }
+        // Keep each IPC batch bounded even for large multi-level image glyphs.
+        if (pending.length === 128 || size + binary.length + 6 > 16 * 1024 * 1024) await flush();
+        const request = new Uint8Array(6 + binary.length);
+        new DataView(request.buffer).setUint32(0, letter.codePointAt(0)!, true);
+        request[4] = cache.levels.length;
+        request[5] = type === 'image' ? 1 : 2;
+        request.set(binary, 6);
+        pending.push(request);
+        names.push(letter);
+        size += request.length;
       }
+      await flush();
     }
     const packed = cache.packed;
     if (
@@ -216,7 +257,7 @@ export class GlyphLayerCache {
     if (!(packed.directory instanceof Uint8Array)) throw new Error('Missing saved atlas placement directory');
     if (cache.tints.length || cache.levels.some((level) => level.glyphs.some((glyph) => glyph.effects.length)))
       throw new Error('Unexpected duplicate saved atlas placements');
-    const restored = await restoreAtlasDirectory(cache, groups, baked);
+    const restored = await restoreAtlasDirectory(cache, groups, baked, this.#compose);
     const tints = new Map(restored.tints.map(([effect, colors]) => [effect, new Map(colors)]));
     const atlases = packed.pages.map((page) => {
       const canvas = new OffscreenCanvas(page.width, page.height);
@@ -252,15 +293,21 @@ export class GlyphLayerCache {
       kerningBinary: restored.kerningBinary?.slice(),
       atlasPixels: packed.pages.map(({ pixels }) => pixels),
       atlasNames: packed.names,
-      levels: restored.metricBinary === undefined ? levels : await decodeMetricDirectory(restored.metricBinary, levels),
+      levels:
+        restored.metricBinary === undefined
+          ? levels
+          : await decodeMetricDirectory(restored.metricBinary, levels, this.#compose),
       tints,
       imageBinaries: restored.imageBinaries,
       textBinaries: restored.textBinaries,
       kerningByFirst:
         restored.kerningBinary === undefined
           ? undefined
-          : await decodeKerningDirectory(restored.kerningBinary, base.outputFont?.size ?? base.style.font.size),
-      marginsApplied: true
+          : await decodeKerningDirectory(
+              restored.kerningBinary,
+              base.outputFont?.size ?? base.style.font.size,
+              this.#compose
+            )
     };
   }
 }

@@ -4,12 +4,11 @@ export default {
   clearMocks: true,
   collectCoverageFrom: ['src/renderer/components/**/*.{ts,tsx}', '!src/renderer/components/**/index.ts'],
   coverageDirectory: 'coverage',
-  setupFilesAfterEnv: ['<rootDir>/src/renderer/setup-tests.ts'],
+  setupFilesAfterEnv: ['<rootDir>/src/renderer/setup-tests.ts', '<rootDir>/scripts/setup-native-fonts.ts'],
   moduleNameMapper: {
     '^@bitmap-font/engine$': '<rootDir>/src/renderer/__mocks__/engine.ts',
     '^\\./FontWorkerPool$': '<rootDir>/src/renderer/__mocks__/font-pool.ts',
     '^atlas-output-pipeline$': '<rootDir>/../../packages/texture/atlas-output-pipeline/src/index.ts',
-    '^\\./compositorAsset$': '<rootDir>/src/renderer/__mocks__/compositor-asset.ts',
     '^@manticore/project$': '<rootDir>/../../packages/project/src/index.ts',
     '^@manticore/project/(.*)$': '<rootDir>/../../packages/project/src/$1.ts',
     '^@snowb/browser-core$': '<rootDir>/../../packages/bitmap-fonts/browser-core/src/index.ts',
@@ -20,8 +19,7 @@ export default {
     '^@snowb/export-core/(glyphGroups|atlasDirectory)$':
       '<rootDir>/../../packages/bitmap-fonts/export-core/adapter/src/$1.ts',
     '^@snowb/font-renderer$': '<rootDir>/../../packages/bitmap-fonts/font-renderer/src/index.ts',
-    '^@snowb/export-core/compositor-wasm$':
-      '<rootDir>/../../packages/bitmap-fonts/export-core/adapter/src/compositorWasm.ts',
+    '^@snowb/export-core/compositor$': '<rootDir>/../../packages/bitmap-fonts/export-core/adapter/src/compositor.ts',
     '^@snowb/export-core/glyph-build-request$':
       '<rootDir>/../../packages/bitmap-fonts/export-core/adapter/src/glyphBuildRequest.ts',
     '^@snowb/export-core/packed-glyph-pixels$':

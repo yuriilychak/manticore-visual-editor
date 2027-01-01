@@ -1,10 +1,10 @@
-import type { AdaptedFont, LetterSize } from '@snowb/font-core';
+import type { FontReference, LetterSize } from '@snowb/font-core';
 
 import type { GlyphItem } from './GlyphItem';
 
 export interface FontRenderConfig {
   fonts: Array<{
-    opentype: AdaptedFont;
+    opentype: FontReference;
     variationAxes?: Array<{ tag: string; defaultValue: number }>;
   }>;
   size: number;

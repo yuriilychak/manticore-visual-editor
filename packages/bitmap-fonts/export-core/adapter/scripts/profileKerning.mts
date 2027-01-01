@@ -4,14 +4,12 @@ import { performance } from 'node:perf_hooks';
 
 import { FontkitFontAdapter } from '@snowb/font-core';
 
-import { combineRuntimeKerning, extractSourceKerning, initializeCompositor } from '../src/compositorWasm';
+import { stopCompositor, combineRuntimeKerning, extractSourceKerning } from './fixtures/native.mts';
 import { sourceKerningRows } from '../src/runtimeMetrics';
 
 // Supply a local font and an optional JSON map of variation coordinates.
 const data = Uint8Array.from(await readFile(process.argv[2])).buffer;
 const variationSettings: Record<string, number> = JSON.parse(process.argv[3] ?? '{}');
-const wasm = new URL('../../../../../wasm/bitmap-font-compositor.wasm', import.meta.url);
-await initializeCompositor(await WebAssembly.compile(await readFile(wasm)));
 const font = FontkitFontAdapter.create(data);
 const letters = [];
 for (let cp = 33; cp < 0x3000 && letters.length < 128; cp++) {
@@ -45,6 +43,8 @@ if (!actual) {
     (mid - start).toFixed(1),
     'ms fontkit',
     (end - mid).toFixed(1),
-    'ms WASM'
+    'ms native'
   );
 }
+
+stopCompositor();

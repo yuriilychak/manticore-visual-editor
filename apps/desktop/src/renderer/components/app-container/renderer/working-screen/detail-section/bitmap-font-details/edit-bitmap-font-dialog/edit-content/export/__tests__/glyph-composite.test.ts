@@ -5,7 +5,7 @@ import { CompositeGlyphEffect, CompositeGlyphLayer } from '@snowb/export-core';
 import { GlyphComposite } from './glyph-composite';
 import { legacyGlyphBake } from './legacy-glyph-bake';
 
-jest.mock('@snowb/export-core/compositor-wasm', () => ({}));
+jest.mock('@snowb/export-core/compositor', () => ({}));
 
 test('stores layer coordinates in Uint16 words and preserves signed fractional offsets', () => {
   const layer = new CompositeGlyphLayer({

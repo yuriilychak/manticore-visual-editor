@@ -45,7 +45,10 @@ export class WorkerKerning {
     size: number,
     variationSettings: Record<string, number>
   ): Rows {
-    const id = await this.#pool.register(source.font, source.family);
+    const id =
+      source.opentype && 'nativeId' in source.opentype
+        ? source.opentype.nativeId
+        : await this.#pool.register(source.font, source.family);
     const length = Array.from(text).length;
     // Bound the work between opportunities to service a preview frame.
     const jobs = Math.ceil((length * length) / WorkerKerning.#TARGET_PAIRS_PER_JOB);

@@ -8,9 +8,8 @@ import {
   calculateRuntimeGlyphMetrics,
   combineRuntimeKerning,
   writeRuntimeSnapshot
-} from '@snowb/export-core/compositor-wasm';
+} from '@snowb/export-core/compositor';
 import { FontFamilyBuilder } from '@snowb/font-engine/FontFamilyBuilder';
-import { createTextureAtlasClusterizer } from 'texture-atlas-clusterizer';
 
 import { getRuntimeGlyphMetrics } from '../../../../../../../../../../../../../../packages/bitmap-fonts/export-core/adapter/scripts/fixtures/runtimeMetrics';
 
@@ -29,9 +28,9 @@ function getSharedFontFamily(
 const pagePlacements = jest.fn<() => Uint8Array>();
 
 jest.mock('@bitmap-font/store', () => ({ getExportProjectData: jest.fn() }));
-jest.mock('@snowb/export-core/compositor-wasm', () => {
-  const real = jest.requireActual<typeof import('@snowb/export-core/compositor-wasm')>(
-    '@snowb/export-core/compositor-wasm'
+jest.mock('@snowb/export-core/compositor', () => {
+  const real = jest.requireActual<typeof import('@snowb/export-core/compositor')>(
+    '@snowb/export-core/compositor'
   );
   return {
     ...real,
@@ -47,7 +46,6 @@ jest.mock('@bitmap-font/store/project-store', () => ({
 jest.mock('@bitmap-font/store/style-store', () => ({
   styleStore$: { outputFont: { get: jest.fn() }, style: { get: jest.fn(() => ({ font: { fonts: [] } })) } }
 }));
-jest.mock('texture-atlas-clusterizer', () => ({ createTextureAtlasClusterizer: jest.fn() }), { virtual: true });
 jest.mock('@snowb/font-engine/atlasPageCache', () => ({
   PageCache: jest.fn(() => ({ hasFinishedPage: () => false, rememberFinishedPage: jest.fn(), pagePlacements }))
 }));
@@ -136,16 +134,6 @@ test('exports main and side binaries and three textures per page across two size
     .mocked(calculateRuntimeGlyphMetrics)
     .mockImplementation(async (records) => records.map(({ level, glyph }) => getRuntimeGlyphMetrics(level, glyph)));
   jest.mocked(combineRuntimeKerning).mockResolvedValue(new Map());
-  const applyColorMargins = jest.fn(async (pixels: Uint8ClampedArray) => {
-    pixels.set([91, 52, 27, 0]);
-  });
-  const terminate = jest.fn();
-  jest
-    .mocked(createTextureAtlasClusterizer)
-    .mockResolvedValue({ applyColorMargins, terminate } as unknown as Awaited<
-      ReturnType<typeof createTextureAtlasClusterizer>
-    >);
-
   await expect(generateRuntimeFont(42, jest.fn())).rejects.toThrow('current bitmap font preview');
   expect(mockBuild).not.toHaveBeenCalled();
   const preview = await getSharedFontFamily(
@@ -165,9 +153,9 @@ test('exports main and side binaries and three textures per page across two size
   expect(atlasPixels[0].slice(0, 4)).toEqual(new Uint8Array(4));
   expect(preview.atlasPixels[0].slice(4, 8)).toEqual(new Uint8Array([111, 57, 128, 1]));
   expect(jobs.map((job) => job.name)).toEqual(['font', 'font-1']);
-  expect(jobs[0]).toMatchObject({ assetId: 42, subfolder: 'generated', marginsApplied: true });
+  expect(jobs[0]).toMatchObject({ assetId: 42, subfolder: 'generated', marginsApplied: false });
   expect(jobs[0].pixels.buffer).not.toBe(preview.atlasPixels[0].buffer);
-  expect(jobs[0].pixels.slice(0, 8)).toEqual(new Uint8Array([91, 52, 27, 0, 111, 57, 128, 1]));
+  expect(jobs[0].pixels.slice(0, 8)).toEqual(new Uint8Array([0, 0, 0, 0, 111, 57, 128, 1]));
   expect(writeRuntimeSnapshot).toHaveBeenCalledTimes(1);
   expect(jest.mocked(FontFamilyBuilder).mock.calls[0][1].sizes).toEqual([4, 8]);
   expect(files.map((file) => file.name)).toEqual(['font.mbf', 'font-1.mbf']);
@@ -182,8 +170,7 @@ test('exports main and side binaries and three textures per page across two size
   const directory = sideCountOffset + 7;
   expect([view.getUint32(directory, true), view.getUint32(directory + 12, true)]).toEqual([65, 1041]);
   expect(main[directory + 24]).toBe(128);
-  expect(applyColorMargins).toHaveBeenCalledTimes(2);
-  expect(terminate).toHaveBeenCalledTimes(1);
+  expect(jobs.every((job) => !!job.sprites?.length)).toBe(true);
   await getSharedFontFamily(
     { ...levels[1], packCanvases: [new Canvas(8, 8), new Canvas(8, 8)] } as unknown as ExportProjectData,
     [4, 8],

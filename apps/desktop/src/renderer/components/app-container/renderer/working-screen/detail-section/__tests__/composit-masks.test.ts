@@ -7,7 +7,7 @@ import {
   encodeTextOutlineAutoRequest,
   packCompositePage,
   rasterizeTextOutlineAuto
-} from '@snowb/export-core/compositor-wasm';
+} from '@snowb/export-core/compositor';
 import { createCompositeGlyphFromSettings } from '@snowb/export-core/glyph-build-request';
 import { packGlyphPixels } from '@snowb/export-core/packed-glyph-pixels';
 import { scaleGlyphEffectStyle } from '@snowb/font-engine/utils';
@@ -41,9 +41,9 @@ jest.mock('@snowb/font-renderer', () => ({
   })),
   resolveGlyphFont: jest.fn(() => null)
 }));
-jest.mock('@snowb/export-core/compositor-wasm', () => {
-  const bridge = jest.requireActual<typeof import('@snowb/export-core/compositor-wasm')>(
-    '@snowb/export-core/compositor-wasm'
+jest.mock('@snowb/export-core/compositor', () => {
+  const bridge = jest.requireActual<typeof import('@snowb/export-core/compositor')>(
+    '@snowb/export-core/compositor'
   );
   return {
     ...bridge,
@@ -181,8 +181,8 @@ test('flood fill repairs weak outline interiors while preserving counters', asyn
   fillCtx.fillStyle = '#fff';
   fillCtx.fillRect(3, 3, 7, 7);
   fillCtx.clearRect(5, 5, 3, 3);
-  const bridge = jest.requireActual<typeof import('@snowb/export-core/compositor-wasm')>(
-    '@snowb/export-core/compositor-wasm'
+  const bridge = jest.requireActual<typeof import('@snowb/export-core/compositor')>(
+    '@snowb/export-core/compositor'
   );
   const builder = jest.requireActual<typeof import('@snowb/export-core/glyph-build-request')>(
     '@snowb/export-core/glyph-build-request'
@@ -214,7 +214,7 @@ test('flood fill repairs weak outline interiors while preserving counters', asyn
     'textMask'
   );
   fillOutlineInterior(outline as unknown as OffscreenCanvas, fill as unknown as HTMLCanvasElement, 0, 0);
-  expect((await bridge.getCompositeGlyphOutlineDescriptor(binary, 0)).pixels).toEqual(packed(outlineCtx));
+  expect(((await bridge.getCompositeGlyphDrawLayers(binary, 0)).find((layer) => layer.kind === 'outline')!).pixels).toEqual(packed(outlineCtx));
   const alpha = (x: number, y: number) => outlineCtx.getImageData(x, y, 1, 1).data[3];
   expect(alpha(2, 6)).toBe(255);
   expect(alpha(6, 6)).toBe(0);
@@ -642,7 +642,7 @@ test('image shadow blur uses the Rust mask path during composite export', async 
 });
 
 function enableTextCompositor() {
-  return jest.requireActual<typeof import('@snowb/export-core/compositor-wasm')>('@snowb/export-core/compositor-wasm');
+  return jest.requireActual<typeof import('@snowb/export-core/compositor')>('@snowb/export-core/compositor');
 }
 test('Rust outlines pathless text from one basic raster, keeps a filled interior and draws before the fill', async () => {
   const { buildCompositAtlases } = await import('@bitmap-font/export/__tests__/atlas-fixture');
@@ -741,7 +741,7 @@ test('adapted text outline uses Rust cropped bounds without a Canvas stroke rend
   const result = await buildCompositAtlases([level], [createGlyphGroup('Latin', 'A')], 72);
   const retained = result.textPreviews[0].get('A')!;
   expect(await bridge.isValidGlyphBinary(retained, 'A', 1)).toBe(true);
-  expect(await bridge.getCompositeGlyphOutlineDescriptor(retained, 0)).toMatchObject({
+  expect((await bridge.getCompositeGlyphDrawLayers(retained, 0)).find((layer) => layer.kind === 'outline')!).toMatchObject({
     xOffset: -5,
     yOffset: -5,
     tint: 0x0000ffff
@@ -773,8 +773,8 @@ test('adapted text outline uses Rust cropped bounds without a Canvas stroke rend
 
 test('baked pages pack retained text and shared image previews at both sizes without another bake', async () => {
   const { buildCompositAtlases } = await import('@bitmap-font/export/__tests__/atlas-fixture');
-  const bridge = jest.requireActual<typeof import('@snowb/export-core/compositor-wasm')>(
-    '@snowb/export-core/compositor-wasm'
+  const bridge = jest.requireActual<typeof import('@snowb/export-core/compositor')>(
+    '@snowb/export-core/compositor'
   );
   const source = whiteMask(1);
   jest

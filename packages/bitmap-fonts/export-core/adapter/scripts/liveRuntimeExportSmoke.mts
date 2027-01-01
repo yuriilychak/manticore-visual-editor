@@ -1,67 +1,34 @@
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { promisify } from 'node:util';
 
 import { createCanvas, GlobalFonts, loadImage } from '@napi-rs/canvas';
-import { build } from 'esbuild';
 
 import { NativeTools } from '../../../../project/src/native-tools';
-import { prepareAtlasPage } from '../../../../texture/atlas-output-pipeline/src/index';
-import {
-  apply_color_margin,
-  initSync as initMargins
-} from '../../../../texture/texture-atlas-clusterizer/adapter/src/wasm_glue';
-import { TextureAtlasClusterizer } from '../../../../texture/texture-atlas-clusterizer/adapter/src/index';
-import { BrowserWorkerThread } from './browserWorkerThreadHost.mts';
 import { packGlyphPixels, unpackGlyphPixels } from '../src/packedGlyphPixels';
 import { writeRuntimeFont } from './fixtures/runtimeBinary';
 import { type RuntimeGlyph } from '../src/types';
 
 const FONT_PATH = process.env.MANTICORE_SMOKE_FONT ?? '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf';
-const PADDING = 2;
 const SIZES = [8, 16] as const;
 const CHARACTERS = [
   { letter: 'A', page: 0 },
   { letter: 'Б', page: 1 }
 ] as const;
 
-globalThis.fetch = (async (input: RequestInfo | URL) => {
-  const bytes = await readFile(input instanceof URL ? input : String(input));
-  return {
-    ok: true,
-    arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)
-  } as Response;
-}) as typeof fetch;
 
-const { createBasicGlyphBinary, packBakedGlyphLevels, setMipImageGlyphEffects, writeRuntimeFontWithRust } =
-  await import('../src/compositorWasm');
+const {
+  stopCompositor,
+  extractTextGrid,
+  getFontMipPlan,
+  createBasicGlyphBinary,
+  packBakedGlyphLevels,
+  setMipImageGlyphEffects,
+  writeRuntimeFontWithRust
+} = await import('./fixtures/native.mts');
 assert.ok(GlobalFonts.registerFromPath(FONT_PATH, 'ExportSmoke'));
-const marginWasm = await readFile(new URL('../../../../../wasm/texture-atlas-clusterizer-algo.wasm', import.meta.url));
-async function workerModule(path: string): Promise<URL> {
-  const result = await build({
-    entryPoints: [fileURLToPath(new URL(path, import.meta.url))],
-    bundle: true,
-    format: 'esm',
-    platform: 'neutral',
-    external: ['node:worker_threads'],
-    write: false
-  });
-  return new URL(`data:text/javascript;base64,${Buffer.from(result.outputFiles[0].contents).toString('base64')}`);
-}
-// Node 20 workers need a JavaScript entry point even when the parent uses tsx.
-const workerBootstrap = await workerModule('./browserWorkerThread.mts');
-const marginWorker = await workerModule('../../../../texture/texture-atlas-clusterizer/adapter/src/worker.ts');
-initMargins(marginWasm);
-const clusterizer = await TextureAtlasClusterizer.create({
-  wasmBinary: Uint8Array.from(marginWasm).buffer,
-  numWorkers: 2,
-  workerSource: () => new BrowserWorkerThread(workerBootstrap, marginWorker) as unknown as Worker
-});
-
 function render(letter: string, size: number): { pixels: Uint8Array; advance: number } {
   const canvas = createCanvas(size * 2, size * 2);
   const context = canvas.getContext('2d');
@@ -80,17 +47,24 @@ function render(letter: string, size: number): { pixels: Uint8Array; advance: nu
   };
 }
 
-async function exportPage(source: { width: number; height: number; pixels: Uint8Array }) {
+async function exportPage(source: {
+  sprites: import('atlas-output-pipeline').AtlasSprite[];
+  width: number;
+  height: number;
+  pixels: Uint8Array;
+}) {
   const directory = await mkdtemp(join(tmpdir(), 'live-export-'));
   const executable = fileURLToPath(new URL('../../../../../native/target/release/manticore-tools', import.meta.url));
   const tools = new NativeTools(executable);
   try {
-    await tools.encodePages(directory, [{ ...source, assetId: 1, name: 'font', marginsApplied: true }], () => {});
-    const blocks = join(directory, 'blocks');
-    await promisify(execFile)(executable, ['compress', join(directory, 'font.webp'), blocks]);
+    await tools.encodePages(
+      directory,
+      [{ ...source, assetId: 1, name: 'font', subfolder: 'generated', marginsApplied: false }],
+      () => {}
+    );
     const size = Math.ceil(source.width / 4) * Math.ceil(source.height / 4) * 16;
     for (const format of ['dxt5', 'etc2']) {
-      assert.equal((await readFile(join(blocks, 'font.' + format))).length, size);
+      assert.equal((await readFile(join(directory, 'font.' + format))).length, size);
     }
     return await readFile(join(directory, 'font.preview.png'));
   } finally {
@@ -128,43 +102,28 @@ for (const { letter, page } of CHARACTERS) {
     }),
     {}
   );
-  const packed = await packBakedGlyphLevels(SIZES.map((_, level) => ({ binary, level })));
-  assert.ok(packed);
+  const entries = SIZES.map((_, level) => ({ binary, level }));
+  const packed = await packBakedGlyphLevels(entries);
+  const region = {width:2,height:1,data:Uint8ClampedArray.of(0,0,0,0,255,255,255,128)};
+  const cells = [{canvasX:0,canvasY:0,width:2,height:1,trimOffsetLeft:-1,trimOffsetTop:2}];
+  for(const masks of [false,true]){
+    const [cell] = await extractTextGrid(region,0,0,cells,masks);
+    assert.equal(cell.width,1);
+    assert.equal(cell.basic?.at(-1),masks ? 128 : undefined);
+  }
+  const native = await getFontMipPlan(17.5,8,64);
+  assert.ok(native.sizes.includes(18));
   const atlas = unpackGlyphPixels(packed.atlas);
   const placements = [...packed.placements].sort((a, b) => a.level - b.level);
   assert.equal(placements.length, SIZES.length);
-  const pixels = new Uint8ClampedArray(atlas.pixels);
-  for (const placement of placements) {
-    const width = placement.width + PADDING * 2;
-    const height = placement.height + PADDING * 2;
-    const x = placement.x - PADDING;
-    const y = placement.y - PADDING;
-    const cluster = new Uint8Array(width * height * 4);
-    for (let row = 0; row < height; row++)
-      cluster.set(
-        pixels.subarray(((y + row) * atlas.width + x) * 4, ((y + row) * atlas.width + x + width) * 4),
-        row * width * 4
-      );
-    const expanded = apply_color_margin(cluster, width, height, PADDING, false);
-    for (let row = 0; row < height; row++)
-      pixels.set(expanded.subarray(row * width * 4, (row + 1) * width * 4), ((y + row) * atlas.width + x) * 4);
-  }
-  const workerPixels = new Uint8ClampedArray(atlas.pixels);
-  const source = { width: atlas.width, height: atlas.height, pixels: new Uint8Array(workerPixels.buffer) };
-  await prepareAtlasPage(
-    {
-      ...source,
-      marginsApplied: false,
-      sprites: placements.map(({ x, y, width, height }) => ({ x, y, width, height, scaleFix: false }))
-    },
-    clusterizer
-  );
-  assert.deepEqual(workerPixels, pixels, `${letter} worker color margins differ`);
-  assert.notDeepEqual(workerPixels, new Uint8ClampedArray(atlas.pixels), `${letter} margins did not change the atlas`);
-  const png = await exportPage(source);
+  const original = atlas.pixels.slice();
+  const png = await exportPage({
+    ...atlas,
+    sprites: placements.map(({ x, y, width, height }) => ({ x, y, width, height, scaleFix: false }))
+  });
+  assert.deepEqual(atlas.pixels, original);
   pngByPage.set(page, png);
   assert.deepEqual([...png.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
-  assert.deepEqual(workerPixels, pixels, 'Encoding mutated the preview');
   glyphs.push({
     codePoint: glyphId,
     binaryId: page,
@@ -188,7 +147,6 @@ for (const { letter, page } of CHARACTERS) {
   });
   console.log(`${letter}: ${atlas.width}x${atlas.width}, PNG ${png.length}, native DXT5 and ETC2 verified`);
 }
-clusterizer.terminate();
 
 const runtimeFont = {
   name: 'ExportSmoke',
@@ -278,3 +236,5 @@ for (const { letter, page } of CHARACTERS) {
   }
 }
 console.log('Runtime record quads render the source glyph alpha and color at both levels and on both pages.');
+
+stopCompositor();

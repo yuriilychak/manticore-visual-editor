@@ -1,4 +1,4 @@
-/** Input pages contain straight RGBA8. Rust premultiplies sprite and font WebP textures once, after preview encoding. */
+/** Input pages contain straight RGBA8. Rust premultiplies sprite and font runtime textures once, after preview encoding. */
 export interface AtlasPage {
   pixels: Uint8Array;
   width: number;
@@ -15,10 +15,6 @@ export interface AtlasSprite {
 
 export type AtlasInput = AtlasPage &
   ({ marginsApplied: true; sprites?: never } | { marginsApplied: false; sprites: readonly AtlasSprite[] });
-
-export interface MarginProcessor {
-  applyColorMargins(pixels: Uint8ClampedArray, width: number, sprites: readonly AtlasSprite[]): Promise<void>;
-}
 
 export function validateAtlasPage(input: AtlasInput) {
   const { pixels, width, height, sprites } = input;
@@ -44,18 +40,6 @@ export function validateAtlasPage(input: AtlasInput) {
     )
       throw new Error('Atlas sprite needs two pixels of padding on every edge');
   }
-}
-
-/** Mutates only the caller-owned working page. Preview builders retain the result for generation. */
-export async function prepareAtlasPage(input: AtlasInput, processor: MarginProcessor) {
-  validateAtlasPage(input);
-  if (!input.sprites?.length) return;
-  const { pixels, width, sprites } = input;
-  await processor.applyColorMargins(
-    new Uint8ClampedArray(pixels.buffer, pixels.byteOffset, pixels.length),
-    width,
-    sprites
-  );
 }
 
 export type AtlasOutputJob = AtlasInput & {

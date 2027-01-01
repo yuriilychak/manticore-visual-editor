@@ -1,6 +1,8 @@
+import { combineRuntimeKerning } from './compositor';
 import type { ExportProjectData, KerningGroup, RuntimeKerningPair } from './types';
 
 export function sourceKerningRows({ font, text, size, variationSettings }: KerningGroup, start = 0, end = Infinity) {
+  if ('nativeId' in font) throw new Error('Native kerning requires a font session');
   const active =
     variationSettings && Object.keys(variationSettings).length ? font.getVariation(variationSettings) : font;
   const glyphs = Array.from(text, (letter) => ({
@@ -20,10 +22,10 @@ export function sourceKerningRows({ font, text, size, variationSettings }: Kerni
   return pairs;
 }
 
-export async function getRuntimeKerningWithRust<Args extends unknown[] = []>(
+export async function getRuntimeKerningWithRust(
   project: ExportProjectData,
-  resolve?: (group: KerningGroup, ...args: Args) => Promise<ReturnType<typeof sourceKerningRows>>,
-  ...args: Args
+  resolve?: (group: KerningGroup) => Promise<ReturnType<typeof sourceKerningRows>>,
+  compose?: import('./compositor').ComposeFont
 ): Promise<Map<number, Array<{ target: number; amount: number }>>> {
   const manual: RuntimeKerningPair[] = [];
 
@@ -50,10 +52,9 @@ export async function getRuntimeKerningWithRust<Args extends unknown[] = []>(
           font: group.opentype,
           variationSettings: group.opentype === opentype ? variationSettings : undefined
         };
-        return resolve ? resolve(request, ...args) : sourceKerningRows(request);
+        return resolve ? resolve(request) : sourceKerningRows(request);
       })
     )
   ).flat();
-  const { combineRuntimeKerning } = await import('@snowb/export-core/compositor-wasm');
-  return combineRuntimeKerning(manual, source);
+  return combineRuntimeKerning(manual, source, compose);
 }

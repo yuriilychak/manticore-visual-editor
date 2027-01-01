@@ -7,7 +7,7 @@
   "scripts": {
     "build:native": "cargo build --release --locked --manifest-path ../../native/Cargo.toml",
     "prepare:mesh-wasm": "npm run build -w ray-casting-algo -w delaunay-triangulation-algo -w image-polygonizer-algo",
-    "prepare:desktop": "npm run build:native && npm --workspace @manticore/project run build:worker && npm run build -w texture-atlas-clusterizer-algo -w @snowb/export-core && npm run prepare:mesh-wasm",
+    "prepare:desktop": "npm run build:native && npm --workspace @manticore/project run build:worker && npm run prepare:mesh-wasm",
     "predev": "npm run prepare:desktop",
     "dev": "concurrently -k -n vite,worker,main,electron -c cyan,blue,magenta,green \"vite --host 127.0.0.1\" \"npm --workspace @manticore/project run dev:worker\" \"NODE_OPTIONS=--import=tsx rollup --config rollup.config.mts --watch\" \"wait-on tcp:5173 file:dist/main.cjs && electronmon dist/main.cjs\"",
     "prebuild": "npm run prepare:desktop",
@@ -16,7 +16,7 @@
     "dist:dir": "npm run build && electron-builder --dir",
     "check": "tsc --noEmit",
     "lint": "eslint src scripts/bitmap-font-smoke scripts/native-atlas-smoke vite.config.ts rollup.config.mts",
-    "pretest": "npm run build:native && npm --workspace @snowb/export-core run build",
+    "pretest": "npm run build:native",
     "pretest:native-atlas": "npm run predev && NODE_OPTIONS=--import=tsx rollup --config rollup.config.mts",
     "test:native-atlas": "tsx scripts/native-atlas-smoke/run.mts",
     "benchmark:native-atlas": "npm run test:native-atlas -- --benchmark",
@@ -56,7 +56,6 @@
     "react-color": "^2.19.3",
     "react-dom": "^19.1.1",
     "react-i18next": "^16.0.0",
-    "texture-atlas-clusterizer": "file:../../packages/texture/texture-atlas-clusterizer/adapter",
     "vite": "^7.1.3"
   },
   "devDependencies": {

@@ -348,7 +348,7 @@ export async function saveProjectBitmapFontGeneration(
     if (writeImages && !file.name.endsWith('.mbf')) throw new Error('Expected bitmap font metadata only.');
     names.add(file.name);
     if (writeImages) {
-      for (const extension of ['preview.png', 'webp']) names.add(file.name.slice(0, -3) + extension);
+      for (const extension of ['preview.png', 'webp', 'dxt5', 'etc2']) names.add(file.name.slice(0, -3) + extension);
     }
   }
   if (!names.has('font.mbf') || !names.has('font.preview.png') || !names.has('font.webp'))
@@ -366,7 +366,7 @@ export async function saveProjectBitmapFontGeneration(
         !names.has(`font-${side}.preview.png`) ||
         !names.has(`font-${side}.webp`)
     ) ||
-    names.size !== (sideIds.length + 1) * 3
+    names.size !== (sideIds.length + 1) * (writeImages ? 5 : 3)
   )
     throw new Error('Generated bitmap font partitions are incomplete.');
   const assetPath = await atlasAssetDirectory(projectPath, id);
@@ -588,7 +588,9 @@ export async function saveProjectTextureAtlas(
   const assetPath = await atlasAssetDirectory(projectPath, id);
   const stage = await mkdtemp(path.join(assetPath, '.atlas-'));
   const outputs = ['atlas.webp', 'atlas.preview.png', 'atlas.mta'];
-  const obsolete = ['atlas.png', 'atlas.etc2', 'atlas.dxt5', 'atlas.etc2.png', 'atlas.dxt5.png', 'atlas.polygon-input.png', 'atlas.maxrects.svg'];
+  const blocks = ['atlas.etc2', 'atlas.dxt5'];
+  if (typeof files === 'function') outputs.push(...blocks);
+  const obsolete = ['atlas.png', ...(typeof files === 'function' ? [] : blocks), 'atlas.etc2.png', 'atlas.dxt5.png', 'atlas.polygon-input.png', 'atlas.maxrects.svg'];
   const backups: string[] = [];
   const installed: string[] = [];
   try {

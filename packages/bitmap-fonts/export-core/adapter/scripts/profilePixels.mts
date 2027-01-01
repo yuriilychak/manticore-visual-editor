@@ -1,23 +1,17 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
 import { performance } from 'node:perf_hooks';
 
 import {
+  stopCompositor,
   blurCompositeMaskPixels,
   createBasicGlyphBinary,
   packBakedGlyphLevels,
   gradientGlyphPixels,
-  initializeCompositor,
   scaleImageRaster
-} from '../src/compositorWasm';
+} from './fixtures/native.mts';
 import { packGlyphPixels } from '../src/packedGlyphPixels';
 
-// Use a fresh process per build. Reference digests come from release 75b67c2.
-const path =
-  process.argv[2] ??
-  new URL('../../../../../wasm/bitmap-font-compositor.wasm', import.meta.url);
-await initializeCompositor(await WebAssembly.compile(await readFile(path)));
 function raster(width: number, height: number) {
   const pixels = Uint8Array.from({ length: width * height * 4 }, (_, i) => (i * 31 + (i >> 5)) & 255);
   return packGlyphPixels({ pixels, width, height });
@@ -92,3 +86,5 @@ async function atlas(width: number, height: number, count: number) {
 }
 await measure('atlas', await atlas(93, 91, 81), '0db3e5ed2591a9b82bed1c3194f88e8c2f814dd82585941bab486425997f2f4e');
 await measure('narrow', await atlas(8, 125, 96), '8f07a188d0ed7a010cd60d849a329f813184677a9e3d30650f9f0460258e9664');
+
+stopCompositor();

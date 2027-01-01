@@ -1,4 +1,4 @@
-import { buildGlyphBinary } from './compositorWasm';
+import { buildGlyphBinary } from './compositor';
 import { MAX_GRADIENT_STOPS, unpackGlyphPixels } from './packedGlyphPixels';
 import type {
   Color,

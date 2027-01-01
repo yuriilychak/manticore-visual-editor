@@ -8,15 +8,8 @@ import { fillOutlineInterior } from '../../../../../apps/desktop/src/renderer/co
 // The font can be replaced with MANTICORE_SMOKE_FONT for another local fixture.
 const FONT_PATH = process.env.MANTICORE_SMOKE_FONT ?? '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf';
 globalThis.OffscreenCanvas = createCanvas as unknown as typeof OffscreenCanvas;
-globalThis.fetch = (async (input: RequestInfo | URL) => {
-  const bytes = await readFile(input instanceof URL ? input : String(input));
-  return {
-    ok: true,
-    arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)
-  } as Response;
-}) as typeof fetch;
 const { createCompositeGlyphFromSettings } = await import('../src/glyphBuildRequest');
-const { getCompositeGlyphLayer, rasterizeTextOutline } = await import('../src/compositorWasm');
+const { stopCompositor, getCompositeGlyphLayer, rasterizeTextOutline } = await import('./fixtures/native.mts');
 const { encodeTextOutlineRequest } = await import('../src/textOutlineRequest');
 const { packGlyphPixels, unpackGlyphPixels } = await import('../src/packedGlyphPixels');
 const font = FontkitFontAdapter.create(await readFile(FONT_PATH));
@@ -87,3 +80,5 @@ for (const letter of ['A', 'B', 'O', 'S', 'Б', '8']) {
     `${letter} fill=${a.width}x${a.height} stroke=${b.width}x${b.height} aligned=${aligned} rasterMax=${max} rasterAbove2=${aboveTwo} vectorMax=${best.max} vectorAbove2=${best.aboveTwo} offset=${best.x},${best.y}\n`
   );
 }
+
+stopCompositor();

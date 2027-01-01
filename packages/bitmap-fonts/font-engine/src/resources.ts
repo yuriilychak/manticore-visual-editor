@@ -4,7 +4,7 @@ import { GlyphCaches } from './glyphReuse';
 import { ImageGlyphCache } from './imageGlyphCache';
 import { ImageGlyphRenderer } from './imageGlyphEffects';
 import { PatternRaster } from './patternRaster';
-import type { CachedGroupRender, GroupRender, JoinedGlyph, Resources } from './types';
+import type { CachedGroupRender, GroupRender, JoinedGlyph, NativeFonts, Resources } from './types';
 import { characterChunks, prepareFont, workerBudget } from './utils';
 import { WorkerKerning } from './workerKerning';
 
@@ -12,18 +12,25 @@ export class FontResources implements Resources {
   readonly #caches = new GlyphCaches();
   #baseGroupRenders = new Map<string, CachedGroupRender>();
 
-  readonly capacity = workerBudget(typeof navigator === 'undefined' ? undefined : navigator.hardwareConcurrency);
-  readonly pool = FontWorkerPool.create(this.capacity);
+  readonly compose: Resources['compose'];
+  readonly capacity: number;
+  readonly pool: FontWorkerPool;
   readonly patternRaster = new PatternRaster();
-  readonly pages = new PageCache(this.pool);
-  readonly sourcePairs = new WorkerKerning(this.pool, this.capacity).sourcePairs;
+  readonly pages: PageCache;
+  readonly sourcePairs: Resources['sourcePairs'];
   readonly joined = new WeakMap<Uint8Array, JoinedGlyph>();
   readonly textRecords = this.#caches.textRecords;
   readonly getPatternImage: Resources['getPatternImage'];
   readonly renderImage: Resources['renderImage'];
   readonly imagePreview: Resources['imagePreview'];
 
-  constructor(getPatternImage: Resources['getPatternImage']) {
+  constructor(getPatternImage: Resources['getPatternImage'], native?: NativeFonts) {
+    const capacity = workerBudget(typeof navigator === 'undefined' ? undefined : navigator.hardwareConcurrency);
+    this.compose = native?.compose;
+    this.capacity = native ? Math.min(4, capacity) : capacity;
+    this.pool = FontWorkerPool.create(this.capacity, native);
+    this.pages = new PageCache(this.pool);
+    this.sourcePairs = new WorkerKerning(this.pool, this.capacity).sourcePairs;
     this.getPatternImage = getPatternImage;
     this.renderImage = new ImageGlyphRenderer(this.pool, getPatternImage, this.patternRaster).render;
     this.imagePreview = new ImageGlyphCache(this.renderImage, getPatternImage).getPreview;

@@ -1,13 +1,13 @@
 import { registerWorkerFace } from '@snowb/browser-core';
 import { sourceKerningRows } from '@snowb/export-core';
 import {
+  type ComposeFont,
   createPreviewRenderer,
   extractSourceKerning,
-  initializeCompositor,
   packBakedGlyphLevels,
   packCompositePage,
   type PreviewFrameRequest
-} from '@snowb/export-core/compositor-wasm';
+} from '@snowb/export-core/compositor';
 import { FontkitFontAdapter } from '@snowb/font-core';
 import type { FontRenderConfig } from '@snowb/font-renderer';
 
@@ -30,8 +30,8 @@ export class FontJobs implements IFontJobs {
   readonly #parsed = new Map<number, ParsedFont>();
   #preview?: Awaited<ReturnType<typeof createPreviewRenderer>>;
 
-  readonly init = initializeCompositor;
-  readonly image = applyImageEffects;
+  compose?: ComposeFont;
+  readonly image = (input: JobInput<'image'>) => applyImageEffects(input, this.compose);
   readonly baked = packBakedGlyphLevels;
   readonly composite = packCompositePage;
 
@@ -57,13 +57,13 @@ export class FontJobs implements IFontJobs {
   }
 
   async measure(chunk: CharacterChunk) {
-    const { glyphs } = await rasterize(chunk, this.#resolveFont(chunk.font), false);
+    const { glyphs } = await rasterize(chunk, this.#resolveFont(chunk.font), false, this.compose);
     return glyphs;
   }
 
   async text(chunk: TextChunk) {
-    const raster = await rasterize(chunk, this.#resolveFont(chunk.font), true);
-    return applyTextEffects(chunk, raster);
+    const raster = await rasterize(chunk, this.#resolveFont(chunk.font), true, this.compose);
+    return applyTextEffects(chunk, raster, this.compose);
   }
 
   async kerning({ id, start, end, ...group }: KerningChunk) {

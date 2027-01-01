@@ -4,7 +4,7 @@ import type {
   ExportGlyphData,
   ExportProjectData
 } from '@snowb/export-core';
-import type { encodeKerningDirectory } from '@snowb/export-core/compositor-wasm';
+import type { encodeKerningDirectory } from '@snowb/export-core/compositor';
 import type { GlyphGroup } from '@snowb/export-core/glyphGroups';
 
 // Stored bitmap font project data, independent of its file encoding.

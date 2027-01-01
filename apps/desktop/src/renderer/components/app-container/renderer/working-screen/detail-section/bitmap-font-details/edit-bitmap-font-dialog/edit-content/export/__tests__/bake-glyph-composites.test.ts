@@ -1,11 +1,11 @@
 import { expect, jest, test } from '@jest/globals';
 import { CompositeGlyphEffect } from '@snowb/export-core';
-import { bakeCompositeGlyphs } from '@snowb/export-core/compositor-wasm';
+import { bakeCompositeGlyphs } from '@snowb/export-core/compositor';
 
 import { bakeGlyphComposites } from './bake-glyph-composites';
 import { GlyphComposite } from './glyph-composite';
 
-jest.mock('@snowb/export-core/compositor-wasm', () => ({ bakeCompositeGlyphs: jest.fn() }));
+jest.mock('@snowb/export-core/compositor', () => ({ bakeCompositeGlyphs: jest.fn() }));
 
 test('sends ordered layers, tints, offsets, and levels to one Rust batch', async () => {
   const glyph = new GlyphComposite(1, 1, new Map([[CompositeGlyphEffect.Fill, new Map([[2, 0xff000080]])]]));

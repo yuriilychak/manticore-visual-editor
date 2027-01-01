@@ -25,3 +25,19 @@ test('native export delivers trailing progress when the invoke response arrives 
   expect(steps).toEqual(['colorMargins', 'png', 'webp']);
   expect(emitter.listenerCount(channel)).toBe(0);
 });
+
+test('font export delivers the final page even when its stage repeats', async () => {
+  const emitter = new EventEmitter();
+  const events = [1, 2].map((completed) => ({ step: 'webp', completed }));
+  const ipc = Object.assign(emitter, {
+    async invoke(_channel: string, _project: string, _request: unknown, id: string) {
+      emitter.emit('project:atlas-progress', {}, id, events[0]);
+      return { rendered: { generatedVersion: 1 }, events };
+    }
+  });
+  const api = createProjectBridge(ipc as unknown as IpcRenderer);
+  const pages: number[] = [];
+  const status = await api.saveBitmapFontGeneration('/open', 3, 1, [], [], (event) => pages.push(event.completed));
+  expect(status.generatedVersion).toBe(1);
+  expect(pages).toEqual([1, 2]);
+});

@@ -4,15 +4,8 @@ import { FontkitFontAdapter, pathDoSharp } from '@snowb/font-core';
 import { canvasOutline } from './fixtures/canvasOutline';
 
 globalThis.OffscreenCanvas = createCanvas as unknown as typeof OffscreenCanvas;
-globalThis.fetch = (async (input: RequestInfo | URL) => {
-  const bytes = await readFile(input instanceof URL ? input : String(input));
-  return {
-    ok: true,
-    arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)
-  } as Response;
-}) as typeof fetch;
-const { encodeTextOutlineAutoRequest, rasterizeTextOutlineAuto, unpackGlyphPixels } =
-  await import('../src/compositorWasm');
+const { stopCompositor, encodeTextOutlineAutoRequest, rasterizeTextOutlineAuto, unpackGlyphPixels } =
+  await import('./fixtures/native.mts');
 const font = FontkitFontAdapter.create(
   await readFile(process.env.MANTICORE_SMOKE_FONT ?? '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf')
 );
@@ -51,3 +44,5 @@ for (const strokeWidth of [0.5, 1, 2, 4.5, 8]) {
   );
   if (larger) process.exitCode = 1;
 }
+
+stopCompositor();

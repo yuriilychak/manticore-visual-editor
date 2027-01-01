@@ -7,30 +7,34 @@
     ".": "./src/index.ts",
     "./glyphGroups": "./src/glyphGroups.ts",
     "./atlasDirectory": "./src/atlasDirectory.ts",
-    "./compositor-wasm": "./src/compositorWasm.ts",
+    "./compositor": "./src/compositor.ts",
     "./glyph-build-request": "./src/glyphBuildRequest.ts",
     "./packed-glyph-pixels": "./src/packedGlyphPixels.ts",
     "./text-outline-request": "./src/textOutlineRequest.ts"
   },
   "scripts": {
-    "build": "npm --workspace bitmap-font-compositor run build",
     "check": "tsc --noEmit",
     "typecheck": "tsc --noEmit",
-    "build:wasm": "npm run build",
-    "test:glyph-binary": "npm --workspace bitmap-font-compositor run test && npm run build:wasm && node --import tsx scripts/glyphBinarySmoke.mts",
+    "test": "cargo test --locked --release --manifest-path ../../../../native/Cargo.toml -p bitmap-font-compositor",
+    "build:native": "cargo build --release --locked --manifest-path ../../../../native/Cargo.toml && cargo build --release --locked --manifest-path ../../../../native/Cargo.toml -p bitmap-font-compositor --example glyph_fixture",
+    "pretest:glyph-binary": "npm run build:native",
+    "test:glyph-binary": "node --import tsx scripts/glyphBinarySmoke.mts",
+    "pretest:runtime-binary-parity": "npm run build:native",
+    "test:runtime-binary-parity": "node --import tsx scripts/runtimeBinaryParity.mts",
+    "pretest:live-export": "npm run build:native",
+    "test:live-export": "node --import tsx scripts/liveRuntimeExportSmoke.mts",
+    "preprobe:text-outline": "npm run build:native",
     "probe:text-outline": "node --import tsx scripts/textOutlineParity.mts",
+    "preprobe:text-outline-preview": "npm run build:native",
     "probe:text-outline-preview": "node --import tsx scripts/textOutlinePreview.mts",
-    "probe:text-outline-bounds": "node --import tsx scripts/textOutlineBoundsParity.mts",
-    "test:runtime-binary-parity": "npm run build:wasm && node --import tsx scripts/runtimeBinaryParity.mts",
-    "pretest:live-export": "npm --workspace texture-atlas-clusterizer-algo run build && cargo build --release --locked --manifest-path ../../../../native/Cargo.toml && npm run build:wasm",
-    "test:live-export": "node --import tsx scripts/liveRuntimeExportSmoke.mts"
+    "preprobe:text-outline-bounds": "npm run build:native",
+    "probe:text-outline-bounds": "node --import tsx scripts/textOutlineBoundsParity.mts"
   },
   "dependencies": {
     "@snowb/font-core": "1.3.0"
   },
   "devDependencies": {
     "@napi-rs/canvas": "^1.2.1",
-    "esbuild": "^0.28.2",
     "image-polygonizer": "file:../../../texture/image-polygonizer/adapter",
     "tsx": "^4.23.15",
     "typescript": "^5.9.2"

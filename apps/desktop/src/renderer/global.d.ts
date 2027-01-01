@@ -23,6 +23,7 @@ export {};
 declare global {
   interface Window {
     manticore?: {
+      nativeFonts?: import('@snowb/font-engine').NativeFonts;
       cancelAtlas?: (jobId: string) => Promise<void>;
       renderSprites?: (projectPath: string, id: number, quad: ProjectTextureAtlasQuad, inputVersions: Record<number, string>, progress: (event: AtlasOutputProgress) => void, jobId?: string, decode?: DecodeSpriteCrop, browser?: boolean) => Promise<boolean>;
       packAtlas?: (images: readonly AtlasImage[], algorithm?: AtlasAlgorithm, progress?: (step: number) => void, jobId?: string) => Promise<AtlasLayout | null>;

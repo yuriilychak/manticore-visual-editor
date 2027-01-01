@@ -15,7 +15,7 @@ import {
   layoutGlyphPreview,
   packBakedGlyphLevels,
   packCompositePage
-} from '@snowb/export-core/compositor-wasm';
+} from '@snowb/export-core/compositor';
 import type { GlyphRenderBuilder } from '@snowb/font-renderer';
 import { glyphLayerCache, projectCodec } from '@snowb/project-core';
 import { createHash } from 'node:crypto';
@@ -33,9 +33,9 @@ function getSharedFontFamily(
   return engine().generate(new GenerationInput(project, sizes, groups), reuse);
 }
 
-jest.mock('@snowb/export-core/compositor-wasm', () => {
-  const bridge = jest.requireActual<typeof import('@snowb/export-core/compositor-wasm')>(
-    '@snowb/export-core/compositor-wasm'
+jest.mock('@snowb/export-core/compositor', () => {
+  const bridge = jest.requireActual<typeof import('@snowb/export-core/compositor')>(
+    '@snowb/export-core/compositor'
   );
   return {
     ...bridge,
@@ -66,11 +66,6 @@ jest.mock('@snowb/font-renderer', () => ({
   })),
   resolveGlyphFont: () => null
 }));
-jest.mock(
-  'texture-atlas-clusterizer',
-  () => ({ createTextureAtlasClusterizer: async () => ({ applyColorMargins: async () => {}, terminate: () => {} }) }),
-  { virtual: true }
-);
 Object.defineProperty(globalThis, 'OffscreenCanvas', { configurable: true, value: createCanvas });
 
 test.each([true, false])(
@@ -160,8 +155,8 @@ test.each([true, false])(
     } as never);
     // Force page one to finish first. The serial runtime and page fingerprints below must still match.
     if (!baked) {
-      const bridge = jest.requireActual<typeof import('@snowb/export-core/compositor-wasm')>(
-        '@snowb/export-core/compositor-wasm'
+      const bridge = jest.requireActual<typeof import('@snowb/export-core/compositor')>(
+        '@snowb/export-core/compositor'
       );
       let release!: () => void;
       const second = new Promise<void>((resolve) => {
@@ -218,11 +213,11 @@ test.each([true, false])(
     const renderFrames = async (directory: Uint8Array, data: typeof family) => {
       const renderer = await createPreviewRenderer(directory, data.atlasPixels);
       try {
-        return (await display(data)).map((layout, level) => {
-          const frame = renderer.render({ level, layout, scale: 1.25, drawYOffset: 0.5 });
+        return Promise.all((await display(data)).map(async (layout, level) => {
+          const frame = await renderer.render({ level, layout, scale: 1.25, drawYOffset: 0.5 });
           expect(frame.pixels.some((v, i) => i % 4 === 3 && v > 0)).toBe(true);
           return fingerprint(new Uint8Array(frame.pixels.buffer));
-        });
+        }));
       } finally {
         renderer.dispose();
       }

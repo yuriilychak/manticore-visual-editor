@@ -1,5 +1,6 @@
 import type { ExportProjectData } from '@snowb/export-core';
 import { readAtlasDirectory } from '@snowb/export-core/atlasDirectory';
+import type { ComposeFont } from '@snowb/export-core/compositor';
 import { ATLAS_PADDING, getAtlasPageByLetter, type GlyphGroup } from '@snowb/export-core/glyphGroups';
 
 import { Hash32 } from './Hash32';
@@ -31,13 +32,14 @@ export function packedAtlasKeys(input: AtlasKeyInputs, savedPlacementKey: number
 export async function restoreAtlasDirectory(
   cache: StoredGlyphLayerCache,
   groups: GlyphGroup[],
-  baked: boolean
+  baked: boolean,
+  compose?: ComposeFont
 ): Promise<StoredGlyphLayerCache> {
   const packed = cache.packed;
   const bytes = packed?.directory;
   const invalid = () => new Error('Invalid saved atlas placement directory');
   if (!packed || !bytes) throw invalid();
-  const { mode, padding, pages, levelCount, glyphCount, readGlyph, tints } = await readAtlasDirectory(bytes);
+  const { mode, padding, pages, levelCount, glyphCount, readGlyph, tints } = await readAtlasDirectory(bytes, compose);
   if (
     mode !== Number(!baked) ||
     (!baked && padding !== ATLAS_PADDING) ||

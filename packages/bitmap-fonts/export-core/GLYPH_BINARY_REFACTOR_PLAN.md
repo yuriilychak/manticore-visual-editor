@@ -1,5 +1,7 @@
 # Bitmap font binary refactor
 
+> Historical design notes. The compositor now lives in [the native workspace](../../../native/crates/bitmap-font-compositor). See the [bitmap font guide](../README.md) for current build and test commands.
+
 This is the working plan for moving editable bitmap font data and transformations into Rust/WASM. Update the checkboxes and the **Resume here** section after each implementation step. The editor glyph format in this document is separate from both `project.mbfp` and the game `.mbf` format described in [BINARY_FORMAT_PROPOSAL.md](BINARY_FORMAT_PROPOSAL.md).
 
 ## Goal and boundaries

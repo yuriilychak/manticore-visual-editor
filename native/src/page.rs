@@ -9,12 +9,24 @@ type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>
 
 pub fn encode(
     base: &Path,
-    page: Vec<u8>,
+    mut page: Vec<u8>,
+    margins: Option<&[u8]>,
     width: u32,
     height: u32,
     font: bool,
     mut progress: impl FnMut(&str) -> std::io::Result<()>,
 ) -> Result<()> {
+    if let Some(records) = margins {
+        if !texture_atlas_clusterizer_algo::apply_page_margins(
+            &mut page,
+            width as u16,
+            height as u16,
+            records,
+        ) {
+            return Err("Invalid atlas margins".into());
+        }
+        progress("colorMargins")?;
+    }
     let mut preview = BufWriter::new(File::create_new(base.with_extension("preview.png"))?);
     let mut encoder = png::Encoder::new(&mut preview, width, height);
     encoder.set_color(ColorType::Rgba);
@@ -24,7 +36,9 @@ pub fn encode(
     writer.finish()?;
     preview.flush()?;
     progress("png")?;
-    let runtime = runtime(page, width, height, font)?;
+    premultiply_rgba(&mut page);
+    crate::compress::textures(&page, width, height, base)?;
+    let runtime = webp(&page, width, height, font)?;
     File::create_new(base.with_extension("webp"))?.write_all(&runtime)?;
 
     progress("webp")?;
@@ -33,12 +47,16 @@ pub fn encode(
 
 pub fn runtime(mut page: Vec<u8>, width: u32, height: u32, font: bool) -> Result<Vec<u8>> {
     premultiply_rgba(&mut page);
+    webp(&page, width, height, font)
+}
+
+fn webp(page: &[u8], width: u32, height: u32, font: bool) -> Result<Vec<u8>> {
     // Font jobs already run in parallel. Bound simultaneous encoder scratch
     // space to two candidates on desktop-sized sprite pages.
     let parallel = !font
         && (1024 * 1024..=4096 * 4096).contains(&(width * height))
         && rayon::current_num_threads() > 1;
-    adaptive_webp(&page, width, height, font, parallel)
+    adaptive_webp(page, width, height, font, parallel)
 }
 
 fn adaptive_webp(

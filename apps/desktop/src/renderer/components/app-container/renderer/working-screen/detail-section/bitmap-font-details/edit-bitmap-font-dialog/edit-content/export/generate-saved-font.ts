@@ -1,7 +1,6 @@
 import { getGroupsText, includeCharactersInLatin, parseGlyphGroups } from '@bitmap-font/store/glyph-groups';
 import type { ExportProjectData } from '@snowb/export-core';
-import { getFontMipSizes } from '@snowb/export-core/compositor-wasm';
-import { FontSourceBuilder } from '@snowb/font-core';
+import { getFontMipSizes } from '@snowb/export-core/compositor';
 import { type Operation, writeRuntimeFamily } from '@snowb/font-engine';
 import { glyphLayerCache, projectCodec } from '@snowb/project-core';
 import { t } from 'i18next';
@@ -14,15 +13,18 @@ export async function generateSavedFont(
 ) {
   const { signal, onProgress } = options;
   signal?.throwIfAborted();
-  const saved = projectCodec.decode(data);
+  const compose = window.manticore?.nativeFonts?.compose;
+  const saved = await projectCodec.open(data, compose);
+  signal?.throwIfAborted();
   const ext = saved.extensions;
-  const cache = glyphLayerCache.from(ext?.glyphLayerCache);
+  const cache = glyphLayerCache.from(ext?.glyphLayerCache, compose);
   const { metricBinary, kerningBinary } = cache.data;
   if (!metricBinary || !kerningBinary) throw new Error(t('bitmapFont.missingDirectories'));
   for (const [index, font] of fonts.entries()) {
     onProgress?.(t('bitmapFont.loadingSource', { index: index + 1, total: fonts.length, name: font.name }), 0, 4);
     try {
-      new FontSourceBuilder(font.buffer).build();
+      if (!window.manticore?.nativeFonts) throw new Error('Missing native font worker');
+      await window.manticore.nativeFonts.validate(new Uint8Array(font.buffer));
     } catch (error) {
       throw new Error(
         t('bitmapFont.loadSourceError', {
@@ -38,7 +40,7 @@ export async function generateSavedFont(
   const lineHeight = ext?.outputLineHeight;
   if (!size || !lineHeight) throw new Error(t('bitmapFont.missingDimensions'));
   const sizeRange: [number, number] = [ext.minFontSize ?? size, ext.maxFontSize ?? size];
-  const sizes = await getFontMipSizes(size, ...sizeRange);
+  const sizes = await getFontMipSizes(size, ...sizeRange, compose);
   signal?.throwIfAborted();
   const base = cache.data.levels.find((level) => level.size === size);
   if (!base) throw new Error(t('bitmapFont.missingSize'));
@@ -83,7 +85,9 @@ export async function generateSavedFont(
     project.name,
     { size, lineHeight, sizeRange, composit },
     { ...family, metricBinary, kerningBinary },
-    options
+    options,
+    groups,
+    compose
   );
   return { files, jobs: pages.map((page) => ({ ...page, assetId, subfolder: 'generated' })) };
 }

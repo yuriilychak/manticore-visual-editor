@@ -1,4 +1,4 @@
-import type { Font, FontCollection } from 'fontkit'
+import type { Font } from 'fontkit'
 
 // Fontkit v2 accepts browser byte views and exposes these additional font tables.
 declare module 'fontkit' {
@@ -74,12 +74,12 @@ export interface AdaptedFont {
   variationInstances: { name: string; coordinates: Record<string, number> }[]
 }
 
-export interface TableRecord {
-  tag: number
-  checkSum: number
-  offset: number
-  length: number
+export type NativeFace = Pick<AdaptedFont, 'unitsPerEm' | 'ascender' | 'descender' | 'variationAxes' | 'variationInstances'> & {
+  nativeId: number
+  family: string
+  tables: Pick<AdaptedFont['tables'], 'hhea'>
 }
+export type FontReference = AdaptedFont | NativeFace
 
 /**
  * Font style configuration interface

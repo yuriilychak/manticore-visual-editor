@@ -3,7 +3,7 @@ import { getImageGlyphPreview } from '@bitmap-font/export/__tests__/atlas-fixtur
 import { expect, jest, test } from '@jest/globals';
 import { createCanvas } from '@napi-rs/canvas';
 import { CompositeGlyphEffect, type ExportProjectData } from '@snowb/export-core';
-import { getCompositeGlyphDrawLayers } from '@snowb/export-core/compositor-wasm';
+import { getCompositeGlyphDrawLayers } from '@snowb/export-core/compositor';
 import { unpackGlyphPixels } from '@snowb/export-core/packed-glyph-pixels';
 
 import { getGlyphList } from '../../store/glyph-store';

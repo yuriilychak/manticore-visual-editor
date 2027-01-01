@@ -68,7 +68,7 @@ test('native exports stage main and side pages with MBFs and preserve a prior ge
   const asset = path.join(project, 'src/assets', String(id).padStart(5, '0'));
   const generated = path.join(asset, 'generated');
   expect((await readdir(generated)).sort()).toEqual([
-    'font-1.mbf', 'font-1.preview.png', 'font-1.webp', 'font.mbf', 'font.preview.png', 'font.webp'
+    'font-1.dxt5', 'font-1.etc2', 'font-1.mbf', 'font-1.preview.png', 'font-1.webp', 'font.dxt5', 'font.etc2', 'font.mbf', 'font.preview.png', 'font.webp'
   ]);
   for (const name of ['font', 'font-1']) {
     expect((await readFile(path.join(generated, name + '.webp'))).toString('ascii', 8, 12)).toBe('WEBP');
@@ -109,7 +109,7 @@ test('sprite metadata, runtime WebP and editor preview commit together and roll 
   const dir = path.join(project, 'src/assets', String(id).padStart(5, '0'));
   const files = await readdir(dir);
   expect(files).toEqual(expect.arrayContaining(['atlas.webp', 'atlas.preview.png', 'atlas.mta', 'quad.json']));
-  expect(files.filter((name) => /[.](etc2|dxt5)/.test(name))).toEqual([]);
+  for (const extension of ['etc2','dxt5']) expect(await readFile(path.join(dir,'atlas.'+extension))).toHaveLength(1024);
   expect(files).not.toContain('atlas.png');
   expect((await readFile(path.join(dir, 'atlas.webp'))).toString('ascii', 8, 12)).toBe('WEBP');
   expect(Buffer.from(old.image).toString('ascii', 1, 4)).toBe('PNG');
@@ -146,7 +146,7 @@ test('sprite metadata, runtime WebP and editor preview commit together and roll 
   }, quad)).rejects.toThrow();
   expect(await readFile(path.join(dir, 'atlas.dxt5'), 'utf8')).toBe('legacy');
   await exportProjectAtlas(project, { kind: 'sprite', id, quad, jobs: [{ ...job, pixels: new Uint8Array(4096) }] }, encode, () => {});
-  expect(await readdir(dir)).not.toContain('atlas.dxt5');
+  expect(await readFile(path.join(dir,'atlas.dxt5'))).toHaveLength(1024);
   expect(await readdir(dir)).not.toContain('atlas.png');
   expect(await loadProjectTextureAtlas(project, id)).toEqual(old);
 });

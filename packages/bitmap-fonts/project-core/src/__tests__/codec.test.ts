@@ -61,3 +61,26 @@ test('the shared codec preserves the MBFP header and starts each payload at offs
   projectCodec.encode({ glyphImages: [{ buffer: Uint8Array.of(1, 2, 3) }] });
   assert.deepEqual(projectCodec.encode(project), expected);
 });
+
+test('native framing keeps payloads local and snapshots sliced views before awaiting IPC', async () => {
+  const pixels = Uint8Array.of(0, 10, 13, 255, 0).subarray(1, 4);
+  const project = { name: '★', glyphImages: [{ buffer: pixels }, { buffer: new ArrayBuffer(0) }] };
+  const expected = projectCodec.encode(project);
+  const prefix = expected.slice(0, -3);
+  const pending = projectCodec.save(project, async (operation, [input]) => {
+    assert.equal(operation, 'encodeProject');
+    assert.equal(new DataView(input.buffer).getUint32(0, true), 3);
+    assert.deepEqual(input.subarray(4), prefix.subarray(9));
+    return [prefix];
+  });
+  pixels.fill(0);
+  const bytes = await pending;
+  assert.deepEqual(bytes, expected);
+  const restored = await projectCodec.open(bytes.slice().buffer, async (operation, [input]) => {
+    assert.equal(operation, 'decodeProject');
+    assert.equal(new DataView(input.buffer).getUint32(0, true), bytes.length);
+    assert.deepEqual(input.subarray(4), prefix);
+    return [prefix.slice(9)];
+  });
+  assert.deepEqual(restored, projectCodec.decode(expected.slice().buffer));
+});

@@ -2,7 +2,7 @@ import { combineRetainedAtlases } from '@bitmap-font/export/__tests__/atlas-fixt
 import { afterEach, expect, test } from '@jest/globals';
 import { createCanvas } from '@napi-rs/canvas';
 import type { ExportProjectData } from '@snowb/export-core';
-import { createBasicGlyphBinary } from '@snowb/export-core/compositor-wasm';
+import { createBasicGlyphBinary } from '@snowb/export-core/compositor';
 import { packGlyphPixels } from '@snowb/export-core/packed-glyph-pixels';
 
 import { ATLAS_PADDING } from '../bitmap-font-details/edit-bitmap-font-dialog/edit-content/store/atlas-limits';

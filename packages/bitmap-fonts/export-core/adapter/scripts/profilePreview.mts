@@ -1,15 +1,9 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
 import { performance } from 'node:perf_hooks';
 
-import { createPreviewRenderer, initializeCompositor } from '../src/compositorWasm';
+import { stopCompositor, createPreviewRenderer } from './fixtures/native.mts';
 
-// Run each build in a fresh process so the bridge retains only that WASM instance.
-const path =
-  process.argv[2] ??
-  new URL('../../../../../wasm/bitmap-font-compositor.wasm', import.meta.url);
-await initializeCompositor(await WebAssembly.compile(await readFile(path)));
 const directory = new Uint8Array(76);
 directory.set([
   77, 65, 84, 76, 1, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 1, 0, 0, 0, 64, 0, 64, 0, 0, 64, 0, 0, 65, 0, 0, 0, 0, 0, 1, 0,
@@ -39,14 +33,14 @@ try {
     const samples = [];
     for (let i = 0; i < 15; i++) {
       const start = performance.now();
-      renderer.render(request);
+      await renderer.render(request);
       if (i >= 4) samples.push(performance.now() - start);
     }
     console.log(
       scale,
       samples.sort((a, b) => a - b)[5].toFixed(2),
       'ms median',
-      createHash('sha256').update(renderer.render(request).pixels).digest('hex')
+      createHash('sha256').update((await renderer.render(request)).pixels).digest('hex')
     );
   }
 } finally {
@@ -65,12 +59,12 @@ for (const tinted of [false, true]) {
     for (const scale of [1, 0.0625, 0.71, 1.125, 2.37]) {
       const list = [-5, 4, 7.25].map((x) => ({ letter: 'A', next: '', x, y: x, width: 64, height: 64 }));
       digest.update(
-        clipped.render({
+        (await clipped.render({
           level: 0,
           scale,
           drawYOffset: 0,
           layout: { width: 61, height: 53, xOffset: 0, yOffset: 0, list }
-        }).pixels
+        })).pixels
       );
     }
   } finally {
@@ -78,3 +72,5 @@ for (const tinted of [false, true]) {
   }
 }
 assert.equal(digest.digest('hex'), '42dc8f93a904a1c4d288126d4ddd181a16eb4dfbc1f6d95935fcab017b7d308b');
+
+stopCompositor();

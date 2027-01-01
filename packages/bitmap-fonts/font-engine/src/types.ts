@@ -8,6 +8,7 @@ import type {
 } from '@snowb/export-core';
 import type {
   createPreviewRenderer,
+  ComposeFont,
   getBakedGlyphPreview,
   getTextGlyphBounds,
   layoutGlyphPreview,
@@ -15,10 +16,10 @@ import type {
   packBakedGlyphLevels,
   packCompositePage,
   RasterOriginInput
-} from '@snowb/export-core/compositor-wasm';
+} from '@snowb/export-core/compositor';
 import type { GlyphBuildSettings, GlyphLevelBuildSettings } from '@snowb/export-core/glyph-build-request';
 import type { GlyphGroup } from '@snowb/export-core/glyphGroups';
-import type { AdaptedFont } from '@snowb/font-core';
+import type { AdaptedFont, FontReference, LetterSize, NativeFace, PathCommand } from '@snowb/font-core';
 import type { FontRenderConfig, GlyphItem } from '@snowb/font-renderer';
 import type { GlyphLayerCache } from '@snowb/project-core';
 
@@ -135,7 +136,7 @@ export interface FontResource {
   family: string;
   sourceName?: string;
   sourceIndex?: number;
-  opentype: AdaptedFont;
+  opentype: FontReference;
   variationAxes?: VariationAxis[];
   variationInstances?: VariationInstance[];
 }
@@ -217,7 +218,8 @@ export interface RuntimePage {
   width: number;
   height: number;
   pixels: Uint8Array;
-  marginsApplied: true;
+  marginsApplied: false;
+  sprites: import('atlas-output-pipeline').AtlasSprite[];
 }
 
 export interface RuntimeOutput {
@@ -277,7 +279,6 @@ export interface IFontPreview {
 export type PreviewUpload = { directory: Uint8Array; pages: Uint8Array[] };
 
 export interface IFontJobs {
-  init(module: WebAssembly.Module): Promise<void>;
   register(input: FontRegistration): Promise<void>;
   measure(chunk: CharacterChunk): Promise<GroupRender>;
   kerning(chunk: KerningChunk): Promise<{ pairs: Awaited<Rows> }>;
@@ -301,11 +302,7 @@ export type FontJobHandlers = { [K in JobKind]: (input: JobInput<K>) => ReturnTy
 
 export interface IFontWorkerPool {
   register(bytes: ArrayBuffer, family: string): Promise<number>;
-  run<K extends Exclude<JobKind, 'init' | 'register'>>(
-    kind: K,
-    input: JobInput<K>,
-    signal?: AbortSignal
-  ): Promise<JobResult<K>>;
+  run<K extends Exclude<JobKind, 'register'>>(kind: K, input: JobInput<K>, signal?: AbortSignal): Promise<JobResult<K>>;
   close(error?: Error): void;
 }
 
@@ -321,7 +318,6 @@ export interface Slot {
   worker: Worker;
   running?: Task;
   registered: number;
-  initialized: boolean;
 }
 
 export type ParsedFont = { bytes: ArrayBuffer; font: AdaptedFont };
@@ -336,7 +332,34 @@ export type ChunkFont = Omit<FontRenderConfig, 'fonts'> & {
 
 export type CharacterRange = { letters: string[]; start: number; end: number };
 
+export type NativeGlyph = LetterSize & { alpha?: Uint8Array; commands?: PathCommand[] };
+
+export interface NativeFonts {
+  compose: ComposeFont;
+  open(bytes: Uint8Array, fallback?: string): Promise<NativeFace>;
+  validate(bytes: Uint8Array): Promise<void>;
+  raster(job: {
+    fonts: number[];
+    letters: string[];
+    size: number;
+    sharp: number;
+    axes?: Record<string, number>;
+    masks: boolean;
+    outline: boolean;
+  }): Promise<(NativeGlyph | null)[]>;
+  pairs(job: {
+    font: number;
+    text: string;
+    size: number;
+    axes?: Record<string, number>;
+    start: number;
+    end: number;
+  }): Rows;
+  close(): Promise<void>;
+}
+
 export interface CharacterChunk extends CharacterRange {
+  native?: (NativeGlyph | null)[];
   font: ChunkFont;
 }
 
@@ -355,7 +378,7 @@ export type TextChunk = CharacterChunk & {
   settings: Omit<GlyphLevelBuildSettings, 'basic' | 'textStroke'>;
 };
 
-export type KerningSource = Pick<FontResource, 'font' | 'family'>;
+export type KerningSource = Pick<FontResource, 'font' | 'family'> & Partial<Pick<FontResource, 'opentype'>>;
 
 export type Rows = Promise<ReturnType<typeof sourceKerningRows>>;
 
@@ -367,6 +390,7 @@ export type JoinedGlyph = { letter: string; records: Uint8Array[]; binary: Uint8
 export type CachedGroupRender = { letters: string; render: GroupRender };
 
 export interface Resources {
+  compose?: ComposeFont;
   pool: IFontWorkerPool;
   capacity: number;
   measure(
@@ -479,8 +503,6 @@ export interface PackedCompositePage extends Pick<JobResult<'composite'>, 'glyph
 
 export interface IPageCache {
   pagePlacements(canvas: CanvasSource): Uint8Array;
-  rememberFinishedPage(raw: CanvasSource, canvas: OffscreenCanvas, pixels: Uint8Array): void;
-  hasFinishedPage(canvas: CanvasSource): canvas is OffscreenCanvas;
   bakedPage(entries: BakedEntries, previous?: CanvasSource): Promise<PackedBakedPage>;
   compositePage(entries: CompositeEntries, previous?: CanvasSource): Promise<PackedCompositePage>;
 }
@@ -534,7 +556,7 @@ export type PageData = { placementData: Uint8Array } & (
     }
 );
 
-export type CachedPage = PageData & { pixels: Uint8Array; finished: boolean };
+export type CachedPage = PageData & { pixels: Uint8Array };
 
 // Font families
 export interface AtlasData {

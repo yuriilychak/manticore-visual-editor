@@ -13,6 +13,8 @@ import {
   saveProjectBitmapFontData
 } from '../../../../packages/project/src/project';
 
+import { registerFontWorkers } from '../../src/font-worker';
+
 const profile = process.env.FONT_SMOKE_PROFILE;
 if (!profile) throw new Error('Missing smoke test profile directory');
 app.setPath('userData', profile);
@@ -38,6 +40,7 @@ app.whenReady().then(async () => {
   });
   const tools = new NativeTools(process.env.FONT_SMOKE_TOOLS!);
   app.on('will-quit', () => tools.stop());
+  registerFontWorkers(ipcMain, tools);
   registerAtlasOutput(ipcMain, tools)(win.webContents, projectPath);
   win.webContents.on('console-message', ({ message: text }) => {
     console.log(text);
