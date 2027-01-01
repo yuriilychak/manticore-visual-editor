@@ -34,7 +34,7 @@ Each request starts with a JSON header and a newline. For `encode_font` the next
 
 6. **Standalone export.** Run `manticore-tools export-webp sprite|font <asset-directory> <new-directory>` or use [the npm commands](../packages/texture/README.md#export-webp-textures). This shares the editor encoder and reads preview PNGs directly. Font pages can also use legacy PNGs.
 
-7. **Expand by operation.** Migrate bundle compression separately. Share job implementations with headless CLI commands. Preserve project formats and add parity tests for each operation before retiring its worker and WASM adapters.
+7. **GPU texture compression.** Run `manticore-tools compress <runtime.webp> <new-directory>` for a sprite or font page. The native DXT5 and ETC2 engines parallelize the blocks. See [texture commands](../packages/texture/README.md#compress-a-runtime-page). The editor currently has no bundle build action.
 
 ## Checks
 

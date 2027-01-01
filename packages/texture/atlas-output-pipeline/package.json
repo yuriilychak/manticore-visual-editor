@@ -9,6 +9,7 @@
   },
   "scripts": {
     "export:webp": "cargo run --locked --release --manifest-path ../../../native/Cargo.toml -- export-webp",
+    "compress:runtime": "cargo run --locked --release --manifest-path ../../../native/Cargo.toml -- compress",
     "preexport:webp:wasm": "npm run build",
     "export:webp:wasm": "node --import tsx src/export-webp.ts",
     "test": "node --import tsx --test src/__tests__/*.test.ts",

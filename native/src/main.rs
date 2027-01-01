@@ -1,3 +1,4 @@
+mod compress;
 mod export;
 mod import;
 mod metadata;
@@ -167,11 +168,12 @@ fn main() -> export::Result<()> {
     let args = std::env::args().skip(1).collect::<Vec<_>>();
     match args.as_slice() {
         [cmd] if cmd == "serve" => serve().map_err(Into::into),
+        [cmd,input,output] if cmd=="compress"=>compress::runtime(&export::resolve(input),&export::resolve(output)),
         [cmd, kind, input, output] if cmd == "export-webp" => {
             export::webp(kind, &export::resolve(input), &export::resolve(output))
         }
         _ => Err(
-            "Usage: manticore-tools serve | export-webp sprite|font <asset> <new-directory>".into(),
+            "Usage: manticore-tools serve | compress <runtime.webp> <new-directory> | export-webp sprite|font <asset> <new-directory>".into(),
         ),
     }
 }

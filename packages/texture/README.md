@@ -30,6 +30,16 @@ Sprite export reads `atlas.preview.png` and writes `atlas.webp`. Font export rea
 
 Both encoders test WebP qualities 75, 85 and 95 against exact lossless WebP, then keeps the smallest passing result. It rejects decoded RGB channels above alpha, checks alpha equality and limits per-channel changes including transparent margin colors to 32 levels for sprites and 16 for fonts. In each 8×8 tile the root mean square error of composited RGB across visible pixels must stay within 8 levels for sprites or 4 for fonts. These initial thresholds require visual tuning on more assets.
 
+## Compress a runtime page
+
+Run the native compressor on a generated premultiplied WebP and supply a new directory for the output.
+
+```sh
+npm run compress:runtime -w atlas-output-pipeline -- /project/src/assets/00070/atlas.webp /tmp/atlas-blocks
+```
+
+The command writes headerless `atlas.dxt5` and `atlas.etc2` blocks and prints the original and padded dimensions as JSON. It repeats edge pixels to align to 4 × 4 blocks. It accepts static WebP up to 8192 pixels per axis and rejects channels above alpha. Use runtime pages only. The compressor does not multiply RGB by alpha again. Generating an atlas in the editor leaves GPU compression for this separate step.
+
 ## Rust geometry conventions
 
 Store atlas dimensions, placements, and local vertex coordinates as `u16`. A 4096 px edge fits, including the exclusive right and bottom bounds. Use `i16` for signed pixel coordinates within that range. Keep counts up to 256 in `u16` and zero-based sprite vertex indices in `u8`. Use `u8` for rotation slots, with four quarter turns in the rasterizer and up to 16 slots in polygon packing.
