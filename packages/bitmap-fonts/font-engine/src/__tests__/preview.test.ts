@@ -51,8 +51,12 @@ test('native preview skips superseded frames and keeps the uploaded snapshot', a
   const upload = new Promise<void>((resolve) => {
     release = resolve;
   });
-  const preview = new FontPreview({} as FontWorkerPool, async (operation) => {
+  const preview = new FontPreview({} as FontWorkerPool, async (operation, buffers) => {
     calls.push(operation);
+    if (operation === 'previewUpdate') {
+      assert.equal(buffers[2].length, 0);
+      assert.deepEqual(buffers[3], new Uint8Array([1, 2, 3, 4]));
+    }
     if (operation === 'previewSource') await upload;
     return [new Uint8Array(operation === 'layout' ? 32 : 4)];
   });
@@ -74,5 +78,12 @@ test('native preview skips superseded frames and keeps the uploaded snapshot', a
   await Promise.all([first, second, last]);
   await render();
   assert.deepEqual(calls, ['previewSource', 'layout', 'preview', 'preview']);
+  await preview.render(
+    { ...source, atlasPixels: [...source.atlasPixels, new Uint8Array([1, 2, 3, 4])] },
+    geometry,
+    '',
+    12
+  );
+  assert.deepEqual(calls.slice(-2), ['previewUpdate', 'preview']);
   preview.dispose();
 });

@@ -99,3 +99,9 @@ On the mixed Lycian and fallback smoke fixture the unmodified pipeline passed th
 ### Fused text results
 
 The same editor fixture passed baked and composite preview hashes, MBF bytes and snapshot restoration. Text-related traffic fell to 97 requests and 280,351 bytes, including measurement and fallback. The initial rebuild samples (336.8 and 353.6 ms) were slower during concurrent builds, so the request reduction alone does not establish an editor latency improvement.
+
+### Page ownership results
+
+A separate alternating run of the old and fused text paths on 96 DejaVu Sans glyphs at 72 px (four warmups, 20 samples) reduced median batch time from 18.44 to 11.88 ms and p95 from 29.81 to 19.95 ms. MGLY bytes matched. This measured Node and the release worker without Electron.
+
+Generation tokens and immutable page reuse reduced preview uploads from 1,126,889 to 521,262 bytes in the same editor fixture. Saved generation owns the buffers decoded from MBFP, skips canvas construction and passes them directly to the existing bounded project encoder. Live export still takes an independent copy. Saving borrows immutable pages until the codec copies them into the owned file. All editor hashes matched. Frame timings varied during concurrent checks, so these byte savings are the measured benefit. Saved generation can run without any live preview session. Keeping the project encoder avoids coupling publication to the lifetime of that session.

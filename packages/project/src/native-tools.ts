@@ -123,13 +123,14 @@ export class NativeTools {
   }
 
   async composeFont(operation: string, inputs: Uint8Array[]) {
+    const upload = operation === 'previewSource' || operation === 'previewUpdate';
     if (
       typeof operation !== 'string' ||
       !Array.isArray(inputs) ||
       !inputs.length ||
       inputs.length > 128 ||
       inputs.some((bytes) => !(bytes instanceof Uint8Array)) ||
-      inputs.reduce((n, b) => n + b.length, 0) > (operation === 'previewSource' ? 2 : 1) * MAX_FONT_BYTES
+      inputs.reduce((n, b) => n + b.length, 0) > (upload ? 2 : 1) * MAX_FONT_BYTES
     )
       throw new Error('Invalid compositor batch');
     const result = await this.#request(
@@ -139,10 +140,7 @@ export class NativeTools {
       undefined,
       inputs
     );
-    if (
-      !Array.isArray(result) ||
-      (operation !== 'textBatch' && result.length !== (operation === 'previewSource' ? 1 : inputs.length))
-    )
+    if (!Array.isArray(result) || (operation !== 'textBatch' && result.length !== (upload ? 1 : inputs.length)))
       throw new Error('Incomplete compositor batch');
     return result as Uint8Array[];
   }

@@ -8,6 +8,7 @@ export class FontPreview implements IFontPreview {
   #idle = Promise.resolve();
   #source?: PreviewSource;
   #ready?: Promise<void>;
+  #generation?: Uint8Array;
   #upload?: AbortController;
   #lastLayout?: PreviewLayout;
   #pending?: AbortController;
@@ -22,8 +23,21 @@ export class FontPreview implements IFontPreview {
 
     this.#upload?.abort();
     this.#upload = new AbortController();
+    const previous = this.#source;
+    const generation = this.#generation;
+    this.#generation = undefined;
+    const reuse = generation && previous && font.atlasPixels.some((pixels, i) => pixels === previous.atlasPixels[i]);
     const ready = this.#compose
-      ? this.#compose('previewSource', [font.previewDirectory, ...font.atlasPixels]).then(() => {})
+      ? (reuse
+          ? this.#compose('previewUpdate', [
+              generation,
+              font.previewDirectory,
+              ...font.atlasPixels.map((pixels, i) => (pixels === previous.atlasPixels[i] ? new Uint8Array() : pixels))
+            ])
+          : this.#compose('previewSource', [font.previewDirectory, ...font.atlasPixels])
+        ).then(([token]) => {
+          if (this.#source === font) this.#generation = token;
+        })
       : this.#pool.run(
           'previewSource',
           { directory: font.previewDirectory, pages: font.atlasPixels },
@@ -102,5 +116,6 @@ export class FontPreview implements IFontPreview {
     this.#source = undefined;
     this.#ready = undefined;
     this.#lastLayout = undefined;
+    this.#generation = undefined;
   }
 }

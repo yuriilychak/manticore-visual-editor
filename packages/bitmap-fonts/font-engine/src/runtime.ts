@@ -20,13 +20,13 @@ export async function exportRuntime(
 export async function writeRuntimeFamily(
   name: string,
   { size, sizeRange, composit }: GenerationInput['output'],
-  family: Pick<
-    FontFamily,
-    'levels' | 'atlases' | 'atlasPixels' | 'previewDirectory' | 'metricBinary' | 'kerningBinary'
-  >,
+  family: Pick<FontFamily, 'levels' | 'atlasPixels' | 'previewDirectory' | 'metricBinary' | 'kerningBinary'> & {
+    atlases: { width: number; height: number }[];
+  },
   { onProgress, signal }: Operation = {},
   groups: GlyphGroup[],
-  compose?: ComposeFont
+  compose?: ComposeFont,
+  ownership: 'copy' | 'consume' = 'copy'
 ): Promise<RuntimeOutput> {
   signal?.throwIfAborted();
   const { levels, atlases, atlasPixels, previewDirectory, metricBinary, kerningBinary } = family;
@@ -69,8 +69,8 @@ export async function writeRuntimeFamily(
     height,
     marginsApplied: false as const,
     sprites: [...rectangles[page].values()],
-    // Keep the saved snapshot available after transferring the jobs.
-    pixels: atlasPixels[page].slice()
+    // Saved export owns its decoded buffers. A live editor must keep its pages.
+    pixels: ownership === 'consume' ? atlasPixels[page] : atlasPixels[page].slice()
   }));
   signal?.throwIfAborted();
   onProgress?.(`Preparing ${pages.length} atlas pages`, 1, 4);

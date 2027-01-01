@@ -105,7 +105,9 @@ export class BitmapFontEngine {
     save: async (project: IProject, input: GenerationInput) => {
       const family = await this.generate(input);
       const snapshot = glyphLayerCache.capture(family, input.sizes, this.#native?.compose);
-      await snapshot.capturePackedAtlas(family, input.project, input.groups, !input.output.composit);
+      // Packed pages are immutable and this temporary cache never escapes.
+      // The codec writes each borrowed page into the owned MBFP buffer once.
+      await snapshot.capturePackedAtlas(family, input.project, input.groups, !input.output.composit, 'borrow');
       this.#lifetime.signal.throwIfAborted();
       const bytes = await projectCodec.save(
         { ...project, extensions: { ...project.extensions, glyphLayerCache: snapshot.data } },

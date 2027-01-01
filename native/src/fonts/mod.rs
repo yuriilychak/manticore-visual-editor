@@ -15,6 +15,7 @@ type Result<T> = std::result::Result<T, &'static str>;
 pub struct Fonts {
     sources: Vec<Vec<u8>>,
     preview: Option<bitmap_font_compositor::Preview>,
+    generation: u64,
 }
 
 #[derive(Deserialize)]

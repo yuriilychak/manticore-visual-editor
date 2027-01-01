@@ -189,13 +189,43 @@ impl PreviewIndex {
 
 impl Preview {
     pub fn new(directory: Vec<u8>, pages: Vec<Vec<u8>>) -> Result<Self> {
+        Self::replace(directory, pages, None)
+    }
+
+    /// Empty entries reuse the immutable page at that index. Validate the
+    /// complete replacement before moving anything from the active snapshot.
+    pub fn replace(
+        directory: Vec<u8>,
+        mut pages: Vec<Vec<u8>>,
+        previous: Option<&mut Self>,
+    ) -> Result<Self> {
         let index = PreviewIndex::new(&directory)?;
         if pages.len() != usize::from(read_u16(&directory, 10)?) {
             return Err("invalid preview page count");
         }
+        let mut total = directory.len();
         for (i, page) in pages.iter().enumerate() {
-            if page.len() != read_u32(&directory, atlas::HEADER + i * atlas::PAGE + 4)? {
+            let length = if page.is_empty() {
+                previous
+                    .as_ref()
+                    .and_then(|old| old.pages.get(i))
+                    .ok_or("Missing retained page")?
+                    .len()
+            } else {
+                page.len()
+            };
+            total = total.checked_add(length).ok_or("Preview too large")?;
+            if total > 512 * 1024 * 1024
+                || length != read_u32(&directory, atlas::HEADER + i * atlas::PAGE + 4)?
+            {
                 return Err("invalid preview page length");
+            }
+        }
+        if let Some(old) = previous {
+            for (i, page) in pages.iter_mut().enumerate() {
+                if page.is_empty() {
+                    *page = std::mem::take(&mut old.pages[i]);
+                }
             }
         }
         Ok(Self {
@@ -365,6 +395,19 @@ mod tests {
         assert_eq!(preview.frame(&request).unwrap(), expected);
         request[8..16].fill(255);
         assert!(preview.frame(&request).is_err());
+    }
+
+    #[test]
+    fn replacement_validates_before_moving_retained_pages() {
+        let (directory, pixels, request) = fixture();
+        let address = pixels.as_ptr();
+        let mut old = Preview::new(directory.clone(), vec![pixels]).unwrap();
+        let frame = old.frame(&request).unwrap();
+        assert!(Preview::replace(directory.clone(), vec![vec![1]], Some(&mut old)).is_err());
+        assert_eq!(old.frame(&request).unwrap(), frame);
+        let new = Preview::replace(directory, vec![vec![]], Some(&mut old)).unwrap();
+        assert_eq!(new.pages[0].as_ptr(), address);
+        assert_eq!(new.frame(&request).unwrap(), frame);
     }
 
     #[test]

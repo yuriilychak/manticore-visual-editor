@@ -75,6 +75,7 @@ export type ComposeFont = (
     | 'imageGlyph'
     | 'grid'
     | 'previewSource'
+    | 'previewUpdate'
     | 'layout'
     | 'preview'
     | 'glyph'

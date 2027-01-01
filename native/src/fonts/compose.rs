@@ -11,7 +11,7 @@ pub fn compose(
     operation: &str,
     lengths: &[usize],
 ) -> Result<Vec<Vec<u8>>> {
-    let limit = if operation == "previewSource" {
+    let limit = if matches!(operation, "previewSource" | "previewUpdate") {
         2 * LIMIT
     } else {
         LIMIT
@@ -40,10 +40,24 @@ pub fn compose(
         };
         return fonts.text(header, style);
     }
-    if operation == "previewSource" {
+    if matches!(operation, "previewSource" | "previewUpdate") {
+        let previous = if operation == "previewUpdate" {
+            if requests.len() < 3 || requests.remove(0) != fonts.generation.to_le_bytes() {
+                return Err("Stale font preview");
+            }
+            Some(
+                fonts
+                    .preview
+                    .as_mut()
+                    .ok_or("Missing font preview snapshot")?,
+            )
+        } else {
+            None
+        };
         let directory = requests.remove(0);
-        fonts.preview = Some(core::Preview::new(directory, requests)?);
-        return Ok(vec![Vec::new()]);
+        fonts.preview = Some(core::Preview::replace(directory, requests, previous)?);
+        fonts.generation = fonts.generation.wrapping_add(1);
+        return Ok(vec![fonts.generation.to_le_bytes().to_vec()]);
     }
     if lengths.len() > 1
         && !matches!(

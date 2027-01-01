@@ -80,14 +80,15 @@ export async function generateSavedFont(
     ui: { width: 512, height: 512 },
     packCanvases: null
   };
-  const family = await cache.restoreForGeneration(project, sizes, groups, !composit);
+  const family = await cache.restoreForExport(project, sizes, groups, !composit);
   const { files, pages } = await writeRuntimeFamily(
     project.name,
     { size, lineHeight, sizeRange, composit },
     { ...family, metricBinary, kerningBinary },
     options,
     groups,
-    compose
+    compose,
+    'consume'
   );
   return { files, jobs: pages.map((page) => ({ ...page, assetId, subfolder: 'generated' })) };
 }

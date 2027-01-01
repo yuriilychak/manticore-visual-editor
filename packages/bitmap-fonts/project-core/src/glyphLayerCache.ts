@@ -53,7 +53,8 @@ export class GlyphLayerCache {
     family: PackedAtlasFamily,
     base: ExportProjectData,
     groups: GlyphGroup[],
-    baked: boolean
+    baked: boolean,
+    ownership: 'copy' | 'borrow' = 'copy'
   ): Promise<void> {
     const cache = this.data;
     cache.imageBinaries = family.imageBinaries ?? [];
@@ -76,7 +77,7 @@ export class GlyphLayerCache {
       pages: family.atlases.map(({ width, height }, index) => {
         const pixels = family.atlasPixels[index];
         if (pixels?.length !== width * height * 4) throw new Error('Invalid font atlas snapshot.');
-        return { width, height, pixels: pixels.slice() };
+        return { width, height, pixels: ownership === 'borrow' ? pixels : pixels.slice() };
       })
     };
     cache.packed.directory = family.previewDirectory;
@@ -129,16 +130,27 @@ export class GlyphLayerCache {
 
   // A generation-only editor has no live canvas coordinates. Compare the saved
   // project inputs and validate the packed coordinates against their own pages.
-  async restoreForGeneration(base: ExportProjectData, sizes: number[], groups: GlyphGroup[], baked: boolean) {
+  restoreForGeneration(base: ExportProjectData, sizes: number[], groups: GlyphGroup[], baked: boolean) {
+    return this.#generation(base, sizes, groups, baked, true);
+  }
+
+  /** Called only on a private decoded project. No display surfaces escape. */
+  async restoreForExport(base: ExportProjectData, sizes: number[], groups: GlyphGroup[], baked: boolean) {
+    const { levels, previewDirectory, atlasPixels } = await this.#generation(base, sizes, groups, baked, false);
+    const atlases = this.data.packed!.pages.map(({ width, height }) => ({ width, height }));
+    return { levels, previewDirectory, atlasPixels, atlases };
+  }
+
+  async #generation(base: ExportProjectData, sizes: number[], groups: GlyphGroup[], baked: boolean, display: boolean) {
     const { packed } = this.data;
     if (!this.isUsable(sizes, base) || !packed)
       throw new Error('Open and save the bitmap font to create a current atlas snapshot.');
-    const restored = await this.#restore(base, groups, baked, 'generation');
+    const restored = await this.#restore(base, groups, baked, 'generation', display);
     const pages = getAtlasPageByLetter(groups);
     for (const [index, level] of restored.levels.entries()) {
       if (level.outputFont?.size !== sizes[index]) throw new Error('Invalid saved font size.');
       for (const glyph of level.glyphList) {
-        const page = restored.atlases[pages.get(glyph.letter) ?? 0];
+        const page = packed.pages[pages.get(glyph.letter) ?? 0];
         const quads = glyph.effects
           ? [...glyph.effects.values()].flat()
           : glyph.width && glyph.height
@@ -177,7 +189,13 @@ export class GlyphLayerCache {
     return this.#restore(base, groups, baked, 'edit');
   }
 
-  async #restore(base: ExportProjectData, groups: GlyphGroup[], baked: boolean, mode: AtlasRestoreMode) {
+  async #restore(
+    base: ExportProjectData,
+    groups: GlyphGroup[],
+    baked: boolean,
+    mode: AtlasRestoreMode,
+    display = true
+  ) {
     const cache = this.data;
     if (cache.version !== 3) throw new Error('Unsupported bitmap font cache format');
     if (!baked && this.hasInvalidCompositePlacements)
@@ -259,15 +277,17 @@ export class GlyphLayerCache {
       throw new Error('Unexpected duplicate saved atlas placements');
     const restored = await restoreAtlasDirectory(cache, groups, baked, this.#compose);
     const tints = new Map(restored.tints.map(([effect, colors]) => [effect, new Map(colors)]));
-    const atlases = packed.pages.map((page) => {
-      const canvas = new OffscreenCanvas(page.width, page.height);
-      const context = canvas.getContext('2d');
-      if (!context) throw new Error('Could not restore the saved font atlas preview.');
-      const image = context.createImageData(page.width, page.height);
-      image.data.set(page.pixels);
-      context.putImageData(image, 0, 0);
-      return canvas;
-    });
+    const atlases = display
+      ? packed.pages.map((page) => {
+          const canvas = new OffscreenCanvas(page.width, page.height);
+          const context = canvas.getContext('2d');
+          if (!context) throw new Error('Could not restore the saved font atlas preview.');
+          const image = context.createImageData(page.width, page.height);
+          image.data.set(page.pixels);
+          context.putImageData(image, 0, 0);
+          return canvas;
+        })
+      : [];
     const levels: ExportProjectData[] = restored.levels.map((level) => ({
       ...base,
       outputFont: { size: level.size, lineHeight: level.lineHeight },
@@ -283,7 +303,7 @@ export class GlyphLayerCache {
           ? undefined
           : new Map(effects.map(([effect, layers]) => [effect, layers.map((layer) => new CompositeGlyphLayer(layer))]))
       })),
-      packCanvases: atlases
+      packCanvases: display ? atlases : null
     }));
     return {
       atlas: atlases[0],
