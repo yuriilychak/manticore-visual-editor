@@ -1,25 +1,10 @@
-/** Input pages contain straight RGBA8. Rust premultiplies sprite and font runtime textures once, after preview encoding. */
-export interface AtlasPage {
-  pixels: Uint8Array;
-  width: number;
-  height: number;
-}
-
-export interface AtlasSprite {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-  scaleFix: boolean;
-}
-
-export type AtlasInput = AtlasPage &
-  ({ marginsApplied: true; sprites?: never } | { marginsApplied: false; sprites: readonly AtlasSprite[] });
+import type { AtlasInput, AtlasOutputJob } from '../types';
+import { isU16, isU32 } from '../validation';
 
 export function validateAtlasPage(input: AtlasInput) {
   const { pixels, width, height, sprites } = input;
   if (
-    ![width, height].every((value) => Number.isInteger(value) && value > 0 && value <= 65535) ||
+    ![width, height].every((value) => isU16(value) && value > 0) ||
     !(pixels instanceof Uint8Array) ||
     pixels.byteLength !== width * height * 4
   )
@@ -29,7 +14,7 @@ export function validateAtlasPage(input: AtlasInput) {
   for (const sprite of sprites) {
     if (
       !sprite ||
-      ![sprite.x, sprite.y, sprite.width, sprite.height].every(Number.isInteger) ||
+      ![sprite.x, sprite.y, sprite.width, sprite.height].every(isU16) ||
       typeof sprite.scaleFix !== 'boolean' ||
       sprite.width < 1 ||
       sprite.height < 1 ||
@@ -42,38 +27,21 @@ export function validateAtlasPage(input: AtlasInput) {
   }
 }
 
-export type AtlasOutputJob = AtlasInput & {
-  assetId: number;
-  name: string;
-  subfolder?: string;
-  includeCompressedPreviews?: boolean;
-};
-
-export type AtlasOutputStep = 'colorMargins' | 'png' | 'webp' | 'complete';
-export interface AtlasOutputProgress {
-  assetId: number;
-  name: string;
-  step: AtlasOutputStep;
-  completed: number;
-  total: number;
-}
+const isSafePathSegment = (value: unknown): value is string =>
+  typeof value === 'string' &&
+  /^[a-zA-Z0-9_-]+$/.test(value) &&
+  !/^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i.test(value);
 
 export function validateAtlasJobs(jobs: readonly AtlasOutputJob[]) {
   const destinations = new Set<string>();
-  const safe = (value: string) =>
-    typeof value === 'string' &&
-    /^[a-zA-Z0-9_-]+$/.test(value) &&
-    !/^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i.test(value);
   for (const job of jobs) {
     const { assetId, name, subfolder, includeCompressedPreviews } = job;
     try {
       validateAtlasPage(job);
       if (
-        !Number.isInteger(assetId) ||
-        assetId < 0 ||
-        assetId > 65535 ||
-        !safe(name) ||
-        (subfolder !== undefined && (typeof subfolder !== 'string' || !subfolder.split('/').every(safe))) ||
+        !isU32(assetId) ||
+        !isSafePathSegment(name) ||
+        (subfolder !== undefined && (typeof subfolder !== 'string' || !subfolder.split('/').every(isSafePathSegment))) ||
         (includeCompressedPreviews !== undefined && typeof includeCompressedPreviews !== 'boolean')
       )
         throw new Error('Invalid atlas destination or preview flag');

@@ -6,7 +6,7 @@ import { TABLE_GRID_COLUMNS, TABLE_ROW_HEIGHT } from '../constants';
 
 import { ImportAssetActionsCell } from './import-asset-actions-cell';
 import { ImportAssetExtensionCell } from './import-asset-extension-cell';
-import { ImportAssetNameCell } from './import-asset-name-cell';
+import ImportAssetNameCell from './import-asset-name-cell';
 import { ImportAssetPreviewCell } from './import-asset-preview-cell';
 import { ImportAssetTypeCell } from './import-asset-type-cell';
 
@@ -14,12 +14,23 @@ type ImportAssetRowProps = {
   disabled: boolean;
   filePath: string;
   isProcessing: boolean;
+  name: string;
+  onRename: (filePath: string, name: string) => void;
   onRemove: (filePath: string) => void;
   previewUrl?: string;
   start: number;
 };
 
-const ImportAssetRow = ({ disabled, filePath, isProcessing, onRemove, previewUrl, start }: ImportAssetRowProps) => (
+const ImportAssetRow = ({
+  disabled,
+  filePath,
+  isProcessing,
+  name,
+  onRename,
+  onRemove,
+  previewUrl,
+  start
+}: ImportAssetRowProps) => (
   <TableRow
     sx={{
       display: 'grid',
@@ -32,7 +43,7 @@ const ImportAssetRow = ({ disabled, filePath, isProcessing, onRemove, previewUrl
     }}
   >
     <ImportAssetPreviewCell filePath={filePath} isProcessing={isProcessing} previewUrl={previewUrl} />
-    <ImportAssetNameCell filePath={filePath} />
+    <ImportAssetNameCell disabled={disabled} filePath={filePath} name={name} onRename={onRename} />
     <ImportAssetExtensionCell filePath={filePath} />
     <ImportAssetTypeCell filePath={filePath} />
     <ImportAssetActionsCell disabled={disabled} filePath={filePath} onRemove={onRemove} />

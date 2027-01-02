@@ -41,6 +41,16 @@ function sample(): AtlasMetadata {
   };
 }
 
+test('preserves unsigned 32-bit image IDs and animation references', () => {
+  const data = sample();
+  const ids = [65535, 65536, 0xffffffff];
+  data.sprites = ids.map(quad);
+  data.characters[0].skins[0].clips[0].frames = ids.map((spriteId) => ({ spriteId, x: 0, y: 0 }));
+  expect(decodeAtlasMetadata(encodeAtlasMetadata(data))).toEqual(data);
+  data.sprites.push(quad(0x100000000));
+  expect(() => encodeAtlasMetadata(data)).toThrow();
+});
+
 test('matches the v1 header and exact animation example', () => {
   const data = sample();
   const bytes = encodeAtlasMetadata(data);

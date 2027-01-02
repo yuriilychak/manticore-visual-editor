@@ -1,12 +1,11 @@
 import type { IpcRenderer } from 'electron';
 
-import type { DecodeSpriteCrop, ProjectContent, SpriteCrop } from './types';
+import type { AtlasOutputJob, AtlasOutputProgress, DecodeSpriteCrop, ProjectContent, SpriteCrop } from './types';
 import type { BitmapFontGeneratedFile, BitmapFontImageAsset } from './project';
 import type { ImagePreparation, ProjectImagePolygonSettingsInput } from './image-polygon-settings';
 import type { ProjectImageInfo } from './image-info';
 import type { ProjectSpritesheets, ProjectTextureAtlasQuad } from './types';
 
-import type { AtlasOutputJob, AtlasOutputProgress } from '../../texture/atlas-output-pipeline/src/index';
 import type { AtlasExport, NativeExport } from './atlas-output';
 
 let sequence = 0;
@@ -66,7 +65,7 @@ export const createProjectBridge = (ipcRenderer: IpcRenderer) => ({
   importAssets: (
     projectPath: string,
     bundleId: number,
-    assets: Array<{ filePath: string; polygonSettings?: Uint8Array }>,
+    assets: Array<{ filePath: string; name?: string; polygonSettings?: Uint8Array }>,
     jobId: string
   ) => ipcRenderer.invoke('project:import-assets', projectPath, bundleId, assets, jobId),
   applyImagePolygonSettings: (projectPath: string, id: number, settings: ProjectImagePolygonSettingsInput) =>

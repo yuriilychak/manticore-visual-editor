@@ -1,9 +1,8 @@
 import { type ComposeFont, writeRuntimeSnapshot } from '@snowb/export-core/compositor';
 import { getAtlasPageByLetter, type GlyphGroup } from '@snowb/export-core/glyphGroups';
-import type { AtlasSprite } from 'atlas-output-pipeline';
 
 import type { SharedFontFamily } from './sharedFontFamily';
-import type { FontFamily, GenerationInput, Operation, RuntimeFile, RuntimeOutput } from './types';
+import type { AtlasSprite, FontFamily, GenerationInput, Operation, RuntimeFile, RuntimeOutput } from './types';
 
 export async function exportRuntime(
   input: GenerationInput,

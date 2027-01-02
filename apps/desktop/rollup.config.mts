@@ -38,8 +38,7 @@ export default defineConfig({
         'apps/desktop/src/main.ts',
         'apps/desktop/src/font-*.ts',
         'apps/desktop/src/preload.ts',
-        'packages/project/src/**/*.ts',
-        'packages/texture/atlas-output-pipeline/src/index.ts'
+        'packages/project/src/**/*.ts'
       ],
       target: 'ES2022',
       module: 'ESNext',

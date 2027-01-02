@@ -196,6 +196,9 @@
     }
   },
   "importAssets": {
+    "fixNames": "Corrige todos los nombres resaltados para importar.",
+    "rename": "Renombrar",
+    "invalidName": "Usa entre 1 y 32 caracteres ASCII imprimibles antes de la extensión. Edita el nombre aquí para importar este archivo.",
     "actions": "Acciones",
     "asset": "Recurso",
     "addFiles": "Añadir archivos",

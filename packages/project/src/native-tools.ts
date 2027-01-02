@@ -4,7 +4,6 @@ import { availableParallelism, freemem } from 'node:os';
 import path from 'node:path';
 import type { Readable, Writable } from 'node:stream';
 
-import type { AtlasOutputJob, AtlasOutputProgress } from '../../texture/atlas-output-pipeline/src/index';
 import type { NativeSpriteJob, NativeStep } from './atlas-output';
 import {
   createQuadPolygonSettings,
@@ -15,7 +14,7 @@ import {
 } from './image-polygon-settings';
 import { FONT_PREVIEW_SAMPLES, FONT_UNICODE_BLOCKS } from './import-asset-file-pool/constants';
 import type { ImportAssetFileTask } from './import-asset-file-pool/types';
-import type { AtlasAlgorithm, AtlasImage, AtlasLayout, DecodeSpriteCrop } from './types';
+import type { AtlasAlgorithm, AtlasImage, AtlasLayout, AtlasOutputJob, AtlasOutputProgress, DecodeSpriteCrop } from './types';
 
 function nativePeakKiB(pid?: number) {
   if (!pid || process.platform !== 'linux') return;

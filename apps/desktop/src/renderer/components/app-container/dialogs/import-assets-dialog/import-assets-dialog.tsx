@@ -1,3 +1,4 @@
+import { isAssetName } from '@manticore/project/validation';
 import { memo, useCallback, useEffect, useMemo, useReducer, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -21,7 +22,8 @@ import {
   TableHead,
   TableRow,
   TextField,
-  Toolbar
+  Toolbar,
+  Typography
 } from '@mui/material';
 
 import { AssetType } from '../../../../../types';
@@ -41,6 +43,7 @@ const ImportAssetsDialog: ModalComponent<'import-asset'> = ({ bundleId, bundles,
   const [state, dispatch] = useReducer(importDialogReducer, bundleId, createInitialState);
   const {
     filePaths,
+    names,
     previewUrls,
     importProgress,
     isSelectingFiles,
@@ -130,12 +133,21 @@ const ImportAssetsDialog: ModalComponent<'import-asset'> = ({ bundleId, bundles,
   const handleImportProgress = useCallback((current: number, total: number) => {
     dispatch({ type: 'submission-progressed', payload: { completed: current, total } });
   }, []);
+  const handleRename = useCallback((filePath: string, name: string) => {
+    dispatch({ type: 'name-changed', payload: { filePath, name } });
+  }, []);
+  const hasInvalidNames = useMemo(
+    () => filePaths.some((path) => !isAssetName(names.get(path))),
+    [filePaths, names]
+  );
+  const importDisabled =
+    !filePaths.length || hasInvalidNames || isSelectingFiles || isSubmitting || processingPreviewPaths.size > 0;
   const handleSubmit = async () => {
-    if (!filePaths.length) return;
+    if (importDisabled) return;
 
     dispatch({ type: 'submission-started', payload: { total: filePaths.length } });
     try {
-      const assets = filePaths.map((filePath) => importSession.getAsset(filePath));
+      const assets = filePaths.map((filePath) => ({ ...importSession.getAsset(filePath), name: names.get(filePath) }));
       await onAction(
         'import-asset',
         AssetType.Bundle,
@@ -226,9 +238,7 @@ const ImportAssetsDialog: ModalComponent<'import-asset'> = ({ bundleId, bundles,
                   <TableCell align="right">{t('importAssets.actions')}</TableCell>
                 </TableRow>
               </TableHead>
-              <TableBody
-                sx={{ display: 'block', height: totalSize, position: 'relative', width: '100%' }}
-              >
+              <TableBody sx={{ display: 'block', height: totalSize, position: 'relative', width: '100%' }}>
                 {visibleFilePaths.length ? (
                   rows.map((virtualItem) => {
                     const filePath = visibleFilePaths[virtualItem.index];
@@ -238,6 +248,8 @@ const ImportAssetsDialog: ModalComponent<'import-asset'> = ({ bundleId, bundles,
                         filePath={filePath}
                         isProcessing={processingPreviewPaths.has(filePath)}
                         key={filePath}
+                        name={names.get(filePath) ?? ''}
+                        onRename={handleRename}
                         onRemove={handleRemoveFile}
                         previewUrl={previewUrls[filePath]}
                         start={virtualItem.start}
@@ -253,11 +265,16 @@ const ImportAssetsDialog: ModalComponent<'import-asset'> = ({ bundleId, bundles,
         </Stack>
       </DialogContent>
       <DialogActions>
+        {hasInvalidNames && (
+          <Typography variant="body2" sx={{ mr: 'auto' }}>
+            {t('importAssets.fixNames')}
+          </Typography>
+        )}
         <Button disabled={isSubmitting} onClick={handleClose}>
           {t('common.cancel')}
         </Button>
         <Button
-          disabled={!filePaths.length || isSubmitting || processingPreviewPaths.size > 0}
+          disabled={importDisabled}
           onClick={() => void handleSubmit()}
           startIcon={isSubmitting ? <CircularProgress color="inherit" size={16} /> : undefined}
           variant="contained"

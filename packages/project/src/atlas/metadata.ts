@@ -1,3 +1,4 @@
+import { MAX_U32 } from '../constants';
 import type { ProjectImageSlice9 } from '../image-polygon-settings';
 import { type AtlasCharacter, readAnimations, writeAnimations } from './animations';
 import { check, integer, Reader, Writer } from './binary';
@@ -175,7 +176,7 @@ export function encodeAtlasMetadata(metadata: AtlasMetadata): Uint8Array {
   let previous = -1;
   for (const s of sprites) {
     checkSprite(s, size, names);
-    integer(s.id, 65535, previous + 1);
+    integer(s.id, MAX_U32, previous + 1);
     w.u(s.id - Math.max(previous, 0));
     previous = s.id;
     writeSprite(w, s);
@@ -200,7 +201,7 @@ export function decodeAtlasMetadata(bytes: Uint8Array): AtlasMetadata {
     names = new Set<string>();
   let id = 0;
   for (let i = 0; i < n; i++) {
-    id = integer(id + r.u(), 65535, i ? id + 1 : 0);
+    id = integer(id + r.u(), MAX_U32, i ? id + 1 : 0);
     const s = readSprite(r, id);
     checkSprite(s, size, names);
     sprites.push(s);

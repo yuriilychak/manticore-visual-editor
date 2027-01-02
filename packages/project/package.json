@@ -15,6 +15,9 @@
     "./types": {
       "import": "./src/types.ts"
     },
+    "./validation": {
+      "import": "./src/validation.ts"
+    },
     "./constants": {
       "import": "./src/constants.ts"
     },
@@ -33,7 +36,7 @@
     "check": "tsc --noEmit",
     "dev:worker": "npm run build:worker -- --watch",
     "pretest": "npm run build:worker && cargo build --release --locked --manifest-path ../../native/Cargo.toml",
-    "test": "cargo test --locked --workspace --manifest-path ../../native/Cargo.toml && NODE_OPTIONS=--import=tsx jest --config jest.config.mts --runInBand"
+    "test": "cargo test --locked --workspace --manifest-path ../../native/Cargo.toml && node --import tsx --test integration/__tests__/*.test.ts && NODE_OPTIONS=--import=tsx jest --config jest.config.mts --runInBand"
   },
   "dependencies": {
     "@napi-rs/canvas": "^1.2.1",
@@ -41,9 +44,13 @@
   },
   "devDependencies": {
     "@jest/globals": "^30.2.0",
+    "@jsquash/webp": "^1.6.0",
     "@types/jest": "^30.0.0",
+    "@types/pngjs": "^6.0.5",
     "esbuild": "^0.28.2",
     "jest": "^30.2.0",
-    "ts-jest": "^29.4.5"
+    "pngjs": "^7.0.0",
+    "ts-jest": "^29.4.5",
+    "tsx": "^4.23.15"
   }
 }

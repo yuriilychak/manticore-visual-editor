@@ -12,7 +12,7 @@ pub struct Metadata {
 
 #[derive(Deserialize)]
 struct Sprite {
-    id: u16,
+    id: u32,
     name: Option<String>,
     width: u16,
     height: u16,
@@ -86,7 +86,7 @@ struct Clip {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Frame {
-    sprite_id: u16,
+    sprite_id: u32,
     x: i32,
     y: i32,
 }
@@ -431,7 +431,7 @@ impl Metadata {
                 return Err("Duplicate sprite ID or public name");
             }
             sprite.validate(self.size)?;
-            writer.u(u32::from(sprite.id - previous));
+            writer.u(sprite.id - previous);
             previous = sprite.id;
             writer.sprite(sprite)?;
         }
@@ -588,6 +588,9 @@ mod tests {
             assert!(encode(&input).is_err(), "{path}");
             *input.pointer_mut(path).unwrap() = old;
         }
+        input["sprites"][0]["id"] = u32::MAX.into();
+        input["characters"][0]["skins"][0]["clips"][0]["frames"][0]["spriteId"] = u32::MAX.into();
+        assert!(encode(&input).is_ok());
     }
 
     #[test]

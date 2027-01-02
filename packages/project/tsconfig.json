@@ -8,6 +8,6 @@
     "noEmit": true,
     "types": ["node"]
   },
-  "include": ["src"],
+  "include": ["src", "integration"],
   "exclude": ["src/**/__tests__/**"]
 }

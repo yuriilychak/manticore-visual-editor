@@ -2,8 +2,8 @@ import { engine } from '@bitmap-font/engine';
 import { getExportProjectData } from '@bitmap-font/store';
 import { projectStore$ } from '@bitmap-font/store/project-store';
 import { styleStore$ } from '@bitmap-font/store/style-store';
+import type { AtlasOutputJob } from '@manticore/project/types';
 import type { RuntimeFile } from '@snowb/font-engine';
-import type { AtlasOutputJob } from 'atlas-output-pipeline';
 
 import { GenerationInput } from './generation-input';
 

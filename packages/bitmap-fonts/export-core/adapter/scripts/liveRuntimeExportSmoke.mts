@@ -48,7 +48,7 @@ function render(letter: string, size: number): { pixels: Uint8Array; advance: nu
 }
 
 async function exportPage(source: {
-  sprites: import('atlas-output-pipeline').AtlasSprite[];
+  sprites: import('../../../../project/src/types').AtlasSprite[];
   width: number;
   height: number;
   pixels: Uint8Array;

@@ -6,6 +6,7 @@ export type ImportAssetsDialogData = ModalPropsMap['import-asset'];
 
 export type ImportDialogState = {
   filePaths: readonly string[];
+  names: ReadonlyMap<string, string>;
   previewUrls: Readonly<Record<string, string>>;
   importProgress: { completed: number; total: number };
   isSelectingFiles: boolean;
@@ -16,6 +17,7 @@ export type ImportDialogState = {
 };
 
 export type ImportDialogAction =
+  | Required<ReducerAction<'name-changed', { filePath: string; name: string }>>
   | Required<ReducerAction<'files-added', { filePaths: readonly string[] }>>
   | Required<ReducerAction<'file-removed', { filePath: string }>>
   | Required<ReducerAction<'previews-processing-finished', { filePaths: readonly string[] }>>

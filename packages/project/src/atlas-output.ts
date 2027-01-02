@@ -3,12 +3,8 @@ import path from 'node:path';
 
 import type { IpcMain, IpcMainEvent, WebContents } from 'electron';
 
-import {
-  type AtlasOutputJob,
-  type AtlasOutputProgress,
-  validateAtlasJobs
-} from '../../texture/atlas-output-pipeline/src/index';
 import type { AtlasMetadata } from './atlas/metadata';
+import { validateAtlasJobs } from './atlas/validation';
 import type { ImagePreparation, ProjectImageCrop, ProjectImageSource } from './image-polygon-settings';
 import type { NativeTools } from './native-tools';
 import {
@@ -17,7 +13,8 @@ import {
   saveProjectBitmapFontGeneration,
   saveProjectTextureAtlas
 } from './project';
-import type { DecodeSpriteCrop, ProjectTextureAtlasQuad } from './types';
+import type { AtlasOutputJob, AtlasOutputProgress, DecodeSpriteCrop, ProjectTextureAtlasQuad } from './types';
+import { isU32 } from './validation';
 
 export type AtlasExport =
   | { kind: 'font'; id: number; version: number; files: BitmapFontGeneratedFile[]; jobs: AtlasOutputJob[] }
@@ -243,7 +240,7 @@ export function registerAtlasOutput(ipcMain: IpcMain, tools: NativeTools) {
   ipcMain.handle(
     'project:prepare-image',
     async ({ sender }, projectPath: string, id: number, options: ImagePreparation) => {
-      if (!projectPath || opened.get(sender) !== projectPath || !Number.isInteger(id) || id < 1 || id > 65535)
+      if (!projectPath || opened.get(sender) !== projectPath || !isU32(id) || id === 0)
         throw new Error('Invalid image project or ID');
       const { format } = await loadProjectImageMetadata(projectPath, id);
       const source = path.join(projectPath, 'src', 'assets', String(id).padStart(5, '0'), 'source');

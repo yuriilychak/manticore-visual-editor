@@ -1,4 +1,5 @@
-import { isAssetName } from '../content';
+import { MAX_U16, MAX_U32 } from '../constants';
+import { isAssetName } from '../validation';
 
 export function check(valid: unknown, message = 'Invalid atlas metadata'): asserts valid {
   if (!valid) throw new Error(message);
@@ -15,7 +16,7 @@ export class Writer {
     this.#bytes.push(integer(n, 255));
   }
   word(n: number) {
-    integer(n, 65535);
+    integer(n, MAX_U16);
     this.byte(n & 255);
     this.byte(n >>> 8);
   }
@@ -27,7 +28,7 @@ export class Writer {
     this.byte(y >>> 4);
   }
   u(n: number) {
-    integer(n, 0xffffffff);
+    integer(n, MAX_U32);
     while (n >= 128) {
       this.byte((n & 127) | 128);
       n >>>= 7;
@@ -79,7 +80,7 @@ export class Reader {
       n += (b & 127) * 2 ** shift;
       if (b < 128) {
         check(!shift || b);
-        return integer(n, 0xffffffff);
+        return integer(n, MAX_U32);
       }
     }
     throw new Error('Invalid atlas varint');

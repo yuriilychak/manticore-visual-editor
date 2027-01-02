@@ -1,7 +1,7 @@
+import { test } from '@jest/globals';
 import assert from 'node:assert/strict';
-import test from 'node:test';
 
-import { validateAtlasJobs, validateAtlasPage } from '../index';
+import { validateAtlasJobs, validateAtlasPage } from '../validation';
 
 const sprite = { x: 2, y: 2, width: 4, height: 4, scaleFix: false };
 function page() {
@@ -27,11 +27,15 @@ const fontPage = (name = 'font') => ({
   marginsApplied: true as const
 });
 
-test('invalid destinations and duplicate pages fail before transfer', async () => {
+test('accepts unsigned 32-bit asset IDs', () => {
+  validateAtlasJobs([{ ...fontPage(), assetId: 0xffffffff }]);
+});
+
+test('invalid destinations and duplicate pages fail before transfer', () => {
   const job = fontPage();
   for (const change of [
     { assetId: -1 },
-    { assetId: 65536 },
+    { assetId: 0x100000000 },
     { name: '..' },
     { name: 'a/b' },
     { subfolder: '../outside' },

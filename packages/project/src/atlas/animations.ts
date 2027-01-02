@@ -1,3 +1,4 @@
+import { MAX_U16 } from '../constants';
 import { check, integer, Reader, shortest, type Stream, Writer } from './binary';
 
 type Named = { key: number; name: string };
@@ -128,12 +129,12 @@ export function writeAnimations(w: Writer, characters: AtlasCharacter[], sprites
     }
   }
   group(characters, (c) => {
-    w.u(integer(c.width, 65535, 1));
-    w.u(integer(c.height, 65535, 1));
+    w.u(integer(c.width, MAX_U16, 1));
+    w.u(integer(c.height, MAX_U16, 1));
     group(c.skins, (skin) =>
       group(skin.clips, (clip) => {
         w.byte(integer(clip.fps, 256, 1) - 1);
-        w.word(integer(clip.frames.length, 65535, 1));
+        w.word(integer(clip.frames.length, MAX_U16, 1));
         const refs = references(
           clip.frames.map((f) => {
             const i = indices.get(f.spriteId);
@@ -170,12 +171,12 @@ export function readAnimations(r: Reader, sprites: number[]): AtlasCharacter[] {
     });
   }
   return group(() => ({
-    width: integer(r.u(), 65535, 1),
-    height: integer(r.u(), 65535, 1),
+    width: integer(r.u(), MAX_U16, 1),
+    height: integer(r.u(), MAX_U16, 1),
     skins: group(() => ({
       clips: group(() => {
         const fps = r.byte() + 1,
-          n = integer(r.word(), 65535, 1),
+          n = integer(r.word(), MAX_U16, 1),
           flags = r.byte();
         check(flags < 64);
         const frames = readReferences(r, flags & 3, n, sprites);

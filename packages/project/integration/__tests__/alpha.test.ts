@@ -7,11 +7,11 @@ import { fileURLToPath } from 'node:url';
 
 import { PNG } from 'pngjs';
 
-import { NativeTools } from '../../../../project/src/native-tools';
+import { NativeTools } from '../../src/native-tools';
 
 test('native margins preserve straight RGB and alpha across wide font and sprite pages', async (t) => {
   const tools = new NativeTools(
-    fileURLToPath(new URL('../../../../../native/target/release/manticore-tools', import.meta.url))
+    fileURLToPath(new URL('../../../../native/target/release/manticore-tools', import.meta.url))
   );
   const dir = await mkdtemp(join(tmpdir(), 'atlas-margins-'));
   t.after(async () => {

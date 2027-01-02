@@ -1,3 +1,5 @@
+import { isU16 } from './validation';
+
 export type ProjectImagePolygon = { meshPoints: Uint16Array; meshTriangles: Uint8Array; points: Uint16Array; triangles: Uint8Array };
 export type ProjectImageCrop = { height: number; width: number; x: number; y: number };
 export type ProjectImageSource = { format: string; height: number; width: number };
@@ -72,7 +74,7 @@ const validateSettings = (settings: ProjectImagePolygonSettings) => {
 };
 
 const toUint16Array = (value: unknown): Uint16Array => {
-  if (!Array.isArray(value) || value.some((item) => !Number.isInteger(item) || item < 0 || item > 0xffff)) throw new Error('Polygon data is invalid.');
+  if (!Array.isArray(value) || !value.every(isU16)) throw new Error('Polygon data is invalid.');
   return new Uint16Array(value);
 };
 

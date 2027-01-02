@@ -12,7 +12,6 @@
     "@snowb/font-renderer": "1.3.0",
     "@snowb/browser-core": "1.3.0",
     "@snowb/font-core": "1.3.0",
-    "atlas-output-pipeline": "0.1.0",
     "@asamuzakjp/css-color": "^3.2.0"
   },
   "scripts": {

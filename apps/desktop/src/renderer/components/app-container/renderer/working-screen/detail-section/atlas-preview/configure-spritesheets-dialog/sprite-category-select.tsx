@@ -1,3 +1,4 @@
+import { isAssetName } from '@manticore/project/validation';
 import { memo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -49,7 +50,7 @@ const SpriteCategorySelect = ({
   const { t } = useTranslation();
   const [focused, setFocused] = useState(false);
   const name = inputValue.trim();
-  const valid = /^[ -~]{1,32}$/.test(name);
+  const valid = Boolean(name) && isAssetName(inputValue);
   const canSubmit = valid && !options.includes(name);
   const canSaveEdit = Boolean(value) && valid && name !== value && !options.includes(name);
   const CategoryIcon = SPRITE_CATEGORY_ICON[category];
@@ -60,7 +61,7 @@ const SpriteCategorySelect = ({
       disabled={disabled}
       inputValue={inputValue}
       onChange={editing ? undefined : (_event, nextValue) => {
-        if (!nextValue || /^[ -~]{1,32}$/.test(nextValue.trim())) onValueChange(category, nextValue);
+        if (!nextValue || (nextValue.trim() && isAssetName(nextValue))) onValueChange(category, nextValue);
       }}
       onFocus={() => setFocused(true)}
       onInputChange={(_event, nextValue) => onInputChange(category, nextValue)}

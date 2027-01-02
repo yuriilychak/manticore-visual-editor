@@ -22,7 +22,7 @@ pub struct Job {
 
 #[derive(Deserialize)]
 struct Sprite {
-    id: u16,
+    id: u32,
     x: u16,
     y: u16,
     rotation: u32,
@@ -52,7 +52,7 @@ use crate::source::Pixels;
 
 #[derive(serde::Serialize)]
 pub struct Decode {
-    id: u16,
+    id: u32,
     x: i32,
     y: i32,
     width: u16,
@@ -323,7 +323,7 @@ mod tests {
     #[test]
     fn browser_crop_preserves_bgra_and_clears_padding_before_rotation() {
         let sprite: Sprite = serde_json::from_value(serde_json::json!({
-            "id":7,"x":2,"y":2,"rotation":90,"source":{"width":2,"height":1,"format":"svg"},
+            "id":u32::MAX,"x":2,"y":2,"rotation":90,"source":{"width":2,"height":1,"format":"svg"},
             "crop":{"x":-1,"y":-1,"width":4,"height":3}
         }))
         .unwrap();
@@ -340,7 +340,7 @@ mod tests {
                         request.width,
                         request.height
                     ),
-                    (7, 0, 0, 2, 1)
+                    (u32::MAX, 0, 0, 2, 1)
                 );
                 target.copy_from_slice(&[0, 0, 128, 128, 2, 1, 0, 2]);
                 Ok(5)

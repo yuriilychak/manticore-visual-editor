@@ -4,10 +4,9 @@ import type { BitmapFontGenerationStatus } from '@manticore/project';
 import type { ProjectFontDetails } from '@manticore/project';
 import type { ProjectImageInfo } from '@manticore/project';
 import type { ImagePreparation, PreparedImage, ProjectImagePolygonSettingsInput } from '@manticore/project/image-polygon-settings';
-import type { AtlasAlgorithm, AtlasImage, AtlasLayout, DecodeSpriteCrop, ProjectContent } from '@manticore/project/types';
+import type { AtlasAlgorithm, AtlasImage, AtlasLayout, AtlasOutputJob, AtlasOutputProgress, DecodeSpriteCrop, ProjectContent } from '@manticore/project/types';
 import type { ProjectTextureAtlasQuad } from '@manticore/project/types';
 import type { ProjectSpritesheets } from '@manticore/project/types';
-import type { AtlasOutputJob, AtlasOutputProgress } from 'atlas-output-pipeline';
 
 import type {
   NewProjectOptions,
@@ -73,7 +72,7 @@ declare global {
       importAssets?: (
         projectPath: string,
         bundleId: number,
-        assets: Array<{ filePath: string; polygonSettings?: Uint8Array }>,
+        assets: Array<{ filePath: string; name?: string; polygonSettings?: Uint8Array }>,
         jobId: string
       ) => Promise<Array<{ asset: ProjectContent | null; error: string | null; filePath: string }>>;
       onImportAssetsProgress?: (

@@ -196,6 +196,9 @@
     }
   },
   "importAssets": {
+    "fixNames": "Fix all highlighted names to import.",
+    "rename": "Rename",
+    "invalidName": "Use 1–32 printable ASCII characters before the extension. Edit the name here to import this file.",
     "actions": "Actions",
     "asset": "Asset",
     "addFiles": "Add files",

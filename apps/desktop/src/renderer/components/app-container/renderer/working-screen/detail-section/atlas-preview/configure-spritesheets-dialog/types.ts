@@ -1,9 +1,10 @@
 export type SpriteCategory = 'animation' | 'character' | 'skin';
 
 type U16 = number;
+type U32 = number;
 type I16 = number;
 
-export type FrameData = { id: U16; offsetX: I16; offsetY: I16; spriteId: U16 };
+export type FrameData = { id: U16; offsetX: I16; offsetY: I16; spriteId: U32 };
 export type AnimationData = { fps: U16; frames: FrameData[]; id: U16; offsetX: I16; offsetY: I16 };
 export type SkinData = { animations: Record<string, AnimationData>; id: U16 };
 export type CharacterData = { height: U16; id: U16; skins: Record<string, SkinData>; width: U16 };

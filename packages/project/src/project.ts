@@ -9,10 +9,9 @@ import {
   DEFAULT_BUNDLE_ID,
   DEFAULT_BUNDLE_NAME,
   DEFAULT_FOLDER_ID,
-  INITIAL_PROJECT_VERSION,
-  MAX_U16
+  INITIAL_PROJECT_VERSION
 } from './constants';
-import { createProjectContent, isAssetName } from './content';
+import { createProjectContent } from './content';
 import type { ProjectFontDetails, ProjectFontInfo } from './font-info';
 import { readProjectImageMetadata, type ProjectImageMetadata } from './image-metadata';
 import { DEFAULT_PROJECT_IMAGE_INFO, type ProjectImageInfo, validateProjectImageInfo } from './image-info';
@@ -33,6 +32,7 @@ import type {
   ProjectTextureAtlasFiles,
   ProjectTextureAtlasQuad
 } from './types';
+import { isAssetName, isU32 } from './validation';
 
 function toProjectInfo(projectPath: string, config: ProjectConfig): ProjectInfo {
   return { content: config.content, name: config.name, path: projectPath, version: config.version };
@@ -145,7 +145,7 @@ async function migrateProjectImageAssets(projectPath: string, content: readonly 
 }
 
 export async function loadProjectImageSource(projectPath: string, id: number): Promise<ArrayBuffer> {
-  if (!Number.isInteger(id) || id < 0 || id > MAX_U16) throw new Error('Image ID is invalid.');
+  if (!isU32(id)) throw new Error('Image ID is invalid.');
   const config = await ProjectConfigProxy.load(projectPath);
   if (!config.content.some((item) => item.id === id && item.type === AssetType.Image))
     throw new Error('Image is not in the project.');
@@ -154,7 +154,7 @@ export async function loadProjectImageSource(projectPath: string, id: number): P
 }
 
 export async function loadProjectFontDetails(projectPath: string, id: number): Promise<ProjectFontDetails> {
-  if (!Number.isInteger(id) || id < 0 || id > MAX_U16) throw new Error('Font ID is invalid.');
+  if (!isU32(id)) throw new Error('Font ID is invalid.');
   const config = await ProjectConfigProxy.load(projectPath);
   if (!config.content.some((item) => item.id === id && item.type === AssetType.Font))
     throw new Error('Font is not in the project.');
@@ -171,7 +171,7 @@ export async function loadProjectFontDetails(projectPath: string, id: number): P
 }
 
 export async function loadProjectFontSource(projectPath: string, id: number): Promise<ArrayBuffer> {
-  if (!Number.isInteger(id) || id < 0 || id > MAX_U16) throw new Error('Font ID is invalid.');
+  if (!isU32(id)) throw new Error('Font ID is invalid.');
   const config = await ProjectConfigProxy.load(projectPath);
   if (!config.content.some((item) => item.id === id && item.type === AssetType.Font))
     throw new Error('Font is not in the project.');
@@ -180,7 +180,7 @@ export async function loadProjectFontSource(projectPath: string, id: number): Pr
 }
 
 export async function loadProjectBitmapFontData(projectPath: string, id: number): Promise<ArrayBuffer | null> {
-  if (!Number.isInteger(id) || id < 0 || id > MAX_U16) throw new Error('Bitmap font ID is invalid.');
+  if (!isU32(id)) throw new Error('Bitmap font ID is invalid.');
   const config = await ProjectConfigProxy.load(projectPath);
   if (!config.content.some((item) => item.id === id && item.type === AssetType.BitmapFont))
     throw new Error('Bitmap font is not in the project.');
@@ -252,7 +252,7 @@ export async function saveProjectBitmapFontData(
   data: Uint8Array,
   images?: BitmapFontImageAsset[]
 ): Promise<void> {
-  if (!Number.isInteger(id) || id < 0 || id > MAX_U16) throw new Error('Bitmap font ID is invalid.');
+  if (!isU32(id)) throw new Error('Bitmap font ID is invalid.');
   const config = await ProjectConfigProxy.load(projectPath);
   if (!config.content.some((item) => item.id === id && item.type === AssetType.BitmapFont))
     throw new Error('Bitmap font is not in the project.');
@@ -321,7 +321,7 @@ export interface BitmapFontGeneratedFile {
 type WriteAtlasPages = (stagingDirectory: string) => Promise<void>;
 
 async function atlasAssetDirectory(projectPath: string, id: number) {
-  if (!Number.isInteger(id) || id < 0 || id > MAX_U16) throw new Error('Invalid atlas asset ID');
+  if (!isU32(id)) throw new Error('Invalid atlas asset ID');
   let directory = await realpath(projectPath);
   for (const segment of ['src', 'assets', String(id).padStart(5, '0')]) {
     directory = path.join(directory, segment);
@@ -407,7 +407,7 @@ export async function saveProjectBitmapFontGeneration(
 }
 
 export async function getProjectAssetFolderPath(projectPath: string, id: number): Promise<string | null> {
-  if (!Number.isInteger(id) || id < 0 || id > MAX_U16) return null;
+  if (!isU32(id)) return null;
   const config = await ProjectConfigProxy.load(projectPath);
   const item = config.content.find((content) => content.id === id);
   if (!item || ![AssetType.Image, AssetType.Font, AssetType.TextureAtlas, AssetType.BitmapFont].includes(item.type))
@@ -423,7 +423,7 @@ export async function getProjectAssetFolderPath(projectPath: string, id: number)
 }
 
 export async function loadProjectImageMetadata(projectPath: string, id: number): Promise<ProjectImageMetadata> {
-  if (!Number.isInteger(id) || id < 0 || id > MAX_U16) throw new Error('Image ID is invalid.');
+  if (!isU32(id)) throw new Error('Image ID is invalid.');
   const config = await ProjectConfigProxy.load(projectPath);
   if (!config.content.some((item) => item.id === id && item.type === AssetType.Image))
     throw new Error('Image is not in the project.');
@@ -457,7 +457,7 @@ export async function saveProjectImageInfo(
   id: number,
   imageInfo: ProjectImageInfo
 ): Promise<ProjectImageMetadata> {
-  if (!Number.isInteger(id) || id < 0 || id > MAX_U16) throw new Error('Image ID is invalid.');
+  if (!isU32(id)) throw new Error('Image ID is invalid.');
   validateProjectImageInfo(imageInfo);
   const config = await ProjectConfigProxy.load(projectPath);
   if (!config.content.some((item) => item.id === id && item.type === AssetType.Image))
@@ -476,7 +476,7 @@ export async function applyProjectImagePolygonSettings(
   id: number,
   settings: ProjectImagePolygonSettingsInput
 ): Promise<ProjectImageMetadata> {
-  if (!Number.isInteger(id) || id < 0 || id > MAX_U16) throw new Error('Image ID is invalid.');
+  if (!isU32(id)) throw new Error('Image ID is invalid.');
   const config = await ProjectConfigProxy.load(projectPath);
   if (!config.content.some((item) => item.id === id && item.type === AssetType.Image))
     throw new Error('Image is not in the project.');
@@ -514,6 +514,15 @@ export async function loadProjectSpritesheets(projectPath: string): Promise<Proj
 }
 
 export async function saveProjectSpritesheets(projectPath: string, spritesheets: ProjectSpritesheets): Promise<void> {
+  for (const [characterName, character] of Object.entries(spritesheets.characters)) {
+    if (!isAssetName(characterName)) throw new Error('Character name must be 1 to 32 printable ASCII characters.');
+    for (const [skinName, skin] of Object.entries(character.skins)) {
+      if (!isAssetName(skinName)) throw new Error('Skin name must be 1 to 32 printable ASCII characters.');
+      for (const animationName of Object.keys(skin.animations)) {
+        if (!isAssetName(animationName)) throw new Error('Animation name must be 1 to 32 printable ASCII characters.');
+      }
+    }
+  }
   const previous = await loadProjectSpritesheets(projectPath);
   const config = await ProjectConfigProxy.load(projectPath);
   const affected = new Set<number>();
@@ -740,7 +749,7 @@ export async function createProjectBitmapFont(
 const IMAGE_EXTENSIONS = new Set(['.avif', '.bmp', '.gif', '.jpeg', '.jpg', '.png', '.svg', '.webp']);
 const FONT_EXTENSIONS = new Set(['.eot', '.otf', '.ttf', '.woff', '.woff2']);
 
-export type ImportProjectAsset = { filePath: string; polygonSettings?: readonly number[] | Uint8Array };
+export type ImportProjectAsset = { filePath: string; name?: string; polygonSettings?: readonly number[] | Uint8Array };
 export type ImportProjectAssetResult = { asset: ProjectContent | null; error: string | null; filePath: string };
 
 type PlannedProjectAsset = {
@@ -773,20 +782,19 @@ export async function importProjectAssets(
   const existingNames = new Set(config.content.filter((item) => item.parentId === bundleId).map((item) => item.name));
   const plans = new Map<number, PlannedProjectAsset>();
   const planErrors = new Map<number, string>();
-  let nextContentId = Math.max(0, ...config.content.map((item) => item.id)) + 1;
+  let nextContentId = config.content.reduce((max, item) => Math.max(max, item.id), 0) + 1;
 
   // Reserve all names and IDs before creating files, so the file phase is only
   // responsible for materializing an already-determined import plan.
-  assets.forEach(({ filePath, polygonSettings }, index) => {
+  assets.forEach(({ filePath, name: requestedName, polygonSettings }, index) => {
     try {
       const extension = path.extname(filePath).toLocaleLowerCase();
       const isImage = IMAGE_EXTENSIONS.has(extension);
       const assetType = isImage ? AssetType.Image : FONT_EXTENSIONS.has(extension) ? AssetType.Font : null;
       const fileName = path.basename(filePath);
-      const baseName = path.basename(fileName, extension);
-      const assetName = baseName.slice(0, 32);
-      if (!assetType || !fileName || fileName !== path.basename(fileName) || !isAssetName(assetName))
-        throw new Error('Asset type is not supported.');
+      if (!assetType || !fileName) throw new Error('Asset type is not supported.');
+      const assetName = requestedName === undefined ? fileName.slice(0, -extension.length) : requestedName;
+      if (!isAssetName(assetName)) throw new Error('Asset name must be 1 to 32 printable ASCII characters.');
       const imageSettings = isImage ? polygonSettings : undefined;
       if (
         isImage &&
@@ -794,7 +802,7 @@ export async function importProjectAssets(
       )
         throw new Error('Image polygon settings are missing or invalid.');
       if (imageSettings) deserializeProjectImagePolygonSettings(new Uint8Array(imageSettings));
-      if (nextContentId > MAX_U16) throw new Error('The maximum number of assets has been reached.');
+      if (!isU32(nextContentId)) throw new Error('The maximum number of assets has been reached.');
 
       const name = getUniqueAssetName(assetName, existingNames);
       existingNames.add(name);

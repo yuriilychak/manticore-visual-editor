@@ -22,6 +22,23 @@ describe('ProjectConfigProxy', () => {
     if (projectPath) await rm(projectPath, { force: true, recursive: true });
   });
 
+  test('allocates and reloads 32-bit asset IDs without wrapping at the maximum', async () => {
+    projectPath = await mkdtemp(path.join(tmpdir(), 'manticore-project-'));
+    const destination = path.join(projectPath, 'Example');
+    await createProject(destination, 'Example');
+    const config = await ProjectConfigProxy.load(destination);
+    await config.addAsset('Image', 2, AssetType.Image, 65535);
+    const folder = await config.addFolder('Folder', 2);
+    expect(folder.id).toBe(65536);
+    await config.addFolder('Child', folder.id);
+    await config.addAsset('Font', 2, AssetType.Font, 0xffffffff);
+
+    const loaded = await ProjectConfigProxy.load(destination);
+    expect(loaded.content).toEqual(config.content);
+    expect(() => loaded.getNextContentId()).toThrow('maximum number of assets');
+    await expect(loaded.addAsset('Overflow', 2, AssetType.Image, 0x100000000)).rejects.toThrow('Asset ID is invalid');
+  });
+
   test('creates a single manifest with the root folder and default bundle', async () => {
     projectPath = await mkdtemp(path.join(tmpdir(), 'manticore-project-'));
     const destination = path.join(projectPath, 'Example');
@@ -123,6 +140,28 @@ describe('ProjectConfigProxy', () => {
     await expect(readFile(path.join(projectPath, 'src', 'assets', '00003', 'quad.json'), 'utf8')).resolves.toBe(
       `${JSON.stringify(quad, null, 2)}\n`
     );
+  });
+
+  test('rejects invalid source names without truncating and accepts library names for the same files', async () => {
+    projectPath = await mkdtemp(path.join(tmpdir(), 'manticore-project-'));
+    const destination = path.join(projectPath, 'Example');
+    await createProject(destination, 'Example');
+    const image = { filePath: path.join(projectPath, '猫.PNG'), polygonSettings: imageSettings() };
+    const font = { filePath: path.join(projectPath, 'x'.repeat(33) + '.ttf') };
+    await writeFile(image.filePath, new Uint8Array([1, 2, 3]));
+    await copyFile(
+      path.join(__dirname, '..', 'import-asset-file-pool', '__tests__', 'fixtures', 'NotoSansLycian-Regular.ttf'),
+      font.filePath
+    );
+    const rejected = await importProjectAssets(destination, 2, [image, font, { ...image, name: 'bad\b' }]);
+    for (const result of rejected) expect(result.error).toContain('printable ASCII');
+    const accepted = await importProjectAssets(destination, 2, [
+      { ...image, name: 'Cat' },
+      { ...font, name: 'A'.repeat(32) }
+    ]);
+    expect(accepted.map(({ asset }) => asset?.name)).toEqual(['Cat', 'A'.repeat(32)]);
+    await access(image.filePath);
+    await access(font.filePath);
   });
 
   test('imports image and font assets with unique names and polygon settings', async () => {

@@ -5,7 +5,7 @@ import type { BrowserWindow, IpcMain, OpenDialogOptions, WebContents } from 'ele
 
 import type { NativeTools } from './native-tools';
 import { registerAtlasOutput } from './atlas-output';
-import { isAssetName } from './content';
+import { isAssetName } from './validation';
 import {
   applyProjectImagePolygonSettings,
   createProject,

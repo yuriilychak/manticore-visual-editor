@@ -18,18 +18,6 @@
       ],
       "outputs": []
     },
-    "atlas-output-pipeline#test": {
-      "dependsOn": ["^test"],
-      "inputs": [
-        "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/native/Cargo.*",
-        "$TURBO_ROOT$/native/src/**",
-        "$TURBO_ROOT$/native/crates/**",
-        "$TURBO_ROOT$/packages/project/src/native-tools.ts",
-        "$TURBO_ROOT$/packages/texture/*/core/src/**"
-      ],
-      "outputs": []
-    },
     "@manticore/project#test": {
       "dependsOn": ["^test"],
       "inputs": [
@@ -39,8 +27,7 @@
         "$TURBO_ROOT$/native/tests/**",
         "$TURBO_ROOT$/native/crates/**",
         "$TURBO_ROOT$/packages/texture/*/core/src/**",
-        "$TURBO_ROOT$/packages/texture/*/core/Cargo.toml",
-        "$TURBO_ROOT$/packages/texture/atlas-output-pipeline/src/index.ts"
+        "$TURBO_ROOT$/packages/texture/*/core/Cargo.toml"
       ],
       "outputs": []
     },

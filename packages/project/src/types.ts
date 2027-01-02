@@ -7,6 +7,40 @@ export type ProjectContentType = Exclude<AssetType, AssetType.None>;
 export type SpriteCrop = { id: number; x: number; y: number; width: number; height: number };
 export type DecodeSpriteCrop = (crop: SpriteCrop) => Promise<Uint8Array>;
 
+/** Input pages contain straight RGBA8. Rust premultiplies sprite and font runtime textures once, after preview encoding. */
+export interface AtlasPage {
+  pixels: Uint8Array;
+  width: number;
+  height: number;
+}
+
+export interface AtlasSprite {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  scaleFix: boolean;
+}
+
+export type AtlasInput = AtlasPage &
+  ({ marginsApplied: true; sprites?: never } | { marginsApplied: false; sprites: readonly AtlasSprite[] });
+
+export type AtlasOutputJob = AtlasInput & {
+  assetId: number;
+  name: string;
+  subfolder?: string;
+  includeCompressedPreviews?: boolean;
+};
+
+export type AtlasOutputStep = 'colorMargins' | 'png' | 'webp' | 'complete';
+export interface AtlasOutputProgress {
+  assetId: number;
+  name: string;
+  step: AtlasOutputStep;
+  completed: number;
+  total: number;
+}
+
 export type AtlasAlgorithm = 'auto' | 'maxrects' | 'polygon';
 export type AtlasImage = {
   id: number;

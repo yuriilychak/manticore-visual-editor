@@ -3,9 +3,9 @@ import path from 'node:path';
 
 import { AssetType } from './asset-type';
 
-import { MAX_U16 } from './constants';
-import { createProjectContent, isAssetName, isProjectContent } from './content';
+import { createProjectContent, isProjectContent } from './content';
 import type { ProjectConfig, ProjectContent, ProjectTextureAtlasQuad } from './types';
+import { isAssetName, isU16, isU32 } from './validation';
 
 export class ProjectConfigProxy {
   static async load(projectPath: string): Promise<ProjectConfigProxy> {
@@ -45,10 +45,7 @@ export class ProjectConfigProxy {
       : config.content;
     if (
       !isAssetName(config.name) ||
-      typeof config.version !== 'number' ||
-      !Number.isInteger(config.version) ||
-      config.version < 0 ||
-      config.version > MAX_U16 ||
+      !isU16(config.version) ||
       !Array.isArray(rawContent) ||
       !rawContent.every(isProjectContent)
     ) {
@@ -68,10 +65,8 @@ export class ProjectConfigProxy {
       void data;
       return item;
     });
-    if (
-      new Set(content.map((item) => item.id)).size !== content.length ||
-      content.some((item) => item.parentId !== 0 && !content.some((parent) => parent.id === item.parentId))
-    )
+    const ids = new Set(content.map((item) => item.id));
+    if (ids.size !== content.length || content.some((item) => item.parentId !== 0 && !ids.has(item.parentId)))
       throw new Error('Project configuration is invalid.');
 
     return new ProjectConfigProxy(configPath, { content, name: config.name, version: config.version });
@@ -107,8 +102,7 @@ export class ProjectConfigProxy {
     if (this.config.content.some((item) => item.parentId === parentId && item.name === name)) {
       throw new Error('A sibling with this name already exists.');
     }
-    const id = Math.max(0, ...this.config.content.map((item) => item.id)) + 1;
-    if (id > MAX_U16) throw new Error('The maximum number of assets has been reached.');
+    const id = this.getNextContentId();
 
     const folder = createProjectContent(id, name, parentId, AssetType.Folder);
     this.config.content.push(folder);
@@ -126,8 +120,7 @@ export class ProjectConfigProxy {
     if (this.config.content.some((item) => item.parentId === parentId && item.name === name)) {
       throw new Error('A sibling with this name already exists.');
     }
-    const id = Math.max(0, ...this.config.content.map((item) => item.id)) + 1;
-    if (id > MAX_U16) throw new Error('The maximum number of assets has been reached.');
+    const id = this.getNextContentId();
 
     const bundle = createProjectContent(id, name, parentId, AssetType.Bundle);
     this.config.content.push(bundle);
@@ -188,8 +181,8 @@ export class ProjectConfigProxy {
   }
 
   getNextContentId(): number {
-    const id = Math.max(0, ...this.config.content.map((item) => item.id)) + 1;
-    if (id > MAX_U16) throw new Error('The maximum number of assets has been reached.');
+    const id = this.config.content.reduce((max, item) => Math.max(max, item.id), 0) + 1;
+    if (!isU32(id)) throw new Error('The maximum number of assets has been reached.');
     return id;
   }
 
@@ -208,7 +201,7 @@ export class ProjectConfigProxy {
     if (this.config.content.some((item) => item.parentId === parentId && item.name === name)) {
       throw new Error('A sibling with this name already exists.');
     }
-    if (!Number.isInteger(id) || id < 0 || id > MAX_U16 || this.config.content.some((item) => item.id === id)) {
+    if (!isU32(id) || this.config.content.some((item) => item.id === id)) {
       throw new Error('Asset ID is invalid.');
     }
 
@@ -428,7 +421,7 @@ export class ProjectConfigProxy {
         name = `${source.name.slice(0, 32 - suffix.length)}${suffix}`;
       }
       names.add(name);
-      if (nextId > MAX_U16) throw new Error('The maximum number of assets has been reached.');
+      if (!isU32(nextId)) throw new Error('The maximum number of assets has been reached.');
 
       const copy = { ...source, id: nextId++, name, parentId };
       idBySourceId.set(source.id, copy.id);
@@ -469,8 +462,7 @@ export class ProjectConfigProxy {
     if (this.config.content.some((item) => item.parentId === parentId && item.name === name)) {
       throw new Error('A sibling with this name already exists.');
     }
-    const id = Math.max(0, ...this.config.content.map((item) => item.id)) + 1;
-    if (id > MAX_U16) throw new Error('The maximum number of assets has been reached.');
+    const id = this.getNextContentId();
 
     const content = createProjectContent(id, name, parentId, type);
     this.config.content.push(content);

@@ -3,7 +3,8 @@ export { registerAtlasOutput, withAtlasJob, type NativeSpriteJob, type NativeSte
 export type { ImportAssetFileTask } from './import-asset-file-pool/types';
 export { AssetType } from './asset-type';
 export { registerProjectIpcHandlers } from './electron-ipc';
-export { isAssetName, isProjectContent } from './content';
+export { isProjectContent } from './content';
+export { isAssetName, isU16, isU32 } from './validation';
 export { ProjectConfigProxy } from './project-config-proxy';
 export {
   applyProjectImagePolygonSettings,

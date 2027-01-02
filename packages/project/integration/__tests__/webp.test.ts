@@ -8,9 +8,9 @@ import { fileURLToPath } from 'node:url';
 import createDecoder from '@jsquash/webp/codec/dec/webp_dec.js';
 import { PNG } from 'pngjs';
 
-import { NativeTools } from '../../../../project/src/native-tools';
+import { NativeTools } from '../../src/native-tools';
 
-const EXECUTABLE = fileURLToPath(new URL('../../../../../native/target/release/manticore-tools', import.meta.url));
+const EXECUTABLE = fileURLToPath(new URL('../../../../native/target/release/manticore-tools', import.meta.url));
 async function encode(dir: string, name: string, pixels: Uint8Array, width: number, font: boolean) {
   const tools = new NativeTools(EXECUTABLE);
   const steps: string[] = [];

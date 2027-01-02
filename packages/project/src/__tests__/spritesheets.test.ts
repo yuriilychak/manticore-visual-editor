@@ -40,6 +40,18 @@ describe('project spritesheets', () => {
       }
     };
 
+    for (const [key, name] of [
+      ['Hero', 'x'.repeat(33)],
+      ['Default', 'Skín'],
+      ['Idle', 'Idle\n'],
+      ['Idle', 'Id\ble'],
+      ['Idle', '']
+    ]) {
+      const invalid = JSON.parse(JSON.stringify(spritesheets).replace(`"${key}"`, JSON.stringify(name)));
+      await expect(saveProjectSpritesheets(projectPath, invalid)).rejects.toThrow('printable ASCII');
+      await expect(loadProjectSpritesheets(projectPath)).resolves.toEqual({ characters: {} });
+    }
+
     await saveProjectSpritesheets(projectPath, spritesheets);
 
     await expect(loadProjectSpritesheets(projectPath)).resolves.toEqual(spritesheets);

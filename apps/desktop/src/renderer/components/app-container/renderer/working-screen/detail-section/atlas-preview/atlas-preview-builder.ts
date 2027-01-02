@@ -1,6 +1,5 @@
 import type { ProjectImageMetadata } from '@manticore/project';
-import type { AtlasAlgorithm, AtlasImage, AtlasLayout, DecodeSpriteCrop, ProjectTextureAtlasQuad } from '@manticore/project/types';
-import type { AtlasOutputProgress } from 'atlas-output-pipeline';
+import type { AtlasAlgorithm, AtlasImage, AtlasLayout, AtlasOutputProgress, DecodeSpriteCrop, ProjectTextureAtlasQuad } from '@manticore/project/types';
 
 import { mapImages } from '../../../../map-images';
 

@@ -8,7 +8,6 @@ export default {
   moduleNameMapper: {
     '^@bitmap-font/engine$': '<rootDir>/src/renderer/__mocks__/engine.ts',
     '^\\./FontWorkerPool$': '<rootDir>/src/renderer/__mocks__/font-pool.ts',
-    '^atlas-output-pipeline$': '<rootDir>/../../packages/texture/atlas-output-pipeline/src/index.ts',
     '^@manticore/project$': '<rootDir>/../../packages/project/src/index.ts',
     '^@manticore/project/(.*)$': '<rootDir>/../../packages/project/src/$1.ts',
     '^@snowb/browser-core$': '<rootDir>/../../packages/bitmap-fonts/browser-core/src/index.ts',

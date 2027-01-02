@@ -4,7 +4,6 @@
   "private": true,
   "workspaces": [
     "apps/*",
-    "packages/texture/atlas-output-pipeline",
     "packages/project",
     "packages/texture/*/adapter",
     "packages/texture/*/core",
@@ -16,6 +15,8 @@
     "packages/bitmap-fonts/font-engine"
   ],
   "scripts": {
+    "export:webp": "cargo run --locked --release --manifest-path native/Cargo.toml -- export-webp",
+    "compress:runtime": "cargo run --locked --release --manifest-path native/Cargo.toml -- compress",
     "dev": "turbo run dev --concurrency=1",
     "build": "turbo run build",
     "check": "turbo run check",

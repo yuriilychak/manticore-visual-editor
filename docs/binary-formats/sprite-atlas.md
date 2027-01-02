@@ -60,7 +60,7 @@ if animationsPresent:
 
 ### Sprites
 
-Sort by ascending image ID. A sprite's zero-based position is its local index. Store the first ID as-is, then positive differences. IDs must fit the project's unsigned 16-bit range. Reconstruct every original project image ID by cumulative addition, including internal images. Build an ID-to-local-index map for future prefab references. Local indices belong to one generated atlas and may change after repacking.
+Sort by ascending image ID. A sprite's zero-based position is its local index. Store the first ID as-is, then positive differences. IDs must fit the project's unsigned 32-bit range. Reconstruct every original project image ID by cumulative addition, including internal images. Build an ID-to-local-index map for future prefab references. Local indices belong to one generated atlas and may change after repacking.
 
 ```text
 idDelta U, flags byte

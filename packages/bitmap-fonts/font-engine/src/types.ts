@@ -213,13 +213,21 @@ export interface RuntimeFile {
   data: Uint8Array;
 }
 
+export interface AtlasSprite {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  scaleFix: boolean;
+}
+
 export interface RuntimePage {
   name: string;
   width: number;
   height: number;
   pixels: Uint8Array;
   marginsApplied: false;
-  sprites: import('atlas-output-pipeline').AtlasSprite[];
+  sprites: AtlasSprite[];
 }
 
 export interface RuntimeOutput {

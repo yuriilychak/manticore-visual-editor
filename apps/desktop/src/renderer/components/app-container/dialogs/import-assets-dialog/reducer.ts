@@ -1,7 +1,9 @@
+import { getAssetName } from './helpers';
 import type { ImportDialogAction, ImportDialogState } from './types';
 
 export const createInitialState = (selectedBundleId: number): ImportDialogState => ({
   filePaths: [],
+  names: new Map(),
   previewUrls: {},
   importProgress: { completed: 0, total: 0 },
   isSelectingFiles: false,
@@ -13,16 +15,26 @@ export const createInitialState = (selectedBundleId: number): ImportDialogState 
 
 export const importDialogReducer = (state: ImportDialogState, action: ImportDialogAction): ImportDialogState => {
   switch (action.type) {
-  case 'files-added':
-    return { ...state, filePaths: Array.from(new Set([...state.filePaths, ...action.payload.filePaths])) };
+  case 'files-added': {
+    const names = new Map(state.names);
+    for (const path of action.payload.filePaths) {
+      if (!names.has(path)) names.set(path, getAssetName(path));
+    }
+    return { ...state, filePaths: Array.from(names.keys()), names };
+  }
+  case 'name-changed':
+    return { ...state, names: new Map(state.names).set(action.payload.filePath, action.payload.name) };
   case 'file-removed': {
+    const names = new Map(state.names);
+    names.delete(action.payload.filePath);
     const previewUrls = { ...state.previewUrls };
     const processingPreviewPaths = new Set(state.processingPreviewPaths);
     delete previewUrls[action.payload.filePath];
     processingPreviewPaths.delete(action.payload.filePath);
     return {
       ...state,
-      filePaths: state.filePaths.filter((filePath) => filePath !== action.payload.filePath),
+      filePaths: Array.from(names.keys()),
+      names,
       previewUrls,
       processingPreviewPaths
     };

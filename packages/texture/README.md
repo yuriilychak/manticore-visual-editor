@@ -22,8 +22,8 @@ The Rust crates for image polygonization, rasterization and color margins belong
 Generate already writes WebP. To export textures separately, run these commands from the repository root with a numbered asset folder and a new output directory. Each command builds the native tool and exports only the textures. The WebP encoder supports up to 16383 pixels per axis. Editor generation and the source files stay unchanged.
 
 ```bash
-npm run export:webp -w atlas-output-pipeline -- sprite /project/src/assets/00070 /tmp/sprite-output
-npm run export:webp -w atlas-output-pipeline -- font /project/src/assets/00267 /tmp/font-output
+npm run export:webp -- sprite /project/src/assets/00070 /tmp/sprite-output
+npm run export:webp -- font /project/src/assets/00267 /tmp/font-output
 ```
 
 Sprite export reads `atlas.preview.png` and writes `atlas.webp`. Font export reads the matching preview PNG (or legacy PNG) for each `.mbf` in `generated/` and retains each filename stem. Sprite and bitmap font WebPs contain premultiplied RGBA. Decode directly to RGBA8 and skip automatic premultiplication on upload. Use `ONE, ONE_MINUS_SRC_ALPHA` for both sprite and font blending. Both PNG previews use straight alpha.
@@ -35,7 +35,7 @@ The native encoder tests WebP qualities 75, 85 and 95 against exact lossless Web
 Run the native compressor on a generated premultiplied WebP and supply a new directory for the output.
 
 ```sh
-npm run compress:runtime -w atlas-output-pipeline -- /project/src/assets/00070/atlas.webp /tmp/atlas-blocks
+npm run compress:runtime -- /project/src/assets/00070/atlas.webp /tmp/atlas-blocks
 ```
 
 The command writes headerless `atlas.dxt5` and `atlas.etc2` blocks and prints the original and padded dimensions as JSON. It repeats edge pixels to align to 4 × 4 blocks. It accepts static WebP up to 8192 pixels per axis and rejects channels above alpha. Use runtime pages only. The compressor does not multiply RGB by alpha again. Editor generation writes both formats directly from the lossless source before WebP encoding.
